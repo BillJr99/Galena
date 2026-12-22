@@ -89,9 +89,10 @@ fun persistBackup(
     dir: File,
     bytes: ByteArray,
     failAfter: PersistFailPoint = PersistFailPoint.NONE,
+    deviceId: String = "",
 ): BackupRecord {
     require(bytes.size == FlasherController.BACKUP_END) { "Incomplete radio backup" }
-    val record = BackupRecord(FirmwareImage.sha256Hex(bytes), bytes.size.toLong(), System.currentTimeMillis())
+    val record = BackupRecord(FirmwareImage.sha256Hex(bytes), bytes.size.toLong(), System.currentTimeMillis(), deviceId)
     val tmp = File(dir, "$BACKUP_FILE_NAME.tmp")
     try {
         FileOutputStream(tmp).use { file ->
