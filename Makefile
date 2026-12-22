@@ -201,7 +201,14 @@ build:
 
 clean:
 	rm -rf build
-.PHONY: FORCE all sim test demo asan clean tnccd
+.PHONY: FORCE all sim test demo asan clean tnccd p25p2-offline
+p25p2-offline: | build
+	gcc -Os -c tests/p25p2_rx.c -o build/p25p2_rx.o
+	size build/p25p2_rx.o
+	gcc -O2 -Wall -Wextra -Itests -o build/p25p2_offline_test tests/p25p2_offline_test.c tests/p25p2_rx.c
+	./build/p25p2_offline_test
+	g++ -O2 -w -Itests -Itests/op25 -o build/p25p2_offline_cross tests/p25p2_offline_cross.cc tests/p25p2_rx.c tests/op25/p25p2_framer.cc tests/op25/p25p2_isch.cc
+	./build/p25p2_offline_cross
 
 # the whole interface under the sanitizers, in full (a few minutes); "make test" runs the short form
 asan:

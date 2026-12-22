@@ -8,6 +8,7 @@ upstream notices.
 | Part | Licence | Licence text |
 |---|---|---|
 | WaveX (`uv32-wavex/wavex-dm32`), the upstream firmware this fork builds on; its AMBE voice source is left out (see NOTICE) | GPL-3.0-or-later | LICENSE |
+| OP25 Phase 2 framing code and ISCH table (`tests/op25/p25p2_framer.*`, `tests/op25/p25p2_isch.*`, `check_frame_sync.h`, `frame_sync_magics.h`; also the ISCH codeword table in `tests/p25p2_isch_table.inc`) | GPL-3.0-or-later | the OP25 files (see NOTICE) |
 | Codec 2 (`src/c2`) | LGPL-2.1 | `src/c2/COPYING` |
 | MBE voice synthesis and IMBE for P25 (`src/mbe`, The RadioFoundry Authors) | MIT | header comments in `src/mbe/`; `src/mbe/THIRD_PARTY` |
 | mbelib part inside `src/mbe` (mbelib Author, 2010) | ISC | `LICENSES/ISC.txt`; noted in `src/mbe/THIRD_PARTY` |
