@@ -197,6 +197,10 @@ You need: a DM-32 or DM-32UV, its USB programming cable (two-pin K-plug),
 and the Galena flasher app. Build the firmware first (below), or take a
 release build.
 
+The flasher configures the common USB serial adapter chips: CDC-ACM,
+CH340, CP210x, FTDI and PL2303. The CH340, CP210x, FTDI and PL2303 support
+has not been tried on a real cable.
+
 1. **Back up first.** With the radio still on stock firmware, back up its
    calibration and channels with the flasher. Keep the stock firmware
    file too.

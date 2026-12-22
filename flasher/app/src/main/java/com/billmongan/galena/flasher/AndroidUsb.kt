@@ -6,7 +6,7 @@ import android.hardware.usb.UsbDeviceConnection
 import android.hardware.usb.UsbEndpoint
 import android.hardware.usb.UsbManager
 
-/** Opens a CDC-ACM style USB serial adapter at 115200 8N1. Other chip families are not supported. */
+/** Opens a USB serial adapter at 115200 8N1, configuring the chip family the adapter uses. */
 object AndroidUsb {
     fun open(manager: UsbManager, device: UsbDevice): UsbSerialPort {
         val conn = manager.openDevice(device) ?: error("USB permission missing or device busy")
@@ -23,9 +23,25 @@ object AndroidUsb {
         }
         val i = inEp ?: error("no bulk IN endpoint")
         val o = outEp ?: error("no bulk OUT endpoint")
-        // CDC SET_LINE_CODING: 115200 baud, 1 stop bit, no parity, 8 data bits
-        val coding = byteArrayOf(0x00, 0xC2.toByte(), 0x01, 0x00, 0, 0, 8)
-        conn.controlTransfer(0x21, 0x20, 0, 0, coding, coding.size, 1000)
+        val driver = UsbIdTable.driverForOrDefault(device.vendorId, device.productId)
+        val steps = SerialDrivers.setupSteps(
+            driver,
+            baudRate = Dm32Protocol.BAUD_RATE,
+            prolificHxn = UsbIdTable.isProlificHxn(device.productId),
+        )
+        for (step in steps) {
+            val expected = step.payload?.size ?: 0
+            val n = conn.controlTransfer(
+                step.requestType,
+                step.request,
+                step.value,
+                step.index,
+                step.payload,
+                expected,
+                step.timeoutMs,
+            )
+            if (n != expected) error("USB setup failed for $driver: request 0x${Integer.toHexString(step.request)}")
+        }
         return UsbSerialPort(Bulk(conn, i, o))
     }
 
