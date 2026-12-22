@@ -75,6 +75,18 @@ class BackupStorageTest {
         }
     }
 
+    @Test fun persistRecordsTheRadioId() {
+        val dir = createTempDir("galena-persist-radio")
+        try {
+            val bytes = ByteArray(FlasherController.BACKUP_END) { (it % 251).toByte() }
+            val record = persistBackup(dir, bytes, deviceId = "radio-a")
+            assertEquals("radio-a", record.deviceId)
+            assertEquals("radio-a", loadBackup(dir)!!.record!!.deviceId)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
     @Test fun failedPersistBackupLeavesNoPartialFiles() {
         val dir = createTempDir("galena-persist-fail")
         try {
