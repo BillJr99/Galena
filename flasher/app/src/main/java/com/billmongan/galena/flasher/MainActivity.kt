@@ -13,12 +13,15 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -29,10 +32,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import java.io.File
 import kotlin.concurrent.thread
 
 /** The warning the README carries too; tools/ci/check_warning.py fails CI if either loses it. */
@@ -56,15 +61,14 @@ private const val USB_PERMISSION = "com.billmongan.galena.flasher.USB_PERMISSION
 fun FlasherScreen() {
     val ctx = LocalContext.current
     val usb = remember { ctx.getSystemService(Context.USB_SERVICE) as UsbManager }
-    val backupFile = remember { File(ctx.filesDir, "dm32-backup.bin") }
+    val restoreConsent = remember { mutableStateOf(false) }
     var port by remember { mutableStateOf<SerialPort?>(null) }
     val controller = remember {
         val wf = FlashWorkflowState()
         FlasherController(
             wf,
             { Dm32Session(port ?: error("Connect the radio first"), wf) },
-            { backupFile.writeBytes(it) },
-            { if (backupFile.exists()) backupFile.readBytes() else null },
+            { bytes -> persistBackup(ctx.filesDir, bytes) },
         )
     }
     var status by remember { mutableStateOf(controller.status) }
@@ -72,17 +76,21 @@ fun FlasherScreen() {
     var imageName by remember { mutableStateOf("galena-dm32.bin") }
     var busy by remember { mutableStateOf(false) }
     var flashable by remember { mutableStateOf(controller.canFlash) }
+    var benchLines by remember { mutableStateOf(emptyList<String>()) }
+    var benchMarks by remember { mutableStateOf(mapOf<String, ManualMark>()) }
+    val simulatedInput = remember { mutableStateOf("") }
 
     fun work(action: () -> String) {
         if (busy) return
         busy = true; status = "Working. Do not unplug the cable."
         thread {
-            val r = action()
+            val r = try { action() } catch (_: Exception) { "Operation failed. Check the cable and saved backup." }
             android.os.Handler(ctx.mainLooper).post { status = r; flashable = controller.canFlash; busy = false }
         }
     }
 
     fun connect() {
+        restoreConsent.value = false
         val dev = usb.deviceList.values.firstOrNull() ?: run { status = "No USB device found."; return }
         if (usb.hasPermission(dev)) {
             port = runCatching { AndroidUsb.open(usb, dev) }.onFailure { status = it.message ?: "open failed" }.getOrNull()
@@ -118,8 +126,19 @@ fun FlasherScreen() {
                 Modifier.fillMaxWidth(),
             ) { Text("Reconnect in update mode (power on with PTT + SK1)") }
 
-            Text("Step 1: Back up radio flash (mandatory before flashing)", style = MaterialTheme.typography.titleMedium)
-            Button(onClick = { work { controller.backUp() } }, enabled = !busy && port != null, modifier = Modifier.fillMaxWidth()) {
+            Text("Step 1: Back up radio data over USB before flashing", style = MaterialTheme.typography.titleMedium)
+            Button(
+                onClick = {
+                    restoreConsent.value = false
+                    work {
+                        controller.backUp(
+                            storageCheck(freeBytesOf(ctx.filesDir), defaultSpaceBudget()),
+                        )
+                    }
+                },
+                enabled = !busy && port != null,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
                 Text("Back up DM-32 flash")
             }
 
@@ -134,8 +153,92 @@ fun FlasherScreen() {
                 Text("Flash firmware (requires backup)")
             }
 
-            OutlinedButton(onClick = { work { controller.restore() } }, enabled = !busy && port != null, modifier = Modifier.fillMaxWidth()) {
-                Text("Restore saved backup to radio")
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(restoreConsent.value, { restoreConsent.value = it })
+                Text("I consent to restoring this backup to the connected radio")
+            }
+            OutlinedButton(
+                onClick = {
+                    val consent = restoreConsent.value
+                    restoreConsent.value = false
+                    work {
+                        // One load: these same bytes are verified and then restored, never re-read.
+                        val saved = loadBackup(ctx.filesDir)
+                        if (saved == null) {
+                            "No saved backup to restore."
+                        } else {
+                            controller.restore(saved.bytes, checkRestore(saved.record, saved.bytes, consent))
+                        }
+                    }
+                },
+                enabled = !busy && port != null,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("Restore saved radio data")
+            }
+
+            Text("Step 4: Bench checks (safe: no radio commands)", style = MaterialTheme.typography.titleMedium)
+            OutlinedTextField(
+                simulatedInput.value,
+                { simulatedInput.value = it.filter { c -> c.isDigit() }.take(19) },
+                Modifier.fillMaxWidth(),
+                label = { Text("Simulated free bytes (optional, digits only)") },
+                singleLine = true,
+            )
+            OutlinedButton(
+                onClick = {
+                    val saved = try { loadBackup(ctx.filesDir) } catch (_: Exception) {
+                        benchLines = listOf("Backup unreadable or damaged. Restore unavailable.")
+                        return@OutlinedButton
+                    }
+                    benchLines = runSafeDiagnostics(
+                        BenchEnv(
+                            freeBytesOf(ctx.filesDir),
+                            saved?.bytes,
+                            saved?.record,
+                            restoreConsent.value,
+                            simulatedInput.value.toLongOrNull(),
+                        ),
+                    ).lines
+                },
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("Run safe bench diagnostics")
+            }
+            Column(Modifier.semantics { contentDescription = "Bench diagnostics result" }) {
+                benchLines.forEach { Text(it) }
+            }
+            Text("Physical checks (by hand on a spare radio, never by the app)", style = MaterialTheme.typography.titleMedium)
+            physicalChecks.forEach { check ->
+                Text("${check.id}: ${check.title}")
+                Text(check.detail)
+                Text(check.pass)
+                Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
+                    ManualMark.entries.forEach { mark ->
+                        val selectedMark = benchMarks[check.id] ?: ManualMark.UNRUN
+                        OutlinedButton(
+                            onClick = { benchMarks = benchMarks + (check.id to mark) },
+                            enabled = !busy,
+                        ) {
+                            Text((if (selectedMark == mark) "[x] " else "[ ] ") + mark.name)
+                        }
+                    }
+                }
+            }
+            OutlinedButton(
+                onClick = {
+                    val shared = redactBenchShare(
+                        benchLines.joinToString("\n") + "\n" + physicalShare(physicalChecks, benchMarks),
+                    )
+                    val send = Intent(Intent.ACTION_SEND).setType("text/plain")
+                        .putExtra(Intent.EXTRA_TEXT, shared.ifBlank { "Galena bench: no diagnostics run yet." })
+                    ctx.startActivity(Intent.createChooser(send, "Share redacted bench report"))
+                },
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("Share redacted bench report")
             }
         }
     }
