@@ -1,0 +1,8 @@
+"State ID","Rptr ID","Frequency","Input Freq","PL","TSQ","Nearest City","Landmark","County","State","Country","Lat","Long","Precise","Callsign","Use","Operational Status","FM Analog","FM Bandwidth","DMR","DMR Color Code","DMR ID","D-Star","NXDN","APCO P-25","M17","System Fusion","Notes"
+"","1","145.6000","145.0000","71.9","","Cadiz","Sierra (made-up)","","","Spain","36.5300","-6.2900","1","ED7DMA","OPEN","On-air","Yes","12.5 kHz","No","","","No","No","No","No","No","made-up test data"
+"","2","438.4250","430.8250","","","Jerez","Tower (made-up)","","","Spain","36.6850","-6.1300","1","ED7DMB","OPEN","On-air","No","","Yes","1","214000","No","No","No","No","No",""
+"","3","145.6750","145.0750","","","Sevilla","Hill (made-up)","","","Spain","37.3900","-5.9900","1","ED7DMC","OPEN","On-air","No","","No","","","Yes","No","No","No","No",""
+"","4","430.0750","437.6750","88.5","88.5","El Puerto","Roof (made-up)","","","Spain","36.6000","-6.2300","1","ED7DMD","OPEN","On-air","Yes","25 kHz","No","","","No","No","No","No","Yes",""
+"","5","145.7250","145.1250","D023","","Algeciras","(made-up)","","","Spain","36.1300","-5.4500","1","ED7DME","OPEN","Off-air","Yes","12.5 kHz","No","","","No","No","No","No","No",""
+"","6","50.5200","51.1200","","","Malaga","(made-up)","","","Spain","36.7200","-4.4200","1","ED7DMF","OPEN","On-air","Yes","","No","","","No","No","No","No","No",""
+"","7","439.1000","431.5000","","","Huelva","(made-up)","","","Spain","37.2600","-6.9500","1","ED7DMG","OPEN","Unknown","No","","No","","","No","No","No","Yes","No",""

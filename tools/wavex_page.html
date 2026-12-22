@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WaveX DM-32</title>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later. Served by tools/wavex_net.py (the radio on the cable, Network). -->
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+:root{--bg:#000;--card:#1c1c1e;--sep:#2c2c2e;--txt:#f2f2f7;--dim:#8e8e93;--blue:#0a84ff;--green:#30d158;--orange:#ff9f0a;--red:#ff453a;--purple:#bf5af2;--teal:#40c8e0}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.4 -apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+header{position:sticky;top:0;z-index:1000;background:rgba(0,0,0,.92);border-bottom:1px solid var(--sep);display:flex;align-items:center;gap:14px;padding:10px 16px;flex-wrap:wrap}
+header h1{font-size:17px;margin:0;font-weight:600}
+.link{font-size:13px;color:var(--dim)}.link b{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--red);margin-right:6px}
+.link.up b{background:var(--green)}
+nav{display:flex;gap:6px;margin-left:auto}
+nav button{background:var(--card);color:var(--txt);border:0;border-radius:10px;padding:8px 14px;font-size:14px;cursor:pointer;position:relative}
+nav button.on{background:var(--blue)}
+nav .badge{position:absolute;top:-5px;right:-5px;background:var(--red);border-radius:9px;font-size:11px;padding:0 5px;min-width:18px;display:none}
+main{max-width:1200px;margin:0 auto;padding:16px}
+.tab{display:none}.tab.on{display:block}
+.card{background:var(--card);border-radius:16px;padding:16px;margin-bottom:14px}
+.lbl{color:var(--dim);font-size:12px;letter-spacing:.06em;text-transform:uppercase;margin-bottom:6px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px}
+.freq{font-size:44px;font-weight:300;font-variant-numeric:tabular-nums}
+.pill{display:inline-block;border-radius:8px;padding:2px 9px;font-size:13px;margin:6px 6px 0 0;background:var(--sep)}
+.bars{display:flex;gap:3px;margin-top:12px;height:22px;align-items:flex-end}
+.bars i{flex:1;background:var(--sep);border-radius:2px}.bars i.on{background:var(--green)}
+.kp{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+button.k,.btn{background:var(--sep);color:var(--txt);border:0;border-radius:12px;padding:11px;font-size:16px;cursor:pointer}
+.btn{font-size:14px;padding:8px 14px}.btn.blue{background:var(--blue)}.btn.red{background:#5a1d1a}
+button:active{opacity:.7}
+input{background:var(--sep);color:var(--txt);border:0;border-radius:12px;padding:10px;font-size:16px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{color:var(--dim);font-weight:500;text-align:left;font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+th,td{padding:8px 8px;border-bottom:1px solid var(--sep);vertical-align:top}
+td.msg{font-family:Consolas,monospace;word-break:break-word}
+tr.new td{background:rgba(48,209,88,.12)}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+#map{height:62vh;border-radius:12px}
+.st{cursor:pointer}.st:hover td{background:var(--sep)}
+.leaflet-popup-content{font-size:13px}
+#live{width:100%;max-width:660px;aspect-ratio:220/176;background:#111;border-radius:10px;image-rendering:pixelated;display:block}
+.gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+.gal figure{margin:0;background:var(--sep);border-radius:12px;overflow:hidden}
+.gal img{width:100%;display:block;cursor:zoom-in;image-rendering:pixelated}
+.gal figcaption{display:flex;justify-content:space-between;align-items:center;padding:6px 10px;font-size:12px;color:var(--dim)}
+.gal a{color:var(--blue);text-decoration:none;font-size:13px}
+.empty{color:var(--dim);text-align:center;padding:30px}
+#zoom{position:fixed;inset:0;background:rgba(0,0,0,.9);display:none;align-items:center;justify-content:center;z-index:2000;cursor:zoom-out}
+#zoom img{width:min(95vw,880px);image-rendering:pixelated}
+</style>
+</head>
+<body>
+<header>
+  <h1>WaveX DM-32</h1>
+  <span class="link" id="link"><b></b>radio offline</span>
+  <nav>
+    <button data-t="radio" class="on">Radio</button>
+    <button data-t="pocsag">Pager<span class="badge" id="b-pocsag"></span></button>
+    <button data-t="aprs">APRS<span class="badge" id="b-aprs"></span></button>
+    <button data-t="sstv">SSTV<span class="badge" id="b-sstv"></span></button>
+  </nav>
+</header>
+<main>
+
+<section class="tab on" id="t-radio">
+  <div class="grid">
+    <div class="card">
+      <div class="lbl" id="nm">VFO</div>
+      <div class="freq" id="fq">---</div>
+      <span class="pill" style="background:var(--blue)" id="md">-</span><span class="pill" style="background:var(--orange)" id="sq">-</span><span class="pill" id="rx">-</span>
+      <div class="bars" id="bars"></div>
+      <div style="margin-top:12px;color:var(--dim)" id="dbm">-</div>
+      <div class="lbl" style="margin-top:16px">Listen on this computer (FM)</div>
+      <div class="row"><button class="btn blue" id="lis" onclick="listen()">&#128264; Listen</button>
+        <input type="range" id="vol" min="0" max="400" value="100" style="flex:1;padding:0" oninput="setVol()"><span id="volv" style="width:44px;text-align:right">100%</span></div>
+      <div style="margin-top:6px;color:var(--dim);font-size:13px" id="lst">Sound comes through while the squelch is open (FM, AM). While you listen, the radio sends its own status.</div>
+    </div>
+    <div class="card">
+      <div class="lbl">Caller</div><div style="font-size:22px" id="cl">-</div>
+      <div class="lbl" style="margin-top:14px">Radio</div><div id="rd">-</div>
+      <div class="lbl" style="margin-top:14px">Tune (MHz)</div>
+      <div class="row"><input id="mh" inputmode="decimal" style="flex:1" placeholder="145.800"><button class="btn blue" onclick="tune()">OK</button></div>
+      <div style="margin-top:12px"><a href="/radio" target="_blank" style="color:var(--blue)">The radio's own page</a></div>
+    </div>
+    <div class="card"><div class="lbl">Keypad</div><div class="kp" id="kp"></div></div>
+  </div>
+</section>
+
+<section class="tab" id="t-pocsag">
+  <div class="card">
+    <div class="row" style="justify-content:space-between">
+      <div><div class="lbl">Pager history (POCSAG and FLEX)</div><span id="pcount" style="color:var(--dim)"></span></div>
+      <div class="row">
+        <input id="pf" placeholder="Filter (RIC or text)" oninput="drawPages()">
+        <button class="btn" onclick="csv()">Export CSV</button>
+        <button class="btn red" onclick="clearData('pages')">Clear</button>
+      </div>
+    </div>
+    <table style="margin-top:10px"><thead><tr><th>Received</th><th>Radio time</th><th>RIC / capcode</th><th>Func</th><th>Baud</th><th>Message</th></tr></thead>
+    <tbody id="pages"></tbody></table>
+    <div class="empty" id="pempty">No pages yet. Open the Pager app on the radio (P1/P2 picks the channel; 169.650 MHz is a FLEX channel).</div>
+  </div>
+</section>
+
+<section class="tab" id="t-aprs">
+  <div class="card">
+    <div class="row" style="justify-content:space-between;margin-bottom:10px">
+      <div><div class="lbl">APRS stations heard</div><span id="acount" style="color:var(--dim)"></span></div>
+      <div class="row"><button class="btn" onclick="fit()">Show all</button><button class="btn red" onclick="clearData('aprs')">Clear</button></div>
+    </div>
+    <div id="map"></div>
+  </div>
+  <div class="card">
+    <table><thead><tr><th>Callsign</th><th>Last heard</th><th>Position</th><th>Frames</th><th>Comment</th></tr></thead>
+    <tbody id="stations"></tbody></table>
+    <div class="empty" id="aempty">No stations yet. Open the APRS app on the radio.</div>
+  </div>
+</section>
+
+<section class="tab" id="t-sstv">
+  <div class="grid">
+    <div class="card">
+      <div class="lbl">Picture coming in</div>
+      <img id="live" alt="">
+      <div class="row" style="justify-content:space-between;margin-top:10px">
+        <span id="sstat" style="color:var(--dim)">Waiting for a picture (open the SSTV app on the radio)</span>
+        <button class="btn blue" id="savelive" onclick="saveLive()" disabled>Save</button>
+      </div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="lbl">Pictures received <span id="scount"></span></div>
+    <div class="gal" id="gal"></div>
+    <div class="empty" id="sempty">No pictures yet. Each whole picture is also saved as a PNG on this computer.</div>
+  </div>
+</section>
+</main>
+<div id="zoom" onclick="this.style.display='none'"><img id="zimg" alt=""></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+function $(i){return document.getElementById(i)}
+function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+function get(u){return fetch(u,{cache:'no-store'}).then(function(r){return r.json()})}
+function two(n){return(n<10?'0':'')+n}
+
+// ---- tabs (new items counted on the tabs not shown)
+var tab='radio',seen={pocsag:-1,aprs:-1,sstv:-1};
+document.querySelectorAll('nav button').forEach(function(b){b.onclick=function(){
+  tab=b.dataset.t;document.querySelectorAll('nav button').forEach(function(x){x.classList.toggle('on',x===b)});
+  document.querySelectorAll('.tab').forEach(function(x){x.classList.toggle('on',x.id==='t-'+tab)});
+  if(tab==='aprs'&&map)setTimeout(function(){map.invalidateSize();if(!shown&&fitted){shown=true;fit()}},50);
+  badge(tab,0)}});
+function badge(t,n){var e=$('b-'+t);if(tab===t)n=0;e.textContent=n;e.style.display=n?'block':'none'}
+
+// ---- radio
+var K=[['1',2],['2',3],['3',4],['4',5],['5',6],['6',7],['7',8],['8',9],['9',10],['*',11],['0',1],['#',12],['▲',15],['OK',13],['▼',16],['P1',17],['Back',14],['P2',18]];
+K.forEach(function(k){var b=document.createElement('button');b.className='k';b.textContent=k[0];b.onclick=function(){fetch('/api/key?k='+k[1])};$('kp').appendChild(b)});
+for(var i=0;i<12;i++){var e=document.createElement('i');e.style.height=(30+i*6)+'%';$('bars').appendChild(e)}
+function tune(){fetch('/api/tune?mhz='+encodeURIComponent($('mh').value.replace(',','.')))}
+$('mh').addEventListener('keydown',function(e){if(e.key==='Enter')tune()});
+var me=null;
+function status(){get('/api/status').then(function(s){
+  var up=s.link&&s.hz;$('link').className='link'+(up?' up':'');
+  $('link').lastChild.textContent=up?('radio connected · v'+s.ver):(s.link?'link up, waiting for the radio':'radio offline');
+  if(!s.hz)return;
+  $('fq').textContent=(s.hz/1e6).toFixed(4);$('nm').textContent=(s.name||'VFO').toUpperCase();$('md').textContent=s.mode;$('sq').textContent='SQ '+s.sq;
+  $('rx').textContent=s.tx?'TX':s.rx?'RX':'Idle';$('rx').style.background=s.tx?'var(--red)':s.rx?'var(--green)':'var(--sep)';
+  [].forEach.call($('bars').children,function(e,i){e.className=i<s.level?'on':''});
+  $('dbm').textContent=s.dbm+' dBm';
+  $('cl').textContent=s.call||(s.src?('ID '+s.src):'-');
+  $('rd').textContent='Battery '+(s.bat_mv/1000).toFixed(2)+' V ('+s.bat+'%) · '+(s.gps?('GPS '+s.lat.toFixed(5)+', '+s.lon.toFixed(5)):'no GPS fix');
+  me=s.gps?[s.lat,s.lon]:null;drawMe();
+  if(ac)$('lst').textContent=s.listen?(Date.now()-heard<600?'Receiving':'Squelch closed, waiting for a signal'):'Asking the radio for its audio...';
+  if(s.sstv&&s.sstv.busy)$('sstat').textContent='Receiving '+s.sstv.mode+' · '+s.sstv.pct+'%';
+}).catch(function(){$('link').className='link';$('link').lastChild.textContent='bridge stopped'}).then(function(){setTimeout(status,1000)})}
+
+// ---- listening: raw 16-bit PCM at 8 kHz from /api/audio, played with ~0.25 s of margin
+var ac=null,gain=null,rd=null,nt=0,odd=null,heard=0;
+function setVol(){var v=+$('vol').value;$('volv').textContent=v+'%';if(gain)gain.gain.value=v/100}
+function listen(){
+  if(ac){try{rd&&rd.cancel()}catch(e){}ac.close();ac=null;rd=null;$('lis').innerHTML='&#128264; Listen';$('lis').className='btn blue';return}
+  ac=new(window.AudioContext||window.webkitAudioContext)();gain=ac.createGain();setVol();gain.connect(ac.destination);nt=0;odd=null;
+  $('lis').innerHTML='&#9632; Stop';$('lis').className='btn red';
+  fetch('/api/audio',{cache:'no-store'}).then(function(r){rd=r.body.getReader();pull()}).catch(function(){if(ac)listen()})}
+function pull(){if(!rd)return;rd.read().then(function(x){if(x.done||!ac)return;play(x.value);pull()}).catch(function(){})}
+function play(u){
+  if(odd!==null){var m=new Uint8Array(u.length+1);m[0]=odd;m.set(u,1);u=m;odd=null}
+  if(u.length&1){odd=u[u.length-1];u=u.subarray(0,u.length-1)}
+  var n=u.length>>1;if(!n)return;var dv=new DataView(u.buffer,u.byteOffset,u.length);
+  var b=ac.createBuffer(1,n,8000),f=b.getChannelData(0);for(var i=0;i<n;i++)f[i]=dv.getInt16(2*i,true)/32768;
+  var s=ac.createBufferSource();s.buffer=b;s.connect(gain);
+  var t=ac.currentTime;if(nt<t+0.05||nt>t+1.5)nt=t+0.25;s.start(nt);nt+=n/8000;heard=Date.now()}
+
+// ---- POCSAG
+var pages=[],newKeys={};
+function pkey(p){return p.ts+'|'+p.r+'|'+p.t}
+function loadPages(){get('/api/pages').then(function(l){
+  if(seen.pocsag>=0&&l.length>seen.pocsag){l.slice(seen.pocsag).forEach(function(p){newKeys[pkey(p)]=1});badge('pocsag',l.length-seen.pocsag+(+$('b-pocsag').textContent||0))}
+  if(l.length!==pages.length||seen.pocsag<0){pages=l;drawPages()}seen.pocsag=l.length}).catch(function(){}).then(function(){setTimeout(loadPages,3000)})}
+function drawPages(){
+  var f=$('pf').value.toLowerCase(),h='',n=0;
+  for(var i=pages.length-1;i>=0;i--){var p=pages[i];
+    if(f&&(String(p.r).indexOf(f)<0&&String(p.t).toLowerCase().indexOf(f)<0))continue;n++;
+    h+='<tr'+(newKeys[pkey(p)]?' class=new':'')+'><td class=num>'+esc(p.ts)+'</td><td class=num>'+two(p.h)+':'+two(p.m)+'</td><td class=num>'+p.r+'</td><td>'+(p.bd==1600?'FLEX':p.f)+'</td><td class=num>'+p.bd+'</td><td class=msg>'+esc(p.t)+'</td></tr>'}
+  $('pages').innerHTML=h;$('pempty').style.display=n?'none':'block';
+  $('pcount').textContent=pages.length+' page'+(pages.length>1?'s':'')+(f?' · '+n+' shown':'')}
+function csv(){
+  var q=function(s){return'"'+String(s==null?'':s).replace(/"/g,'""')+'"'};
+  var t='Received,Radio time,RIC,Function,Baud,Message\r\n'+pages.map(function(p){return[q(p.ts),q(two(p.h)+':'+two(p.m)),p.r,p.bd==1600?'FLEX':p.f,p.bd,q(p.t)].join(',')}).join('\r\n');
+  var a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+t],{type:'text/csv'}));a.download='pager_'+new Date().toISOString().slice(0,10)+'.csv';a.click()}
+function clearData(w){if(confirm(w==='pages'?'Clear the whole pager history?':'Clear all the APRS stations?'))fetch('/api/clear?what='+w).then(function(){if(w==='pages'){pages=[];seen.pocsag=0;drawPages()}else{sts=[];seen.aprs=0;drawAprs()}})}
+
+// ---- APRS map
+var map=null,layer=null,meMark=null,sts=[],marks={},fitted=false,shown=false;
+if(window.L){map=L.map('map').setView([25,0],2);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'&copy; OpenStreetMap'}).addTo(map);
+  layer=L.layerGroup().addTo(map)}
+else $('map').innerHTML='<div class=empty>The map needs an internet connection (Leaflet and OpenStreetMap).</div>';
+function drawMe(){if(!map)return;if(!me){if(meMark){map.removeLayer(meMark);meMark=null}return}
+  if(!meMark)meMark=L.circleMarker(me,{radius:8,color:'#fff',weight:2,fillColor:'#0a84ff',fillOpacity:1}).bindTooltip('My radio').addTo(map);else meMark.setLatLng(me)}
+function loadAprs(){get('/api/aprs').then(function(l){
+  var tot=l.reduce(function(a,s){return a+(s.k||0)},0);
+  if(seen.aprs>=0&&tot>seen.aprs)badge('aprs',(+$('b-aprs').textContent||0)+1);seen.aprs=tot;
+  sts=l;drawAprs()}).catch(function(){}).then(function(){setTimeout(loadAprs,5000)})}
+function drawAprs(){
+  sts.sort(function(a,b){return a.last<b.last?1:-1});
+  var h='',np=0;
+  if(layer)layer.clearLayers();
+  sts.forEach(function(s){
+    var pos=s.la!=null;if(pos)np++;
+    h+='<tr class=st data-c="'+esc(s.c)+'"><td><b>'+esc(s.c)+'</b></td><td class=num>'+esc(s.last)+'</td><td class=num>'+(pos?s.la.toFixed(4)+', '+s.lo.toFixed(4):'-')+'</td><td>'+(s.k||0)+'</td><td>'+esc(s.t)+'</td></tr>';
+    if(pos&&layer){
+      var pop='<b>'+esc(s.c)+'</b><br>'+esc(s.t)+'<br>'+esc(s.last)+' · '+(s.k||0)+' frame(s)<br>'+s.la.toFixed(5)+', '+s.lo.toFixed(5)+'<br><a target=_blank href="https://aprs.fi/#!call=a%2F'+encodeURIComponent(s.c)+'">aprs.fi</a>';
+      if(s.track&&s.track.length>1)L.polyline(s.track.map(function(p){return[p[0],p[1]]}),{color:'#ff9f0a',weight:2,opacity:.7}).addTo(layer);
+      marks[s.c]=L.circleMarker([s.la,s.lo],{radius:7,color:'#000',weight:1,fillColor:'#30d158',fillOpacity:.95}).bindPopup(pop).bindTooltip(s.c,{permanent:true,direction:'right',offset:[8,0],className:''}).addTo(layer)}});
+  $('stations').innerHTML=h;$('aempty').style.display=sts.length?'none':'block';
+  $('acount').textContent=sts.length+' station'+(sts.length>1?'s':'')+', '+np+' with a position';
+  document.querySelectorAll('#stations tr').forEach(function(r){r.onclick=function(){var m=marks[r.dataset.c];if(m){map.setView(m.getLatLng(),12);m.openPopup();window.scrollTo(0,0)}}});
+  if(!fitted&&np){fitted=true;if(tab==='aprs'){shown=true;map&&map.invalidateSize()}fit()}}
+function fit(){if(!map)return;var b=[];sts.forEach(function(s){if(s.la!=null)b.push([s.la,s.lo])});if(me)b.push(me);
+  if(b.length===1)map.setView(b[0],11);else if(b.length)map.fitBounds(b,{padding:[30,30],maxZoom:13})}
+
+// ---- SSTV
+var sver=-1,simgs='';
+function loadSstv(){get('/api/sstv').then(function(s){
+  if(s.ver!==sver){sver=s.ver;
+    if(s.live.active){$('live').src='/sstv/live.png?v='+s.ver;$('sstat').textContent='Receiving '+(s.live.mode||'SSTV')+' · '+Math.round(s.live.rows*100/176)+'%';$('savelive').disabled=false}
+    else{$('savelive').disabled=!s.images.length;if(s.images.length){$('live').src='/sstv/'+s.images[0];$('sstat').textContent='Last picture: '+label(s.images[0])}}
+    var k=s.images.join(',');
+    if(k!==simgs){if(simgs&&s.images.length)badge('sstv',(+$('b-sstv').textContent||0)+1);simgs=k;
+      $('gal').innerHTML=s.images.map(function(f){return'<figure><img loading=lazy src="/sstv/'+f+'" onclick="zoom(this.src)"><figcaption><span>'+esc(label(f))+'</span><a href="/sstv/'+f+'?dl=1">Save</a></figcaption></figure>'}).join('');
+      $('sempty').style.display=s.images.length?'none':'block';$('scount').textContent=s.total?'('+s.total+')':''}}
+}).catch(function(){}).then(function(){setTimeout(loadSstv,1000)})}
+function label(f){var m=/sstv_(\d{4})(\d\d)(\d\d)_(\d\d)(\d\d)(\d\d)_?([A-Za-z0-9]*)/.exec(f);return m?m[1]+'-'+m[2]+'-'+m[3]+' '+m[4]+':'+m[5]+' '+m[7]:f}
+function saveLive(){var src=$('live').src;if(!src)return;fetch(src).then(function(r){return r.blob()}).then(function(b){var a=document.createElement('a');a.href=URL.createObjectURL(b);
+  var d=new Date();a.download='sstv_'+d.getFullYear()+two(d.getMonth()+1)+two(d.getDate())+'_'+two(d.getHours())+two(d.getMinutes())+two(d.getSeconds())+'.png';a.click()})}
+function zoom(src){$('zimg').src=src;$('zoom').style.display='flex'}
+
+var h0=location.hash.slice(1);document.querySelectorAll('nav button').forEach(function(b){if(b.dataset.t===h0)b.click()});
+status();loadPages();loadAprs();loadSstv();
+</script>
+</body>
+</html>

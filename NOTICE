@@ -1,0 +1,21 @@
+WaveX DM-32, modified copy
+GPL-3.0 (see LICENSE)
+
+This tree is WaveX 1.6 by the WaveX contributors (uv32-wavex/wavex-dm32,
+upstream commit dc3cbfd6aea0165fd82832eecb25aaec95ff37e1), changed on
+2026-12-22 (GPL-3.0 section 5). Every notice and credit of WaveX and of the
+projects it uses is kept.
+
+What was left out: the AMBE voice source, because a US patent on it
+(US 8,359,197) is listed as running until May 2028, and the prebuilt files in
+firmware/, which contain that code compiled. The files are src/ambe.*,
+src/codec.*, src/mbe/mbe2400*, src/mbe/golay.*, tests/dstar_air_test.c and
+firmware/, and the parts of src/conceal.*, src/dstar.c, src/ysf.c,
+src/ysftx.c, src/mbe/mbe_synth.c and tools/flasher-template.html that served
+only that code.
+
+What was changed for it: src/digivoice.h stands in for the code. DMR, NXDN,
+YSF DN, dPMR and D-STAR calls are shown but silent, and PTT is refused in
+those modes. "make VOICE_DIR=folder" builds with voice source of your own.
+The tests check both. README.md and docs/ are WaveX's own text and still
+describe AMBE voice and the files in firmware/, which are not here.

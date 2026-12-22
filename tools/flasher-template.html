@@ -1,0 +1,1134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WaveX DM-32 Installer</title>
+<style>
+  :root { --bg:#000; --card:#1c1c1e; --group:#2c2c2e; --sep:#3a3a3c; --text:#fff; --dim:#8e8e93;
+          --blue:#0a84ff; --green:#30d158; --orange:#ff9f0a; --red:#ff453a; --cyan:#2eb7ff; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:16px/1.5 -apple-system, "Segoe UI", system-ui, sans-serif; }
+  main { max-width:720px; margin:0 auto; padding:28px 18px 60px; }
+  header { display:flex; align-items:center; gap:12px; margin-bottom:6px; }
+  .logo { width:40px; height:40px; border-radius:11px; background:linear-gradient(135deg,var(--cyan),var(--blue)); display:grid; place-items:center; font-weight:800; }
+  h1 { font-size:26px; margin:0; } h2 { font-size:17px; margin:0 0 8px; }
+  .lede { color:var(--dim); margin:0 0 20px; }
+  .card { background:var(--card); border-radius:16px; padding:18px; margin:0 0 14px; }
+  ol { margin:0 0 12px; padding-left:22px; } li { margin:3px 0; }
+  .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+  button { font:inherit; font-weight:600; border:0; border-radius:12px; padding:11px 18px; cursor:pointer; background:var(--blue); color:#fff; }
+  button.alt { background:var(--group); }
+  button:disabled { opacity:.4; cursor:not-allowed; }
+  button:focus-visible, input:focus-visible { outline:3px solid var(--cyan); outline-offset:2px; }
+  label.choice { display:flex; gap:12px; align-items:flex-start; background:var(--group); border-radius:12px; padding:12px; margin:8px 0; cursor:pointer; }
+  label.choice input { margin-top:5px; accent-color:var(--blue); }
+  .betabox { border:2px solid #ff3b30; background:rgba(255,59,48,.14); color:#ffe1de; border-radius:12px; padding:12px 14px; margin:0 0 14px; }
+  .betabox b.t { color:#ff6b61; font-size:1.05em; }
+  .betabox label { display:flex; gap:10px; align-items:flex-start; font-weight:700; color:#fff; margin-top:10px; cursor:pointer; }
+  .betabox input { flex:none; width:20px; height:20px; accent-color:#ff3b30; }
+  label.agree { display:flex; gap:10px; align-items:flex-start; font-weight:600; margin:10px 0 0; }
+  label.agree input { width:20px; height:20px; accent-color:var(--blue); }
+  .small { color:var(--dim); font-size:14px; }
+  .status { margin:12px 0 0; min-height:1.5em; font-weight:600; }
+  .status.ok { color:var(--green); } .status.bad { color:var(--red); }
+  .status.ask { background:var(--group); border-left:4px solid var(--orange); border-radius:10px; padding:10px 12px; }
+  .bar { height:10px; background:var(--group); border-radius:999px; overflow:hidden; margin-top:12px; }
+  .bar > div { height:100%; width:0; background:linear-gradient(90deg,var(--green),var(--cyan)); transition:width .2s; }
+  pre { background:#0b0b0c; border-radius:12px; padding:12px; font:12px/1.45 ui-monospace, Consolas, monospace; max-height:260px; overflow:auto; white-space:pre-wrap; margin:10px 0 0; color:#c7c7cc; }
+  .warn { background:#2b1d10; border-radius:12px; padding:12px 14px; margin:0 0 12px; } .warn b { color:var(--orange); }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(200px,1fr)); gap:8px 12px; }
+  .grid label { display:flex; flex-direction:column; font-size:14px; color:var(--dim); }
+  input, select { font:inherit; background:var(--group); color:var(--text); border:1px solid var(--sep); border-radius:8px; padding:6px 8px; }
+  table { border-collapse:collapse; font-size:13px; } th { color:var(--dim); text-align:left; font-weight:600; padding:4px; position:sticky; top:0; background:var(--card); }
+  .rm { display:grid; grid-template-columns:minmax(240px,300px) 1fr; gap:16px; align-items:start; }
+  @media (max-width:640px) { .rm { grid-template-columns:1fr; } }
+  .phone { background:#000; border:2px solid var(--sep); border-radius:28px; padding:14px; }
+  .phone .face { background:var(--card); border-radius:16px; padding:12px 14px; }
+  .phone .nm { font-weight:700; } .phone .fq { font-size:34px; font-weight:700; letter-spacing:.5px; line-height:1.1; }
+  .phone .fq.tx { color:var(--red); } .pill { display:inline-block; border-radius:999px; padding:2px 10px; font-weight:700; font-size:13px; margin:6px 4px 0 0; }
+  .meter { display:flex; gap:3px; margin:10px 0 2px; } .meter i { flex:1; height:9px; border-radius:3px; background:var(--group); }
+  .phone .who { margin-top:8px; font-weight:600; min-height:1.4em; } .phone .foot { color:var(--dim); font-size:13px; margin-top:6px; }
+  .keys { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; margin-top:12px; }
+  .keys button { padding:9px 0; border-radius:10px; background:var(--group); font-size:15px; }
+  .keys button.ok { background:var(--blue); } .keys button.ptt { background:var(--red); grid-column:span 4; }
+  .msgs { background:#0b0b0c; border-radius:12px; padding:10px; height:180px; overflow:auto; font-size:14px; }
+  .msgs div { margin:4px 0; padding:6px 10px; border-radius:14px; max-width:85%; } .msgs .in { background:var(--group); } .msgs .out { background:var(--blue); margin-left:auto; }
+  td { padding:2px; } td input { width:100%; min-width:64px; padding:4px 6px; } td:first-child { color:var(--dim); padding-right:6px; }
+  #unsupported { display:none; color:var(--red); font-weight:600; }
+</style>
+</head>
+<body>
+<main>
+  <header><div class="logo">W</div><h1>WaveX DM-32 Installer</h1></header>
+  <p class="lede">Installs WaveX on a Baofeng DM-32, or puts Baofeng's own firmware back. It uses the radio's built-in update mode, which is never overwritten, so the radio can always be restored.</p>
+  <div class="card" id="unsupported">This browser can't use serial ports. Open this file in Google Chrome or Microsoft Edge on a desktop PC.</div>
+
+  <div class="card">
+    <h2>1. Choose what to install</h2>
+    <label class="choice"><input type="radio" name="what" value="wavex" checked>
+      <span><b>WaveX __VERSION__</b> <span class="small">(__SIZE__ KB)</span><br>
+      <span class="small">Receive and transmit, tones, scan, scope, apps.__VOICE_PICK__</span></label>
+    <label class="choice"><input type="radio" name="what" value="file">
+      <span><b>A firmware file</b><br><span class="small">Baofeng's own firmware to go back to stock (for example DM32_NRF_049_20251017.bin), or another WaveX build.</span>
+      <br><input type="file" id="file" accept=".bin" style="margin-top:8px"></span></label>
+    <p class="status" id="stFile"></p>
+  </div>
+
+  <div class="card">
+    <h2>2. Before you install</h2>
+    <div class="warn"><b>Back up first.</b> Run <b>dm32-backup.html</b> (in this folder) once with the radio on its normal firmware. It saves your calibration and channels.</div>
+    <ol>
+      <li>Turn the radio <b>off</b>. Plug in the programming cable. Close CHIRP and Baofeng's CPS.</li>
+      <li>Hold <b>PTT</b> and the <b>side key below it (SK1)</b>, and turn the radio on. Keep holding until the green light comes on, then let go. <b>On Linux</b>, keep holding both until you have pressed Connect and install.</li>
+      <li>Use a charged battery. Don't unplug anything while it installs (1 to 2 minutes__VOICE_STEP__).</li>
+    </ol>
+    <div class="how" style="margin:12px 0 10px">
+      <label class="agree" style="margin-bottom:6px"><input type="radio" name="how" value="keys" checked style="flex:none"><span><b>Update mode</b> (PTT + SK1, as above): the usual way.</span></label>
+      <label class="agree"><input type="radio" name="how" value="nokeys" style="flex:none"><span><b>No keys (new, beta):</b> <span style="font-weight:400">leave the radio <b>off</b> with the cable in, click Connect and install, then switch the radio on normally and keep this page in front. The page loads a small installer into the radio's memory through the chip's own boot ROM, as RadioFoundry's installer does, and checks it's a DM-32 before writing anything. Baofeng's bootloader is never written. If it doesn't work with your cable, use update mode.</span></span></label>
+    </div>
+    <label class="agree"><input type="checkbox" id="agree"> I have a backup, and I understand this replaces the radio's firmware. I can restore Baofeng's firmware with this page at any time.</label>
+  </div>
+
+  <div class="card">
+    <h2>3. Install</h2>
+    <div class="betabox" id="betaBox" role="note">
+      <b class="t">WaveX is still being worked on.</b> It's community firmware, not Baofeng's, and it still has bugs: some features are unfinished, and things can change from one release to the next. Back up first. You can always go back to Baofeng's firmware with this page.
+      <label><input type="checkbox" id="betaOk"> I understand WaveX is beta software that still has bugs and is being worked on, and I install it at my own risk.</label>
+    </div>
+    <div class="row">
+      <button id="btnGo" disabled>Connect and install</button>
+      <button id="btnSim" class="alt">Practice without a radio</button>
+    </div>
+    <div class="bar"><div id="fill"></div></div>
+    <p class="status" id="st" role="status"></p>
+  </div>
+
+  <div class="card" id="pc">
+    <h2>WaveX PC link: settings, channels, keys, boot screen</h2>
+    <p class="small">For a radio already running WaveX: turn it on normally (not update mode), plug in the programming cable, Settings &gt; Scan &amp; more &gt; Cable = <b>PC link</b> (or KISS TNC). Then Connect. The radio answers while it runs; nothing is installed.</p>
+    <div class="row"><button id="pcConnect">Connect to WaveX</button><button id="pcRead" class="alt" disabled>Read from radio</button><button id="pcWrite" class="alt" disabled>Write to radio</button></div>
+    <p class="status" id="pcSt"></p>
+    <div id="pcBody" style="display:none">
+      <h2 style="margin-top:14px">Remote</h2>
+      <p class="small">The radio on your screen, live over the cable: what it is on, who is talking (callsign when the ID database is loaded), its keys, a frequency and texts.</p>
+      <div class="rm">
+        <div class="phone"><div class="face">
+          <div class="nm" id="rmName">--</div><div class="fq" id="rmFreq">---.----</div>
+          <div><span class="pill" id="rmMode" style="background:var(--green)">FM</span><span class="pill" id="rmSq" style="background:var(--orange)">SQ</span><span class="pill" id="rmState" style="background:var(--group)">idle</span></div>
+          <div class="meter" id="rmMeter"></div>
+          <div class="who" id="rmWho"></div>
+          <div class="foot" id="rmFoot"></div>
+        </div>
+        <div class="keys" id="rmKeys"></div></div>
+        <div>
+          <div class="row"><label class="small" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="rmLive" checked> Live</label>
+            <input id="rmF" placeholder="146.520" style="width:110px"><button id="rmGo" class="alt">Tune</button></div>
+          <h2 style="margin-top:12px">Texts</h2>
+          <div class="msgs" id="rmMsgs"></div>
+          <div class="row" style="margin-top:8px"><input id="rmT" maxlength="50" placeholder="Type a text" style="flex:1"><button id="rmSend">Send</button></div>
+          <p class="small">For logging and rig-control programs, set the radio's Cable to <b>CAT</b>: it answers Kenwood TS-2000 commands (hamlib model 2014, 115200 baud) for frequency, mode, S-meter and PTT. This page then can't connect until Cable is back on PC link.</p>
+        </div>
+      </div>
+      <h2 style="margin-top:18px">You</h2>
+      <div class="grid">
+        <label>Callsign <input id="f_call" maxlength="9"></label>
+        <label>APRS SSID <input id="f_ssid" type="number" min="0" max="15"></label>
+        <label>DMR ID <input id="f_dmr" type="number" min="0" max="16777215"></label>
+        <label>NXDN ID <input id="f_nxid" type="number" min="0" max="65519"></label>
+        <label>NXDN talk group <input id="f_nxtg" type="number" min="0" max="65519"></label>
+        <label>NXDN RAN <input id="f_ran" type="number" min="0" max="63"></label>
+        <label>Cable port <select id="f_port"><option value="0">PC link</option><option value="1">Hotspot (MMDVM)</option><option value="2">KISS TNC (APRS / iGate)</option><option value="3">CAT (hamlib TS-2000)</option><option value="4">NMEA out (GPS)</option><option value="5">Network (10.73.0.1)</option></select></label>
+      </div>
+      <h2 style="margin-top:14px">DMR privacy</h2>
+      <div class="grid">
+        <label>Type <select id="f_ptype"><option value="0">Off</option><option value="1">Moto Basic (1-255)</option><option value="2">Basic 16-bit (0-65535)</option><option value="3">Moto Enhanced / ARC4 (10 hex)</option><option value="4">AES-128 (32 hex)</option><option value="5">AES-256 (64 hex)</option></select></label>
+        <label>Basic key <input id="f_bkey" type="number" min="0" max="65535"></label>
+        <label>Key ID <input id="f_kid" type="number" min="0" max="255"></label>
+        <label>Encrypt my TX <select id="f_ptx"><option value="0">No (receive only)</option><option value="1">Yes</option></select></label>
+      </div>
+      <label class="small" style="display:block;margin-top:8px">Key (hex) <input id="f_key" type="password" autocomplete="off" style="width:100%" placeholder="leave blank to keep the key in the radio"></label>
+      <h2 style="margin-top:14px">Trunking plans (receive) and roaming</h2>
+      <p class="small">Only needed for systems that don't send their channel frequencies. DMR Tier III: MS receive = base + (LPCN - first) x spacing + offset. NXDN Type-C: base + channel x spacing.</p>
+      <div class="grid">
+        <label>DMR Tier III base MHz <input id="f_t3b"></label>
+        <label>First LPCN <input id="f_t3f" type="number" min="0" max="4094"></label>
+        <label>Spacing <select id="f_t3s"><option value="0">5 kHz</option><option value="1">6.25 kHz</option><option value="2">10 kHz</option><option value="3">12.5 kHz</option><option value="4">15 kHz</option><option value="5">20 kHz</option><option value="6">25 kHz</option><option value="7">30 kHz</option></select></label>
+        <label>RX offset kHz <input id="f_t3o" type="number"></label>
+        <label>NXDN Type-C base MHz <input id="f_nxb"></label>
+        <label>NXDN spacing Hz <input id="f_nxs" type="number" min="0" max="65535"></label>
+        <label>M17 CAN <input id="f_can" type="number" min="0" max="15"></label>
+        <label>D-STAR TX polarity <select id="f_dsinv"><option value="0">Normal</option><option value="1">Inverted (if other radios can't hear you)</option></select></label>
+        <label>DMR roaming <select id="f_roam"><option value="0">Off</option><option value="1">On (repeaters in the zone)</option></select></label>
+      </div>
+      <h2 style="margin-top:14px">My channels (the Memories zone)</h2>
+      <div style="overflow:auto;max-height:360px"><table id="memT"><thead><tr><th>#</th><th>Name</th><th>RX MHz</th><th>TX MHz</th><th>RX tone</th><th>TX tone</th><th>Wide</th></tr></thead><tbody></tbody></table></div>
+      <p class="small">Tones: blank, a CTCSS like 100.0, or a DCS like D023N / D023I. Clear the RX frequency to delete a channel. Write sends everything; then turn the radio off and on.</p>
+      <div class="row"><button id="pcSave" class="alt">Save to file</button><button id="pcLoad" class="alt">Load file</button><button id="pcPin" class="alt">Clear the power-on PIN</button><input type="file" id="pcFile" accept=".json" style="display:none"></div>
+
+      <h2 style="margin-top:18px">Boot screen</h2>
+      <p class="small">A picture shown for 1.5 s at power-on, 240 x 320. Any image: it is fitted and cropped.</p>
+      <div class="row"><input type="file" id="bootFile" accept="image/*"><canvas id="bootC" width="240" height="320" style="border-radius:10px;background:#111;width:120px;height:160px"></canvas></div>
+      <div class="row" style="margin-top:8px"><button id="bootWrite" class="alt" disabled>Write boot screen</button><button id="bootClear" class="alt">Remove boot screen</button></div>
+      <div class="bar"><div id="bootFill"></div></div>
+
+      <h2 style="margin-top:18px">DMR ID database (callsigns and names)</h2>
+      <p class="small">Shows the caller's callsign and name instead of a number. Download <b>user.csv</b> from radioid.net (Database &gt; Download), choose it here, pick which countries to keep, then write. Your own contact list works too, alone or with user.csv (choose both files together): any CSV with an ID column and a name, alias or callsign column, such as the contacts Baofeng's CPS exports. Your own names are always kept and win over RadioID's. The whole world takes about 12 minutes over the cable; one country is much quicker. Writes only WaveX's own area of the radio's flash.</p>
+      <div class="row"><input type="file" id="idFile" accept=".csv,text/csv" multiple><label>Keep <select id="idKeep"><option value="us">United States</option><option value="usca">United States and Canada</option><option value="na">North America</option><option value="all">Every country</option></select></label></div>
+      <p class="small" id="idInfo">No file chosen.</p>
+      <div class="row" style="margin-top:8px"><button id="idWrite" class="alt" disabled>Write ID database</button><button id="idClear" class="alt">Remove ID database</button></div>
+      <div class="bar"><div id="idFill"></div></div>
+
+      <h2 style="margin-top:18px">iGate (KISS TNC mode)</h2>
+      <p class="small">With Cable port = KISS TNC the radio sends every APRS packet it hears on the APRS frequency (Settings &gt; Zones &amp; region) to the PC. Any iGate program that takes a serial KISS TNC works (APRSIS32, YAAC, Xastir) - that is the dependable way. Or use this page: it lists the packets and can pass them to APRS-IS with your callsign and passcode (HTTP, sent blind: the browser can't read APRS-IS's answer).</p>
+      <div class="grid"><label>Passcode <input id="ig_pass" type="number"></label><label>Upload to APRS-IS <select id="ig_up"><option value="0">No, just list</option><option value="1">Yes</option></select></label></div>
+      <div class="row" style="margin-top:8px"><button id="igStart" class="alt">Start listening</button></div>
+      <pre id="igLog"></pre>
+
+      <h2 style="margin-top:18px">Network (the radio on your computer's network)</h2>
+      <p class="small">Cable port = Network makes the radio a tiny IP device on the cable (PPP at 115200). Your computer connects to it and gets 10.73.0.2; the radio is <b>10.73.0.1</b>. Then:</p>
+      <ul class="small">
+        <li><b>http://10.73.0.1</b> in any browser: a phone-style live page (frequency, mode, signal, caller with callsign, battery, GPS), a keypad and a tune box.</li>
+        <li><b>http://10.73.0.1/status.json</b>: the same for your own scripts and dashboards.</li>
+        <li><b>rigctld on port 4532</b>: in gpredict, WSJT-X, CQRLOG and other hamlib programs pick "Hamlib NET rigctl" at 10.73.0.1:4532 (frequency, mode, S-meter, PTT).</li>
+        <li><b>ping 10.73.0.1</b> to check the link.</li>
+      </ul>
+      <p class="small">Connect on Linux: <code>sudo pppd /dev/ttyUSB0 115200 noauth local nodetach 10.73.0.2:10.73.0.1</code>. On a Mac: the same with the cable's <code>/dev/cu.usbserial-*</code> port (or any PPP dial-up tool). Close this page first (one program on the port). It is a link between the radio and your computer only: nothing is routed to the internet and nothing goes over the air.</p>
+
+      <h2 style="margin-top:18px">Hotspot</h2>
+      <p class="small">Cable port = Hotspot makes the radio an MMDVM modem for MMDVMHost, Pi-Star or WPSD on the PC / Pi the cable goes to: DMR only, simplex (Duplex=0), timeslot 2, UARTSpeed=115200, same RX and TX frequency. Close this page first (one program on the port). The radio shows the calls; voice is passed through, so no codec is needed.</p>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>If something goes wrong</h2>
+    <p class="small">Nothing is lost: put the radio in update mode again (step 2) and install again, or install Baofeng's file. Save the log (it says what happened).</p>
+    <div class="row"><button id="btnLog" class="alt">Save log</button></div>
+    <pre id="log"></pre>
+  </div>
+</main>
+<script>
+"use strict";
+// WaveX DM-32 Installer. Speaks the Baofeng update loader's protocol (PTT + SK1 at power-on, 115200 8N1):
+//   52 -> 06; 4D 00 00 00 01 -> 4D 01 09; 06 -> "BFUV32-V2"; 45 00 00 00 00 -> 06; 31 -> 43;
+//   01 -> 43; 00 FF + 128-byte header (name, 0, size) + CRC16 -> 06 43 (after erasing, up to 15 s);
+//   per 1 KB block: 02 -> 43, then n, FF-n, 1024 bytes, CRC16 -> 06; finally 04 (the radio restarts).
+// It writes only the application area: the loader itself is never touched.
+const WAVEX = { version: "__VERSION__", b64: "__B64__", sha256: "__SHA__" };
+const BAUD = 115200, BLOCK = 1024, MAX_APP = 0xF4000;
+
+const $ = id => document.getElementById(id);
+const lines = [];
+function log(s) { const l = new Date().toISOString().slice(11, 23) + "  " + s; lines.push(l); $("log").textContent += l + "\n"; $("log").scrollTop = 1e9; }
+function status(t, c) { $("st").textContent = t; $("st").className = "status " + (c || ""); }
+const hex = (b, n = 24) => Array.from(b.slice(0, n), x => x.toString(16).padStart(2, "0")).join(" ");
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+function crc16(b) { let c = 0; for (const x of b) { c ^= x << 8; for (let i = 0; i < 8; i++) c = c & 0x8000 ? ((c << 1) ^ 0x1021) & 0xFFFF : (c << 1) & 0xFFFF; } return c; }
+async function sha256(b) { return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", b)), x => x.toString(16).padStart(2, "0")).join(""); }
+
+class Link {
+  constructor(port) { this.port = port; this.q = []; this.w = null; this.rx = 0; this.errs = 0; this.lastErr = null; this.closing = false; }
+  async open() {
+    try { await this.port.open({ baudRate: BAUD }); } catch (e) { if (!(e && (e.name === "InvalidStateError" || e.name === "NetworkError"))) throw e; try { await this.port.close(); } catch (x) { throw e; } await this.port.open({ baudRate: BAUD }); }	// still open from this page's earlier connection: closed and opened afresh	// as the UV-32 pages do: the 64 KB buffer asked for before made some Windows CH340 drivers refuse to open the port
+    this.wr = this.port.writable.getWriter();
+    // a break, framing or overrun error (a radio restarting, a glitch on the line) ends a reader, not the port: read
+    // on with a new one while the port has a readable side (it has none once the cable is unplugged)
+    this.pump = (async () => {
+      let empty = 0;
+      while (!this.closing && this.port.readable) {
+        try { this.r = this.port.readable.getReader(); } catch (e) { this.err = e; break; }
+        let got = false;
+        try { for (;;) { const { value, done } = await this.r.read(); if (done) break; if (value && value.length) { got = true; for (let i = 0; i < value.length; i++) this.q.push(value[i]); this.rx += value.length; if (this.w) this.w(); } } }
+        catch (e) { if (!this.closing) { this.errs++; this.lastErr = e; if (e && e.name === "NetworkError") { this.err = e; } } got = true; }
+        finally { try { this.r.releaseLock(); } catch (e) {} }
+        if (this.closing || this.err) break;
+        if (!got && ++empty > 3) { this.err = new Error("the port stopped reading"); break; }
+        await new Promise(r => setTimeout(r, 5));
+      }
+      if (!this.closing && !this.err) this.err = new Error("the port closed");
+    })();
+  }
+  // every byte written is counted until it has left (close waits for it), and a write the adapter never takes ends
+  // after 5 s instead of holding the page (as RadioFoundry learned: a cable closed with data still going out, or
+  // left with a stalled write, stopped sending anything until it was unplugged)
+  async write(b) { this.outUntil = Math.max(Date.now(), this.outUntil || 0) + Math.ceil(b.length * 10000 / BAUD);
+    let t; const late = new Promise(r => { t = setTimeout(() => r("late"), 5000 + Math.ceil(b.length * 10000 / BAUD)); });
+    const w = this.wr.write(b); w.catch(() => {});
+    try { if (await Promise.race([w, late]) === "late") { this.fault = true; try { await this.wr.abort(); } catch (e) {} throw new Error("the cable took no data for 5 s: unplug it from the computer and plug it back in"); } } finally { clearTimeout(t); } }
+  drop() { this.q.length = 0; }
+  async read(n, ms) {
+    const t0 = performance.now();
+    while (this.q.length < n && performance.now() - t0 < ms) { if (this.err) throw this.err; await new Promise(r => { this.w = r; setTimeout(r, 10); }); this.w = null; }
+    return Uint8Array.from(this.q.splice(0, Math.min(n, this.q.length)));
+  }
+  // what was written leaves first (+150 ms for the adapter's own FIFO, at most 3 s): a port closed with data still going
+  // out can stop a USB-serial cable sending at all until it is unplugged. Not after a stalled write: nothing leaves then
+  async close() { this.closing = true;
+    const wait = Math.min((this.outUntil || 0) + 150 - Date.now(), 3000); if (!this.fault && wait > 0) await sleep(wait);
+    try { await this.r.cancel(); } catch (e) {} try { await Promise.race([this.pump, sleep(2000)]); } catch (e) {}
+    try { this.r.releaseLock(); } catch (e) {}
+    // a writer with anything pending can't be released, and a port with a locked side can't close: it then stayed
+    // open in this tab, and Windows refused every later open until the tab was closed. Abort drops what is pending
+    try { this.wr.releaseLock(); } catch (e) { try { await this.wr.abort(); } catch (x) {} try { this.wr.releaseLock(); } catch (x) {} }
+    for (let i = 0; i < 5; i++) { try { await this.port.close(); break; } catch (e) { if (e && e.name === "InvalidStateError" && !this.port.readable) break; try { if (this.port.readable && this.port.readable.locked === false) await this.port.readable.cancel(); } catch (x) {} try { if (this.port.writable && !this.port.writable.locked) await this.port.writable.abort(); } catch (x) {} await sleep(200); } } }
+}
+// The port is picked from Chrome's own full list on every Connect, exactly as the UV-32 pages do (requestPort with no
+// filter, then open at 115200). The 1.1.2 test pages reused "the one cable this page already has permission for"
+// without asking and narrowed the list to cable chips: on a PC where that wasn't the radio's cable (another serial
+// device, or an old entry for the same cable) the port couldn't be opened, every try went to the same one and there
+// was no way to pick another, while the same PC and cable worked with the UV-32 pages throughout
+async function pickPort() { try { return await navigator.serial.requestPort(); } catch (e) { if (e && e.name === "NotFoundError") { const x = new Error("No port picked."); x.name = "NotFoundError"; throw x; } throw e; } }
+// the computer couldn't open the port: say why it usually is
+function openHelp(e) {
+  const n = e && e.name;
+  if (n === "NetworkError") return "Windows wouldn't open that port: another program has it open. Quit RGB lighting software (SignalRGB holds serial ports for itself), CHIRP, the Baofeng software and 3D printer software such as Cura, and close other WaveX pages that are connected. Then unplug the cable from the computer, plug it back in and press Connect again. If the list showed more than one port, try the other one. On Linux: add yourself to the dialout group and stop ModemManager.";
+  if (n === "InvalidStateError") return "That port is already open in this page: reload the page and try again.";
+  return String(e && e.message || e);
+}
+// The port is open only while the radio is being talked to, as the UV-32 pages do: opened for a command, closed
+// 1.5 s after the last one (the Live view keeps it open while its tab is in front). A port left open for the life of
+// the page stayed held after an unplug, a radio restart or another tab, and then Windows wouldn't open it again
+class LazyLink {
+  constructor(port) { this.port = port; this.link = null; this.t = null; this.dead = false; }
+  get q() { return this.link ? this.link.q : []; }
+  get rx() { return this.link ? this.link.rx : 0; }
+  get errs() { return this.link ? this.link.errs : 0; }
+  get lastErr() { return this.link ? this.link.lastErr : null; }
+  get err() { return null; }
+  drop() { if (this.link) this.link.drop(); }
+  write(b) { return this.link.write(b); }
+  async ensure() {
+    clearTimeout(this.t);
+    if (this.dead) throw new Error("Connect to the radio first");
+    if (this.link && !this.link.err) return;
+    if (this.link) { const l = this.link; this.link = null; try { await l.close(); } catch (e) {} }
+    // Windows refuses the port while anything else has it open, even for a moment (another tab, a program that
+    // looks at serial ports now and then): ask other WaveX tabs to let go and try for about 4 s before giving up
+    let l, last;
+    for (let i = 0; i < 8; i++) {
+      l = new Link(this.port);
+      try { await l.open(); last = null; break; } catch (e) {
+        last = e; if (!(e && e.name === "NetworkError")) break;
+        // any port this tab opened before and never got closed (Windows counts it as in use): closed now
+        try { for (const p of await navigator.serial.getPorts()) if (p.readable || p.writable) { try { if (p.readable && !p.readable.locked) await p.readable.cancel(); } catch (x) {} try { await p.close(); } catch (x) {} } } catch (x) {}
+        if (i === 0 && pcBC) pcBC.postMessage("release");
+        await sleep(500);
+      }
+    }
+    if (last) throw new Error(openHelp(last));
+    this.link = l; await sleep(30);
+  }
+  idle() { clearTimeout(this.t); this.t = setTimeout(() => { pcLock = pcLock.then(() => this.shut()); }, 1500); }
+  async shut() { clearTimeout(this.t); if (!this.link) return; const l = this.link; this.link = null; try { await l.close(); } catch (e) {} }
+  async close() { this.dead = true; await this.shut(); }
+}
+
+class SimLink {	// a pretend loader for the practice run
+  constructor() { this.out = []; this.st = 0; this.got = 0; }
+  async open() {} async close() {} drop() { this.out.length = 0; }
+  async write(b) {
+    if (this.blk !== undefined) { this.blk += b.length; if (this.blk >= this.need) { this.blk = undefined; this.out.push(...(this.need === 132 ? [6, 0x43] : [6])); } return; }
+    const c = b[0];
+    if (b.length === 1 && c === 0x52) this.out.push(6);
+    else if (c === 0x4D) this.out.push(0x4D, 1, 9);
+    else if (b.length === 1 && c === 0x06) this.out.push(...new TextEncoder().encode("BFUV32-V2"));
+    else if (c === 0x45) this.out.push(6);
+    else if (b.length === 1 && (c === 0x31 || c === 0x01 || c === 0x02)) { this.out.push(0x43); if (c === 0x01) { this.blk = 0; this.need = 132; } if (c === 0x02) { this.blk = 0; this.need = 1028; } }
+    else if (b.length === 1 && c === 0x04) this.out.push(6);
+  }
+  async read(n, ms) { await sleep(this.need === 132 && this.out[1] === 0x43 ? 300 : 3); return Uint8Array.from(this.out.splice(0, n)); }
+}
+
+async function expect(link, send, want, ms, what) {
+  link.drop();
+  if (send) await link.write(Uint8Array.from(send));
+  const r = await link.read(want.length, ms);
+  log(what + " -> " + (r.length ? hex(r) : "(no answer)"));
+  for (let i = 0; i < want.length; i++) if (r[i] !== want[i]) return false;
+  return true;
+}
+
+// The update mode's hello (0x52 -> 06). The loader answers it once per power-on, so nothing else may be taken for its
+// answer: a byte some cables make when the port opens (00 from an FTDI cable on macOS, GitHub #28), or what the radio
+// sent before (its boot ROM's greeting at power-on, still in the cable's buffer). The line settles 0.4 s and is flushed
+// first, and any byte that isn't 06 is skipped while the answer is awaited
+async function hello(link) {
+  await sleep(400); link.drop();
+  await link.write(Uint8Array.of(0x52));
+  const t0 = performance.now(), seen = [];
+  while (performance.now() - t0 < 1500) {
+    const r = await link.read(1, 1500 - (performance.now() - t0));
+    if (!r.length) break;
+    if (r[0] === 0x06) { log("hello -> " + (seen.length ? hex(Uint8Array.from(seen)) + " (skipped), " : "") + "06"); return true; }
+    seen.push(r[0]);
+  }
+  log("hello -> " + (seen.length ? hex(Uint8Array.from(seen)) : "(no answer)"));
+  return false;
+}
+
+async function install(link, img, name) {
+  status("Looking for the radio in update mode…");
+  if (!await hello(link)) throw new Error("NO_LOADER");
+  if (!await expect(link, [0x4D, 0, 0, 0, 1], [0x4D, 1, 9], 1500, "mode")) throw new Error("LOADER_ODD");
+  const model = await (async () => { link.drop(); await link.write(Uint8Array.of(0x06)); const r = await link.read(9, 1500); log("model -> " + new TextDecoder().decode(r)); return new TextDecoder().decode(r); })();
+  if (model !== "BFUV32-V2") throw new Error("NOT_DM32");
+  if (!await expect(link, [0x45, 0, 0, 0, 0], [0x06], 1500, "start")) throw new Error("LOADER_ODD");
+  if (!await expect(link, [0x31], [0x43], 2000, "ready")) throw new Error("LOADER_ODD");
+  if (!await expect(link, [0x01], [0x43], 2000, "header")) throw new Error("LOADER_ODD");
+  // The header block: file name, 0, size in decimal; the loader erases the application area now
+  const h = new Uint8Array(128); const meta = new TextEncoder().encode(name + "\0" + img.length);
+  h.set(meta.slice(0, 128));
+  const c = crc16(h);
+  status("Erasing the old firmware (up to 15 seconds)…", "ask");
+  link.drop();
+  await link.write(Uint8Array.from([0x00, 0xFF, ...h, c >> 8, c & 255]));
+  const er = await link.read(2, 20000);
+  log("erase -> " + hex(er));
+  if (er[0] !== 0x06) throw new Error("ERASE_FAILED");
+  const n = Math.ceil(img.length / BLOCK);
+  status("Installing… don't unplug the cable.", "ask");
+  for (let k = 0; k < n; k++) {
+    const blk = new Uint8Array(BLOCK); blk.set(img.subarray(k * BLOCK, (k + 1) * BLOCK));
+    const num = (k + 1) & 0xFF, crc = crc16(blk);
+    let ok = false;
+    for (let t = 1; t <= 3 && !ok; t++) {
+      if (!await expect(link, [0x02], [0x43], 3000, "block " + (k + 1) + " ready")) throw new Error("WRITE_FAILED");
+      link.drop();
+      await link.write(Uint8Array.from([num, 0xFF - num, ...blk, crc >> 8, crc & 255]));
+      const a = await link.read(1, 5000);
+      ok = a[0] === 0x06;
+      if (!ok) log("block " + (k + 1) + " try " + t + " -> " + hex(a));
+    }
+    if (!ok) throw new Error("WRITE_FAILED");
+    $("fill").style.width = ((k + 1) / n * 100).toFixed(1) + "%";
+  }
+  link.drop();
+  await link.write(Uint8Array.of(0x04));
+  log("done, " + n + " blocks; the radio restarts");
+}
+
+let fileImg = null, fileName = "";
+$("file").onchange = async () => {
+  const f = $("file").files[0]; fileImg = null;
+  if (!f) return;
+  let b = new Uint8Array(await f.arrayBuffer());
+  const tag = new TextDecoder().decode(b.slice(0, 9));
+  if (tag === "BFUV32-V2") b = b.slice(0x100);		// a Baofeng file: the image starts at 0x100
+  // 1.1.3: the memory backup (dm32-backup.html: 1.25 MB quick or 16 MB full) is not firmware: say what it is and what to do
+  if (b.length === 0x140000 || b.length === 0x1000000 || /dm32-backup/i.test(f.name)) { $("stFile").innerHTML = "That's your <b>memory backup</b> (calibration and channels), not firmware, so it can't be installed here. To go back to stock, pick <b>Baofeng's own firmware file</b> here (01.049, or 01.050 on newer radios). Then, with Baofeng's firmware running, put your channels back with <b>Restore</b> in dm32-backup.html (or wavexradio.com/dm32/backup)."; $("stFile").className = "status bad"; return; }
+  if (b.length < 4096 || b.length > MAX_APP) { $("stFile").textContent = "That file doesn't look like DM-32 firmware."; $("stFile").className = "status bad"; return; }
+  fileImg = b; fileName = f.name;
+  document.querySelector('input[value=file]').checked = true;
+  $("stFile").textContent = f.name + ": " + Math.round(b.length / 1024) + " KB" + (tag === "BFUV32-V2" ? " (Baofeng file format)" : "") + ", sha256 " + (await sha256(b)).slice(0, 16) + "…";
+  $("stFile").className = "status ok";
+};
+
+__VOICE_CARVE__// ---- 1.2 (beta): installing without the keys, through the chip's serial boot ROM, as RadioFoundry's installer does.
+// The radio is switched on with the cable in: its boot ROM greets the PC for a moment, takes a small loader into RAM
+// and starts it, and the loader writes the program flash's application area (0xC000 up), every 4 KB sector checked by
+// its CRC-32. The Baofeng bootloader below 0xC000 is never written (refused here before anything is sent), and the
+// boot ROM is inside the chip, so a radio can always be loaded again, with the keys or without. The loader is
+// RadioFoundry's universal stub (stub/), and this code is ported from RadioFoundry's web flasher
+// (site/static/js/flasher/stub.js), https://github.com/RadioFoundry/RadioFoundry, under its license:
+//
+// MIT License
+//
+// Copyright (c) 2026 The RadioFoundry Authors (see AUTHORS)
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+const NoKeys = (() => {
+  const SECTOR = 4096, PAGE = 256, WINDOW = 16, ROM_BLOCK = 256;
+  const OK = 0x05, BADSUM = 0x0A, SPITIMEOUT = 0x0C, NOWEL = 0x0F, WRITE_VERSION = 7;
+  const SSI_PROG = 0x04000000, QUAD_ENABLE = 0x1100005C, LCSFC_BAUDR = 0x11000030, SYS_SOFT_RSTN = 0x11000000, TIMER2_VALUE = 0x14000018;
+  const WDT_LOCK = 0x14010000, WDT_EN = 0x14010010, WDT_KEY = 0x5ADA7200;
+  const ROM_HELLO = [0x02, 0x24, 0x00, 0x03], ROM_ACK = [0x02, 0x05, 0x00, 0x03], ROM_REPLY = [0x02, 0x14, 0x00, 0x03], ROM_NAK = [0x02, 0x0A, 0x00, 0x03];
+  const ROM_REPEAT = 30, ROM_REPEAT_AFTER = 150, SIGN_OFF_QUIET = 30, BURST_GAP = 15, GROUP_QUIET = 300, GARBLED_MIN = 2, GARBLED_APART = [25, 300];
+  const APP_START = 0xC000, APP_END = 0x100000, LOAD = 0x10000, SRAM = [0x10000, 0x58000];
+  const BOARD = { id: 1, latch: 255, key: 255, led: { red: 33, green: 32 }, nand: false };	// the DM-32 (RadioFoundry boards/dm32)
+  const MODEL = "BFUV32-V2";
+  const STUB_SHA = "eae5b98615d67ba465061c84a5fb209a902333dc700671ce4ca69a05eb4aaee9";
+  const STUB_B64 = "gMAgcBEQAMAgZADgAgBQEE/EhwBvENxbQD8UDK4QTmFfbN85AwwAMCVYRGUCCAAEG21PbACUALEDJAMhAy0gPfoPBhAAeAAAAAEAgA4AAwAAAAMAaB4DAMAAAwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABVQ0ZHAgBAAAAAAAAAAAAAADZuAQA2bgEEAAAA/wAAAP8AAAAAAAAAIQAAACAAAAAAAAAAAAAAAAAAAwCQfAMAKxDCsQAwSxBrEMhkBAgAsgMi/AcJEEoQahDIZAQIALIDIvwHj28A4J0IAASAAAMAaB4DAJBsAwDDWsNakGwDAJB8AwCM6o8Ag2xs2AAgo+kRAGzYASAPMSPcMCAD2DAgQGhPOUNkLNwAIAAxI9wwIALpIQB7AySTYUrEYEPEIIBs2AAgI+kFAAcgAOQPMIDlDxBgxiNQDysMZwwMAcQjgMhkCgjKYGQxxHwoWoRgyGQCCAAwPHhtWvcHAAAfMwxkEAgA6z8AEAgi6hAUgOUfIAEz8HAB6QwAIJLEbGCyPHgi6gIU9Aci6hEU8Qcgks5sxGj1B9EUA23/4+L/HzMMZQ4IBOs/AA4IIuoQFATkHyABMyGSwHDEbGGykRQi6gIU9gci6hEU8wegM3VDBpMCbDx4AADVFANtw20o6gEU0xKxEnMSyNwAIGjcBSAAM2jcACBDlZBsaxIi6RIAIuoDFAWSIOQBIAHpAwBBsyLqBBQFkiDkASAB6QMAQbNhkyWTQeQBIALpBgBgkwPk/yCVFGiVA+tfABYIHzLIZBsIA+s/ABsIIuoQFBSSI+QfIAEyIsQhQEBodxEB6RMAQLMAMkGzBOkjAAAvJ+m9/wAwACjfByLqAhTpByLqERTmB0CTAunx/6AyVUIGkgJsQOwBAAGTAOnn/2WVgmDMYMhk4g8Hlf/jXf/eBwDgdAebBwAAfBBhkx+TIMQgVDx4eRBhk4PlewAs2AAgQeQCIALp/P8Aszx40BT/4wf/AOkGAHIQZJMDxCCAkBRuEGGTQ5Mi7IAAI7MgkwGTCEBDs0PYMCAAxOBVYeT/IAxsBEBi5A8gDGAA6QYAZBBkkwPEIIA8eFQeAwCAAAMAAHLaWiLdqlVoHgMAaANhkwPkEwB7IyCQQeRAIALp/f8gk0HkASAi6fj/PHjRFP/jx/4A6R4AA23/4+r/dANhkwPkEwBDkyLsgAAjs4TEYVUgsyxMIbNC5IAwJOQPICPcMCBDsyCQQeQBICLpAwCRFECT+QeAM3NDwmQAMkKwJAjgM2tDYLAHM0GwJbBmsGewRpBi5P8gRzsGCEeQYuT/IEc7FAwBM4AyU0KCZBEITxNisgAzZrBnsGuwc7BksAEzYrAAMDx4BzPeBwgz7Qci6goUgmTvC0UTY7LsB0MTYpJoQwOSDGw8eNIUYeQCIENtB20D6QYAC2wAMf/jnf5k5AEgA+kEAAEzZLWSFMNsC2xB5AEgAukEAAAyRLNh5AIgA+kHANAUATH/44b+kBQ8eNAUgOUnAAPqUMNDxANJ7NkAIK/lAiAN6REAOLAD6lDDQ8QDSazZACAt5AggAekMAHiQYKIAMAYEACsj6er/ADAAKJAUACsj6e//+gfTFIAzc0PCZHkRGAhikyzqARSN6jgA4OVfAKzdACCN6jYA/zSs3QUgDeoAAKzdACAnICLpBgALbJMUY5PpB4xkD2+CxUAMDeoAADZnEAgN6lDDTcQNScCQpuQFIEQ9DAiBxS0ARmcPCLJg5AeP3AAgreUAAOsHreUAEC3p7v8AMAAo2wev2AAgoKEAIewHAAB3EAGTPHgAANEUmBBjlAPpBABTEGGyB5QA618ABAgBMf/jIP5olAPrXwARCB8yyGQlCAPrPwAlCCLqEBQD5B8gADMBKyGSw3DEaGGyJpQB6RUAgDATQP/jCf8KBFQeAwAActpaIt2qVYAAAwADbCaUIOoKFP/j+v6RFCLqAhTfByLqERTcBwAA0hS4M3VDADIAKkKzWrOIM3VDADJXs44RBDJMs2OUA+kEAEwRYbIHlADrXwAECAEx/+PU/WiUA+tfABEIHzLIZEAIA+s/AEAIIuoQFAPkHyAAMwErIZLDcMRoYbKIM3VDSZQtk4pshGhNszsQIuoBFBIwILI5ECWyADGjWSCyq7MukwLqHPwixwJJQcRCIOAxNkGEbE6zATH/46D9oDN1QwQyR7MFMqWzgDBHsyaUE0D/45j+JpQg6goU/+OT/pIUIuoCFMQHIuoRFMEHgAADAFQeAwAActpaIt2qVXhJYKBwSWGgaElioCOgPHhBgGCASEKMbGKAcEMDgMhsGEAMbAJ4PHiEYIZkjeq0AAIIPHjQFGCBgMRMSA1s4OUPIO3RgAgBb2RL8WwAIYzEQEiGZIPlDyCN0YMIDWzsC5AUAAAh5AMww2xAYAAwAChOZAIIPHhAkwhoAyP6BwAAgNkDIDJ7INw4AChLgN0NICDcOQBPsGDcOgBpsCDkMwCA5ToAADKh2QAAACEGZ7RgiHT6C0uwADJKsAPpBQAEM2CwPHgFM/0H0BT/4zP9UgMhkmRZxGDAYGCyATNispAU0RR2A5gDCpNLk2WTRLRBS0W0Q0tBtPoyQkJDxCOAADFmtAO0/+P8/AAxBJT/4/j8/+MQ/Qe0ADMAKAC0YrSRFNYUIRQPbQ7ZCCBDbYdty20u2QkgEGL/4yH+AzK4YCCEF2z/4z/+AOkKABdsn2xbbP/jJv4MMAEUlhQAJBJm7gsJ6QkAp2z/MRds/+Mr/iDp7v8XbJ9sW2z/4xL+BTDsB9gUJRQPbwMbDeoTAKPdAAAMxk1Io90BAAnqCgAMxe1VDMUsSDRveGKD3QEQDOoBAIndAAAM6gAAjt0BIAzqBACO3QAgg23HbQtu/+Or/wNtCupQw0rECkkL6gIARTwkCGnYAACj5AEgJekjAEPkMCBC6yAANAwu5Q8AAzOjbF9sG2xp3AAg/+O5/QsyuGAp2AAAG2z/49b9AOkcAKNsX2wbbP/jvf0MNBNsBRSYFC7dASBu3QAgdRGjbF9sG2z/43H/SusBAANt7w9K5QAQxwcAJUQ9KeUAANkL5wcNNOUH2BQiFC7ZCyBu2QwgTtkNIENtILjLbQ9upGL/43/9ADTmYlBmFwiI0CEARHQHMrhgF2wAJP/jlv2SZoNtAwwA6fL/F2yfbCCY/+N6/RtsAhSYFIvQLABwdOoHAADUFCEUA21HbYttz23/41j9AzK4YAUxE2z/43b9IOkaAF9sATITbP/jlf1AOADEBwUTbJtsV2z/41X9H2wBFJQUAB4DAHAeAwCAAAMAQB4DAAE37wfVFCEUj21msGmYZLAAM2GwADMAK2KwBTNssAEzYLBm5AQg55gO2QggA21LbTCwRbDnsADdCCAD6REAaMVDSJ9sJuQEMBds/+MV/0U4BAwMtAYzYLQBFJUUn2xbbBds/+MF/QMyuGADMRds/+Mj/QDpCgCfbFtsF2z/4wr9DDNstOgHAzK4YAjG4VYXbP/jEv0g6fH/AzIIxeFVuGAXbP/jCf1DbCDp5/8DMrhgF2z/4wH9IOng/88H1RSUA//jsvsolAHpWQCk2QogaZTN5AEg5NkGIEuUDOoAAOTkLwAI6gEAqVil6QcADOkYAEu0abQUBAAjTGRVDCbpUwAM6QMAS7RptG3kAiAD6TUAgDN3QwApwGAptGu0NBNJlEHQQwCIYEhgzHShgQDF5lUDlADrXwAOCEPr/wA7DNhkQ2Rk2C0gxmQFDCTcLSD/4zX7BJQA618ADghF6/8ALAxYZUNkZNguIMZkBQwk3C4g/+Mk+5UUaLRnlG1Yg+kiAETYLCBi5AFAZNwsIGKUA+kIAGCUbViD6RIAADNitGWUDgQAM2fQTAQxdzx/sGAjb5sHATHHBwEx1gdhlMBgZ7RsEkCTYuQBIAPpBwBk2CwgA+kDAP8zouQCIAXpqf+k2CwgBeml//81ogcAANgUJBQPbW6Yj25vmM9uADNiuGG4ATNguHwRQ22HbcttLtkNIP/jov4g6UEACOoPADhi42yfbFtsF2z/48X+IOk2AEjYAABi5AIgA+kzAAQzYLhO3QIgLt0BINNsn2xbbBds/+OD/iDpIgD/4+f6aBFDboWT+jNiQ2TEJIAsfeNsn2xbbBds/+Of/iDpEAD/4yH/SNgAAGLkASAD6Q0A/+PN+iDFgwAMZesPDDAEFJgUDzD9BwUw+wfTFENtAjAHbf/jNvsXbP/jM/sExeBV/+Mv+xB0/+Ms+84QADBbbJNsY1gAKspkFwj/4yL7AzD/4x/7ADVSZRUIkxQAAHAeAwDgHgMAZB4DAEIeAwCAAAMALB8DAIHZAAAwYAB0ACHiBwCG/+MF+2Xk/yBD6/8AAwj/49D+ACUAJt4HAADYFCEUYJBDOwNtsJC/DAM7BwhBOyQMQjuFDAEUmBREO/0LgDMB6RsCY0NKlITZCSBMxIEATGQjxCAMb5TIYGHELQAAME5nYOgNAoRga5QIZ8Bga7RKtOIPBTMoBAHpKQCAM2JDgDZBlMVGimGMZSaUw8QgDGHkBCAD6R0AQusACBkIR5Qh5AQwBZT/42/7aJQmlGtLACNHlCHkBDAFlP/jV/1FOAcMDLQGM2C0twcgM9oHIZSbbFRgBZT/44/7w20A6QoAR5QmlAWU/+NP+wwzbLTrBwTZASAFxSAAW2wYYv/jqPxilAjr/w/AaGK0BN0BIJQPR5QmlAWU/+M3+wAzQpQAK8pkCghgA5dsY7QCMd9sE2z/45z8gQdjtOG0AjPFBwHpLwCAM2NDgDfBlOVHx8SIAAxmA8UgDDhdA5SjbP/jWvygYQPq/w+MZQO0wbRlCySUAmwDtAHpFgAD6gcQsbRMYXYD9LRztAAzerR5tHi0d7R2tHW0e7SytAMzlgdAM9QH32yXbMUHAekWAAzqgAAsxCxIDeoAAGTkQwBRlK3lABABk4zlABByZyqTBwhEOTQLFwQM6ggA7gdCORwMAjkOCCHpTwAAMUA2COr/AwAp49kJIOBnNwgBMU4EQzn7DHeUA+vvDzQJAeoHEFCUhGABMY8HI9kDICSTKeUEEAjqAADj2QggL8QmAFhmDAjixSoA55Pq0CcAwtAmANx1mHWeZWQM49kFIH5gDjZYZOPZCCAj2QYgD+UDEOnkAABgCPA2YAQj2QIg7+QAAAAu6bPp1UEEJum+/0frAASkC70HI5MP6gwAfGQGCOPZBCALKcRnBAgDMSqzlgfixScA4tEhAMGHRHTIRoRtIocwQVhsw4fYRoRtPRFYfDZJ4pNEYFxgAdkAEEjr///h3QAQGgwCxSkAAtEnACnYAQDcdShBXGzp2AIA8EfEbSnYAwA4QVxsWmQHCAQxKLMD3QcgAjHLBy/kAAAks14HCOUAAEjrIADv5QAA490IIIQLVAfEQZh1CuoPAChmSMVADKhtINUmAA42WGQNCNxYADch5Q4QAC8J6/4ARQjhXgAnJt0AAGPZBSAixCkAbGLgxCoAYsUmAC7dACDrbi7ZACCmZTYII9kEIGPZByBuYkHVKQDcWUBgXGAj2Qcg5JPmYehP4aEOMQRmASYVCDhYADbv5RIQCAQKZ1TxNCMDALF5N54DbAAuD+v+ABoIwVkAJuHdAAAkk+PZCCB8YMazJLMlsxUH4KYp5f4QACa1BybZAAAr3QAAACZr5QAAwAfAoe/l/hAAIeAHI5Pj2QUgfmAOOeaTKAjEQZh14NQmAA42WGTn5QAAEQjgxSYAD+oAAOHkDhDv5QAQB+v+ABYIBsSPAO/lAADgpiPZBSDkWiLFJgDgxSgA5GGeZQwIfGAmswQxJAfwNtoH5t0AAP4vACbkBybZAAAo3QAAACYI5QAA7AeAM2VDl2wAMV0GYUMA6Of949kAADxgAHQAIwDo7f0AANEUA21glAQrATsCCJEUATETbP/jv/3/4wf7/+OF/PMH0xRDbQdtATb/46b4AOkGABds/+On+JMUBOkKAGCUBCvYZAUIADETbP/jpP3/42z87AcAANMUngL/42b8/+MY+MTYxAxDbQbpGgBk2DIjbViD6RUABNgzI//j0PgAM2TcxAz/45X4ZNg1Iw5kAMQDBWTc0Ayk3DYjkxRk2NAMA+n9/ybp+/9k2DYjTmFk2Dcj1GTzDwTYNSP/47D4xNzQDOwHAADYFC4U/+Pc+f/juPp8A1sDymBruAAw/+Pf90I4/AsA6lDDYMQASf/j1/cDbQDqUMNgxABJ/+PQ98NtAOpQw2DEAEn/48n3Q20A6lDDYMQASf/jwvcDbgDqUMNgxABJ/+O79+TEIyTUbOBswGyD6dT/QzjRC0486EfUbQQIR+sKEDAMgTNjQ8xlNggAMQ4w/+Pd/MEHAOpQw2DEAEkkuEO4/+Oa94DpuP/AdEOYTGFUdSSYDOoJAALpEwBwZhAIatwAACnlAABK5QAAACHmZeMLIHZiZRIMADEKMNoHYKHyBwEyi+pQAAA1iupPAG9sV26vbe0HADL2B0E8UghDM2CmNzNhplMzYqZUM2OmVTNkpkIzZaYHM4USZqYEM2emCDNopmKUWEtJplBLSqZIS0umbKb/42n4eEhtpnBIbqZoSG+mZNgwABCmcaY1EWTYNAAXEXKm/+Oi+SuYFhH/4575dBEPbQ5bNBH/45j5MxEeXP/jlPkyEQTkCwD/44/5bxEvEVARTGQECACTgmRyDE5gDRH/44P5KzUFNADoTQJIPFwISesPAGDo/QSbEAOUAOtfAAQIADH/49P2AIYA618AADMDtGTcLSAECE9s/+Pk9gSUAOtfAAQIADH/48H2AYYA618AADMEtGTcLiAECE9s/+PS9nUQQoYVEECz/+NW+QW0FBD/41L5AbQTEP/jTvkGtIwEcB4DAGgeAwAAAAMALB8DACYsAwCAAAMAPx8DAEMfAwCQbAMAkGwDAJB8AwDDWsNaUx8DAGQeAwAvHwMAMx8DADcfAwD/44T5Z1wMO2DooARCEGLQgwgMeMwdAwADI4kHRj9g6JUEpYaoRWSG1GxoQ6hNTG1VdQXrCARg6IkEGQL/4wr5oMQjJEPkAyAC6R0AADNMZXgLQFsAI0CCS9wAAGvlAAD3B2BaAyJgkyhLa9wAACvcAQAwS3hLK9wCAGvcAwBr5QMASGXvD10HBDPMZWDoXgQPA//j3/gDL+DEIyRD5AMgIukbAGvYBQAr2AYAMEFoQ8RsK9gEAALELQDEbAMiK9gHADhByGXEbG3cACBr5QMA6g8ANTYHADNMWAAjzGUr2AQAIKJr5QAA+A/0B1Q/YOgtBBgT/+Ou+ANtFxP/46r4Q20WE//jpvjDbRUT/+Oi+ANuFBP/4574w2yjbBdsX2zRe3hIYKZwSGGmaEhipgOmBDUHBwkzzGVg6AgEBtkHAAjFKEhmhuBsaEMIxUhIDG4hdmjkCQDeZGDo+AOphqhFaIbUbGhDqE1MbVV1BesIBGDo7AMm2QUACetfAGDo5gMUEv/jZ/jEhqdsW2zDbQrqAAD/4xP3KGYdCEU8DAwMNKdsW2wfbP/jG/dFPBgNADUMNBUFDRor2AoAH2z/4yL3DDMA6QMAD21K5QAAa+UAAOMHRTzlC5dsPhEfbP/jOPcg6d//3gdGP2DosAMZEf/jMfglhmSGKEHEbGhDKElMbEV0/+Oh9mYHSD9GCBER/+Mh+P/jNfZDbQDpmAOSEWTYxAwj6ZMD/+M19mTYNSME3DMjI+kEAATcNSMHEf/jCvh4TWCmcE0EMcNtBNw3I2GmBTBoTWKmo6b/48z6/+NA9v/jiPUcYATcMiMXbP/jSPYBM2TcxAz/4w32ZNg1Iw5kAMQDBWTc0Az/43T1dhAD3DYjAOiV/QAwvQdzEAAyQ9zEDBgHTD9g6FEDEBD/49L3a4ZoQ0qGjGxIQmhLoOT/L8hsA26NdiXpQQMK6UADEAQsHwMAMB8DADQfAwA4HwMAPB8DAHAeAwAyHwMAA2xKxCNI6GAD6wgEZbhg6CgDZYYD618AZLhg6CIDHAL/46L35IZn5AQgA7gD6W8AZ+QEMGi4gDNkQwnqAACnuGm4KeUAEGjFQ0hquGcDADZmuNdtAC5qmNxgRJgomAOY/+M6+EU4A20hCEmYJpgDmP/jePYA6QMADDREmCiYA5j/4zj2KZgGmP/jmPeAaf/jx/f/40X5QT8JDGaYRTxj5P8HZrgBN9gPDDRaZikMgDJFQj8TJ2z/42P3Amx4SGvcAABwSFpma9wBAGhIa9wCAMNka9wEAGeYACOMZgvcAwBnuBAIRTwI5f8Pa+UEAKwPV2wQdP/jCPr/4xL5UAcNE94HRTz2C6WY9AdEmF9s/+Pf9Q0aAzEDmP/j/vUA6RIADDRlmOxgCeqAAAjqAABmuCnEKUgI5QAQRTwcDAw0VgQNGgjG4VYDmP/j5vUg6er/DRoIxeFVA5j/4971IOni/w0aYHQDmP/j1/Ug6dv/BTTZBwA2l24ALm0SasQtAKdsd2wDmK7dByD/4+z1IOk3AK7ZByBnbDds/+MQ90rl/wCAaf/jPff/47v4SusAEOULGmYmDIAyRUI9ESNs/+Pg9gJseEhr3AAAcEhr3AEAGmZoSGvcAgDDZGvcBAAL3AMAZphr5QQA7mSoC0SYX2wDmP/jgPVFPGcKhwcMNNoHDRHhBwEzzGVg6CsCoYYF6yAAiRFg6CUCYkUBI85lYOggAkTkLwAk5G8AADDLbUBlEQxghmq0ADNptP/jJvQF6R0AYI9GlMh8DGALtKi0AOjN/WvYAgCr2QMAaEP0bGCqa9gEAGCha9gFAGGhACBr5QMAASIBIdwH12znB1A/8AluhgM77QlDOz0I/+O09UNtixAGEP/jafYFtAkQ/+Nl9miGZ7Rphmi0DgQsHwMAMCwDAApnVPFwHgMAgAADADAfAwADbGqGarRrhmu0bIZstG2GbbRvhgS0o7QD6QMAZrRoAgAyADEFMEPcNSND3NAM/+ML+f/jf/T/44H1/+Od9k8GUAJi0IUIxAeHxSMoSjunCRMC/+Mp9qDk/y9m2QUAA24l6Z4BC+tfAJsJRtkEAArrAwCWCS7lMwAcAv/jFfYgM2ncAAAIxuNWadwBAGS44XRISwjFIUiEbGW4A+q4C0ncARBrbGK4objnbKC4r2wDuP/jbvgAMw3qgAAAKwNtF28txC1IZrhFPLQKSj9bCK9sa2wDmP/jnPQDM2ncAABkmGncAQBlmEhLCMUoSKBsSdwBECdu12wzMrhgKNgAAAOYZLj/46n0ZJgM6gwAIOlmANNtACNEO2MMRT8I5QAA7A8MN69sa2wDmP/jhPRFP2Doa/2AMgAwRUI0EwAo/+PA9QJseEhgpnBIYaZoSGKmA6YfbQQ1bgZuE2zEIgB3bAtsjt0JIK7dCCBHuP/jx/VmmMJkR5iu2QggjtkJIAcIjOX/AEzrABDoC6MHAjOIxSEAadwAAAAzadwDABBJZDMoSQncAQAp3AIAA5iu3QEgYrhAuOdsr2xrbI7dCCCu3Qcg/+Pm9wNt/+PL9Y7ZCCCM5f8ArtkHIHgH822cB0U/oQuAMkVCKRIDmP/jXPQg6Zr/mQdMP9QIAxL/41b14OT/LwNtJtkKAIjqPQAn6ckACenHAGWGA+tfAGO4wQhrhgE7ZLi9CAjkuwD/4z71ZIZnuGSYYrhjmINsBrhguDQRZ5gI5N8Mgbj/46/2COTfDP/jdfpk5P8PZbifbYbkASAAJmbkASBtX0sRQ+VwIIhicDKQfKBgItg4I0Y5CAgAMQLYEA3/4+H3AOgr/VhmdQgB6jAgTGhkmGK4ZZhhuBwQY5hguEBgZ5hGmCts/+N99mttcDPQfOBgaLhj2UEj/+NQ9VdsAjD/40r6a+UGAFdsBTD/40T6C8XgVVds/+M/+ix0V2z/4zv6aJhXbAPYDA3/4zX6V2wDMBAEcB4DAEQeAwAyHwMALB8DAGBMAwAwLAMAUCsDAANs/+Mh+nFfY+VwIGERzGLfbAvYNABXbGi4/+MV+miYACNHO2vlAAD1C3AzDH0gYWTkAw3fbmi4hOQbDWiYQJOsZBIMWGYECCts/+Pt+f/jffZlmFhmY+T/D2W4dQ8A6LX8X22cB0CUV2xi0SAAAHT/4+r5S+T/IELr/wADCP/j5fRr5QAA2wcANQs0AOhI/VArAwCUFAMAABUDAGQVAwCsFQMAXhYDABwXAwDAHQMAFhwDAGYZAwCAFgMAEhcDAN4ZAwBsGgMAAAAAAGQQtx3IIG47rDDZJpBB3Hb0UWtrWGGyTTxxBVAgg7jtRJMP8Oij1taMs2HLsMJkm9TS04Z44gqgHPK9vQ/ABgAAAAAAAAADFAAABBQAAAAA/////wAAAxQBAAAAAQAAAAMAAAA=";
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const concat = (...p) => { let n = 0; for (const x of p) n += x.length; const o = new Uint8Array(n); let k = 0; for (const x of p) { o.set(x, k); k += x.length; } return o; };
+  const be32 = n => new Uint8Array([(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255]);
+  const le32 = n => new Uint8Array([n & 255, (n >>> 8) & 255, (n >>> 16) & 255, (n >>> 24) & 255]);
+  const be16 = n => new Uint8Array([(n >> 8) & 255, n & 255]);
+  const u32le = (b, o) => (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)) >>> 0;
+  const u32be = (b, o) => ((b[o] << 24) | (b[o + 1] << 16) | (b[o + 2] << 8) | b[o + 3]) >>> 0;
+  const sum8 = b => b.reduce((a, x) => (a + x) & 0xFF, 0);
+  const hexb = b => Array.from(b, x => x.toString(16).padStart(2, "0")).join(" ");
+  const isBlank = b => b.every(x => x === 0xFF);
+  let crcT = null;
+  const crc32 = b => { if (!crcT) { crcT = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; crcT[n] = c >>> 0; } }
+    let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = crcT[(c ^ b[i]) & 0xFF] ^ (c >>> 8); return (~c) >>> 0; };
+  const find = (buf, pat) => { outer: for (let i = 0; i + pat.length <= buf.length; i++) { for (let k = 0; k < pat.length; k++) if (buf[i + k] !== pat[k]) continue outer; return i; } return -1; };
+  const romCmd = (op, payload = new Uint8Array(0)) => concat(new Uint8Array([0x02, op, sum8(payload), 0x03]), payload);
+  // what the ROM sends when it stops waiting is the address it starts (00 10 00 03: Baofeng's bootloader), on a 256-byte boundary
+  const signOffAt = (b, i) => b[i] === 0x00 && b[i + 3] === 0x03 && (b[i + 1] | b[i + 2]) !== 0;
+  const romSignOffs = b => { let n = 0; for (let i = 0; i + 4 <= b.length; i++) n += signOffAt(b, i) ? 1 : 0; return n; };
+  const gaveUp = (b, sent = null) => romSignOffs(b) > (sent ? romSignOffs(sent) : 0);
+  class NkError extends Error { constructor(m, code = null) { super(m); this.code = code; } }
+  let image = null;
+  async function stubImage() {
+    if (image) return image;
+    const b = Uint8Array.from(atob(STUB_B64), c => c.charCodeAt(0));
+    if (typeof crypto !== "undefined" && crypto.subtle) {
+      const d = new Uint8Array(await crypto.subtle.digest("SHA-256", b));
+      if (Array.from(d, x => x.toString(16).padStart(2, "0")).join("") !== STUB_SHA) throw new NkError("the loader in this page is damaged");
+    }
+    const run = u32le(b, 0xB8), end = u32le(b, 0xBC);
+    if (String.fromCharCode(...b.subarray(0x80, 0x84)) !== "UCFG" || !(SRAM[0] <= run && run + b.length <= end && end <= SRAM[1])) throw new NkError("the loader's layout is wrong");
+    if (LOAD < run + b.length && run < LOAD + b.length) throw new NkError("the loader would overlap itself");
+    return (image = b);
+  }
+  class Stub {
+    constructor(s, log) { this.s = s; this.log = log || (() => {}); this.retries = 6; this.echo = false; this.v6 = null; this.sectorOp = false; this.configured = false; }
+    async readExact(n, timeout) { const until = Date.now() + timeout; while (this.s.buf.length < n && Date.now() < until) await sleep(1); return this.s.take(Math.min(n, this.s.buf.length)); }
+    // resolves once the boot ROM greets (the radio switched on); repeat: send the answer that often all along (slow cables)
+    async waitForRom(timeout, { signal, repeat = 0 } = {}) {
+      const until = Date.now() + timeout;
+      this.s.clear();
+      let sending = Promise.resolve(), next = 0, heard = 0, failed = null, tail = null, had = 0, bursts = [], seen = [];
+      try {
+        while (Date.now() < until) {
+          if (signal && signal.aborted) throw new NkError("stopped", "stopped");
+          if (repeat && Date.now() >= next) { next = Date.now() + repeat; sending = sending.then(() => this.s.write(new Uint8Array(ROM_REPLY))).catch(e => { failed = failed || e; }); }
+          if (failed) throw failed;
+          const b = this.s.buf, now = Date.now();
+          if (b.length > had) {
+            const last = bursts[bursts.length - 1];
+            if (last && now - last.end < BURST_GAP) { last.n += b.length - had; last.end = now; } else bursts.push({ at: now, end: now, n: b.length - had });
+            seen.push(...b.subarray(had));
+          }
+          had = b.length;
+          if (!heard && bursts.length && now - bursts[bursts.length - 1].end >= GROUP_QUIET) {
+            const [one, two] = bursts;
+            if (bursts.length === 2 && one.n >= GARBLED_MIN && two.n >= GARBLED_MIN && two.at - one.at >= GARBLED_APART[0] && two.at - one.at <= GARBLED_APART[1]) {
+              this.log("two frames that are not the boot ROM's greeting: " + hexb(Uint8Array.from(seen.slice(0, 16)))); this.s.take(b.length);
+              throw new NkError("the radio's boot ROM greeted, but the cable read its bytes wrong", "rom-garbled");
+            }
+            bursts = []; seen = [];
+          }
+          const at = find(b, ROM_HELLO);
+          if (at >= 0) { this.s.take(at + ROM_HELLO.length); if (!repeat) return { answered: false }; heard = Date.now(); continue; }
+          if (repeat && (find(b, ROM_NAK) >= 0 || (heard && !gaveUp(b) && Date.now() - heard >= ROM_REPEAT_AFTER))) { this.s.take(b.length); return { answered: true }; }
+          if (heard && gaveUp(b)) { this.log("after the boot ROM greeting: " + hexb(b.subarray(0, 16))); this.s.take(b.length); throw new NkError("the radio's boot ROM greeted, but no answer reached it", "rom-deaf"); }
+          if (b.length >= 4 && signOffAt(b, b.length - 4)) {
+            if (!tail || tail.n !== b.length) tail = { n: b.length, at: Date.now() };
+            else if (Date.now() - tail.at >= SIGN_OFF_QUIET) { this.s.take(b.length); throw new NkError("the radio started its firmware: the boot ROM's greeting didn't come through", "rom-booted"); }
+          } else tail = null;
+          if (b.length > 64 && !tail) this.s.take(b.length - 3);
+          had = this.s.buf.length;
+          await sleep(1);
+        }
+      } finally { await sending; }
+      throw new NkError("the radio wasn't switched on, or its boot ROM didn't answer", "rom-none");
+    }
+    async romAck(sent, timeout) {
+      const until = Date.now() + timeout;
+      for (;;) {
+        const b = this.s.buf, n = Math.min(b.length, sent.length);
+        let echo = n > 0; for (let k = 0; k < n && echo; k++) echo = b[k] === sent[k];
+        if (echo && b.length >= sent.length && !(b.length >= 4 && ROM_ACK.every((x, k) => b[k] === x))) { this.s.take(sent.length); if (!this.echo) this.log("the cable echoes what the page sends; the echo is ignored"); this.echo = true; continue; }
+        const ends = pat => b.length >= 4 && pat.every((x, k) => b[b.length - 4 + k] === x);
+        if (ends(ROM_ACK) && !(echo && b.length < sent.length)) { this.s.take(b.length); return { ok: true }; }
+        if (!echo && gaveUp(b, sent)) return { ok: false, late: true, got: this.s.take(Math.min(16, b.length)) };
+        if (!echo && ends(ROM_NAK)) return { ok: false, got: this.s.take(Math.min(16, b.length)) };
+        if (Date.now() >= until) return { ok: false, got: this.s.take(Math.min(16, b.length)) };
+        await sleep(1);
+      }
+    }
+    async loadThroughRom(img, load, progress = () => {}, { answered = false } = {}) {
+      const hello = new Uint8Array(ROM_REPLY);
+      if (!answered) await this.s.write(hello);
+      await sleep(50);
+      let reply = this.s.take(this.s.buf.length);
+      for (let quiet = 0, until = Date.now() + 1500; answered && quiet < 100 && Date.now() < until; quiet += 10) { await sleep(10); if (this.s.buf.length) { reply = concat(reply, this.s.take(this.s.buf.length)); quiet = -10; } }
+      if (gaveUp(reply)) { this.log("after the boot ROM greeting: " + hexb(reply.subarray(0, 16))); throw new NkError("the radio's boot ROM stopped waiting before the answer reached it", "rom-late"); }
+      if (find(reply, hello) >= 0) { this.echo = true; this.log("the cable echoes what the page sends; the echo is ignored"); }
+      const padded = new Uint8Array(Math.ceil(img.length / ROM_BLOCK) * ROM_BLOCK).fill(0xFF); padded.set(img);
+      const blocks = padded.length / ROM_BLOCK;
+      this.log("boot ROM answered; loading the " + padded.length + "-byte loader (" + blocks + " blocks)");
+      for (let i = 0; i < blocks; i++) {
+        const payload = concat(be32(load + i * ROM_BLOCK), new Uint8Array([0, 0, 0, 0x40]), padded.subarray(i * ROM_BLOCK, (i + 1) * ROM_BLOCK));
+        let ok = false, got = null;
+        for (let attempt = 0; attempt < 3 && !ok; attempt++) {
+          this.s.clear(); const frame = romCmd(0x18, payload); await this.s.write(frame);
+          const r = await this.romAck(frame, 1000); ok = r.ok; got = r.got;
+          if (!ok && r.late) throw new NkError("the radio's boot ROM stopped waiting", "rom-late");
+          if (!ok) this.log("loader block " + i + " not acknowledged (" + (got && got.length ? hexb(got) : "nothing") + "), again");
+        }
+        if (!ok) throw new NkError("the boot ROM didn't take the loader (block " + i + ")", "rom-block");
+        progress(i + 1, blocks);
+      }
+      this.s.clear(); const go = romCmd(0x1B, be32(load)); await this.s.write(go);
+      const r = await this.romAck(go, 1000);
+      if (!r.ok) throw new NkError("the boot ROM didn't start the loader", "rom-block");
+      await this.helloWithin(3000, "the loader started but doesn't answer");
+    }
+    // stub frames: 02 op len(2) chk 03 payload -> 02 status len(2) chk 03 payload
+    async request(op, payload = new Uint8Array(0), { retries = this.retries, timeout = 1000 } = {}) {
+      const frame = concat(new Uint8Array([0x02, op, payload.length >> 8, payload.length & 0xFF, sum8(payload), 0x03]), payload);
+      let why = "";
+      for (let attempt = 0; attempt <= retries; attempt++) {
+        this.s.clear(); await this.s.write(frame);
+        const hdr = await this.readExact(6, timeout);
+        if (hdr.length !== 6 || hdr[0] !== 0x02 || hdr[5] !== 0x03) why = "no or malformed reply";
+        else {
+          const n = (hdr[2] << 8) | hdr[3], body = await this.readExact(n, 500 + n * 0.2);
+          if (body.length !== n) why = "short reply";
+          else if (sum8(body) !== hdr[4]) why = "reply checksum";
+          else if (hdr[1] === OK) return body;
+          else if (hdr[1] === BADSUM) why = "the radio saw a bad checksum";
+          else throw Object.assign(new NkError("loader op 0x" + op.toString(16) + " refused: status 0x" + hdr[1].toString(16)), { status: hdr[1] });
+        }
+        if (attempt < retries) { this.log("op 0x" + op.toString(16) + ": " + why + ", again"); await sleep(20); }
+      }
+      throw new NkError("op 0x" + op.toString(16) + ": no clean reply (" + why + ")");
+    }
+    async sendNoReply(op, payload) {
+      this.s.clear();
+      const frame = concat(new Uint8Array([0x02, op, payload.length >> 8, payload.length & 0xFF, sum8(payload), 0x03]), payload);
+      await this.s.write(frame); await sleep(50 + Math.ceil(frame.length * 10 * 1000 / 115200));
+    }
+    async hello({ retries = 0 } = {}) {
+      const r = await this.request(0x01, new Uint8Array(0), { retries });
+      if (String.fromCharCode(...r.subarray(0, 6)) !== "C7STUB") throw new NkError("unexpected hello");
+      this.info = { version: r[6], maxPayload: (r[7] << 8) | r[8] }; this.sectorOp = r[6] >= WRITE_VERSION;
+      const g = o => u32be(r, o);
+      this.v6 = r.length >= 43 && r[6] >= 6 ? { load: g(9), board: r[17], flags: r[18], run: g(19), image: g(23), bssEnd: g(27), stackLo: g(31), stackTop: g(35), stackUsed: g(39) } : null;
+      return this.info;
+    }
+    async helloWithin(ms, message) { const until = Date.now() + ms; for (;;) { try { const i = await this.hello(); this.log("loader v" + i.version + " running"); return i; } catch (e) { if (Date.now() > until) throw new NkError(message); } } }
+    peek(addr, n) { return this.request(0x02, concat(be32(addr), be16(n))); }
+    poke(addr, data) { return this.request(0x03, concat(be32(addr), data)); }
+    async timerHz(span = 300) { const t0 = performance.now(), v0 = u32le(await this.peek(TIMER2_VALUE, 4), 0); await sleep(span); const t1 = performance.now(), v1 = u32le(await this.peek(TIMER2_VALUE, 4), 0); return (((v0 - v1) >>> 0) / (t1 - t0)) * 1000; }
+    // the board's profile (CONFIG, op 0x0D), echoed in the next HELLO: the loader writes nothing before this
+    async configure(p) {
+      if (!this.v6) throw new NkError("an older loader: not used");
+      let hz = await this.timerHz(300);
+      if (!(hz > 1e6 && hz < 4e8)) throw new NkError("the radio's timer rate can't be right: nothing written");
+      hz = Math.round(hz / 1e6) * 1e6;
+      await this.request(0x0D, concat(be32(hz), be32(hz), new Uint8Array([p.latch, p.key, p.led.red, p.led.green, p.id, p.nand ? 1 : 0, 3, 0])));
+      await this.hello({ retries: this.retries });
+      if (!this.v6 || this.v6.board !== p.id || this.v6.flags !== (p.nand ? 1 : 0)) throw new NkError("the loader didn't take the radio's configuration: nothing written");
+      this.configured = true;
+      this.log("loader configured for the DM-32 (clock " + (hz / 1e6).toFixed(1) + " MHz)");
+    }
+    async spi(tx, rxLen, opts = {}) { const r = await this.request(0x05, concat(be32(SSI_PROG), new Uint8Array([1, 0]), be16(tx.length), be16(rxLen), tx), opts); if (r.length !== rxLen) throw new NkError("SPI reply length"); return r; }
+    async checkId() { const id = hexb(await this.spi(new Uint8Array([0x9F]), 3)).replace(/ /g, ""); if (/^(ff)+$|^(00)+$/.test(id)) throw new NkError("the program flash chip doesn't answer (" + id + ")"); return id; }
+    async sums(addr, count) {
+      const r = await this.request(0x07, concat(be32(SSI_PROG), new Uint8Array([1, 0]), be32(addr), be16(count)), { timeout: 1000 + count * 150 });
+      if (r.length !== count * 5) throw new NkError("sector sums reply length");
+      return Array.from({ length: count }, (_, i) => ({ crc: u32be(r, i * 5), blank: r[i * 5 + 4] === 1 }));
+    }
+    async verify(data, start) {	// the sector addresses where the flash differs from data, by the radio's own CRC-32s
+      const bad = [], end = start + data.length;
+      for (let w = start; w < end; w += WINDOW * SECTOR) {
+        const count = Math.min(WINDOW, (end - w) / SECTOR), s = await this.sums(w, count);
+        s.forEach((x, i) => { const off = w + i * SECTOR - start; if (crc32(data.subarray(off, off + SECTOR)) !== x.crc) bad.push(w + i * SECTOR); });
+      }
+      return bad;
+    }
+    // the Baofeng bootloader's ID string in the first 48 KB (as RadioFoundry checks it, and as update mode answers it):
+    // a DM-32's says BFUV32-V2. Read 1 KB at a time, stopping where it's found
+    async model() {
+      const want = Uint8Array.from(MODEL, c => c.charCodeAt(0));
+      let tail = new Uint8Array(0);
+      for (let a = 0; a < APP_START; a += 1024) {
+        const b = concat(tail, await this.spi(new Uint8Array([0x03, (a >> 16) & 255, (a >> 8) & 255, a & 255]), 1024));
+        const at = find(b, want);
+        if (at >= 0) { this.log("bootloader says " + MODEL + " (at 0x" + (a - tail.length + at).toString(16) + ")"); return true; }
+        tail = b.subarray(b.length - (want.length - 1));
+      }
+      return false;
+    }
+    async bootSums() { return (await this.sums(0, APP_START / SECTOR)).map(x => x.crc.toString(16)).join(","); }
+    guard(addr, n) { if (addr < APP_START || addr + n > APP_END) throw new NkError("refusing to write 0x" + addr.toString(16) + ": outside the application area (the bootloader is never written)"); }
+    async status() { return (await this.spi(new Uint8Array([0x05]), 1))[0]; }
+    async waitReady(what, timeout) { const until = Date.now() + timeout; for (;;) { const st = await this.status(); if (!(st & 1)) return st; if (Date.now() > until) throw new NkError(what + ": the flash stayed busy"); } }
+    async writeCmd(tx, what, timeout) { await this.spi(new Uint8Array([0x06]), 0); const st = await this.status(); if (!(st & 2)) throw new NkError(what + ": write enable didn't stick"); await this.spi(tx, 0); await this.waitReady(what, timeout); }
+    async writeSector(addr, data) {
+      this.guard(addr, SECTOR);
+      if (this.sectorOp) {
+        const payload = concat(be32(SSI_PROG), new Uint8Array([1, 0]), be32(addr), isBlank(data) ? new Uint8Array(0) : data);
+        let r;
+        try { r = await this.request(0x0E, payload, { timeout: 4000 + Math.ceil(payload.length * 10 * 1000 / 115200) }); }
+        catch (e) { if (e.status === NOWEL) throw new NkError("write 0x" + addr.toString(16) + ": the flash is write-protected"); if (e.status === SPITIMEOUT) throw new NkError("write 0x" + addr.toString(16) + ": the flash stayed busy"); throw e; }
+        if (r.length !== 4) throw new NkError("write reply length");
+        return u32be(r, 0);
+      }
+      const a3 = a => new Uint8Array([(a >> 16) & 255, (a >> 8) & 255, a & 255]);
+      await this.writeCmd(concat(new Uint8Array([0x20]), a3(addr)), "erase 0x" + addr.toString(16), 3000);
+      for (let p = 0; p < SECTOR; p += PAGE) { const page = data.subarray(p, p + PAGE); if (!isBlank(page)) await this.writeCmd(concat(new Uint8Array([0x02]), a3(addr + p), page), "program 0x" + (addr + p).toString(16), 1000); }
+      return null;
+    }
+    // data (whole sectors) at start, inside [APP_START, APP_END): only sectors whose CRC differs, each read back by
+    // CRC at once (3 tries); the first sector of the application last; a CRC pass over everything at the end
+    async writeProgram(data, start, progress = () => {}) {
+      if (start % SECTOR || data.length % SECTOR || !data.length) throw new NkError("writes are whole 4 KB sectors");
+      this.guard(start, data.length);
+      if (!this.configured) throw new NkError("the loader's configuration isn't confirmed: nothing written");
+      this.log("program flash " + await this.checkId());
+      const todo = await this.verify(data, start);
+      const order = todo.filter(a => a !== APP_START).concat(todo.includes(APP_START) ? [APP_START] : []);
+      this.log(todo.length + " of " + data.length / SECTOR + " sectors to write");
+      let done = 0;
+      for (const a of order) {
+        const sec = data.subarray(a - start, a - start + SECTOR);
+        for (let attempt = 1; ; attempt++) {
+          const crc = (await this.writeSector(a, sec)) ?? (await this.sums(a, 1))[0].crc;
+          if (crc === crc32(sec)) break;
+          this.log("0x" + a.toString(16) + ": read back differs, writing it again (" + attempt + " of 3)");
+          if (attempt === 3) throw new NkError("0x" + a.toString(16) + ": the sector reads back wrong after 3 writes");
+        }
+        progress(++done, order.length);
+      }
+      const bad = todo.length ? await this.verify(data, start) : [];
+      if (bad.length) throw new NkError("checked after writing: sectors differ at " + bad.map(x => "0x" + x.toString(16)).join(", "));
+      return { written: todo.length, same: data.length / SECTOR - todo.length };
+    }
+    // soft reset: XIP quad off and the reset divider, then SYS_SOFT_RSTN = 0: the boot ROM runs again and starts the firmware
+    async resetChip() {
+      await this.poke(WDT_LOCK, le32(WDT_KEY)); await this.poke(WDT_EN, le32(0)); await this.poke(WDT_LOCK, le32(0));
+      await this.poke(QUAD_ENABLE, le32(0)); await this.poke(LCSFC_BAUDR, le32(4));
+      await this.sendNoReply(0x03, concat(be32(SYS_SOFT_RSTN), le32(0)));
+    }
+  }
+  // stream: { buf, take(n), clear(), write(bytes) } on the cable at 115200. img: what the update mode would get (it goes
+  // to 0x0300C000 on). on: { log, status, progress(fraction), signal, timeout }. Resolves { written, same }
+  async function install(stream, img, on = {}) {
+    const log = on.log || (() => {}), status = on.status || (() => {}), progress = on.progress || (() => {});
+    const stub = new Stub(stream, log), univ = await stubImage();
+    // the whole application area, blank after the firmware: Baofeng's update mode erases all of it before writing
+    // (the codec slot included), so a radio installed this way ends up exactly as the update mode would leave it
+    if (!img.length || img.length > APP_END - APP_START) throw new NkError("the firmware is too big for the radio");
+    const data = new Uint8Array(APP_END - APP_START).fill(0xFF); data.set(img);
+    status("Now switch the radio on, normally, no keys (if it's on, switch it off and on again).", "ask");
+    // the answer goes out every 30 ms from before the radio is on (RadioFoundry's web flasher always does this): the
+    // boot ROM takes it only within about 48 ms of its greeting, too tight for many cables otherwise
+    const r = await stub.waitForRom(on.timeout || 90000, { signal: on.signal, repeat: ROM_REPEAT });
+    status("The radio answered. Loading the installer into it...", "ask");
+    await stub.loadThroughRom(univ, LOAD, (i, n) => progress(0.05 * i / n), { answered: r.answered });
+    await stub.configure(BOARD);
+    status("Checking it's a DM-32...", "ask");
+    if (!await stub.model()) {	// another radio on the same chip: nothing is written, it starts its own firmware again
+      log("no " + MODEL + " in the bootloader: not a DM-32, nothing written");
+      await stub.resetChip();
+      throw new NkError("this radio's bootloader doesn't name it a DM-32", "not-dm32");
+    }
+    const boot = await stub.bootSums();
+    status("Writing the firmware. Don't switch the radio off.", "ask");
+    const res = await stub.writeProgram(data, APP_START, (i, n) => progress(0.05 + 0.95 * i / n));
+    if (await stub.bootSums() !== boot) throw new NkError("the bootloader area reads differently after the install");
+    log("written " + res.written + " sectors, " + res.same + " already the same, all checked by CRC; bootloader unchanged; restarting the radio");
+    await stub.resetChip();
+    progress(1);
+    return res;
+  }
+  return { install, NkError, APP_START, APP_END };
+})();
+// 1.2: the cable as NoKeys reads it ({buf, take, clear, write}), on the same Link the update mode uses
+const HOW = () => (document.querySelector("input[name=how]:checked") || { value: "keys" }).value;
+function nkStream(link) {
+  const s = { _b: new Uint8Array(0),
+    get buf() { if (link.err) throw link.err; if (link.q.length) { const nb = new Uint8Array(s._b.length + link.q.length); nb.set(s._b); nb.set(link.q, s._b.length); link.q.length = 0; s._b = nb; } return s._b; },
+    take(n) { const b = s.buf, o = b.slice(0, n); s._b = b.slice(n); return o; },
+    clear() { link.q.length = 0; s._b = new Uint8Array(0); },
+    write(d) { return link.write(d); } };
+  return s;
+}
+const NKM = { "rom-none": "The radio didn't answer. Switch it off, click Connect and install, then switch it on normally (no keys) within a minute and a half.",
+  "rom-booted": "The radio started its own firmware without the installer. Switch it off, click Connect and install again, then switch it on.",
+  "rom-late": "The radio's boot ROM stopped waiting before the answer got through the cable. Try again, or use update mode (PTT + SK1). Nothing was written.",
+  "rom-deaf": "The radio greeted, but nothing the cable sends reached it. Use update mode (PTT + SK1). Nothing was written.",
+  "rom-garbled": "The radio greeted, but the cable read its bytes wrong. Unplug and replug the cable and try again, or use update mode (PTT + SK1). Nothing was written.",
+  "rom-block": "The radio didn't take the installer through the cable. Try again, or use update mode (PTT + SK1). Nothing was written.",
+  "not-dm32": "This radio's bootloader doesn't say it's a DM-32 (BFUV32-V2), so nothing was written: it restarts into its own firmware. Is it the right radio for this page?" };
+async function run(sim) {
+  const what = document.querySelector('input[name=what]:checked').value;
+  let img, name;
+  if (what === "wavex") { img = Uint8Array.from(atob(WAVEX.b64), c => c.charCodeAt(0)); name = "wavex-dm32-" + WAVEX.version + ".bin";
+    if (await sha256(img) !== WAVEX.sha256) { status("This copy of the page is damaged. Download it again.", "bad"); return; }
+__VOICE_SLOT__  else { if (!fileImg) { status("Pick a firmware file first.", "bad"); return; } img = fileImg; name = fileName; }
+  $("btnGo").disabled = $("btnSim").disabled = true; $("fill").style.width = "0";
+  let link;
+  try {
+    link = sim ? new SimLink() : new Link(await pickPort());
+    for (let i = 0; ; i++) { try { await link.open(); break; } catch (e) { if (sim || !(e && e.name === "NetworkError") || i >= 7) { link = null; throw e; } if (i === 0 && typeof pcBC !== "undefined" && pcBC) pcBC.postMessage("release"); await sleep(500); link = new Link(link.port); } }	// Windows: the port busy for a moment
+    if (!sim && HOW() === "nokeys") {	// 1.2 (beta): through the radio's boot ROM, no keys
+      log("port open, installing " + name + " (" + img.length + " bytes) without the keys, through the radio's boot ROM");
+      await NoKeys.install(nkStream(link), img, { log, status, progress: f => { $("fill").style.width = (f * 100).toFixed(1) + "%"; } });
+    } else {
+      log((sim ? "practice loader" : "port open") + ", installing " + name + " (" + img.length + " bytes)");
+      await install(link, img, name);
+    }
+    status(sim ? "Practice run finished: with your radio it now restarts into " + (what === "wavex" ? "WaveX." : "the new firmware.")
+               : "Installed. The radio restarts by itself" + (what === "wavex" ? " into WaveX. If the screen stays dark, take the battery off and on." : "."), "ok");
+  } catch (e) {
+    const m = String(e && e.message || e);
+    // 1.2: the no-keys way's own failures. Past the loader, a stop leaves the application area part written: the
+    // bootloader and the boot ROM aren't touched, so either way installs again
+    if (e instanceof NoKeys.NkError) { log("error: " + m); status(NKM[e.code] || "The install without keys stopped: " + m + ". Switch the radio off, then install again (either way works: the radio's bootloader wasn't touched).", "bad"); return; }
+    const M = { NO_LOADER: "The radio didn't answer. Each try needs a fresh start in update mode: turn the radio off, then hold PTT + SK1 while turning it on until the green light shows, and try again. On Linux, keep holding both until after you press Connect and install. Or pick No keys (beta) in step 2.",
+      NOT_DM32: "That radio's update mode isn't a DM-32's. Nothing was written.", LOADER_ODD: "The radio's update mode answered unexpectedly. Nothing was written. Save the log (it says what happened).",
+      ERASE_FAILED: "The radio didn't confirm the erase. Put it in update mode again and install again.", WRITE_FAILED: "A block didn't go through. Put the radio in update mode again and install again: nothing is lost." };
+    log("error: " + m);
+    status(M[m] || (e && e.name === "NotFoundError" ? "No port picked." : e && (e.name === "NetworkError" || e.name === "InvalidStateError") && !link ? openHelp(e) : "Something went wrong: " + m), "bad");
+  } finally {
+    if (link) await link.close();
+    $("btnSim").disabled = false; goGate();
+  }
+}
+// ---- WaveX PC link (a radio running WaveX; src/port.c): AB CD cmd len(LE) payload sum8 -> AB CD cmd|80 ... ----
+const L = __LAYOUT__;
+let pc = null, pcBuf = null, pcBusy = false;
+const pcSt = (t, c) => { $("pcSt").textContent = t; $("pcSt").className = "status " + (c || ""); };
+// One command at a time: the Live status poll waits its turn instead of taking another command's answer. The answer
+// is looked for anywhere in what came back (after our own frame heard back, noise, or a late answer to something
+// else) and taken only with its checksum right. A command with no answer goes again, twice more: never a key, a text,
+// a commit or a restart
+// Only one tab can have the cable: a WaveX tab that connects asks the others to let go of it
+const pcBC = "BroadcastChannel" in window ? new BroadcastChannel("wavex-dm32-cable") : null;
+if (pcBC) pcBC.onmessage = e => { if (e.data === "release" && pc && pc.shut) pcLock = pcLock.then(() => pc && pc.shut()); };
+// ... and a page that isn't the one in use lets go by itself. The Live view kept the cable open for as long as its
+// tab was the front tab of any window: with a My radio page left connected in one window, the installer (or a UV-32
+// page, or a copy of this page opened from a file: those can't be asked over the channel above) in another window was
+// refused the port by Windows every time, until the cable was unplugged. Live now runs only while this window has
+// the focus, and the port closes when it loses it (never in the middle of a read or a write)
+window.addEventListener("blur", () => { if (pc && pc.shut && !pcBusy) pcLock = pcLock.then(() => pc && pc.shut()); });
+let pcLock = Promise.resolve();
+const pcStat = { sent: 0, again: 0, failed: 0 };
+function pcCmd(cmd, payload = [], ms = 1500, tries = 0, len = 0) { const go = () => pcCmd1(cmd, payload, ms, tries, len); const r = pcLock.then(go, go); pcLock = r.catch(() => {}); return r; }
+function pcFind(q, want, len) {
+  for (let i = 0; i + 6 <= q.length; i++) {
+    if (q[i] !== 0xAB || q[i + 1] !== 0xCD || q[i + 2] !== want) continue;
+    const n = q[i + 3] | q[i + 4] << 8; if (n > 1100 || (len && n !== len) || i + 6 + n > q.length) continue;	// a read: only its own length
+    let s = 0; for (let k = i + 2; k < i + 5 + n; k++) s += q[k];
+    if ((s & 255) !== q[i + 5 + n]) continue;
+    const r = Uint8Array.from(q.slice(i + 5, i + 5 + n)); q.splice(0, i + 6 + n); return r;
+  }
+  return null;
+}
+async function pcCmd1(cmd, payload, ms, tries, len) {
+  if (!pc) throw new Error("Connect to the radio first");
+  const p = Uint8Array.from(payload), f = new Uint8Array(6 + p.length), want = cmd.charCodeAt(0) | 0x80;
+  f[0] = 0xAB; f[1] = 0xCD; f[2] = cmd.charCodeAt(0); f[3] = p.length & 255; f[4] = p.length >> 8; f.set(p, 5);
+  let s = 0; for (let i = 2; i < 5 + p.length; i++) s += f[i]; f[5 + p.length] = s & 255;
+  const n = tries || ("PTCX".includes(cmd) ? 1 : 3); let heard = 0, tail = [];
+  for (let a = 0; a < n; a++) {
+    if (pc.ensure) await pc.ensure(); else if (pc.err) throw new Error("the cable's port closed (unplugged?): connect again");
+    pc.drop(); const rx0 = pc.rx; try { await pcSend(f); } catch (e) { if (pc.shut) await pc.shut(); continue; } pcStat.sent++;
+    const t0 = performance.now();
+    for (;;) {
+      const r = pcFind(pc.q, want, len);
+      if (r) { if (a) { pcStat.again += a; await pcQuiet(); } if (pc.idle) pc.idle(); return r; }
+      if (performance.now() - t0 > ms) break;
+      await sleep(10);
+    }
+    heard += pc.rx - rx0; tail = pc.q.slice(-16);
+  }
+  pcStat.failed++; if (pc.shut) await pc.shut();	// a fresh open for the next try
+  log("pc: no answer to " + cmd + " (" + n + (n > 1 ? " tries" : " try") + "): " + heard + " bytes came back" + (heard ? " (last: " + hex(tail, 16) + ")" : "") + (pc.errs ? ", " + pc.errs + " line errors (" + (pc.lastErr && pc.lastErr.name) + ")" : ""));
+  throw new Error("the radio didn't answer (" + cmd + ")");
+}
+// a long frame (the 1 KB parts of repeaters, zones, IDs, the boot picture) goes in 16-byte pieces with a short pause
+// after each: radios on 1.1.1 lost bytes, then stopped listening, when 1 KB came in at full speed
+async function pcSend(f) {
+  if (f.length <= 64) { await pc.write(f); return; }
+  for (let i = 0; i < f.length; i += 16) { await pc.write(f.subarray(i, i + 16)); await sleep(3); }
+}
+// after a command sent again an answer to the first send can still come: let it pass before the next command
+async function pcQuiet() { let n = -1; for (let i = 0; i < 10 && pc && pc.rx !== n; i++) { n = pc.rx; await sleep(150); } if (pc) pc.drop(); }
+const u16 = (b, o) => b[o] | b[o + 1] << 8, u32 = (b, o) => (b[o] | b[o + 1] << 8 | b[o + 2] << 16 | b[o + 3] << 24) >>> 0;
+const p16 = (b, o, v) => { b[o] = v & 255; b[o + 1] = (v >> 8) & 255; }, p32 = (b, o, v) => { for (let i = 0; i < 4; i++) b[o + i] = (v >>> (8 * i)) & 255; };
+function toneTxt(v) { if (!v) return ""; if (v & 0x8000) return "D" + (v & 0x1FF).toString(8).padStart(3, "0") + (v & 0x4000 ? "I" : "N"); return (v / 10).toFixed(1); }
+function toneVal(s) {
+  s = s.trim().toUpperCase(); if (!s) return 0;
+  const d = s.match(/^D?([0-7]{3})([NI]?)$/); if (s[0] === "D" && d) return 0x8000 | parseInt(d[1], 8) | (d[2] === "I" ? 0x4000 : 0);
+  const f = parseFloat(s); if (f >= 50 && f <= 260) return Math.round(f * 10); throw new Error("tone? " + s);
+}
+function fill() {
+  const b = pcBuf, X = L.x;
+  let c = ""; for (let i = 0; i < 10 && b[L.call + i]; i++) c += String.fromCharCode(b[L.call + i]);
+  $("f_call").value = c; $("f_ssid").value = b[L.ssid]; $("f_dmr").value = u32(b, L.dmr_id);
+  $("f_nxid").value = u16(b, L.nxdn_id); $("f_nxtg").value = u16(b, L.nxdn_tg); $("f_ran").value = b[L.nxdn_ran];
+  $("f_port").value = b[X + 101] < 6 ? b[X + 101] : 0;
+  $("f_ptype").value = b[X + 64] < 6 ? b[X + 64] : 0; $("f_bkey").value = b[X + 65] << 8 | b[X + 66]; $("f_kid").value = b[X + 67]; $("f_ptx").value = b[X + 100] ? 1 : 0;
+  $("f_key").value = ""; $("f_key").placeholder = b.slice(X + 68, X + 100).some(v => v) ? "a key is in the radio (blank = keep it)" : "no key in the radio";
+  $("f_can").value = b[X + 120] & 15; $("f_dsinv").value = b[X + 121] & 1;
+  $("f_t3b").value = u32(b, X + 104) ? (u32(b, X + 104) / 1e6).toFixed(5) : ""; $("f_t3f").value = u16(b, X + 108); $("f_t3s").value = b[X + 110] & 7;
+  $("f_t3o").value = (u16(b, X + 111) << 16 >> 16); $("f_nxb").value = u32(b, X + 114) ? (u32(b, X + 114) / 1e6).toFixed(5) : ""; $("f_nxs").value = u16(b, X + 118); $("f_roam").value = b[X + 113] ? 1 : 0;
+  const tb = $("memT").tBodies[0]; tb.innerHTML = "";
+  for (let i = 0; i < L.nmem; i++) {
+    const o = L.mem + i * L.memsz, used = b[o + L.m_used];
+    let nm = ""; for (let k = 0; k < 12 && b[o + k]; k++) nm += String.fromCharCode(b[o + k]);
+    const rx = u32(b, o + L.m_rx), tx = u32(b, o + L.m_tx);
+    const tr = tb.insertRow();
+    tr.innerHTML = `<td>${i + 1}</td><td><input maxlength="11" value="${used ? nm.replace(/"/g, "") : ""}"></td><td><input value="${used && rx ? (rx / 1e6).toFixed(5) : ""}"></td><td><input value="${used && tx ? (tx / 1e6).toFixed(5) : ""}"></td><td><input value="${used ? toneTxt(u16(b, o + L.m_rxt)) : ""}"></td><td><input value="${used ? toneTxt(u16(b, o + L.m_txt)) : ""}"></td><td><input type="checkbox" ${!used || b[o + L.m_wide] ? "checked" : ""}></td>`;
+  }
+}
+function gather() {
+  const b = pcBuf.slice(), X = L.x, num = (id, max) => { const v = Math.max(0, Math.min(max, parseInt($(id).value || "0", 10) || 0)); return v; };
+  const call = $("f_call").value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 9);
+  for (let i = 0; i < 10; i++) b[L.call + i] = i < call.length ? call.charCodeAt(i) : 0;
+  b[L.ssid] = num("f_ssid", 15); p32(b, L.dmr_id, num("f_dmr", 16777215));
+  p16(b, L.nxdn_id, num("f_nxid", 65519)); p16(b, L.nxdn_tg, num("f_nxtg", 65519)); b[L.nxdn_ran] = num("f_ran", 63);
+  b[X + 101] = b[X + 32 + 23] = num("f_port", 5);	// the Cable port row (slot 32 + SET_PORT) and its mode
+  const pt = num("f_ptype", 5); b[X + 64] = pt; const bk = num("f_bkey", 65535); b[X + 65] = bk >> 8; b[X + 66] = bk & 255;
+  b[X + 67] = num("f_kid", 255); b[X + 100] = pt ? num("f_ptx", 1) : 0;
+  const kh = $("f_key").value.replace(/[^0-9a-fA-F]/g, "");
+  if (kh) {
+    const need = { 3: 10, 4: 32, 5: 64 }[pt];
+    if (!need) throw new Error("a hex key is only for Moto Enhanced and AES");
+    if (kh.length !== need) throw new Error(`the key needs ${need} hex digits (it has ${kh.length})`);
+    for (let i = 0; i < 32; i++) b[X + 68 + i] = i < need / 2 ? parseInt(kh.substr(2 * i, 2), 16) : 0;
+  }
+  const mhz = id => { const v = $(id).value.trim(); return v ? Math.round(parseFloat(v) * 1e6) >>> 0 : 0; };
+  p32(b, X + 104, mhz("f_t3b")); p16(b, X + 108, num("f_t3f", 4094)); b[X + 110] = num("f_t3s", 7);
+  p16(b, X + 111, (parseInt($("f_t3o").value || "0", 10) || 0) & 0xFFFF); p32(b, X + 114, mhz("f_nxb")); p16(b, X + 118, num("f_nxs", 65535));
+  b[X + 113] = b[X + 32 + 25] = num("f_roam", 1);
+  b[X + 120] = num("f_can", 15); b[X + 121] = num("f_dsinv", 1);	// and the DMR roaming row (slot 32 + SET_ROAM)
+  const rows = $("memT").tBodies[0].rows;
+  for (let i = 0; i < L.nmem; i++) {
+    const o = L.mem + i * L.memsz, c = rows[i].querySelectorAll("input");
+    for (let k = 0; k < L.memsz; k++) b[o + k] = 0;
+    const rx = Math.round(parseFloat(c[1].value) * 1e6);
+    if (!c[1].value.trim() || !(rx > 0)) continue;
+    const okBand = h => (h >= 136e6 && h <= 174e6) || (h >= 400e6 && h <= 480e6);
+    if (!okBand(rx)) throw new Error(`channel ${i + 1}: RX ${c[1].value} MHz is outside 136-174 / 400-480`);
+    const tx = c[2].value.trim() ? Math.round(parseFloat(c[2].value) * 1e6) : rx;
+    const nm = (c[0].value || "CH" + (i + 1)).slice(0, 11);
+    for (let k = 0; k < nm.length; k++) b[o + k] = nm.charCodeAt(k) & 0x7F;
+    p32(b, o + L.m_rx, rx); p32(b, o + L.m_tx, tx);
+    p16(b, o + L.m_rxt, toneVal(c[3].value)); p16(b, o + L.m_txt, toneVal(c[4].value));
+    b[o + L.m_wide] = c[5].checked ? 1 : 0; b[o + L.m_used] = 1;
+  }
+  return b;
+}
+async function pcRead() {
+  pcSt("Reading..."); const b = new Uint8Array(L.size);
+  await pcCmd("O");
+  for (let o = 0; o < L.size; o += 512) { const n = Math.min(512, L.size - o); b.set(await pcCmd("R", [o & 255, o >> 8, n & 255, n >> 8], 1500, 0, n), o); }
+  pcBuf = b; fill(); $("pcBody").style.display = ""; $("pcWrite").disabled = false; pcSt("Read from the radio.", "ok");
+}
+async function pcWriteAll() {
+  const b = gather(); pcSt("Writing...");
+  await pcCmd("O");
+  for (let o = 4; o < L.size - 4; o += 256) { const n = Math.min(256, L.size - 4 - o), p = [o & 255, o >> 8, ...b.slice(o, o + n)]; const r = await pcCmd("W", p); if (!r[0]) throw new Error("the radio refused a write at " + o); }
+  const r = await pcCmd("C", [0], 4000);
+  pcBuf = b;
+  pcSt(r[0] ? "Saved in the radio. Turn the radio off and on to use it." : "Written, but the flash read-back failed: try again.", r[0] ? "ok" : "bad");
+}
+async function guard(f) { if (pcBusy) return; pcBusy = true; try { await f(); } catch (e) { pcSt(String(e.message || e), "bad"); log("pc: " + e); } finally { pcBusy = false; } }
+$("pcConnect").onclick = () => guard(async () => {
+  if (pc) { await pc.close(); pc = null; }
+  const port = await pickPort(); pc = new LazyLink(port);
+  try { await pc.ensure(); } catch (e) { pc = null; throw e; }
+  await sleep(100);
+  let r; try { r = await pcCmd("I"); } catch (e) { if (pc && pc.err) throw e; throw new Error("The radio didn't answer. Check: the radio is on and running WaveX (not in update mode), Settings > Scan & more > Cable is PC link, and the plug is pushed all the way in. If it still doesn't answer, unplug the cable from the computer and plug it back in (twice if needed), then Connect again."); }
+  let name = ""; for (let i = 0; i < 24 && r[i]; i++) name += String.fromCharCode(r[i]);
+  if (u16(r, 24) !== L.size) throw new Error(`connected to ${name}, but its settings are a different size (${u16(r, 24)} vs ${L.size}): use the page from the same WaveX version`);
+  pcSt("Connected: " + name, "ok"); $("pcRead").disabled = false; $("bootWrite").disabled = !bootImg; await pcRead(); rmStart();
+});
+$("pcRead").onclick = () => guard(pcRead);
+$("pcWrite").onclick = () => guard(pcWriteAll);
+$("pcSave").onclick = () => { try { const b = gather(); for (let i = 0; i < 32; i++) b[L.x + 68 + i] = 0; const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify({ wavex: WAVEX.version, layout: L.size, data: Array.from(b) })])); a.download = "wavex-dm32-settings.json"; a.click(); pcSt("Saved (without the privacy key).", "ok"); } catch (e) { pcSt(e.message, "bad"); } };
+$("pcLoad").onclick = () => $("pcFile").click();
+// a forgotten power-on PIN: the radio still talks to this page on its PIN screen; this clears it and writes
+$("pcPin").onclick = () => guard(async () => { if (!pcBuf) throw new Error("Read from the radio first"); pcBuf[L.x + 200] = 0; pcBuf[L.x + 160 + 30] = 0; await pcWriteAll(); pcSt("PIN cleared. Turn the radio off and on: it starts without it.", "ok"); });
+$("pcFile").onchange = async () => { try { const j = JSON.parse(await $("pcFile").files[0].text()); if (j.layout !== L.size) throw new Error("that file is from another WaveX version"); const keep = pcBuf ? pcBuf.slice(L.x + 68, L.x + 100) : null; pcBuf = Uint8Array.from(j.data); if (keep) pcBuf.set(keep, L.x + 68); fill(); $("pcBody").style.display = ""; pcSt("Loaded: check it, then Write to radio.", "ok"); } catch (e) { pcSt(e.message, "bad"); } };
+// boot screen: fitted and cropped to 240 x 320, RGB565 low byte first, after a 16-byte header ("WXBI", w, h)
+let bootImg = null;
+$("bootFile").onchange = async () => {
+  const f = $("bootFile").files[0]; if (!f) return;
+  const img = await createImageBitmap(f), c = $("bootC"), g = c.getContext("2d");
+  const s = Math.max(240 / img.width, 320 / img.height), w = img.width * s, h = img.height * s;
+  g.fillStyle = "#000"; g.fillRect(0, 0, 240, 320); g.drawImage(img, (240 - w) / 2, (320 - h) / 2, w, h);
+  const px = g.getImageData(0, 0, 240, 320).data; bootImg = new Uint8Array(16 + 240 * 320 * 2);
+  bootImg.set([0x57, 0x58, 0x42, 0x49, 240, 0, 64, 1]);
+  for (let i = 0; i < 240 * 320; i++) { const v = (px[4 * i] >> 3) << 11 | (px[4 * i + 1] >> 2) << 5 | px[4 * i + 2] >> 3; bootImg[16 + 2 * i] = v & 255; bootImg[17 + 2 * i] = v >> 8; }
+  $("bootWrite").disabled = !pc;
+};
+$("bootWrite").onclick = () => guard(async () => {
+  if (!bootImg) throw new Error("choose a picture first");
+  const sectors = Math.ceil(bootImg.length / 4096);
+  for (let s = 0; s < sectors; s++) for (let part = 0; part < 4; part++) {
+    const chunk = new Uint8Array(1024).fill(0xFF), o = s * 4096 + part * 1024; chunk.set(bootImg.slice(o, o + 1024));
+    const r = await pcCmd("B", [s & 255, s >> 8, part, ...chunk], 3000);
+    if (!r[0]) throw new Error("the flash write failed at sector " + s);
+    $("bootFill").style.width = (100 * (s * 4 + part + 1) / (sectors * 4)) + "%";
+  }
+  pcSt("Boot screen written: it shows at the next power-on.", "ok");
+});
+$("bootClear").onclick = () => guard(async () => { if (!pc) throw new Error("connect first"); const r = await pcCmd("E", [], 3000); pcSt(r[0] ? "Boot screen removed." : "Couldn't erase it.", r[0] ? "ok" : "bad"); });
+// Remote: status ('S', 64 bytes) about 3 times a second while Live is on; keys ('P'), a frequency ('F'), texts ('T', 'G')
+const RM_MODES = ["FM", "DMR", "P25", "NXDN", "NXDN96", "dPMR", "YSF", "M17", "D-STAR", "SSB"];
+const RM_COL = ["var(--green)", "var(--blue)", "#bf5af2", "var(--orange)", "var(--orange)", "#40c8e0", "#ff375f", "var(--red)", "var(--cyan)", "#ffd60a"];
+const RM_KEYS = [["1",2],["2",3],["3",4],["Up",15],["4",5],["5",6],["6",7],["Down",16],["7",8],["8",9],["9",10],["P1",17],["*",11],["0",1],["#",12],["P2",18],["SK1",19],["SK2",20],["Back",14],["OK",13]];
+(() => { const k = $("rmKeys"); for (const [t, c] of RM_KEYS) { const b = document.createElement("button"); b.textContent = t; if (t === "OK") b.className = "ok"; b.onclick = () => rmKey(c); k.appendChild(b); }
+  const m = $("rmMeter"); for (let i = 0; i < 12; i++) m.appendChild(document.createElement("i")); })();
+let rmSeq = -1, rmTimer = null, rmNeed = false;
+let rmBusy = false;	// the Live poll has its own flag: pcBusy is for what you started (a poll no longer makes a button do nothing)
+async function rmKey(c) { if (!pc || pcBusy) return; try { await pcCmd("P", [c], 800); } catch (e) {} rmPoll(); }
+function rmShow(r) {
+  const dv = new DataView(Uint8Array.from(r).buffer), u32 = o => dv.getUint32(o, true), txt = (o, n) => { let s = ""; for (let i = 0; i < n && r[o + i]; i++) s += String.fromCharCode(r[o + i]); return s; };
+  const hz = u32(0), mode = r[4], fl = r[5], lvl = r[6], dbm = dv.getInt16(7, true), src = u32(9), tg = u32(13), name = txt(17, 16), call = txt(33, 7);
+  const mv = dv.getUint16(40, true), pct = r[42], fix = r[43], used = r[44], sq = r[53], tx = fl & 2, rx = fl & 1;
+  $("rmName").textContent = name || "--";
+  $("rmFreq").textContent = (hz / 1e6).toFixed(4); $("rmFreq").className = "fq" + (tx ? " tx" : "");
+  const am = fl & 8, mn = am ? "AM" : (RM_MODES[mode] || "FM"); $("rmMode").textContent = mn; $("rmMode").style.background = am ? "#ffd60a" : RM_COL[mode] || "var(--green)";
+  $("rmSq").textContent = fl & 16 ? "MON" : "SQ " + sq;
+  $("rmState").textContent = tx ? "TX" : (fl & 4) ? "SCAN" : rx ? "RX" : "idle"; $("rmState").style.background = tx ? "var(--red)" : rx ? "var(--green)" : (fl & 4) ? "var(--red)" : "var(--group)";
+  [...$("rmMeter").children].forEach((e, i) => e.style.background = i < lvl ? (i < 8 ? "var(--green)" : "var(--orange)") : (tx ? "#4a1c1c" : "var(--group)"));
+  $("rmWho").textContent = rx && src ? "From " + (call || src) + (tg ? "   TG " + tg : "") : rx ? dbm + " dBm" : "";
+  $("rmFoot").textContent = (mv ? (mv / 1000).toFixed(2) + " V  " + pct + "%" : "") + (fix ? "   GPS " + used + " sats" : "   GPS: no fix");
+  if (r[59] !== rmSeq) { rmSeq = r[59]; rmNeed = true; }
+}
+async function rmMsgs() {
+  if (!pc) return;
+  const box = $("rmMsgs"), out = [];
+  for (let i = 0; i < 12; i++) { let r; try { r = await pcCmd("G", [i], 800); } catch (e) { break; } if (!r || r.length < 8) break;
+    const dv = new DataView(Uint8Array.from(r).buffer); let t = ""; for (let k = 8; k < r.length && r[k]; k++) t += String.fromCharCode(r[k]);
+    out.unshift({ mine: r[0], from: dv.getUint32(4, true), t }); }
+  box.innerHTML = ""; for (const m of out) { const d = document.createElement("div"); d.className = m.mine ? "out" : "in"; d.textContent = (m.mine ? "" : (m.from + ": ")) + m.t; box.appendChild(d); }
+  box.scrollTop = box.scrollHeight;
+}
+async function rmPoll() {
+  if (!pc || pcBusy || rmBusy || document.hidden || !document.hasFocus() || !$("rmLive").checked) return;
+  rmBusy = true;
+  try { const r = await pcCmd("S", [], 600, 1); if (r && r.length >= 60) rmShow(r); if (rmNeed) { rmNeed = false; await rmMsgs(); } } catch (e) {} finally { rmBusy = false; }
+}
+function rmStart() { if (!rmTimer) rmTimer = setInterval(rmPoll, 330); }
+$("rmGo").onclick = () => guard(async () => { const v = Math.round(parseFloat($("rmF").value) * 1e6); if (!(v >= 16e6 && v <= 1300e6)) throw new Error("type a frequency in MHz, like 146.520");
+  const r = await pcCmd("F", [v & 255, (v >> 8) & 255, (v >> 16) & 255, (v >>> 24) & 255], 1500); pcSt(r[0] ? "Tuned to " + (v / 1e6).toFixed(4) + " MHz" : "The radio refused that frequency", r[0] ? "ok" : "bad"); });
+$("rmSend").onclick = () => guard(async () => { const t = $("rmT").value.toUpperCase().slice(0, 50); if (!t) return;
+  const r = await pcCmd("T", [...t].map(c => c.charCodeAt(0) & 127), 2000); pcSt(r[0] ? "Text sent" : "Not sent: on FM, open the Text app on the radio first", r[0] ? "ok" : "bad"); if (r[0]) $("rmT").value = ""; rmNeed = true; });
+// DMR ID database: RadioID's user.csv to 24-byte records sorted by ID (ID u24 LE, callsign 7, name 14); the
+// header sector (0) goes last, so the radio never uses a half-written list
+let idRecs = null, idRows = [];
+function csvSplit(line) { const o = []; let cur = "", q = false; for (let i = 0; i < line.length; i++) { const c = line[i]; if (q) { if (c === '"') { if (line[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += c; } else if (c === '"') q = true; else if (c === ",") { o.push(cur); cur = ""; } else cur += c; } o.push(cur); return o; }
+function idBuild() {
+  const keep = $("idKeep").value, NA = ["United States", "Canada", "Mexico"];
+  const sel = idRows.filter(r => r.c === "*" || keep === "all" || (keep === "us" ? r.c === "United States" : keep === "usca" ? (r.c === "United States" || r.c === "Canada") : NA.includes(r.c)));
+  const max = Math.floor((0xFB0000 - 0x800000 - 4096) / 24); sel.length = Math.min(sel.length, max);
+  idRecs = new Uint8Array(sel.length * 24);
+  const asc = s => s.normalize("NFD").replace(/[^\x20-\x7E]/g, "");
+  sel.forEach((r, i) => { const o = i * 24; idRecs[o] = r.id & 255; idRecs[o + 1] = (r.id >> 8) & 255; idRecs[o + 2] = (r.id >> 16) & 255;
+    const cs = asc(r.call).slice(0, 7), nm = asc(r.name).slice(0, 14);
+    for (let k = 0; k < cs.length; k++) idRecs[o + 3 + k] = cs.charCodeAt(k);
+    for (let k = 0; k < nm.length; k++) idRecs[o + 10 + k] = nm.charCodeAt(k); });
+  const mins = Math.max(1, Math.round(idRecs.length / 9000 / 60 + idRecs.length / 4096 * 0.08 / 60));
+  $("idInfo").textContent = sel.length.toLocaleString() + " IDs to write" + (idRows.own ? ", " + idRows.own.toLocaleString() + " of them your own contacts" : "") + " (" + (idRecs.length / 1048576).toFixed(1) + " MB, about " + mins + " min).";
+  $("idWrite").disabled = !sel.length;
+}
+// 1.2: RadioID's user.csv and / or your own contacts (any CSV with an ID column and a name, alias or callsign column,
+// such as the contact list Baofeng's CPS exports: GitHub #83), several files at once. Your own contacts are kept
+// whatever the country choice, and their names win over RadioID's
+$("idFile").onchange = async () => {
+  const files = [...$("idFile").files]; if (!files.length) return;
+  const seen = new Map(), bad = []; let own = 0;
+  for (const f of files) {
+    const lines = (await f.text()).replace(/^\ufeff/, "").split(/\r?\n/), h = csvSplit(lines[0] || "").map(x => x.trim().toUpperCase());
+    const ci = n => h.indexOf(n), iI = ci("RADIO_ID"), iC = ci("CALLSIGN"), iF = ci("FIRST_NAME"), iL = ci("LAST_NAME"), iN = ci("COUNTRY");
+    if (iI >= 0 && iC >= 0) {
+      for (let i = 1; i < lines.length; i++) { if (!lines[i]) continue; const c = csvSplit(lines[i]); const id = parseInt(c[iI], 10); if (!(id > 0 && id < 16777216)) continue;
+        if (seen.has(id) && seen.get(id).c === "*") continue;
+        const fn = (c[iF] || "").trim(), ln = (c[iL] || "").trim();
+        seen.set(id, { id, call: (c[iC] || "").trim().toUpperCase(), name: (fn + (ln ? " " + ln[0] : "")).trim(), c: (c[iN] || "").trim() }); }
+      continue;
+    }
+    const find = re => h.findIndex(x => re.test(x));
+    const jI = find(/^((CALL|DMR|RADIO|CONTACTS?|USER|TG|TALK ?GROUP)[ _]?(ID|NUMBER)|ID|TG|TALK ?GROUP)$/), jN = find(/^((CALL|CONTACTS?|ALIAS)[ _]?)?(ALIAS|NAME)$|^CONTACTS?$/), jC = find(/^CALL[ _]?SIGN$/);
+    if (jI < 0 || (jN < 0 && jC < 0)) { bad.push(f.name + " (its columns: " + h.slice(0, 8).join(", ") + ")"); continue; }
+    for (let i = 1; i < lines.length; i++) { if (!lines[i]) continue; const c = csvSplit(lines[i]); const id = parseInt(c[jI], 10); if (!(id > 0 && id < 16777216)) continue;
+      const nm = String(jN >= 0 ? c[jN] || "" : "").trim(), cs = String(jC >= 0 ? c[jC] || "" : "").trim().toUpperCase(), isCall = !cs && /^[A-Z0-9]{3,7}$/i.test(nm) && /\d/.test(nm);
+      if (!seen.has(id) || seen.get(id).c !== "*") own++;
+      seen.set(id, { id, call: cs || (isCall ? nm.toUpperCase() : ""), name: isCall ? "" : nm, c: "*" }); }
+  }
+  if (!seen.size) { idRows = []; idRecs = null; $("idWrite").disabled = true;
+    $("idInfo").textContent = "No IDs found" + (bad.length ? " in " + bad.join(", ") + ": it needs RadioID's RADIO_ID and CALLSIGN columns, or an ID column (Call ID, DMR ID, ID) with a name (Call Alias, Name) or Callsign column." : "."); return; }
+  idRows = [...seen.values()].sort((a, b) => a.id - b.id); idRows.own = own;
+  idBuild();
+  if (bad.length) $("idInfo").textContent += " Not used (no ID and name columns): " + bad.join(", ") + ".";
+};
+$("idKeep").onchange = () => { if (idRows.length) idBuild(); };
+$("idWrite").onclick = () => guard(async () => {
+  if (!pc) throw new Error("connect first");
+  if (!idRecs || !idRecs.length) throw new Error("choose user.csv first");
+  const n = idRecs.length / 24, sectors = Math.ceil(idRecs.length / 4096), t0 = performance.now();
+  const send = async (s, buf) => { for (let part = 0; part < 4; part++) { const r = await pcCmd("D", [s & 255, s >> 8, part, ...buf.slice(part * 1024, part * 1024 + 1024)], 4000); if (!r[0]) throw new Error("the flash write failed at sector " + s); } };
+  await pcCmd("K", [], 4000);				// the old header away first: a cut-short write leaves no list
+  for (let s = 0; s < sectors; s++) {
+    const b = new Uint8Array(4096); b.set(idRecs.slice(s * 4096, s * 4096 + 4096));
+    await send(1 + s, b);
+    const done = (s + 1) / sectors, left = (performance.now() - t0) / done * (1 - done) / 60000;
+    $("idFill").style.width = (100 * done) + "%"; pcSt("Writing IDs: " + Math.round(100 * done) + "%, about " + Math.ceil(left) + " min left");
+  }
+  const h = new Uint8Array(4096).fill(0xFF); h.set([0x57, 0x58, 0x49, 0x44, n & 255, (n >> 8) & 255, (n >> 16) & 255, (n >>> 24) & 255, 24]);
+  await send(0, h);
+  pcSt(n.toLocaleString() + " IDs written. The radio shows callsigns and names now.", "ok");
+});
+$("idClear").onclick = () => guard(async () => { if (!pc) throw new Error("connect first"); const r = await pcCmd("K", [], 4000); pcSt(r[0] ? "ID database removed." : "Couldn't erase it.", r[0] ? "ok" : "bad"); });
+// iGate: KISS frames from the radio, decoded to TNC2 text; optionally posted to APRS-IS (HTTP port 8080)
+function ax25Text(f) {
+  const call = o => { let s = ""; for (let i = 0; i < 6; i++) { const c = f[o + i] >> 1; if (c !== 32) s += String.fromCharCode(c); } const ss = (f[o + 6] >> 1) & 15; return s + (ss ? "-" + ss : ""); };
+  if (f.length < 16) return null;
+  let o = 14, path = []; const dst = call(0), src = call(7);
+  if (!(f[13] & 1)) while (o + 7 <= f.length) { path.push(call(o) + (f[o + 6] & 0x80 ? "*" : "")); const last = f[o + 6] & 1; o += 7; if (last) break; }
+  if (f[o] !== 0x03 || f[o + 1] !== 0xF0) return null;
+  let info = ""; for (let i = o + 2; i < f.length; i++) info += String.fromCharCode(f[i]);
+  if (path.some(p => /^(TCPIP|TCPXX|NOGATE|RFONLY)/.test(p))) return { text: `${src}>${dst},${path.join(",")}:${info}`, gate: false };
+  return { text: `${src}>${dst}${path.length ? "," + path.join(",") : ""}:${info}`, gate: true };
+}
+$("igStart").onclick = () => guard(async () => {
+  if (!pc) throw new Error("connect first (Cable port = KISS TNC)");
+  const lg = $("igLog"); lg.textContent = "listening...\n"; let esc = false, fr = null;
+  pcSt("iGate listening. Reload the page to stop.", "ok");
+  for (;;) {
+    await sleep(50);
+    while (pc.q.length) {
+      const c = pc.q.shift();
+      if (c === 0xC0) { if (fr && fr.length > 1 && (fr[0] & 15) === 0) gate(Uint8Array.from(fr.slice(1))); fr = []; esc = false; continue; }
+      if (!fr) continue; if (c === 0xDB) { esc = true; continue; }
+      fr.push(esc ? (c === 0xDC ? 0xC0 : c === 0xDD ? 0xDB : c) : c); esc = false;
+    }
+  }
+  function gate(f) {
+    const p = ax25Text(f); if (!p) return;
+    const me = $("f_call").value.toUpperCase(), pass = $("ig_pass").value;
+    let line = new Date().toLocaleTimeString() + "  " + p.text;
+    if ($("ig_up").value === "1" && p.gate && me && pass) {
+      const i = p.text.indexOf(":"), pkt = p.text.slice(0, i) + ",qAR," + me + p.text.slice(i);
+      fetch("http://rotate.aprs2.net:8080/", { method: "POST", mode: "no-cors", headers: { "Content-Type": "text/plain" }, body: `user ${me} pass ${pass} vers WaveX-DM32 ${WAVEX.version}\n${pkt}\n` }).catch(() => {});
+      line += "  -> APRS-IS";
+    }
+    lg.textContent += line + "\n"; lg.scrollTop = 1e9;
+  }
+});
+if (!("serial" in navigator)) { $("unsupported").style.display = "block"; }
+// 1.2: both boxes, the red "still being worked on" one included, before installing
+function goGate() { $("btnGo").disabled = !$("agree").checked || !$("betaOk").checked || !("serial" in navigator); }
+$("agree").onchange = goGate; $("betaOk").onchange = goGate;
+$("btnGo").onclick = () => run(false);
+$("btnSim").onclick = () => run(true);
+$("btnLog").onclick = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([lines.join("\n")])); a.download = "dm32-install-log.txt"; a.click(); };
+</script>
+</body>
+</html>

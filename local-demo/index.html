@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>WaveX DM-32 Local Demo</title>
+  <style>
+    :root { color-scheme: light; font-family: "Trebuchet MS", sans-serif; color: #172a2c; background: #e8efeb; }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; background: repeating-linear-gradient(90deg, transparent 0 79px, #2744420a 79px 80px), linear-gradient(160deg, #f3f6f1, #dce8e3); }
+    main { display: grid; place-items: start center; padding: 0; }
+    .workspace { display: flex; flex-direction: column; align-items: center; gap: 16px; width: 100%; }
+    .status { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: bold; color: #46645b; }
+    .status::before { content: ""; width: 8px; height: 8px; flex: none; border-radius: 50%; background: #d59237; }
+    .status.ready::before { background: #3c9870; }
+    .status.error { color: #a53d2a; }
+    .status.error::before { background: #c94c36; }
+    .radio { width: min(340px, 100%); padding: 18px 22px 24px; border: 1px solid #151f20; border-radius: 20px; background: linear-gradient(115deg, #364443, #192423 45%, #273532); box-shadow: 0 18px 40px #273c3438, inset 0 1px 2px #ffffff42; }
+    .radio-top { display: flex; align-items: center; justify-content: space-between; color: #b7c8bd; font-size: 10px; font-weight: bold; margin: 0 2px 14px; }
+    .radio-top strong { color: #f1f5ee; font-size: 16px; }
+    .screen { position: relative; margin: auto; width: min(100%, 256px); padding: 8px; background: #101a19; border: 1px solid #4d6058; border-radius: 5px; }
+    canvas { display: block; width: 100%; aspect-ratio: 3 / 4; background: #08120e; image-rendering: pixelated; }
+    .screen-message { position: absolute; inset: 8px; display: grid; place-items: center; padding: 15px; color: #d4dfd9; text-align: center; font-size: 12px; line-height: 1.5; }
+    .screen-message[hidden] { display: none; }
+    button { font: inherit; cursor: pointer; touch-action: manipulation; }
+    button:focus-visible { outline: 3px solid #e8ad61; outline-offset: 2px; }
+    .controls {
+      display: grid;
+      grid-template-columns: minmax(48px, 1fr) repeat(2, minmax(0, 1.2fr)) minmax(48px, 1fr);
+      grid-template-areas:
+        "ok up up back"
+        "ok p1 p2 back"
+        "ok down down back"
+        "mode mode fm fm";
+      grid-auto-rows: 34px;
+      gap: 7px;
+      margin: 16px auto 0;
+      max-width: 256px;
+    }
+    .controls button, .keypad button { min-width: 0; border: 1px solid #54645d; border-radius: 5px; background: #354641; color: #f2f5ee; font-weight: bold; box-shadow: 0 2px 0 #111b19; }
+    .controls button { font-size: 11px; }
+    .controls [data-key="ok"] { grid-area: ok; background: #bd603d; border-color: #e68a5f; }
+    .controls [data-key="back"] { grid-area: back; }
+    .controls [data-key="up"] { grid-area: up; }
+    .controls [data-key="p1"] { grid-area: p1; }
+    .controls [data-key="p2"] { grid-area: p2; }
+    .controls [data-key="down"] { grid-area: down; }
+    .controls [data-key="sk1"] { grid-area: mode; }
+    .controls [data-key="sk2"] { grid-area: fm; }
+    .keypad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; margin: 10px auto 0; max-width: 256px; }
+    .keypad button { height: 36px; font-size: 16px; }
+    button:active, button.pressed { transform: translateY(2px); box-shadow: none; background: #597168; }
+    .radio-actions { display: flex; gap: 7px; max-width: 256px; margin: 12px auto 0; }
+    .radio-actions button { flex: 1; min-height: 35px; border: 1px solid #698076; border-radius: 5px; color: #edf3ee; background: #20302b; font-size: 11px; font-weight: bold; }
+    .radio-actions .ptt { background: #a14c35; border-color: #d17b5c; }
+    @media (max-width: 650px) { main { padding-top: 16px; } }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="workspace">
+      <div id="status" class="status" role="status">Loading firmware</div>
+      <section class="radio" aria-label="DM-32 emulator">
+        <div class="radio-top"><strong>WAVEX</strong><span>DM-32</span></div>
+        <div class="screen"><canvas id="screen" width="240" height="320" aria-label="Radio display"></canvas><div id="message" class="screen-message">Loading firmware...</div></div>
+        <div class="controls">
+          <button type="button" data-key="ok" title="Menu / OK">OK</button>
+          <button type="button" data-key="up" title="Up" aria-label="Up">&#9650;</button>
+          <button type="button" data-key="p1" title="P1">P1</button>
+          <button type="button" data-key="p2" title="P2">P2</button>
+          <button type="button" data-key="down" title="Down" aria-label="Down">&#9660;</button>
+          <button type="button" data-key="back" title="Back / home">BACK</button>
+          <button type="button" data-key="sk1" title="SK1">SK1</button>
+          <button type="button" data-key="sk2" title="SK2">SK2</button>
+        </div>
+        <div class="keypad" aria-label="Keypad">
+          <button type="button" data-key="1">1</button><button type="button" data-key="2">2</button><button type="button" data-key="3">3</button>
+          <button type="button" data-key="4">4</button><button type="button" data-key="5">5</button><button type="button" data-key="6">6</button>
+          <button type="button" data-key="7">7</button><button type="button" data-key="8">8</button><button type="button" data-key="9">9</button>
+          <button type="button" data-key="*">*</button><button type="button" data-key="0">0</button><button type="button" data-key="#">#</button>
+        </div>
+        <div class="radio-actions"><button type="button" id="ptt" class="ptt" title="Hold to talk">PTT</button><button type="button" id="restart">Restart</button></div>
+      </section>
+    </div>
+  </main>
+  <script>
+    const codes = { '0': 1, '1': 2, '2': 3, '3': 4, '4': 5, '5': 6, '6': 7, '7': 8, '8': 9, '9': 10, '*': 11, '#': 12, ok: 13, back: 14, up: 15, down: 16, p1: 17, p2: 18, sk1: 19, sk2: 20 };
+    const keyboard = { Enter: 'ok', Escape: 'back', Backspace: 'back', ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'p1', ArrowRight: 'p2', m: 'sk1', M: 'sk1', v: 'sk1', V: 'sk1', f: 'sk2', F: 'sk2' };
+    const canvas = document.getElementById('screen');
+    const context = canvas.getContext('2d');
+    const image = context.createImageData(240, 320);
+    const status = document.getElementById('status');
+    const message = document.getElementById('message');
+    const ptt = document.getElementById('ptt');
+    let radio;
+    let previous = 0;
+    let talking = false;
+
+    function fixGps() {
+      if (!radio.gps_at) return;
+      const now = new Date();
+      radio.gps_at(now.getUTCFullYear(), now.getUTCMonth() + 1, now.getUTCDate(), now.getUTCHours(), now.getUTCMinutes(), now.getUTCSeconds());
+    }
+    function transmit(down) {
+      if (!radio || talking === down) return;
+      talking = down;
+      radio.ptt(down ? 1 : 0);
+      ptt.classList.toggle('pressed', down);
+    }
+    function draw(time) {
+      if (document.hidden) { previous = 0; requestAnimationFrame(draw); return; }
+      const elapsed = previous ? Math.min(100, time - previous) : 10;
+      previous = time;
+      radio.tick(Math.max(10, Math.round(elapsed / 10) * 10));
+      const pixels = new Uint16Array(radio.memory.buffer, radio.fb(), 240 * 320);
+      for (let index = 0; index < pixels.length; index++) {
+        const color = pixels[index];
+        image.data[index * 4] = ((color >> 11) & 31) << 3;
+        image.data[index * 4 + 1] = ((color >> 5) & 63) << 2;
+        image.data[index * 4 + 2] = (color & 31) << 3;
+        image.data[index * 4 + 3] = 255;
+      }
+      context.putImageData(image, 0, 0);
+      requestAnimationFrame(draw);
+    }
+    document.querySelectorAll('[data-key]').forEach(button => button.addEventListener('click', () => {
+      if (radio) radio.key(codes[button.dataset.key]);
+    }));
+    ptt.addEventListener('pointerdown', event => { event.preventDefault(); ptt.setPointerCapture(event.pointerId); transmit(true); });
+    ptt.addEventListener('pointerup', () => transmit(false));
+    ptt.addEventListener('pointercancel', () => transmit(false));
+    ptt.addEventListener('lostpointercapture', () => transmit(false));
+    document.getElementById('restart').addEventListener('click', () => { if (radio) { transmit(false); radio.start(); fixGps(); } });
+    window.addEventListener('keydown', event => {
+      if (event.target.closest('input, select, textarea') || (event.target.closest('button') && (event.key === 'Enter' || event.code === 'Space'))) return;
+      if (event.code === 'Space') { event.preventDefault(); transmit(true); return; }
+      const key = keyboard[event.key] || (/^[0-9*#]$/.test(event.key) ? event.key : null);
+      if (key) { event.preventDefault(); if (!event.repeat && radio) radio.key(codes[key]); }
+    });
+    window.addEventListener('keyup', event => { if (event.code === 'Space') transmit(false); });
+    window.addEventListener('blur', () => transmit(false));
+    fetch('../build/wavex-dm32.wasm', { cache: 'no-store' })
+      .then(response => { if (!response.ok) throw new Error('HTTP ' + response.status); return response.arrayBuffer(); })
+      .then(bytes => WebAssembly.instantiate(bytes, {}))
+      .then(result => {
+        radio = result.instance.exports;
+        radio.start();
+        fixGps();
+        setInterval(fixGps, 1000);
+        status.textContent = 'Local firmware running';
+        status.classList.add('ready');
+        message.hidden = true;
+        requestAnimationFrame(draw);
+      })
+      .catch(error => {
+        status.textContent = 'Firmware could not load';
+        status.classList.add('error');
+        message.textContent = 'Build the WASM and serve the project over HTTP. ' + error.message;
+      });
+  </script>
+</body>
+</html>

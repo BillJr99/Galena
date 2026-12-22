@@ -1,0 +1,21 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "WaveX local demo",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "http.server",
+      "args": ["8766", "--bind", "127.0.0.1"],
+      "cwd": "${workspaceFolder}",
+      "console": "internalConsole",
+      "env": { "PYTHONUNBUFFERED": "1" },
+      "preLaunchTask": "Build local demo",
+      "serverReadyAction": {
+        "pattern": "Serving HTTP on .* port ([0-9]+)",
+        "uriFormat": "http://127.0.0.1:%s/local-demo/",
+        "action": "openIntegratedBrowser"
+      }
+    }
+  ]
+}
