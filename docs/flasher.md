@@ -19,6 +19,16 @@ The app handles only firmware flashing and radio flash backup/restore using the 
 - **Update mode before flashing.** After a programming-mode backup or restore, power the radio off, hold PTT + SK1 while turning it on to enter update mode, and tap Connect again before tapping Flash. The controller refuses to send the loader hello on a port that just finished programming mode.
 - **No RF or TX settings.** The flasher does not edit channels, power limits, or RF configuration.
 
+## Cable recovery
+
+Keep a copy of the stock firmware for your radio and hardware revision. The Android backup contains radio data. It cannot reinstall firmware. If the application stops booting, the factory loader has its own entry point. With the USB cable connected, hold PTT and SK1 while powering on. Use the matching stock installer and firmware. Once the radio boots, restore its own data. Do not use a different radio’s backup.
+
+Before backup, the app checks free space in private storage for the radio data, a working copy and a package allowance. It writes the data, size, timestamp and SHA-256 digest to one temporary file, syncs it, reads it back and checks it before replacing `dm32-backup.v1`. An interrupted write leaves the previous file available. Keep the app installed to retain its private files.
+
+Restore checks that file again and uses the verified bytes. If no new file exists, the app can still read a full-length legacy `dm32-backup.bin`. Legacy files have no recorded digest. A damaged new file blocks restore. Confirm the radio before each restore. The existing calibration and page protections still apply.
+
+In Step 4, run the local diagnostics. Use the simulated free byte field to check low storage. Mark P01 through P05 by hand. Use a spare radio for interruption and stock recovery. Share the report explicitly. Unrun checks stay unrun.
+
 ## Building and testing
 
 Run unit tests and build the debug APK inside a JDK 17 container:

@@ -16,7 +16,7 @@ class FlasherControllerTest {
     @Test fun flashIsRefusedBeforeBackupWithoutTouchingTheRadio() {
         var sessions = 0
         val wf = FlashWorkflowState()
-        val c = FlasherController(wf, { sessions++; error("must not open") }, { }, { null })
+        val c = FlasherController(wf, { sessions++; error("must not open") }, { })
         val img = imageFile()
         c.loadImage(img, FirmwareImage.sha256Hex(img))
         assertFalse(c.canFlash)
@@ -25,7 +25,7 @@ class FlasherControllerTest {
     }
 
     @Test fun badDigestIsReportedAndImageNotLoaded() {
-        val c = FlasherController(FlashWorkflowState(), { error("no radio") }, { }, { null })
+        val c = FlasherController(FlashWorkflowState(), { error("no radio") }, { })
         c.loadImage(imageFile(), "00".repeat(32))
         assertTrue(c.workflow.verifiedImage == null)
     }
@@ -35,20 +35,21 @@ class FlasherControllerTest {
         val flash = ByteArray(FlasherController.BACKUP_END) { (it % 13).toByte() }
         var saved: ByteArray? = null
         val port = programmingFake(flash)
-        val c = FlasherController(wf, { Dm32Session(port, wf) { } }, { saved = it }, { saved })
+        val c = FlasherController(wf, { Dm32Session(port, wf) { } }, { saved = it })
         assertEquals("Backup saved. Now pick a firmware image.", c.backUp())
         assertEquals(flash.size, saved!!.size)
         val img = imageFile()
         c.loadImage(img, FirmwareImage.sha256Hex(img))
         assertTrue(c.canFlash)
         val flashPort = Dm32SessionTest().loader()
-        val c2 = FlasherController(wf, { Dm32Session(flashPort, wf) { } }, { }, { null })
+        val c2 = FlasherController(wf, { Dm32Session(flashPort, wf) { } }, { })
         assertEquals("Flash complete. The radio restarts.", c2.flash("g.bin"))
     }
 
-    @Test fun restoreNeedsASavedBackup() {
-        val c = FlasherController(FlashWorkflowState(), { error("no radio") }, { }, { null })
-        assertEquals("No saved backup to restore.", c.restore())
+    @Test fun restoreReportsRadioFailure() {
+        val c = FlasherController(FlashWorkflowState(), { error("no radio") }, { })
+        val status = c.restore(ByteArray(FlasherController.BACKUP_END) { it.toByte() }, RestoreCheck.Ready(null))
+        assertTrue("must report the failure: $status", status.contains("no radio"))
     }
 
     @Test fun flashRefusesOnPortStillInProgrammingModeUntilReconnectedInUpdateMode() {
@@ -61,7 +62,7 @@ class FlasherControllerTest {
         val c = FlasherController(wf, {
             if (currentPort !== progPort) flashSessions++
             Dm32Session(currentPort, wf) { }
-        }, { saved = it }, { saved })
+        }, { saved = it })
         assertEquals("Backup saved. Now pick a firmware image.", c.backUp())
         val img = imageFile()
         c.loadImage(img, FirmwareImage.sha256Hex(img))

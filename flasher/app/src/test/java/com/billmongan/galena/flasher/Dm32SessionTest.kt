@@ -31,6 +31,7 @@ fun programmingFake(flash: ByteArray): FakeSerialPort {
                 w.size == 12 && w[4] == 0x0C.toByte() -> ack
                 w.size == 1 && w[0] == 0x02.toByte() -> ByteArray(8) { 0xFF.toByte() }
                 w.contentEquals(ack) -> ack
+                w.size == Dm32Protocol.PAGE_SIZE + 6 && w[0] == 0x57.toByte() -> ack
                 w[0] == 0x52.toByte() && w.size == 6 -> {
                     val a = (w[1].toInt() and 0xFF) or ((w[2].toInt() and 0xFF) shl 8) or ((w[3].toInt() and 0xFF) shl 16)
                     val n = (w[4].toInt() and 0xFF) or ((w[5].toInt() and 0xFF) shl 8)
