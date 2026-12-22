@@ -108,15 +108,6 @@ void codec_encode(const int16_t pcm[CODEC_FRAME], uint8_t bits[49]) { (void)pcm;
 int ambe_decode(const uint8_t *in9, uint8_t *bits49) { (void)in9; memset(bits49, 0, 49); return 0; }
 void ambe_encode(const uint8_t *bits49, uint8_t *out9) { (void)bits49; memset(out9, 0, 9); }
 #endif
-int crypt_tx_on(void) { return 0; }
-void crypt_rx_call(int p) { (void)p; }
-void crypt_rx_new(int p) { (void)p; }
-void crypt_rx_pi(const volatile uint8_t *pi) { (void)pi; }
-void crypt_rx_burst_a(uint32_t ms) { (void)ms; }
-int crypt_rx_frame(uint8_t bits[49], int burst, int f) { (void)bits; (void)burst; (void)f; return 1; }
-uint8_t crypt_tx_begin(uint32_t seed, uint8_t pi[10], uint32_t dst) { (void)seed; (void)pi; (void)dst; return 0; }
-void crypt_tx_frame(uint8_t bits[49], int sf, int fi) { (void)bits; (void)sf; (void)fi; }
-void crypt_tx_late(uint8_t *f27, int sf, int vi) { (void)f27; (void)sf; (void)vi; }
 void t3_rx(int dtype, const volatile uint8_t *b, int crc_ok, int slot) { (void)dtype; (void)b; (void)crc_ok; (void)slot; }
 void voice_init(void) {}
 int voice_room(void) { return 1; }
@@ -501,6 +492,77 @@ static void test_capture(uint32_t t0)
 	      "capture: the last three CSBKs, newest first, the preamble left out (%u)", dmr_cap.ncsbk);
 	rp_type = 0; run_ms(1200); dmr_tx_cleanup(); dmr_nmsg = 0;
 }
+// The DMR data interop the firmware takes from RadioFoundry (core/dmr/call/dmr_lc.c, MIT): ETSI GPS Info in a voice
+// call (FLCO 8) and talker alias in all four formats (FLCO 4 header, 5-7 blocks). The frames are built here from the
+// ETSI TS 102 361-2 7.2.18 layouts; no real call data.
+static void alias_in(const uint8_t lc[12]) { volatile uint8_t *r = RXRAM; for (int i = 0; i < 12; i++) r[i] = i < 9 ? lc[i] : 0; settle(); c7[0x390 / 4] = INFO_DATA(0, 1); c7[0x398 / 4] |= 8u | 4u; run_isr(IRQ_MODEM_SYS); }
+
+// An alias LC set for text in one of the four formats, as an ETSI sender packs it: format 0 is 7-bit characters from
+// the header's first data bit, 1 and 2 are 8-bit octets from its second, 3 is 16-bit big-endian code units
+static int ta_lcs(const char *text, int fmt, int announce, uint8_t lcs[4][12])
+{
+	int width = fmt == 0 ? 7 : fmt == 3 ? 16 : 8, at = fmt == 0 ? 0 : 1;
+	uint8_t stream[217]; int n = 0, nb = 0;
+	memset(stream, 0, sizeof stream);
+	for (const char *s = text; *s && n < 31; s++, n++) {
+		uint32_t cp = (uint8_t)*s;
+		for (int b = width - 1; b >= 0; b--) stream[at + nb++] = (uint8_t)((cp >> b) & 1);
+	}
+	memset(lcs, 0, 4 * 12);
+	if (announce) n = announce;	// the length a sender announces (UTF-8 senders count characters, some overstate it)
+	lcs[0][0] = 4; lcs[0][2] = (uint8_t)((fmt << 6) | ((n & 31) << 1) | stream[0]);
+	for (int i = 0; i < 48; i++) lcs[0][3 + i / 8] |= (uint8_t)(stream[1 + i] << (7 - i % 8));
+	int blocks = 0;
+	for (int b = 1; 49 + 56 * (b - 1) < at + nb && b <= 3; b++) {
+		lcs[b][0] = (uint8_t)(4 + b);
+		for (int i = 0; i < 56; i++) lcs[b][2 + i / 8] |= (uint8_t)(stream[49 + 56 * (b - 1) + i] << (7 - i % 8));
+		blocks = b;
+	}
+	return blocks + 1;
+}
+
+static void test_alias_gps(uint32_t t0)
+{
+	const uint32_t me = 3187654, him = 3100001;
+	uint8_t lcs[4][12];
+	static const struct { const char *text; int fmt, announce; const char *want; } cases[] = {
+		{ "AB", 0, 0, "AB" }, { "AB", 1, 0, "AB" }, { "AB", 2, 0, "AB" }, { "AB", 3, 0, "AB" },
+		{ "ABCDEFGHIJKLMNOP", 0, 0, "ABCDEFGHIJKLMNOP" }, { "ABCDEFGHIJKLMNOP", 1, 0, "ABCDEFGHIJKLMNOP" },
+		{ "A\xC3\xA9" "B", 2, 3, "A?B" },	// UTF-8: a two-byte character is one character, announced as three
+		{ "AB", 0, 10, "AB" },		// a sender that announces more characters than it sends: the zero padding ends the text
+		{ "AB", 2, 9, "AB" },
+	};
+	for (unsigned c = 0; c < sizeof cases / sizeof cases[0]; c++) {
+		fresh('A', 0, t0); dmr_set_my_id(me); sender_on();
+		lc_to_rxram(9, him); deframed(INFO_DATA(1, 1));	// a voice LC header: a call from him
+		int n = ta_lcs(cases[c].text, cases[c].fmt, cases[c].announce, lcs);
+		for (int k = 0; k < n; k++) { alias_in(lcs[k]); run_ms(60); }
+		CHECK(!strcmp(dmr_call.alias, cases[c].want), "alias format %d, %d LCs, announced %d: '%s', want '%s'", cases[c].fmt, n, cases[c].announce, dmr_call.alias, cases[c].want);
+	}
+	// a GPS Info (FLCO 8): 3-bit error, 25-bit longitude, 24-bit latitude, both two's complement
+	fresh('A', 0, t0); dmr_set_my_id(me); sender_on();
+	lc_to_rxram(9, him); deframed(INFO_DATA(1, 1));
+	memset(lcs, 0, sizeof lcs);
+	lcs[0][0] = 8; lcs[0][1] = 0;
+	{ int32_t lon_e5 = 12000000, lat_e5 = 4500000;	// 120 deg E, 45 deg N in Galena's 1e-5 degree
+	  uint32_t lonf = (uint32_t)(((int64_t)lon_e5 * 0x2000000) / 36000000LL) & 0x1FFFFFF;
+	  uint32_t latf = (uint32_t)(((int64_t)lat_e5 * 0x1000000) / 18000000LL) & 0xFFFFFF;
+	  lcs[0][2] = (uint8_t)((3 << 1) | (lonf >> 24)); lcs[0][3] = (uint8_t)(lonf >> 16); lcs[0][4] = (uint8_t)(lonf >> 8); lcs[0][5] = (uint8_t)lonf;
+	  lcs[0][6] = (uint8_t)(latf >> 16); lcs[0][7] = (uint8_t)(latf >> 8); lcs[0][8] = (uint8_t)latf; }
+	alias_in(lcs[0]); run_ms(60);
+	const dmr_pos_t *ps = dmr_pos_of(him);
+	// the field rounds (180e5 / 2^24 = 10.728 a step), so the position comes back within a step and a half
+	CHECK(ps && abs(ps->lat_e5 - 4500000) <= 1 && abs(ps->lon_e5 - 12000000) <= 1, "GPS Info: lat %d lon %d", ps ? ps->lat_e5 : 0, ps ? ps->lon_e5 : 0);
+	// a GPS Info with a zero position is no fix: nothing heard
+	fresh('A', 0, t0); dmr_set_my_id(me); sender_on();
+	memset(dmr_pos, 0, sizeof dmr_pos);	// fresh() does not clear the heard positions: this case is about the LC
+	lc_to_rxram(9, him); deframed(INFO_DATA(1, 1));
+	memset(lcs, 0, sizeof lcs); lcs[0][0] = 8; lcs[0][1] = 0;
+	alias_in(lcs[0]); run_ms(60);
+	// 0, 0 is the ETSI "no fix"; Galena's pos_add drops it, so the caller keeps no position.
+	CHECK(dmr_pos_of(him) == 0, "a zero GPS Info is no fix");
+	sender = 0; run_ms(300); dmr_tx_cleanup();
+}
 static void test_texts(uint32_t t0)
 {
 	const uint32_t me = 3187654, him = 3100001;
@@ -611,7 +673,7 @@ int main(void)
 	test_start();
 	for (unsigned i = 0; i < sizeof starts / sizeof starts[0]; i++) {
 		for (int s = 0; s < 2; s++) { test_tx_refused("AB"[s], starts[i]); test_tx("AB"[s], starts[i]); test_stall("AB"[s], starts[i]); test_rx("AB"[s], starts[i]); }
-		test_stuck(starts[i]); test_repeater(starts[i]); test_csbk(starts[i]); test_texts(starts[i]);
+		test_stuck(starts[i]); test_repeater(starts[i]); test_csbk(starts[i]); test_alias_gps(starts[i]); test_texts(starts[i]);
 	}
 	if (fails) { printf("dmr_host: %d of %d checks FAILED\n", fails, checks); return 1; }
 	printf("dmr_host: %d checks passed (start-up words on both RF sections, a direct over, a key-up without slot ticks, receive and its restarts, a lost request, the repeater path left alone, the standard CSBKs answered, texts in three formats; with the clock wrapping)\n", checks);

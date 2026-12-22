@@ -1,21 +1,34 @@
-WaveX DM-32, modified copy
-GPL-3.0 (see LICENSE)
+Galena notices
+==============
 
-This tree is WaveX 1.6 by the WaveX contributors (uv32-wavex/wavex-dm32,
-upstream commit dc3cbfd6aea0165fd82832eecb25aaec95ff37e1), changed on
-2026-12-22 (GPL-3.0 section 5). Every notice and credit of WaveX and of the
-projects it uses is kept.
+Galena is a fork of WaveX (`uv32-wavex/wavex-dm32`, GPL-3.0-or-later) for the
+Baofeng DM-32 and DM-32UV handhelds. WaveX keeps its own copyrights; Galena
+changes are copyright their contributors (see the git history) and stay under
+the same licence as the files they touch (see LICENSE).
 
-What was left out: the AMBE voice source, because a US patent on it
-(US 8,359,197) is listed as running until May 2028, and the prebuilt files in
-firmware/, which contain that code compiled. The files are src/ambe.*,
-src/codec.*, src/mbe/mbe2400*, src/mbe/golay.*, tests/dstar_air_test.c and
-firmware/, and the parts of src/conceal.*, src/dstar.c, src/ysf.c,
-src/ysftx.c, src/mbe/mbe_synth.c and tools/flasher-template.html that served
-only that code.
+Third-party parts keep their own licences (see THIRD-PARTY-LICENSES.md):
+WaveX code (GPL-3.0-or-later), Codec 2 (LGPL-2.1), the MBE voice pieces
+(RadioFoundry, MIT; mbelib parts, ISC, LICENSES/ISC.txt; IMBE decoder Pavel Yazev,
+GPL), the Inter font behind the bitmap fonts (SIL OFL 1.1, LICENSES/OFL-Inter.txt), PicoSSTV (MIT),
+DM32-nxdn-p25 by Lyra (XE1POC, GPL-3.0), dm32-web-cps-flasher (MIT), the
+DMR link control code in src/rf (RadioFoundry, MIT, The RadioFoundry Authors),
+the FD6818 AFC-off fix from RadioFoundry #1958 (MIT, The RadioFoundry Authors;
+text in LICENSES/MIT.txt), the stock DM-32UV codeplug layout from WaffleCPS
+(compuvin, GPL-3.0), and the
+D-Star, M17 and DVRef data under CC BY 4.0.
 
-What was changed for it: src/digivoice.h stands in for the code. DMR, NXDN,
-YSF DN, dPMR and D-STAR calls are shown but silent, and PTT is refused in
-those modes. "make VOICE_DIR=folder" builds with voice source of your own.
-The tests check both. README.md and docs/ are WaveX's own text and still
-describe AMBE voice and the files in firmware/, which are not here.
+What was changed and left out (GPL-3.0 section 5): this repository starts from
+WaveX 1.6 (upstream commit dc3cbfd6aea0165fd82832eecb25aaec95ff37e1), imported
+on 2026-12-22 without its AMBE voice source and without its prebuilt firmware
+files, which contain that code compiled. Left out: src/ambe.*, src/codec.*,
+src/mbe/mbe2400*, src/mbe/golay.*, tests/dstar_air_test.c, the firmware/
+folder, and the parts of src/conceal.*, src/dstar.c, src/ysf.c, src/ysftx.c,
+src/mbe/mbe_synth.c and tools/flasher-template.html that served only that
+code. src/digivoice.h stands in for it. Galena's own changes follow in the
+later commits. The complete WaveX source is at the upstream project.
+
+What Galena never ships: AMBE voice code, Baofeng stock firmware or
+disassembled stock code, and the DVSI AMBE codec.
+
+No GMRS, no CB, no encryption: Galena transmits only on the amateur bands
+that README.md lists.

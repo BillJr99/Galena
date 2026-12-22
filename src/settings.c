@@ -65,7 +65,7 @@ void settings_load(void)
 	saved.v[0] = 0xFF;		// "no values yet": ui.c keeps its defaults
 	saved.vfo_hz = 146520000;
 	saved.fm_khz = 100000;
-	saved.b_idx = 11;
+	saved.b_idx = 1;
 	saved.ssid = 7;			// 7: a handheld
 	saved.last_lat = saved.last_lon = 0x7FFFFFFF;
 }

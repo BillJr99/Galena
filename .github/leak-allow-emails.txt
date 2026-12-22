@@ -1,0 +1,7 @@
+# Email addresses the CI leak scan accepts as-is (one per line: "local domain", no literal "@", dots literal).
+# These are copyright notices shipped in upstream source files. The scan fails on every other address.
+# GitHub noreply and example.com/example.org/example.invalid addresses are allowed by the workflow itself.
+bruce perens.com
+pyazev gmail.com
+# Upstream copyright notice in src/rs8.c and src/rs8.h.
+phil sanslogic.co.uk

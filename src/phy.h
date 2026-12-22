@@ -9,7 +9,7 @@ typedef void (*phy_mic_t)(const int16_t *x, int n);	// the microphone, 80 sample
 typedef struct { uint32_t slots, underruns, chunks, stalls; } phy_stats_t;
 extern phy_stats_t phy_stats;
 
-void phy_data_burst(void);	// call right before phy_tx_begin: a text burst, allowed on GMRS as FM is
+void phy_data_burst(void);	// call right before phy_tx_begin: a text burst, allowed where FM is
 int phy_tx_begin(uint32_t tx_hz, int power, uint16_t dev_hz, uint8_t idle, phy_source_t src, phy_mic_t mic);
 void phy_poll(void);		// main loop: the watchdog
 int phy_busy(void);		// still transmitting (the last chunk and the idle tail included). Not a plain question: when

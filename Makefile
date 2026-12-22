@@ -5,7 +5,7 @@
 #   make test       the APRS tests on the PC (AX.25, FX.25, IL2P, the AFSK demodulator, the APRS formats)
 #   make demo       build and serve the local browser emulator
 #   make VOICE_DIR=folder [sim | test | wasm]   the same with the AMBE voice source, which is not in this repository, taken
-#                   from a folder of your own (NOTICE). A folder local-voice/ here is used by itself;
+#                   from a folder of your own (DEVELOPING.md). A folder local-voice/ here is used by itself;
 #                   VOICE_DIR= (empty) builds without it
 TC     ?= $(HOME)/tc/csky-elf/bin/csky-elf-
 DEMO_PORT ?= 8766
@@ -29,7 +29,7 @@ SIZE    = $(TC)size
 CFLAGS  = $(EXTRA) $(VOICEFLAGS) -mcpu=ck803s -Os -g -ffunction-sections -fdata-sections -Wall -Wextra -Wno-unused-parameter \
           -ffreestanding -fno-builtin -std=gnu11
 LDFLAGS = -nostdlib -nostartfiles -Wl,--gc-sections -Wl,-Map=build/wavex-dm32.map -T src/link.ld
-SRC     = src/start.S src/irq.S src/mini.c src/main.c src/led.c src/boot.c src/board.c src/lcd.c src/keys.c src/gfx.c src/ui.c src/gps.c src/geo.c src/region.c src/tonefind.c src/rf.c src/bcast.c src/rds.c src/radio.c src/ssdv.c src/rs8.c src/chans.c src/track.c src/flash.c src/cal.c src/c7000.c src/settings.c src/repeaters.c src/aprs.c src/afsk.c src/ax25.c src/fx25.c src/il2p.c src/aprs_fmt.c src/pocsag.c src/flex.c src/same.c src/sstv.c src/sstvtx.c src/sats.c src/sgp4.c src/fmath.c $(V_CODEC) src/dmr.c src/voice.c src/fsk4.c src/nxdn.c src/p25.c src/p25fec.c src/p25tx.c src/phy.c src/nxdnfec.c src/nxdntx.c src/analog.c src/dpmr.c src/ysf.c src/ysf_gps.c src/ysftx.c src/conceal.c src/wxtext.c src/crypt.c src/iddb.c src/net.c src/port.c src/pcread.c src/hotspot.c src/rf/dmrFec.c src/rf/dmr_lc.c src/rf/dmrDataFrame.c src/t3.c src/m17.c src/dstar.c src/c2/codec2_fixed_3200.c src/c2/codec2_hifi_3200_dec.c src/c2/pack.c $(V_TAB) src/mbe/mbe_dsp.c src/mbe/mbe_est.c src/mbe/mbe_q.c src/mbe/mbe_synth.c src/mbe/mbe_tab.c src/mbe/imbe_enc.c src/mbe/imbe_tab.c src/mbe/imbe_dec.c src/inbox.c
+SRC     = src/start.S src/irq.S src/mini.c src/main.c src/led.c src/boot.c src/board.c src/lcd.c src/keys.c src/gfx.c src/ui.c src/gps.c src/geo.c src/region.c src/tonefind.c src/rf.c src/bcast.c src/rds.c src/radio.c src/ssdv.c src/rs8.c src/chans.c src/track.c src/flash.c src/cal.c src/c7000.c src/settings.c src/repeaters.c src/aprs.c src/afsk.c src/ax25.c src/fx25.c src/il2p.c src/aprs_fmt.c src/pocsag.c src/flex.c src/same.c src/sstv.c src/sstvtx.c src/sats.c src/sgp4.c src/fmath.c $(V_CODEC) src/dmr.c src/voice.c src/fsk4.c src/nxdn.c src/p25.c src/p25fec.c src/p25tx.c src/phy.c src/nxdnfec.c src/nxdntx.c src/analog.c src/dpmr.c src/ysf.c src/ysf_gps.c src/ysftx.c src/conceal.c src/wxtext.c src/iddb.c src/net.c src/port.c src/pcread.c src/hotspot.c src/rf/dmrFec.c src/rf/dmr_lc.c src/rf/dmrDataFrame.c src/t3.c src/m17.c src/dstar.c src/c2/codec2_fixed_3200.c src/c2/codec2_hifi_3200_dec.c src/c2/pack.c $(V_TAB) src/mbe/mbe_dsp.c src/mbe/mbe_est.c src/mbe/mbe_q.c src/mbe/mbe_synth.c src/mbe/mbe_tab.c src/mbe/imbe_enc.c src/mbe/imbe_tab.c src/mbe/imbe_dec.c src/inbox.c
 IMBE    = $(wildcard src/imbe/*.c)
 # EA7JRS: the signal path built for speed (-O2) and the rest for size (-Os). The demodulators, the FEC and the
 # vocoders run all the time in the digital modes (Radio check's DSP %: half the CPU on P25), and the flash has room
@@ -76,8 +76,10 @@ build/wavex-dm32-baofeng.bin: build/wavex-dm32.bin
 	python3 -c "import sys; h=bytearray(b'\xff'*256); h[0:9]=b'BFUV32-V2'; h[0xFD:0x100]=b'END'; \
 	open('$@','wb').write(bytes(h)+open('$<','rb').read())"
 
+# The hosted sim uses libc's string/stdio: src/mini.c is the freestanding firmware's own, and its
+# no-op printf would silence every SIM_* test report (rows_test, chmode_test) on a PC build.
 sim: | build
-	gcc $(EXTRA) $(VOICEFLAGS) -O1 -Wall -Wextra -Wno-unused-parameter -o build/sim sim/sim.c sim/sim_hw.c src/gfx.c src/ui.c src/gps.c src/geo.c src/region.c src/tonefind.c src/radio.c src/ssdv.c src/rs8.c src/chans.c src/track.c src/settings.c src/repeaters.c src/aprs.c src/afsk.c src/ax25.c src/fx25.c src/il2p.c src/aprs_fmt.c src/pocsag.c src/flex.c src/same.c src/sstv.c src/sstvtx.c src/sats.c src/sgp4.c src/fmath.c src/mini.c src/analog.c src/wxtext.c src/crypt.c src/t3.c src/boot.c src/iddb.c src/pcread.c src/inbox.c
+	gcc $(EXTRA) $(VOICEFLAGS) -O1 -Wall -Wextra -Wno-unused-parameter -o build/sim sim/sim.c sim/sim_hw.c src/gfx.c src/ui.c src/gps.c src/geo.c src/region.c src/tonefind.c src/radio.c src/ssdv.c src/rs8.c src/chans.c src/track.c src/settings.c src/repeaters.c src/aprs.c src/afsk.c src/ax25.c src/fx25.c src/il2p.c src/aprs_fmt.c src/pocsag.c src/flex.c src/same.c src/sstv.c src/sstvtx.c src/sats.c src/sgp4.c src/fmath.c src/analog.c src/wxtext.c src/t3.c src/boot.c src/iddb.c src/pcread.c src/inbox.c
 
 APRS_TEST = src/ax25.c src/fx25.c src/il2p.c src/afsk.c src/aprs_fmt.c
 # EA7JRS: the WA8LMF TNC Test CD through the APRS receiver (tests/tnc_cd_test.c says how to make its tracks)
@@ -98,6 +100,8 @@ test: sim
 	./build/gps_test
 	gcc -O2 -Wall -Wextra -Isrc -o build/geo_test tests/geo_test.c src/geo.c -lm
 	./build/geo_test
+	gcc -O2 -Wall -Wextra -Isrc -o build/theme_test tests/theme_test.c src/gfx.c -lm
+	./build/theme_test
 	gcc -O2 -Wall -Wextra $(VOICEFLAGS) -Isrc -o build/dstar_gw_test tests/dstar_gw_test.c src/dstar.c src/fsk4.c -lm
 	./build/dstar_gw_test
 	gcc -O2 -Wall -Wextra -Isrc -o build/led_test tests/led_test.c src/led.c
@@ -134,11 +138,15 @@ else
 endif
 	gcc -O1 -w -Isrc -o build/rf_test tests/rf_test.c
 	./build/rf_test
+	gcc -O1 -Wall -o build/rf_afc_test tests/rf_afc_test.c
+	./build/rf_afc_test
+	gcc -O1 -Wall -Wextra -o build/cps_import_test tests/cps_import_test.c cps/stock_import.c
+	./build/cps_import_test
 	gcc -O1 -w -Isrc -o build/m17_loop tests/m17_loop.c src/m17.c src/fsk4.c src/c2/codec2_fixed_3200.c src/c2/codec2_hifi_3200_dec.c src/c2/pack.c src/mini.c -lm
 	./build/m17_loop
 	gcc -O1 -w -Isrc -o build/chans_test tests/chans_test.c src/chans.c src/mini.c
 	./build/chans_test
-	gcc -O1 -w $(VOICEFLAGS) -Isrc -o build/dmr_host tests/dmr_host.c tests/dmr_host_c7.c
+	gcc -O1 -w $(VOICEFLAGS) -Isrc -o build/dmr_host tests/dmr_host.c tests/dmr_host_c7.c src/rf/dmr_lc.c src/rf/dmrFec.c
 	./build/dmr_host
 	gcc -O1 -w $(VOICEFLAGS) -Isrc -o build/conceal_test tests/conceal_test.c tests/conceal_stubs.c src/conceal.c src/p25.c src/p25fec.c $(V_FEC) src/mini.c
 	./build/conceal_test
@@ -148,6 +156,8 @@ endif
 	./build/cat_test
 	gcc -O1 -w $(VOICEFLAGS) -Isrc -o build/nxdn_loop tests/nxdn_loop.c src/nxdn.c src/nxdntx.c src/nxdnfec.c src/fsk4.c $(V_FEC) src/conceal.c src/mini.c -lm
 	./build/nxdn_loop
+	sh tests/no_crypt_test.sh
+	sh tests/no_gmrs_test.sh
 	sh tests/rows_test.sh
 	sh tests/aprsf_test.sh
 	sh tests/dmrroute_test.sh
@@ -156,6 +166,7 @@ endif
 	sh tests/privcall_test.sh
 	sh tests/scan_test.sh
 	sh tests/chmode_test.sh
+	sh tests/sim_stdout_test.sh
 	sh tests/dual_test.sh
 	sh tests/flex_test.sh
 	sh tests/flicker_test.sh

@@ -1,0 +1,128 @@
+name: galena-release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version (X.Y.Z, used when run manually)"
+        type: string
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: galena-release-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Determine release version
+        id: ver
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          if [ -n "$INPUT_VERSION" ]; then
+            v="${INPUT_VERSION#v}"
+          elif [[ "$REF_NAME" == v* ]]; then
+            v="${REF_NAME#v}"
+          else
+            echo "::error::Provide inputs.version or run from a v* tag."
+            exit 1
+          fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "tag=v$v" >> "$GITHUB_OUTPUT"
+
+      - name: Verify fail-closed signing and workflow tests
+        run: |
+          python3 -I -m unittest discover -s tools/galena/tests -p 'test_*.py'
+          bash tools/galena/tests/test_release_unsigned_failclosed.sh
+
+      - name: Prepare signing material for Android flasher (fail closed)
+        id: signing
+        env:
+          GALENA_KEYSTORE_B64: ${{ secrets.GALENA_KEYSTORE_B64 }}
+          GALENA_SIGNING_PROPERTIES: ${{ secrets.GALENA_SIGNING_PROPERTIES }}
+        run: |
+          if [ ! -d flasher ]; then
+            echo "flasher/ is absent; skipping signing setup and APK build."
+            echo "has_flasher=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "has_flasher=true" >> "$GITHUB_OUTPUT"
+          if [ -z "$GALENA_KEYSTORE_B64" ] || [ -z "$GALENA_SIGNING_PROPERTIES" ]; then
+            echo "::error::Missing GALENA_KEYSTORE_B64 or GALENA_SIGNING_PROPERTIES; refusing unsigned release."
+            exit 1
+          fi
+          dir="$RUNNER_TEMP/galena-signing"
+          mkdir -p "$dir"
+          chmod 700 "$dir"
+          printf '%s' "$GALENA_KEYSTORE_B64" | base64 -d > "$dir/galena-flasher.jks"
+          printf '%s\n' "$GALENA_SIGNING_PROPERTIES" > "$dir/signing.properties"
+          chmod 600 "$dir/galena-flasher.jks" "$dir/signing.properties"
+          echo "signing_dir=$dir" >> "$GITHUB_OUTPUT"
+
+      - name: Cache csky-elf toolchain
+        id: tc-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/tc/csky-elf
+          key: csky-elf-${{ runner.os }}-${{ hashFiles('tools/build-csky-toolchain.sh') }}
+          restore-keys: |
+            csky-elf-${{ runner.os }}-
+
+      - name: Build csky-elf toolchain (cache miss only)
+        if: steps.tc-cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq build-essential curl xz-utils m4 bison autoconf automake libtool
+          J="$(nproc)" bash tools/build-csky-toolchain.sh
+
+      - name: Set up Java for Android flasher
+        if: steps.signing.outputs.has_flasher == 'true'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Build release bundle and SHA256SUMS
+        env:
+          GALENA_VERSION: ${{ steps.ver.outputs.version }}
+          GALENA_REQUIRE_SIGNED: "1"
+          GALENA_SIGNING_MOUNT: ${{ steps.signing.outputs.signing_dir }}
+        run: bash tools/galena/release-build.sh
+
+      - name: Clean up signing material
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/galena-signing"
+
+      - name: Upload release artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: galena-${{ steps.ver.outputs.version }}
+          path: dist/galena-${{ steps.ver.outputs.version }}/
+
+      - name: Create draft GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.ver.outputs.tag }}
+          VERSION: ${{ steps.ver.outputs.version }}
+        run: |
+          dir="dist/galena-$VERSION"
+          test -f "$dir/SHA256SUMS"
+          gh release create "$TAG" "$dir"/* \
+            --draft \
+            --title "Galena $VERSION" \
+            --notes "UNTESTED: Galena has never been tested on a real radio. Do not use it on a real radio. If you do, it is at your own risk: there is no warranty, and the author accepts no liability for damage, injury, license violations or legal trouble. Transmit only with a license for the band. Draft release for Galena $VERSION built from $GITHUB_SHA. Verify files with sha256sum -c SHA256SUMS."

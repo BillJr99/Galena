@@ -6,6 +6,7 @@
 #include <string.h>
 #include <stdint.h>
 #include <sys/mman.h>
+#include <unistd.h>
 #include "../src/hw.h"
 // the pins go to the bus model below instead of the GPIO registers
 static void t_pin_write(int pin, int v);
@@ -71,6 +72,7 @@ static char *logstr(int from)
 	return b;
 }
 static int wrote(int from, uint8_t r, uint16_t v) { for (int i = from; i < nlog; i++) if (wlog[i].r == r && wlog[i].v == v) return i; return -1; }
+static int lastidx(int from, uint8_t r, uint16_t v) { for (int i = nlog - 1; i >= from; i--) if (wlog[i].r == r && wlog[i].v == v) return i; return -1; }
 static int last(int from, uint8_t r) { for (int i = nlog - 1; i >= from; i--) if (wlog[i].r == r) return wlog[i].v; return -1; }
 static void quiet(void) { regs[0x65] = 55; regs[0x67] = 96; }		// no signal: noise 55, about -112 dBm
 static void carrier(void) { regs[0x65] = 8; regs[0x67] = 200; }	// a strong carrier
@@ -98,14 +100,31 @@ int main(void)
 	char d[256];
 	for (int sec = 0; sec < 2; sec++) {
 		const char S = sec ? 'B' : 'A';
+		int n0;
 		char nm[160];
 #define N(s) (snprintf(nm, sizeof nm, "%c: %s", S, s), nm)
 		start(sec ? 0x4829 : 0x4819);
 		snprintf(d, sizeof d, "section %c id %04x", section, rf.chip_id);
 		check(N("the chip's ID picks the section"), section == S, d);
 
+		// ---- AFC (RadioFoundry #1958): FM receive has the chip's frequency control off (0x73 bit 4), on both sections
+		const uint16_t AFC_ON = sec ? 0x6681 : 0x4682, AFC_OFF = sec ? 0x6691 : 0x4692;
+		snprintf(d, sizeof d, "last 73 = %04x", last(0, 0x73));
+		check(N("FM receive set-up writes the AFC off"), last(0, 0x73) == AFC_OFF, d);
+		if (!sec) check(N("A: the AFC off is written before the receiver restart (30=BFF1)"), lastidx(0, 0x73, AFC_OFF) >= 0 && lastidx(0, 0x73, AFC_OFF) < lastidx(0, 0x30, 0xBFF1), logstr(0));
+		n0 = nlog; rf_tune_tone(146550000, 1, 0, 0);
+		check(N("an FM tune leaves the AFC off"), last(0, 0x73) == AFC_OFF, logstr(n0));
+		n0 = nlog; rf_tune_tone(125000000, 1, 0, 0);
+		check(N("AM (air band): the AFC back on"), last(n0, 0x73) == AFC_ON, logstr(n0));
+		n0 = nlog; rf_tune_tone(146550000, 1, 0, 0);
+		check(N("back to FM from AM: the AFC off again"), last(n0, 0x73) == AFC_OFF, logstr(n0));
+		rf_ssb(1); n0 = nlog; rf_tune_tone(14200000, 1, 0, 0);
+		check(N("SSB (the AM demodulator): the AFC on, as before"), last(n0, 0x73) == AFC_ON, logstr(n0));
+		rf_ssb(0); n0 = nlog; rf_tune_tone(146550000, 1, 0, 0);
+		check(N("back to FM from SSB: the AFC off again"), last(n0, 0x73) == AFC_OFF, logstr(n0));
+
 		// ---- receive, D023 normal
-		int n0 = nlog;
+		n0 = nlog;
 		rf_tune_tone(146550000, 1, 0, 0x13);
 		int i7 = wrote(n0, 0x07, 0x0AD7), i8a = wrote(n0, 0x08, 0x0813), i8b = wrote(n0, 0x08, 0x8763), i51 = wrote(n0, 0x51, 0x802A), irx = wrote(n0, 0x30, 0xBFF1);
 		check(N("receive D023N: 07=0AD7, 08=0813, 08=8763, 51=802A (this radio's level), in that order, before the receiver is on"),
@@ -159,6 +178,27 @@ int main(void)
 		check(N("no tone: 07=0470, 07=21CE, 51=0000 (the stock firmware's)"), wrote(n0, 0x07, 0x0470) >= 0 && wrote(n0, 0x07, 0x21CE) >= 0 && last(n0, 0x51) == 0, logstr(n0));
 		carrier(); polls(3);
 		check(N("no tone: the carrier opens"), rf.open, "");
+		// ---- FM receive continuity (DM32-nxdn-p25 e4456f9b3e docs/fm-rx-continuity.md): one noise spike must not cut voice at any
+		// squelch level; the end of a signal closes only after it has been gone for a few readings, and does close
+		for (int q = 1; q <= 9; q++) {
+			rf_tune_tone(146550000, 1, 0, 0); carrier(); rf_poll(q); rf_poll(q); rf_poll(q); rf_poll(q);
+			int cut = !rf.open, dropped = 0;
+			for (int k = 0; k < 6; k++) {
+				regs[0x65] = 255; rf_poll(q); if (!rf.open) dropped = 1;		// one reading of noise, as one spike
+				regs[0x65] = 8; rf_poll(q); if (!rf.open) dropped = 1;		// and the next one is the carrier again
+			}
+			snprintf(d, sizeof d, "squelch %d: open before %d, dropped in a spike %d", q, !cut, dropped);
+			check(N("FM voice: an isolated noise reading never closes the audio (every squelch level)"), !cut && !dropped && rf.open, d);
+			quiet(); rf_poll(q);			// the signal is gone: noise up and the level down
+			int one = rf.open; rf_poll(q);
+			int two = rf.open;
+			snprintf(d, sizeof d, "squelch %d: open after 1 reading %d, after 2 %d", q, one, two);
+			check(N("FM voice: two noise readings in a row do not close it yet"), one && two, d);
+			int n = 2; while (rf.open && n < 40) { rf_poll(q); n++; }
+			snprintf(d, sizeof d, "squelch %d: closed after %d readings", q, n);
+			check(N("FM voice: the end of the signal closes the audio after a few readings"), !rf.open && n <= 14, d);
+			carrier();
+		}
 		quiet(); polls(40);
 
 		// ---- 1.3 test6: section B's DMR receive set-ups (rf_dmr_b_set). The DMR entry leaves the power-on frequency
@@ -166,17 +206,18 @@ int main(void)
 		// with 73=6691; the classic section is never touched
 		n0 = nlog; rf_dmr(1, 441000000);
 		if (sec) {
-			check(N("DMR entry: 47=6943, 73 not written"), wrote(n0, 0x47, 0x6943) >= 0 && last(n0, 0x73) == -1, logstr(n0));
+			check(N("DMR entry: 47=6943, 73=6681 (the AFC on, as DMR had it before FM turned it off)"), wrote(n0, 0x47, 0x6943) >= 0 && last(n0, 0x73) == 0x6681, logstr(n0));
 			n0 = nlog; rf_dmr_b_set(1, 1);
 			int irx = wrote(n0, 0x30, 0xBFF1), i47 = wrote(n0, 0x47, 0x0140);
 			check(N("set-up 1: 73=6681, receiver on, then 47=0140; the modem told it comes the classic way up"), last(n0, 0x73) == 0x6681 && irx >= 0 && i47 > irx && last(n0, 0x47) == 0x0140 && rf_dmr_b_af() == 1, logstr(n0));
 			n0 = nlog; rf_dmr_b_set(0, 0);
 			check(N("set-up 3: 73=6691, 47=6943 last; the other way up"), last(n0, 0x73) == 0x6691 && last(n0, 0x47) == 0x6943 && rf_dmr_b_af() == 0, logstr(n0));
 			n0 = nlog; rf_dmr(0, 0); rf_tune_tone(146550000, 1, 0, 0);
-			check(N("back to FM: 73=6681 before the receiver is on"), wrote(n0, 0x73, 0x6681) >= 0 && wrote(n0, 0x73, 0x6681) < wrote(n0, 0x30, 0xBFF1), logstr(n0));
+			check(N("back to FM: 73=6691 (AFC off) before the receiver is on"), wrote(n0, 0x73, 0x6691) >= 0 && wrote(n0, 0x73, 0x6691) < wrote(n0, 0x30, 0xBFF1), logstr(n0));
 		} else {
-			rf_dmr_b_set(1, 1); rf_dmr(0, 0); rf_tune_tone(146550000, 1, 0, 0);
-			check(N("classic: 0x73 never written; audio the classic way"), last(n0, 0x73) == -1 && rf_dmr_b_af() == 1, logstr(n0));
+			check(N("classic DMR entry: 73=4682 (the AFC on)"), last(n0, 0x73) == 0x4682, logstr(n0));
+			rf_dmr_b_set(1, 1); n0 = nlog; rf_dmr(0, 0); rf_tune_tone(146550000, 1, 0, 0);
+			check(N("classic back to FM: 73=4692 (AFC off); audio the classic way"), last(n0, 0x73) == 0x4692 && rf_dmr_b_af() == 1, logstr(n0));
 		}
 		quiet(); flags(0); polls(40);
 
@@ -233,11 +274,30 @@ int main(void)
 		check("why: 406.05 MHz = distress beacons", !strncmp(rf_tx_why(406050000u, 0), "406.0-406.1", 11), rf_tx_why(406050000u, 0));
 		check("why: 156.800 MHz (marine 16) = marine VHF", !strncmp(rf_tx_why(156800000u, 0), "Marine VHF", 10), rf_tx_why(156800000u, 0));
 		check("why: 151.000 MHz = not in this install's bands", !strncmp(rf_tx_why(151000000u, 0), "Not in this install", 19), rf_tx_why(151000000u, 0));
-		check("why: DMR on GMRS 462.5625 = FM only", !strncmp(rf_tx_why(462562500u, 1), "GMRS: FM only", 13), rf_tx_why(462562500u, 1));
+		check("why: 462.5625 FM and DMR = not in this install's bands", !strncmp(rf_tx_why(462562500u, 0), "Not in this install", 19) && !strncmp(rf_tx_why(462562500u, 1), "Not in this install", 19), rf_tx_why(462562500u, 1));
 		check("why: 145.500 allowed = only the synthesizer is left", !strncmp(rf_tx_why(145500000u, 1), "TX synthesizer", 14), rf_tx_why(145500000u, 1));
 		section = '-';
 		check("why: no chip = radio chip not locked", !strcmp(rf_tx_why(145500000u, 0), "Radio chip not locked"), "");
 		section = sv;
+	}
+	// ---- Galena: no GMRS transmit (owner decision, 2026-12-14), in the standard install and in a factory-range one. Every
+	// 6.25 kHz step of 462.550-462.725 and 467.550-467.725 MHz (the GMRS and FRS channels and their interstitials),
+	// FM and digital, is refused; the ham bands still transmit
+	{
+		int bad = 0;
+		long pg = sysconf(_SC_PAGESIZE);
+		void *page = (void *)((uintptr_t)&txpol & ~(uintptr_t)(pg - 1));
+		if (mprotect(page, (size_t)pg * 2, PROT_READ | PROT_WRITE)) { perror("mprotect"); return 2; }
+		for (int mode = 0; mode <= 2; mode += 2) {
+			*(volatile uint8_t *)&txpol.mode = (uint8_t)mode;
+			for (uint32_t base = 462550000u; base <= 467550000u; base += 5000000u)
+				for (uint32_t hz = base; hz <= base + 175000u; hz += 6250u)
+					for (int dig = 0; dig <= 1; dig++) if (tx_policy_ok(hz, dig)) { bad++; printf("  GMRS TX allowed: mode %d %u Hz digital %d\n", mode, hz, dig); }
+		}
+		*(volatile uint8_t *)&txpol.mode = 0;
+		check("no GMRS transmit on any GMRS / FRS frequency, FM or digital, standard or factory-range install", bad == 0, "");
+		check("2 m and 70 cm still transmit, FM and digital", tx_policy_ok(146520000u, 0) && tx_policy_ok(146520000u, 1) && tx_policy_ok(446000000u, 0) && tx_policy_ok(446000000u, 1), "");
+		check("nothing outside the ham bands transmits in the standard install (MURS, marine, 151 MHz)", !tx_policy_ok(151820000u, 0) && !tx_policy_ok(156800000u, 0) && !tx_policy_ok(151000000u, 0), "");
 	}
 	printf(fails ? "FAILED: %d\n" : "all %d checks passed\n", fails ? fails : oks);
 	return fails != 0;

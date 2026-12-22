@@ -10,11 +10,11 @@
 
 rf_status_t rf = { 'A', 0, 0, 0, 55, 0, -128, 0, 0, 0, 0 };
 static uint32_t at;
-static struct { uint32_t f; int d; } st[12] = { {146520000,-70},{162550000,-85},{162400000,-104},{462562500,-95},{146640000,-100} };
+static struct { uint32_t f; int d; } st[12] = { {146520000,-70},{162550000,-85},{162400000,-104},{446000000,-95},{146640000,-100} };
 static unsigned nst = 5;
 void sim_stations(int n) { nst = n < 0 ? 0 : n > 12 ? 12 : (unsigned)n; }		// the web emulator's "Signals on the air"
 void sim_station(int i, uint32_t hz, int dbm) { if (i >= 0 && i < 12) { st[i].f = hz; st[i].d = dbm; } }
-static int fake(uint32_t hz)	// signals: by default 146.52 strong, 162.55 (NOAA 1) medium, 162.40 weak, 462.5625
+static int fake(uint32_t hz)	// signals: by default 146.52 strong, 162.55 (NOAA 1) medium, 162.40 weak, 446.000
 {
 	int best = -128;
 	for (unsigned i = 0; i < nst; i++) {
@@ -37,6 +37,7 @@ void rf_poll(int sq)
 }
 void rf_mute(int m) {}
 int rf_level(void) { return fake(at); }
+uint32_t sim_tuned_hz(void) { return at; }
 void rf_quick_tune(uint32_t hz) { at = hz; }
 uint16_t rf_reg(uint8_t r) { return 0; }
 int bcast_probe(void) { return 0x5804; }
@@ -107,15 +108,14 @@ static int sim_tx;
 int tx_policy_ok(uint32_t hz, int digital);
 int rf_tx_on(uint32_t hz, int wide, int power, int tone, uint16_t value) { if (tx_policy_ok(hz, 0)) { sim_tx = 1; return 1; } return 0; }
 int tx_policy(void) { return 0; }
-int tx_policy_ok(uint32_t hz, int digital) { return (hz >= 144000000 && hz <= 148000000) || (hz >= 420000000 && hz <= 450000000) || (!digital && ((hz >= 462550000 && hz <= 462725000) || (hz >= 467550000 && hz <= 467725000))); }
+int tx_policy_ok(uint32_t hz, int digital) { return (hz >= 144000000 && hz <= 148000000) || (hz >= 420000000 && hz <= 450000000); }	// as rf.c: the ham bands only
 const char *rf_tx_why(uint32_t hz, int digital)	// (as rf.c, for the sim)
 {
 	if (hz >= 406000000u && hz <= 406100000u) return "406.0-406.1 MHz: distress\nbeacons, never transmitted";
 	if (!((hz >= 136000000u && hz <= 174000000u) || (hz >= 400000000u && hz <= 470000000u))) return hz < 136000000u ? "No transmitter below 136 MHz\nTX: 136-174, 400-470 MHz" : "No transmitter on this frequency\nTX: 136-174, 400-470 MHz";
 	if (!tx_policy_ok(hz, digital)) {
-		if (digital && tx_policy_ok(hz, 0)) return "GMRS: FM only\n(no digital modes)";
-		if (hz >= 156000000u && hz <= 162025000u) return "Marine VHF: receive only\nTX: 2 m, 70 cm and GMRS (FM)";
-		return "Not in this install's TX bands\nTX: 2 m, 70 cm and GMRS (FM)";
+		if (hz >= 156000000u && hz <= 162025000u) return "Marine VHF: receive only\nTX: 2 m and 70 cm";
+		return "Not in this install's TX bands\nTX: 2 m and 70 cm";
 	}
 	return "TX synthesizer did not lock\nTry again (Radio check counts it)";
 }
@@ -195,6 +195,7 @@ void dmr_start(uint32_t hz, int cc, int ts) { sim_dmr = 1; at = hz;	/* EA7JRS: t
 	dmr_call.seq++; }
 void dmr_stop(void) { sim_dmr = 0; }
 int dmr_active(void) { return sim_dmr; }
+int dmr_rx_encrypted(void) { return 0; }
 static int sim_dmrtx;
 uint32_t sim_gw_dst; int sim_gw_grp;	// APRS+: the last destination sent (gateway tests)
 int dmr_tx(int on, uint32_t a, int b, uint32_t c, int d, uint32_t e) { sim_dmrtx = on; if (on) { sim_gw_dst = c; sim_gw_grp = d; }

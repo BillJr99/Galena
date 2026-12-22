@@ -2,6 +2,7 @@
 
 [x] works on the radio  [b] built and checked in the simulator, not yet on the radio  [ ] to do
 
+**No AMBE voice in Galena.** The list below is WaveX's. Galena leaves out the AMBE voice code because a US patent on it is listed as running until May 2028: DMR, NXDN, YSF DN, dPMR and D-STAR voice is silent on receive and PTT is refused in those modes. Their IDs, texts and data work, and so does voice in P25, M17, YSF VW (receive) and FM.
 
 ## 1.6
 - [x] MESSAGES home tile: Inbox of everything received as text (APRS messages and bulletins, POCSAG, FLEX, DMR, WaveX, D-STAR and M17 texts; 16 newest until power-off, the same sender and text within ten minutes once), APRS messages, Pager and Text; badge with the new count; opening it clears the top bar's message icon (EA7JRS, #133)
@@ -20,7 +21,7 @@
 - [x] GPS: course smoothed from 10 km/h, 15 m steps when slow, kept when still; fixes averaged standing still; error in m or ft (EA7JRS, #149)
 - [x] Dual watch with side B's whole state (channel, tone, squelch, decoder); B kept 5 s; a talk group picked on a DMR channel stays on the channel; Recent calls opens a channel; SSTV restores the radio (EA7JRS, #137)
 - [x] Beep level (Mid, Low, High; x[45] bits 1-2); DTMF pair set before it starts; compass waits while receiving; Pager says receive only (EA7JRS, #140)
-- [x] A refused transmission says why: no transmitter below 136 MHz (CB), marine receive only, 406.0-406.1 never, GMRS FM only, listen-only install, synthesizer not locked (EA7JRS, #135)
+- [x] A refused transmission says why: no transmitter below 136 MHz (CB), marine receive only, 406.0-406.1 never, listen-only install, synthesizer not locked (EA7JRS, #135)
 - [x] Tools > CB: # switches AM / FM (x[45] bits 3-4) (EA7JRS, #121)
 - [x] FM radio presets kept over power-off (x[169..177], 8 presets; 1.5 wrote the last Settings rows over them)
 - [x] DMR with Decoders On: no FM decoder on the DMR audio (#104)
@@ -56,7 +57,6 @@
 - [x] Audio: Mic TX for FM and for the digital modes, FM RX gain, digital RX AGC and RX gain (EA7JRS, #78, #76); Roger Off / On / Long / Low / Melody and Roger level
 - [b] Mic meter while transmitting in the digital modes
 - [x] Transmit: High power Full (default, as stock) or 5 W; never 406.0-406.1 MHz; factory range to 470 MHz; 50 % duty over 6 min for automatic sends (EA7JRS, #86); Freq trim in 0.1 ppm (#67)
-- [x] Encryption refused on the ham bands of Region 1 only when the region is known
 - [x] Outdoor theme (#75), LED patterns (EA7JRS, #57), screens drawn without clearing first (EA7JRS, #80, #74), Settings rows in one size, the Apps screen ring (Eric, #93)
 - [x] Waypoints with an arrow, N E S W, distance and bearing; the compass asks to move for a heading; Time zone: # opens the UTC offset; the clock keeps counting when the GPS drops (EA7JRS, #46)
 - [x] Call app keeps P1, P2, Back and OK while transmitting; hands-free talk ends after 3 min with no TX limit; Key lock on a held key unlocks too; GPS app * turns the GPS on and off
@@ -105,7 +105,7 @@
 - [b] APRS map; APRS and Pager put your channel back; Pager: DAPNET 439.9875 and your own frequency
 - [b] Installer: "No keys" (beta) through the radio's boot ROM with RadioFoundry's universal loader (checked against its radio simulator); the DM-32's bootloader ID checked first, only 0xC000 up written, each sector checked by CRC; update mode's first answer skips the cable's leftover bytes
 - [b] Installer and builder: a red "still being worked on" box to tick before installing
-- [b] Website: voice codec from every Baofeng build (01.032 to 01.050); backup Restore and Radio ID; more CSV layouts and zone splitting; own contacts in the ID database
+- [b] Website: backup Restore and Radio ID; more CSV layouts and zone splitting; own contacts in the ID database
 
 ## 1.1.1
 - [x] DM-32s with firmware 01.050 (FD6818B radio chip, section B): detected at start-up; squelch closes on an empty channel and the signal meter reads right (checked on a 01.050 radio)
@@ -126,7 +126,7 @@
 - [b] FM transmit with your radio's factory calibration (page at 0xA7000): Low ~1 W, Mid ~5 W, High full; ramps; no PA unless the PLL locks
 - [b] CTCSS (51 tones) and DCS (104 codes, N/I) both ways; offsets; 1750 Hz burst (SK1 while transmitting); roger beep; DCS tail; TX limit; busy lock
 - [b] Broadcast FM (SK2), NOAA weather, scan, dual watch, band scope
-- [b] DMR Tier II receive and transmit: talkgroups, private calls, caller ID, color code, timeslot, codeplug TX contacts, your DMR ID (voice codec from your own Baofeng file, added by the installer)
+- [b] DMR Tier II receive and transmit: talkgroups, private calls, caller ID, color code, timeslot, codeplug TX contacts, your DMR ID (in Galena data and texts only, no voice)
 - [ ] DMR through a repeater: TX timing aligned to the repeater (receive works; TX uses its own slot timing)
 - [ ] NXDN 4800 receive (demodulator and frame decoder written, not yet in the menus), then transmit
 - [ ] P25 Phase 1 receive and transmit, then trunking (needs the IMBE voice codec, written from scratch)
@@ -134,7 +134,7 @@
 - P25 Phase 2: not planned (the HR_C7000 can't, and local Phase 2 systems are on 700/800 MHz, outside the DM-32)
 
 ## Channels
-- [b] Your codeplug's zones and channels; WaveX zone (calling, NOAA, GMRS, MURS, marine, air guard); Memories (Tools > Save VFO); repeaters for your area loaded from wavexradio.com, nearest first from GPS (or your last GPS position)
+- [b] Your codeplug's zones and channels; WaveX zone (calling, NOAA, MURS, marine, air guard); Memories (Tools > Save VFO); repeaters for your area loaded from wavexradio.com, nearest first from GPS (or your last GPS position)
 - [b] Settings saved across power-off (one 4 KB sector at 0xFFF000; nothing else in the data flash is written)
 
 ## Apps

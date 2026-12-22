@@ -1,0 +1,106 @@
+name: ci
+
+on:
+  push:
+    paths-ignore:
+      - "release/**"
+      - "screenshots/**"
+  pull_request:
+    paths-ignore:
+      - "release/**"
+      - "screenshots/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Leak scan (emails, IPs, tokens, key files, AMBE blobs)
+        run: |
+          set -euo pipefail
+          hits=0
+          # Tracked key material or AMBE codec blobs must never enter the repo.
+          if git ls-files | grep -iE '(\.jks$|signing\.properties$|\.env$|\.pem$|\.key$|ambe.*\.(bin|rom|blob|dat)$)'; then
+            echo "::error::Forbidden key file or AMBE blob tracked in repository"
+            hits=1
+          fi
+          # Scan tracked text files for private emails, RFC1918 IPs, and token/key headers.
+          # Allowlist shipped upstream copyright notices and the DM-32 link-local pair (host 1 is the radio, host 2 the peer), matched by the patterns below. Each match is checked on its own (-o), so an allowed address or notice never exempts the rest of its line.
+          # Listed upstream notices come from .github/leak-allow-emails.txt as "local domain" pairs; the noreply and example forms are fixed here.
+          allow=$(grep -vE '^[[:space:]]*(#|$)' .github/leak-allow-emails.txt | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//; s/[[:space:]]+/@/; s/[.]/\\./g' | paste -sd'|')
+          if [ -z "$allow" ]; then echo "::error::Email allowlist is empty or missing"; exit 1; fi
+          if git grep -nI -oE '([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})' -- . ':!LICENSE' ':!*.html' ':!tools/galena/tests/*' ':!.github/leak-allow-emails.txt' | grep -vE ":([^:]*noreply\.github\.com|[^:]*@example\.(com|invalid|org)|($allow))\$"; then
+            echo "::error::Unexpected email address found"
+            hits=1
+          fi
+          if git grep -nI -oE '\b(10\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}|192\.168\.[0-9]{1,3}\.[0-9]{1,3})\b' -- . ':!tools/galena/tests/*' | grep -vE ':10\.73\.0\.[12]$'; then
+            echo "::error::Private IP address found"
+            hits=1
+          fi
+          if git grep -nI -E '(BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})' -- . ':!tools/galena/tests/*'; then
+            echo "::error::Secret token or private key material found"
+            hits=1
+          fi
+          exit "$hits"
+
+      - name: Local signing folder, AMBE voice source and install script are not tracked
+        run: python3 tools/ci/check_leaks.py --tracked
+
+      - name: Untested warning is in the README, flashers, docs and pages
+        run: python3 tools/ci/check_warning.py --root .
+
+      - name: Guard against GMRS and encryption regressions
+        run: |
+          set -euo pipefail
+          # Galena is amateur bands only: no GMRS and no voice encryption. Both
+          # features have been removed from src/ and sim/, so any reference anywhere
+          # under those directories fails the build. The two checks are independent.
+          if git grep -niE '\bGMRS\b' -- src/ sim/; then
+            echo "::error::GMRS reference found in firmware or simulator sources"
+            exit 1
+          fi
+          if git grep -niE '\b(ARC4|AES256|VOICE_CRYPT|ENCRYPT_TX)\b' -- src/ sim/; then
+            echo "::error::Encryption reference found in firmware or simulator sources"
+            exit 1
+          fi
+
+      - name: Workflow and release script tests
+        run: |
+          python3 -I -m unittest discover -s tools/galena/tests -p 'test_*.py'
+          bash tools/galena/tests/test_release_unsigned_failclosed.sh
+
+      - name: Build simulator and run PC tests
+        run: |
+          make sim
+          make test
+
+      - name: Cache csky-elf toolchain
+        id: tc-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/tc/csky-elf
+          key: csky-elf-${{ runner.os }}-${{ hashFiles('tools/build-csky-toolchain.sh') }}
+          restore-keys: |
+            csky-elf-${{ runner.os }}-
+
+      - name: Build csky-elf toolchain (cache miss only)
+        if: steps.tc-cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq build-essential curl xz-utils m4 bison autoconf automake libtool
+          J="$(nproc)" bash tools/build-csky-toolchain.sh
+
+      - name: Build firmware
+        run: make all

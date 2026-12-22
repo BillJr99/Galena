@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Manual dispatch only: never spend private GitHub Actions minutes automatically.
+name: Galena CI
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Gate mode (checks, quick, full)"
+        required: false
+        default: "quick"
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run Galena CI checks
+        run: bash tools/ci/gate.sh "${{ inputs.mode || 'quick' }}"

@@ -1,0 +1,79 @@
+package com.billmongan.galena.flasher
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class FlasherControllerTest {
+    private fun imageFile(): ByteArray {
+        val header = ByteArray(Dm32Protocol.HEADER_SIZE) { 0xFF.toByte() }
+        "BFUV32-V2".toByteArray(Charsets.US_ASCII).copyInto(header, 0)
+        "END".toByteArray(Charsets.US_ASCII).copyInto(header, 0xFD)
+        return header + ByteArray(2050) { 0x33 }
+    }
+
+    @Test fun flashIsRefusedBeforeBackupWithoutTouchingTheRadio() {
+        var sessions = 0
+        val wf = FlashWorkflowState()
+        val c = FlasherController(wf, { sessions++; error("must not open") }, { }, { null })
+        val img = imageFile()
+        c.loadImage(img, FirmwareImage.sha256Hex(img))
+        assertFalse(c.canFlash)
+        assertTrue(c.flash("g.bin").startsWith("Back up"))
+        assertEquals(0, sessions)
+    }
+
+    @Test fun badDigestIsReportedAndImageNotLoaded() {
+        val c = FlasherController(FlashWorkflowState(), { error("no radio") }, { }, { null })
+        c.loadImage(imageFile(), "00".repeat(32))
+        assertTrue(c.workflow.verifiedImage == null)
+    }
+
+    @Test fun backupThenFlashRunsInOrder() {
+        val wf = FlashWorkflowState()
+        val flash = ByteArray(FlasherController.BACKUP_END) { (it % 13).toByte() }
+        var saved: ByteArray? = null
+        val port = programmingFake(flash)
+        val c = FlasherController(wf, { Dm32Session(port, wf) { } }, { saved = it }, { saved })
+        assertEquals("Backup saved. Now pick a firmware image.", c.backUp())
+        assertEquals(flash.size, saved!!.size)
+        val img = imageFile()
+        c.loadImage(img, FirmwareImage.sha256Hex(img))
+        assertTrue(c.canFlash)
+        val flashPort = Dm32SessionTest().loader()
+        val c2 = FlasherController(wf, { Dm32Session(flashPort, wf) { } }, { }, { null })
+        assertEquals("Flash complete. The radio restarts.", c2.flash("g.bin"))
+    }
+
+    @Test fun restoreNeedsASavedBackup() {
+        val c = FlasherController(FlashWorkflowState(), { error("no radio") }, { }, { null })
+        assertEquals("No saved backup to restore.", c.restore())
+    }
+
+    @Test fun flashRefusesOnPortStillInProgrammingModeUntilReconnectedInUpdateMode() {
+        val wf = FlashWorkflowState()
+        val flash = ByteArray(FlasherController.BACKUP_END) { (it % 13).toByte() }
+        var saved: ByteArray? = null
+        val progPort = programmingFake(flash)
+        var currentPort: SerialPort = progPort
+        var flashSessions = 0
+        val c = FlasherController(wf, {
+            if (currentPort !== progPort) flashSessions++
+            Dm32Session(currentPort, wf) { }
+        }, { saved = it }, { saved })
+        assertEquals("Backup saved. Now pick a firmware image.", c.backUp())
+        val img = imageFile()
+        c.loadImage(img, FirmwareImage.sha256Hex(img))
+        val beforeWrites = progPort.writes.size
+        val refused = c.flash("g.bin")
+        assertTrue("must instruct update mode (PTT + SK1): $refused", refused.contains("update mode", ignoreCase = true))
+        assertEquals("must not send loader hello on programming-mode port", beforeWrites, progPort.writes.size)
+
+        // After reconnecting in update mode, flash proceeds.
+        currentPort = Dm32SessionTest().loader()
+        c.noteReconnectedInUpdateMode()
+        assertEquals("Flash complete. The radio restarts.", c.flash("g.bin"))
+        assertEquals(1, flashSessions)
+    }
+}

@@ -1,5 +1,8 @@
 # Using WaveX on the DM-32
 
+> [!CAUTION]
+> UNTESTED: Galena has never been tested on a real radio. Do not use it on a real radio. If you do, it is at your own risk: there is no warranty, and the author accepts no liability for damage, injury, license violations or legal trouble. Transmit only with a license for the band.
+
 For WaveX 1.6 on the Baofeng DM-32. What each key does, how to switch between channels, the VFO, zones, sides A and B and the modes, DMR and the other digital modes, every app and setting, and what to do when something does not work. Every screen here is the real firmware. You can try the keys in the [emulator](https://wavexradio.com/dm32/try) first. This guide is also on the website: [wavexradio.com/dm32/guide](https://wavexradio.com/dm32/guide).
 
 **Contents:** [New in 1.6](#new16) · [New in 1.5](#new15) · [The keys](#keys) · [The home screen](#home) · [How do I ...](#howto) · [Zones, channels and the VFO](#channels) · [Scanning](#scan) · [Sides A and B, dual watch](#ab) · [Talking](#talk) · [DMR and the digital modes](#digital) · [FM broadcast radio](#fm) · [The apps](#apps) · [Settings](#settings) · [The PC pages](#pc) · [Troubleshooting](#trouble) · [Going back to stock](#stock)
@@ -77,8 +80,10 @@ While you transmit: <kbd>SK1</kbd> sends a 1750 Hz burst (repeater access), and 
 ## The home screen
 
 <table>
-<tr><td align="center" valign="top" width="220"><img src="guide/home_callouts.png" width="200" alt="The home screen with numbered callouts"><br><sub>The home screen on channel 1 of the Home zone, a strong signal heard.</sub></td></tr>
+<tr><td align="center" valign="top" width="220"><img src="guide/home_callouts.png" width="200" alt="The home screen on channel 1 of the Home zone"><br><sub>The home screen on channel 1 of the Home zone, a strong signal heard.</sub></td></tr>
 </table>
+
+The parts of the home screen, from the top left down:
 
 1. **Clock** from the GPS. It shows "--:--" until the first fix. Settings \> Display & sound sets 12 or 24 hours and the time zone.
 2. **GPS pin**: green with a fix.
@@ -109,7 +114,7 @@ While you transmit: <kbd>SK1</kbd> sends a 1750 Hz burst (repeater access), and 
 ## How do I ...
 
 | To | Do this |
-|---|---||
+|---|---|
 | Switch from a channel to the VFO | Press <kbd>SK1</kbd>. Keep pressing it through the modes: after dPMR it goes back to the channels. |
 | Go to the next channel | <kbd>Up</kbd> or <kbd>Down</kbd>, or turn the channel knob. |
 | Go to another zone | OK, ZONES, pick the zone, <kbd>OK</kbd>, then <kbd>OK</kbd> on a channel. In a channel list <kbd>P1</kbd> / <kbd>P2</kbd> change zone. |
@@ -136,13 +141,13 @@ While you transmit: <kbd>SK1</kbd> sends a 1750 Hz burst (repeater access), and 
 ## Zones, channels and the VFO
 
 <table>
-<tr><td align="center" valign="top" width="220"><img src="guide/zones.png" width="200" alt="ZONES: WaveX, Home, GMRS, DMR, Listening."><br><sub>ZONES: WaveX, Home, GMRS, DMR, Listening.</sub></td><td align="center" valign="top" width="220"><img src="guide/chlist.png" width="200" alt="A channel list (your own zone, Home)."><br><sub>A channel list (your own zone, Home).</sub></td></tr>
+<tr><td align="center" valign="top" width="220"><img src="guide/zones.png" width="200" alt="ZONES: WaveX, Home, Repeaters, DMR, Listening."><br><sub>ZONES: WaveX, Home, Repeaters, DMR, Listening.</sub></td><td align="center" valign="top" width="220"><img src="guide/chlist.png" width="200" alt="A channel list (your own zone, Home)."><br><sub>A channel list (your own zone, Home).</sub></td></tr>
 </table>
 
 **Zones.** The ZONES app lists them: WaveX's own zone (40 channels; Settings \> Zones & region can hide it), Memories and Repeaters (when they hold channels), your own zones, and the zones the previous firmware left on the radio (marked "old", read only; Settings can hide them too).
 
 | In the zone list | What it does |
-|---|---||
+|---|---|
 | <kbd>OK</kbd> | Open the zone's channels. |
 | <kbd>&#35;</kbd> | A new zone of your own. |
 | <kbd>&#42;</kbd> twice | Delete one of your zones. |
@@ -155,7 +160,7 @@ While you transmit: <kbd>SK1</kbd> sends a 1750 Hz burst (repeater access), and 
 ### Channel mode: several zones as one
 
 <table>
-<tr><td align="center" valign="top" width="220"><img src="guide/zones_ch.png" width="200" alt="GMRS and DMR ticked: Up / Down go through both."><br><sub>GMRS and DMR ticked: Up / Down go through both.</sub></td></tr>
+<tr><td align="center" valign="top" width="220"><img src="guide/zones_ch.png" width="200" alt="Repeaters and DMR ticked: Up / Down go through both."><br><sub>Repeaters and DMR ticked: Up / Down go through both.</sub></td></tr>
 </table>
 
 Tick the zones you use with <kbd>0</kbd> in the zone list: a box at the left of each zone shows it. On the home screen, <kbd>Up</kbd> / <kbd>Down</kbd> and the knob then go on from the last channel of one ticked zone into the first channel of the next, and a "CH" message names the zone you are in. Scan \> My zones scans the ticked zones. A tick stays with the zone.
@@ -165,7 +170,7 @@ Tick the zones you use with <kbd>0</kbd> in the zone list: a box at the left of 
 - A quick press of <kbd>SK1</kbd> still steps through the modes as before.
 
 | In a channel list | What it does |
-|---|---||
+|---|---|
 | <kbd>OK</kbd> | Listen to that channel. |
 | <kbd>P1</kbd> <kbd>P2</kbd> | The previous or next zone. |
 | <kbd>3</kbd> <kbd>9</kbd> | A page up or down. |
@@ -194,7 +199,7 @@ A channel can have its own squelch and power; they win over the home screen's. P
 ### Finding a channel
 
 <table>
-<tr><td align="center" valign="top" width="220"><img src="guide/find.png" width="200" alt="Find: G M R typed, the GMRS channels found."><br><sub>Find: G M R typed, the GMRS channels found.</sub></td></tr>
+<tr><td align="center" valign="top" width="220"><img src="guide/find.png" width="200" alt="Find: N O A A typed, the NOAA channels found."><br><sub>Find: N O A A typed, the NOAA channels found.</sub></td></tr>
 </table>
 
 <kbd>1</kbd> in a channel list (or TOOLS \> Find channel). Type part of a name, letters as on a phone keypad; every zone is searched. <kbd>OK</kbd> listens, <kbd>Up</kbd> / <kbd>Down</kbd> pick, <kbd>Back</kbd> deletes a letter.
@@ -248,9 +253,9 @@ The red **A** or **B** shows the side in use. Each side keeps its own channel or
 
 Hold <kbd>PTT</kbd> and talk; let go to listen. The name turns to "TX" in red, with the power and the seconds.
 
-**Where it transmits** (the standard install): FM, DMR, P25 (conventional), NXDN, YSF, M17 and D-STAR on the 2 m (144-148 MHz) and 70 cm (420-450 MHz) ham bands, and FM on GMRS. CB, the air band, AM, SSB and dPMR are receive only. It never transmits on a trunked system, and DMR privacy never transmits encrypted on the ham bands or GMRS. [Build your radio](https://wavexradio.com/dm32/build) can make a listen-only install.
+**Where it transmits** (the standard install): FM, DMR, P25 (conventional), NXDN, YSF, M17 and D-STAR on the 2 m (144-148 MHz) and 70 cm (420-450 MHz) ham bands. Galena has no GMRS: the GMRS and FRS frequencies never transmit, in any install. CB, the air band, AM, SSB and dPMR are receive only. It never transmits on a trunked system, and it never transmits encrypted: Galena has no encryption.
 
-> You need the licence for the band you transmit on: an amateur licence for the ham bands, a GMRS licence for GMRS.
+> You need an amateur licence for the ham bands.
 
 - **Power**: Settings \> Channel \> TX power (Low, Mid, High); a channel can have its own.
 - **Time limit**: Settings \> Channel \> TX limit (Off, 30 s to 5 min). When it runs out: "Transmit timeout". Settings \> Lock & power \> PTT latch (one press talks, the next stops) works only with a TX limit set.
@@ -258,7 +263,7 @@ Hold <kbd>PTT</kbd> and talk; let go to listen. The name turns to "TX" in red, w
 - **CTCSS / DCS**: Settings \> FM \> CTCSS or DCS, each a page with Receive and Transmit. <kbd>&#35;</kbd> turns a row off. These set the VFO; a channel keeps its own.
 - **1750 Hz**: press <kbd>SK1</kbd> while transmitting.
 - **DTMF**: on FM, <kbd>0</kbd>-<kbd>9</kbd>, <kbd>&#42;</kbd> and <kbd>&#35;</kbd> while transmitting; or TOOLS \> DTMF dialer.
-- **Busy lock** and **High power** (Full, or 5 W for the High setting) are in Settings \> Channel; **Roger** (Off, On, Long, Low, Melody), **Roger level**, **Mic TX**, **MDC ID** and the **DTMF lead-in** in Settings \> FM. There is no VOX in 1.5.
+- **Busy lock** and **High power** (Full, or 5 W for the High setting) are in Settings \> Channel; **Roger** (Off, On, Long, Low, Melody), **Roger level**, **Mic TX**, **MDC ID** and the **DTMF lead-in** in Settings \> FM. There is no VOX in 1.6: it is being rebuilt.
 
 <table>
 <tr><td align="center" valign="top" width="220"><img src="guide/set_ctcss.png" width="200" alt="Settings &gt; FM &gt; CTCSS: Transmit 100.0."><br><sub>Settings &gt; FM &gt; CTCSS: Transmit 100.0.</sub></td></tr>
@@ -269,11 +274,10 @@ Hold <kbd>PTT</kbd> and talk; let go to listen. The name turns to "TX" in red, w
 It shows why, as a message:
 
 | Message | Why |
-|---|---||
+|---|---|
 | No transmitter below 136 MHz / No transmitter on this frequency | The radio transmits on 136-174 and 400-470 MHz only (CB is receive only). |
 | Not in this install's TX bands | Outside the bands this install transmits on. |
 | Marine VHF: receive only | Marine channels are receive only. |
-| GMRS: FM only | No digital modes on GMRS. |
 | 406.0-406.1 MHz: distress beacons | Never transmitted. |
 | TX synthesizer did not lock | Try again; Radio check counts it. |
 | Receive-only channel | The channel has no transmit frequency. |
@@ -283,8 +287,7 @@ It shows why, as a message:
 | Set your DMR ID (Contacts) | DMR needs your ID: CONTACTS \> My DMR ID. |
 | Set your radio ID (Contacts) | P25 needs your radio ID. |
 | Set your callsign (APRS app) | YSF, M17, D-STAR and APRS send your call sign: set it in APRS. |
-| No voice codec installed | Digital voice needs the codec from the installer. |
-| No encryption on ham or GMRS | Encrypt my TX is on: DMR privacy is clear only there. |
+| No AMBE voice in this build | DMR, NXDN, YSF and D-STAR voice needs code that Galena leaves out ([why](#digital)). P25, M17 and FM transmit. |
 | Talking on a trunked system needs registration | P25 trunking is on: it is receive only. |
 | Transmit timeout | The TX limit ran out. |
 | Radio chip not locked | The radio part did not start right: turn the radio off and on. |
@@ -294,21 +297,29 @@ It shows why, as a message:
 ## DMR and the digital modes
 
 <table>
-<tr><td align="center" valign="top" width="220"><img src="guide/home_dmr.png" width="200" alt="DMR: TS2 CC1, a call on TG 91."><br><sub>DMR: TS2 CC1, a call on TG 91.</sub></td><td align="center" valign="top" width="220"><img src="guide/contacts.png" width="200" alt="CONTACTS: your IDs, then the talk groups."><br><sub>CONTACTS: your IDs, then the talk groups.</sub></td></tr>
+<tr><td align="center" valign="top" width="220"><img src="guide/home_dmr.png" width="200" alt="DMR: a call on TG 91, shown but silent."><br><sub>DMR: a call on TG 91, shown but silent.</sub></td><td align="center" valign="top" width="220"><img src="guide/contacts.png" width="200" alt="CONTACTS: your IDs, then the talk groups."><br><sub>CONTACTS: your IDs, then the talk groups.</sub></td></tr>
 </table>
 
-Pick a mode with <kbd>SK1</kbd> on the VFO, in Settings \> Channel \> Mode, or on a channel in the zone editor. The digital voice codec is not part of WaveX: the [web installer](https://wavexradio.com/dm32/install) loads Baofeng's own free DM-32 firmware from Baofeng straight into the page and takes only the codec from it. Without it, FM and everything else still work.
+Pick a mode with <kbd>SK1</kbd> on the VFO, in Settings \> Channel \> Mode, or on a channel in the zone editor. 
+
+**No AMBE voice.** DMR, NXDN, YSF DN, dPMR and D-STAR carry their voice in AMBE, and a US patent on it (US 8,359,197) is listed as running until May 2028. Galena leaves the AMBE code out until then. In these modes:
+
+- calls, IDs, call signs, texts, positions and data work;
+- received voice is silent, and the call's card says "(silent)";
+- PTT is refused with "No AMBE voice in this build", and so are reflector commands that key up a voice call on DMR, NXDN and D-STAR. WIRES-X commands on YSF are data and still go out.
+
+P25, M17, FM and the receive-only YSF VW mode have voice. Where the rest of this guide says that a call plays or that you can talk in one of the AMBE modes, it describes WaveX with that code.
 
 ### DMR
 
 - **Your DMR ID**: CONTACTS \> My DMR ID (type it, <kbd>OK</kbd>), or the [WaveX CPS](https://wavexradio.com/dm32/cps). Your call sign goes in APRS.
 - **Color code, timeslot, talk group**: Settings \> DMR & digital (Talkgroup: 91, 93, 3100 ... or Custom), or the channel.
 - Every DMR call on the channel's color code and timeslot plays, whatever the talk group; a channel's RX list narrows that down.
-- **Talk groups**: CONTACTS lists them; <kbd>OK</kbd> on one calls it on the VFO in DMR. After a group call on the VFO, <kbd>SK2</kbd> talks back to that talk group.
+- **Talk groups**: CONTACTS lists them; <kbd>OK</kbd> on one calls it on the DMR channel you're on (until you pick another channel), or on the VFO in DMR from anywhere else. After a group call on the VFO, <kbd>SK2</kbd> talks back to that talk group.
 - **Talk group names** show on the home screen: your own names first (from the zone editor), then the built-in ones. Caller names need the DMR ID database from the [WaveX CPS](https://wavexradio.com/dm32/cps) (or the classic [My radio](https://wavexradio.com/dm32/radio) page).
 - **Private calls**: the CALL app, like a phone.
 - **Texts**: the TEXT app sends DMR texts while the radio is in DMR.
-- **Privacy**: CONTACTS \> DMR privacy, Privacy key, Encrypt my TX. On the ham bands and GMRS it never transmits encrypted ("No encryption on ham or GMRS").
+- **Talker alias and position**: a call that carries the sender's talker alias (any of the four ETSI formats: 7-bit, ISO 8-bit, UTF-8, UTF-16) shows it in place of an ID with no name in the database, and a GPS Info in the call adds the sender's distance and direction once your radio has its own GPS fix. Characters outside plain ASCII show as `?`. Receive and display only.
 - **Other makes**: radio checks, call alerts and texts from Baofeng's own firmware, Anytone, TYT and Motorola are answered while Settings \> DMR & digital \> **DMR replies** is On (only for this radio's ID). **Text format** sets how your texts go out: Standard (Anytone, TYT, Baofeng), ETSI or Motorola. Texts between WaveX radios work whatever it is set to.
 - **Roaming**: Settings \> DMR & digital \> Roaming On, or Keep TG; Roam below and Roam after say when it looks for a stronger repeater. SK2 key = Roam now moves at once.
 - **Tier III trunking** (receive): tune the control channel in DMR, then Settings \> DMR & digital \> Trunking = All calls or My group.
@@ -323,6 +334,7 @@ Conventional P25 (Phase 1) receives and transmits on the ham bands; set your rad
 
 - <kbd>OK</kbd>: P25 on or off. <kbd>&#42;</kbd>: the talk group you send to. <kbd>&#35;</kbd>: the NAC.
 - <kbd>0</kbd>: trunking on or off. <kbd>1</kbd>: filter (every talk group, yours first, or yours only). <kbd>2</kbd> / <kbd>3</kbd>: add this control channel to the systems / clear the list.
+- To watch one P25 control channel, stop scanning and turn off call following. Tune the channel and press <kbd>6</kbd> in the P25 app. **Monitor only** keeps the receiver on that frequency while the block and call counts update. If the signal drops, the radio waits there for it to return. Press <kbd>6</kbd> again to stop monitoring. Press <kbd>0</kbd> after that to follow calls.
 - In a trunk call: <kbd>4</kbd> skips that talk group, <kbd>5</kbd> holds it.
 - Encrypted calls are muted, and the scan passes them.
 
@@ -366,7 +378,7 @@ Conventional P25 (Phase 1) receives and transmits on the ham bands; set your rad
 - Page 2: WEATHER, REPEAT, FM, PAGER, DUAL, CLOCK, SIGNALS, HUNT, GAMES.
 - Page 3: TOOLS, GPS, CB, SSTV, MESSAGES.
 
-<kbd>Back</kbd> leaves an app. [Build your radio](https://wavexradio.com/dm32/build) can leave apps out.
+<kbd>Back</kbd> leaves an app.
 
 ### DIGITAL
 
@@ -395,7 +407,7 @@ SCAN: <kbd>OK</kbd> starts or stops, <kbd>Up</kbd> / <kbd>Down</kbd> the next. Z
 
 ### CONTACTS
 
-Rows: My DMR ID, My NXDN ID, NXDN talk group, NXDN RAN, My MDC ID, Emergency calls, DMR privacy, Privacy key, Encrypt my TX, then the talk groups. <kbd>OK</kbd> on an ID row types it; <kbd>OK</kbd> on a talk group calls it on the VFO in DMR.
+Rows: My DMR ID, My NXDN ID, NXDN talk group, NXDN RAN, My MDC ID, Emergency calls, then the talk groups. <kbd>OK</kbd> on an ID row types it; <kbd>OK</kbd> on a talk group calls it on the DMR channel you're on, or on the VFO in DMR.
 
 ### RECENT
 
@@ -586,7 +598,7 @@ DMR texts while the radio is in DMR; otherwise texts with WaveX UV-32 and AR-5RM
 <kbd>OK</kbd>, then SETUP. <kbd>Up</kbd> / <kbd>Down</kbd> pick a group, <kbd>OK</kbd> opens it. In a group: <kbd>OK</kbd> or <kbd>P2</kbd> the next value, <kbd>P1</kbd> the one before, <kbd>&#35;</kbd> off (or the first value), <kbd>Back</kbd> out. Settings are kept when the radio is off.
 
 | Group | Rows |
-|---|---||
+|---|---|
 | Channel | Mode (FM, DMR, NXDN, P25, NXDN96, dPMR (RX), YSF, M17, D-STAR, SSB (RX), AM (RX)), Squelch, Step (2.5k to 25k), Width (Narrow, Wide), Offset, ARS (the repeater offset from your region's band plan), TX power, High power (Full, 5 W), TX limit, Busy lock. |
 | FM | CTCSS and DCS (pages with Receive and Transmit), Roger (Off, On, Long, Low, Melody), Roger level (High, Mid, Low), Mic TX (0-7), RX gain (-6 to +6 dB), MDC ID (Off, Start, End, Both), DTMF lead-in. |
 | DMR & digital | Color code, Timeslot, Talkgroup, Trunking (Off, All calls, My group), Roaming (Off, On, Keep TG), Roam below, Roam after, Talk tone, Mic TX (As FM or 0-7), RX AGC (Off, Auto), RX gain, Decoders (DTMF, MDC, Morse on FM), Call freq (the CALL app's channel), Share GPS (your position after a DMR transmission, at most every 2 minutes), Send alias, DMR replies (On, Off), Text format (Standard, ETSI, Motorola). |
@@ -612,12 +624,11 @@ DMR texts while the radio is in DMR; otherwise texts with WaveX UV-32 and AR-5RM
 All from Chrome or Edge on a computer with the programming cable (the Baofeng two-pin K-plug USB cable). Turn the radio on normally and set Settings \> Scan & more \> Cable = **PC link**. Close CHIRP and Baofeng's software first. If Windows says it cannot open the port, quit RGB lighting software (SignalRGB) too.
 
 | Page | What it is for |
-|---|---||
-| [Web installer](https://wavexradio.com/dm32/flash) | Install or update WaveX (see the [install guide](https://wavexradio.com/dm32/install)). |
-| [Builder](https://wavexradio.com/dm32/build) | Choose apps, the transmit range, your details, theme and boot picture. |
+|---|---|
+| Galena installer (`build/wavex-dm32-installer.html`, made by `tools/make_flasher.py`; see the README) | Install or update Galena. There is no Galena release yet. The upstream WaveX installer and builder install WaveX: do not use them, because only Galena has no GMRS. |
 | [Zone editor](https://wavexradio.com/dm32/zones) | Zones and channels, CHIRP and CSV import, receive talk group lists. |
 | [WaveX CPS](https://wavexradio.com/dm32/cps) (beta) | Everything in one place: zones and channels, repeaters, satellites, contacts and IDs, settings, Studio and the live screen, with undo and backups. For WaveX 1.4.1 and newer. |
-| [My radio](https://wavexradio.com/dm32/radio) (classic) | Settings, call sign and IDs, privacy keys, trunking plans, the DMR ID database, a remote control. Still works with older WaveX versions. |
+| [My radio](https://wavexradio.com/dm32/radio) (classic) | Settings, call sign and IDs, trunking plans, the DMR ID database, a remote control. Still works with older WaveX versions. |
 | [Channel Manager](https://wavexradio.com/dm32/manager) (beta) | Zones, channels and settings without the internet: one HTML file, or a Windows program. |
 | [Backup](https://wavexradio.com/dm32/backup) | Save the radio's memory before installing, and restore it later. |
 | [Repeaters](https://wavexradio.com/dm32/repeaters) | The repeaters near you, by ZIP code, location or a file. |
@@ -635,14 +646,14 @@ Find what you see. For anything else, open TOOLS \> Radio check, take a photo of
 <details>
 <summary>PTT shows a message and nothing goes out</summary>
 
-See the table in [When the radio will not transmit](#talk). The usual ones: "Out of TX band" (outside 2 m, 70 cm and GMRS, or a digital mode on GMRS), "Set your DMR ID (Contacts)", "Set your callsign (APRS app)", "No voice codec installed".
+See the table in [When the radio will not transmit](#talk). The usual ones: "Out of TX band" (outside 2 m and 70 cm), "Set your DMR ID (Contacts)", "Set your callsign (APRS app)", "No AMBE voice in this build".
 
 </details>
 
 <details>
-<summary>&quot;No voice codec installed&quot;</summary>
+<summary>&quot;No AMBE voice in this build&quot;, or a digital call that stays silent</summary>
 
-Digital voice needs the codec. Run the [web installer](https://wavexradio.com/dm32/install) again and click Get the free codec for digital voice before installing. FM works without it.
+This is how Galena is built, not a fault. DMR, NXDN, YSF DN, dPMR and D-STAR voice needs AMBE code that Galena leaves out ([why](#digital)). The radio shows who is calling and receives texts, but plays nothing and does not transmit voice in those modes. Use P25, M17 or FM to talk.
 
 </details>
 
@@ -700,7 +711,7 @@ The DM-32 has no clock battery, so the time is lost at power-off. It comes back 
 <details>
 <summary>Where is VOX?</summary>
 
-VOX is not in 1.5: it is being rebuilt on the microphone level Baofeng's own firmware uses. A VOX level set in 1.4 is turned off. Use PTT (or PTT latch, with a TX limit set).
+VOX is not in 1.5 or 1.6: it is being rebuilt on the microphone level Baofeng's own firmware uses. A VOX level set in 1.4 is turned off. Use PTT (or PTT latch, with a TX limit set).
 
 </details>
 
@@ -769,7 +780,7 @@ Something went wrong inside the firmware. Take a photo of the screen (the error 
 
 ## Going back to stock
 
-1. On the [install page](https://wavexradio.com/dm32/flash), pick **A firmware file** and choose Baofeng's own firmware, the version your radio came with: **NRFB 01.050** if Tools \> Radio check shows RF section B (FD6818B), otherwise NRF 01.049 or 01.049. The install page links to them.
+1. In Galena's installer (`build/wavex-dm32-installer.html`), pick **A firmware file** and choose Baofeng's own firmware, the version your radio came with: **NRFB 01.050** if Tools \> Radio check shows RF section B (FD6818B), otherwise NRF 01.049 or 01.049. Baofeng publishes them.
 2. With Baofeng's firmware running, open the [backup page](https://wavexradio.com/dm32/backup) and use **Restore** with the backup you made of this radio: your channels, contacts and settings come back. The calibration isn't written, and another radio's backup is refused.
 3. If another radio's calibration got onto yours (someone else's backup restored with another tool, and the radio transmits off frequency), Restore with your own backup offers to put your radio's calibration back.
 

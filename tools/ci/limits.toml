@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Galena firmware size and memory ceilings (G2-1).
+
+[firmware]
+# 0x0300C000 flash ceiling (901,120 bytes)
+flash_bytes = 901120
+# RAM and stack ceiling address
+ram_limit_addr = "0x00043A00"

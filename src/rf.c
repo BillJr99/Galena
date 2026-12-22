@@ -5,6 +5,7 @@
 // Register values are the chip's working values on this radio (the FD6818 has no public datasheet; the tables match
 // what the stock firmware writes and what other open firmware found on the DM-32).
 #include "rf.h"
+#include "rf_afc.h"
 #include "hw.h"
 #include "board.h"
 #include "c7000.h"
@@ -90,8 +91,8 @@ static const rv_t a_post[] = {
 static const rv_t a_fm[] = {
 	{0x31,0x0000},{0x42,0x6F5A},{0x2A,0x7400},	// as the stock FM set-up (OpenDM32 / OpenDMR have the same three)
 	{0x30,0x0000},{0x13,0x037E},{0x47,0x0140},{0x7E,0x302E},{0x2B,0xC000},{0x43,0x3028},{0x07,0x0470},
-	{0x07,0x21CE},{0x51,0x0000},{0x3F,0x0000},{0x37,0x1F0F},{0x30,0x0000},{0x30,0xBFF1},{0x47,0x0140},
-	{0x48,0xBBBF},
+	{0x07,0x21CE},{0x51,0x0000},{0x3F,0x0000},{0x37,0x1F0F},{0x73,A_AFC_OFF},{0x30,0x0000},{0x30,0xBFF1},
+	{0x47,0x0140},{0x48,0xBBBF},
 };
 static const rv_t b_init[] = {
 	{0x37,0x9D1F},{0x13,0x03DF},{0x12,0x03DB},{0x11,0x033A},{0x10,0x0318},{0x14,0x0210},{0x19,0x1041},
@@ -101,7 +102,7 @@ static const rv_t b_init[] = {
 	{0x73,0x6681},{0x77,0x88EF},{0x7B,0x73DC},{0x7E,0x303E},{0x4C,0xE520},{0x4E,0x1F10},{0x36,0x003F},
 };
 static const rv_t b_tail[] = { {0x21,0x06D8}, {0x24,0x8C7E} };
-static const rv_t b_fm[] = { {0x30,0x0000},{0x32,0x0244},{0x47,0x0140},{0x48,0xB386},{0x7E,0x302E},{0x2B,0xC000} };
+static const rv_t b_fm[] = { {0x30,0x0000},{0x32,0x0244},{0x47,0x0140},{0x48,0xB386},{0x7E,0x302E},{0x2B,0xC000},{0x73,B_AFC_OFF} };
 // the 16-entry gain table both sections load into 0x09
 static const uint16_t gain09[16] = { 0x006F,0x106B,0x2067,0x3062,0x4050,0x5047,0x603A,0x702C,
 	0x8041,0x9037,0xA025,0xB017,0xC0E4,0xD0CB,0xE0B5,0xF09F };
@@ -293,11 +294,13 @@ static void ssb_set(int on)
 		fd_wr(0x3D, 0x0000);
 		fd_wr(0x47, 0x6540);		// AF type 5: baseband
 		fd_wr(0x43, 0x0048);
+		fd_wr(0x73, section == 'B' ? B_AFC_ON : A_AFC_ON);	// as AM: the AFC on
 		am_i = AM_TOP; am_hold = 0; am_prev = 0;
 	} else if (cur_ssb) {
 		if (saved_3d != 0xFFFF) fd_wr(0x3D, saved_3d);
 		fd_wr(0x13, section == 'B' ? 0x03DF : 0x037E);
 		fd_wr(0x47, 0x0140);
+		if (!cur_am) fd_wr(0x73, section == 'B' ? B_AFC_OFF : A_AFC_OFF);	// (AM, if that is where it went, keeps it on)
 	}
 	cur_ssb = on;
 }
@@ -307,6 +310,7 @@ static void am_set(int on)
 	if (on) {
 		if (!cur_am) saved_4a = fd_rd(0x4A);
 		fd_wr(0x47, 0x6740);	// the AF output on the AM demodulator
+		fd_wr(0x73, section == 'B' ? B_AFC_ON : A_AFC_ON);	// AM keeps the AFC on; FM has it off (RadioFoundry #1958)
 		fd_wr(0x13, 0x03FF);
 		fd_wr(0x4A, 0x5450);
 		am_i = AM_TOP; am_hold = 0; am_prev = 0;
@@ -314,6 +318,7 @@ static void am_set(int on)
 		fd_wr(0x13, section == 'B' ? 0x03DF : 0x037E);
 		fd_wr(0x47, 0x0140);
 		fd_wr(0x4A, saved_4a);
+		fd_wr(0x73, section == 'B' ? B_AFC_OFF : A_AFC_OFF);
 	}
 	cur_am = on;
 }
@@ -581,15 +586,17 @@ int tx_policy(void) { return txpol.mode <= 2 ? txpol.mode : 1; }	// anything unk
 // a -DWAVEX_TX220 build, as before.) And never in 406.0-406.1 MHz, the Cospas-Sarsat distress beacons' band (ITU RR
 // 5.266 / 5.267; the FCC grant lists 400-406 and 406.1-470 MHz)
 int tx_hw_ok(uint32_t hz) { return (hz >= 136000000u && hz <= 174000000u) || (hz >= 400000000u && hz <= 470000000u && !(hz >= 406000000u && hz <= 406100000u)) || IN_220(hz); }
+// Galena: the personal radio channels (462.550-462.725 and 467.550-467.725 MHz) never transmit, in any install, the
+// radio's factory range included (owner decision, 2026-12-14)
+static int prs_hz(uint32_t hz) { return (hz >= 462550000u && hz <= 462725000u) || (hz >= 467550000u && hz <= 467725000u); }
 int tx_policy_ok(uint32_t hz, int digital)
 {
 	if (!tx_hw_ok(hz)) return 0;	// the hardware
+	if (prs_hz(hz)) return 0;
 	int m = tx_policy();
 	if (m == 2) return 1;
 	if (m == 1) return 0;
-	if ((hz >= 144000000u && hz <= 148000000u) || (hz >= 420000000u && hz <= 450000000u) || IN_220(hz)) return 1;		// 2 m, 70 cm (and 1.25 m)
-	if (digital) return 0;
-	return (hz >= 462550000u && hz <= 462725000u) || (hz >= 467550000u && hz <= 467725000u);		// GMRS, FM only
+	return (hz >= 144000000u && hz <= 148000000u) || (hz >= 420000000u && hz <= 450000000u) || IN_220(hz);		// 2 m, 70 cm (and 1.25 m)
 }
 
 // Why a transmission on hz is refused, in words (two lines): every refusal said "Out of TX band", so a CB channel
@@ -603,10 +610,9 @@ const char *rf_tx_why(uint32_t hz, int digital)
 	if (!tx_hw_ok(hz)) return hz < 136000000u ? "No transmitter below 136 MHz\nTX: 136-174, 400-470 MHz" : "No transmitter on this frequency\nTX: 136-174, 400-470 MHz";
 	int m = tx_policy();
 	if (m == 1) return "Listen-only install\n(chosen in the installer)";
-	if (m == 0 && !tx_policy_ok(hz, digital)) {
-		if (digital && tx_policy_ok(hz, 0)) return "GMRS: FM only\n(no digital modes)";
-		if (hz >= 156000000u && hz <= 162025000u) return "Marine VHF: receive only\nTX: 2 m, 70 cm and GMRS (FM)";
-		return "Not in this install's TX bands\nTX: 2 m, 70 cm and GMRS (FM)";
+	if (!tx_policy_ok(hz, digital)) {
+		if (hz >= 156000000u && hz <= 162025000u) return "Marine VHF: receive only\nTX: 2 m and 70 cm";
+		return "Not in this install's TX bands\nTX: 2 m and 70 cm";
 	}
 	return "TX synthesizer did not lock\nTry again (Radio check counts it)";
 }
@@ -717,8 +723,6 @@ static const rv_t b_dmr[] = { {0x47,0x6943},{0x48,0xB2FD},{0x7E,0xB03F},{0x2B,0x
 // frequency control (0x73 bit 4 = off; on in the power-on set and in the stock firmware; OpenDMR turns it off, its
 // loop hunts on a sender that comes and goes). dmr.c picks one and tells the modem which way up the audio comes
 // (rf_dmr_b_af). The modes demodulated here (P25, NXDN, YSF, M17, D-STAR ...) keep the bypassing output as before
-#define B_AFC_ON	0x6681
-#define B_AFC_OFF	0x6691
 static uint8_t b_af;		// 1: the stock firmware's audio output is on (section B, DMR)
 static uint32_t dmr_rx_hz, dmr_tx_hz;
 static uint16_t dmr_drive;
@@ -735,6 +739,7 @@ void rf_dmr(int on, uint32_t rx_hz)	// DMR receive on rx_hz (on), or back to FM 
 		// left them out, so after a DCS channel B entered DMR with the DCS pair
 		if (section == 'B') { fd_table(b_dmr, N(b_dmr)); fd_wr(0x2E, 0x8608); fd_wr(0x2F, 0x1890); }
 		else fd_table(a_dmr, N(a_dmr));
+		fd_wr(0x73, section == 'B' ? B_AFC_ON : A_AFC_ON);	// DMR keeps the AFC on (FM turned it off); B's set-up may change it below
 		b_af = 0;
 		pin_out(PIN_UHF_LNA, rx_hz >= UHF_FROM);
 		pin_out(PIN_VHF_LNA, rx_hz < UHF_FROM);
@@ -747,7 +752,7 @@ void rf_dmr(int on, uint32_t rx_hz)	// DMR receive on rx_hz (on), or back to FM 
 		dmr_rx_hz = rx_hz;
 		cur_tone = 0xFFFF; cur_dcs = 0;
 	} else if (dmr_mode) {
-		if (section == 'B') { fd_wr(0x73, B_AFC_ON); fd_table(b_fm, N(b_fm)); } else fd_table(a_fm, N(a_fm));	// FM as before
+		if (section == 'B') fd_table(b_fm, N(b_fm)); else fd_table(a_fm, N(a_fm));	// FM as before
 		if (fm_rx_db) fm_af();				// 1.5: Settings > FM > RX gain
 		cur_tone = 0xFFFF; b_af = 0;
 	}

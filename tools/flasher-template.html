@@ -93,6 +93,7 @@
   <div class="card">
     <h2>3. Install</h2>
     <div class="betabox" id="betaBox" role="note">
+      <b class="t">UNTESTED: Galena has never been tested on a real radio. Do not use it on a real radio. If you do, it is at your own risk: there is no warranty, and the author accepts no liability for damage, injury, license violations or legal trouble. Transmit only with a license for the band.</b>
       <b class="t">WaveX is still being worked on.</b> It's community firmware, not Baofeng's, and it still has bugs: some features are unfinished, and things can change from one release to the next. Back up first. You can always go back to Baofeng's firmware with this page.
       <label><input type="checkbox" id="betaOk"> I understand WaveX is beta software that still has bugs and is being worked on, and I install it at my own risk.</label>
     </div>
@@ -140,14 +141,6 @@
         <label>NXDN RAN <input id="f_ran" type="number" min="0" max="63"></label>
         <label>Cable port <select id="f_port"><option value="0">PC link</option><option value="1">Hotspot (MMDVM)</option><option value="2">KISS TNC (APRS / iGate)</option><option value="3">CAT (hamlib TS-2000)</option><option value="4">NMEA out (GPS)</option><option value="5">Network (10.73.0.1)</option></select></label>
       </div>
-      <h2 style="margin-top:14px">DMR privacy</h2>
-      <div class="grid">
-        <label>Type <select id="f_ptype"><option value="0">Off</option><option value="1">Moto Basic (1-255)</option><option value="2">Basic 16-bit (0-65535)</option><option value="3">Moto Enhanced / ARC4 (10 hex)</option><option value="4">AES-128 (32 hex)</option><option value="5">AES-256 (64 hex)</option></select></label>
-        <label>Basic key <input id="f_bkey" type="number" min="0" max="65535"></label>
-        <label>Key ID <input id="f_kid" type="number" min="0" max="255"></label>
-        <label>Encrypt my TX <select id="f_ptx"><option value="0">No (receive only)</option><option value="1">Yes</option></select></label>
-      </div>
-      <label class="small" style="display:block;margin-top:8px">Key (hex) <input id="f_key" type="password" autocomplete="off" style="width:100%" placeholder="leave blank to keep the key in the radio"></label>
       <h2 style="margin-top:14px">Trunking plans (receive) and roaming</h2>
       <p class="small">Only needed for systems that don't send their channel frequencies. DMR Tier III: MS receive = base + (LPCN - first) x spacing + offset. NXDN Type-C: base + channel x spacing.</p>
       <div class="grid">
@@ -870,8 +863,6 @@ function fill() {
   $("f_call").value = c; $("f_ssid").value = b[L.ssid]; $("f_dmr").value = u32(b, L.dmr_id);
   $("f_nxid").value = u16(b, L.nxdn_id); $("f_nxtg").value = u16(b, L.nxdn_tg); $("f_ran").value = b[L.nxdn_ran];
   $("f_port").value = b[X + 101] < 6 ? b[X + 101] : 0;
-  $("f_ptype").value = b[X + 64] < 6 ? b[X + 64] : 0; $("f_bkey").value = b[X + 65] << 8 | b[X + 66]; $("f_kid").value = b[X + 67]; $("f_ptx").value = b[X + 100] ? 1 : 0;
-  $("f_key").value = ""; $("f_key").placeholder = b.slice(X + 68, X + 100).some(v => v) ? "a key is in the radio (blank = keep it)" : "no key in the radio";
   $("f_can").value = b[X + 120] & 15; $("f_dsinv").value = b[X + 121] & 1;
   $("f_t3b").value = u32(b, X + 104) ? (u32(b, X + 104) / 1e6).toFixed(5) : ""; $("f_t3f").value = u16(b, X + 108); $("f_t3s").value = b[X + 110] & 7;
   $("f_t3o").value = (u16(b, X + 111) << 16 >> 16); $("f_nxb").value = u32(b, X + 114) ? (u32(b, X + 114) / 1e6).toFixed(5) : ""; $("f_nxs").value = u16(b, X + 118); $("f_roam").value = b[X + 113] ? 1 : 0;
@@ -891,15 +882,7 @@ function gather() {
   b[L.ssid] = num("f_ssid", 15); p32(b, L.dmr_id, num("f_dmr", 16777215));
   p16(b, L.nxdn_id, num("f_nxid", 65519)); p16(b, L.nxdn_tg, num("f_nxtg", 65519)); b[L.nxdn_ran] = num("f_ran", 63);
   b[X + 101] = b[X + 32 + 23] = num("f_port", 5);	// the Cable port row (slot 32 + SET_PORT) and its mode
-  const pt = num("f_ptype", 5); b[X + 64] = pt; const bk = num("f_bkey", 65535); b[X + 65] = bk >> 8; b[X + 66] = bk & 255;
-  b[X + 67] = num("f_kid", 255); b[X + 100] = pt ? num("f_ptx", 1) : 0;
-  const kh = $("f_key").value.replace(/[^0-9a-fA-F]/g, "");
-  if (kh) {
-    const need = { 3: 10, 4: 32, 5: 64 }[pt];
-    if (!need) throw new Error("a hex key is only for Moto Enhanced and AES");
-    if (kh.length !== need) throw new Error(`the key needs ${need} hex digits (it has ${kh.length})`);
-    for (let i = 0; i < 32; i++) b[X + 68 + i] = i < need / 2 ? parseInt(kh.substr(2 * i, 2), 16) : 0;
-  }
+  for (let i = 64; i <= 100; i++) b[X + i] = 0;	// Galena has no encryption: WaveX's DMR privacy settings and keys are cleared
   const mhz = id => { const v = $(id).value.trim(); return v ? Math.round(parseFloat(v) * 1e6) >>> 0 : 0; };
   p32(b, X + 104, mhz("f_t3b")); p16(b, X + 108, num("f_t3f", 4094)); b[X + 110] = num("f_t3s", 7);
   p16(b, X + 111, (parseInt($("f_t3o").value || "0", 10) || 0) & 0xFFFF); p32(b, X + 114, mhz("f_nxb")); p16(b, X + 118, num("f_nxs", 65535));
@@ -949,7 +932,7 @@ $("pcConnect").onclick = () => guard(async () => {
 });
 $("pcRead").onclick = () => guard(pcRead);
 $("pcWrite").onclick = () => guard(pcWriteAll);
-$("pcSave").onclick = () => { try { const b = gather(); for (let i = 0; i < 32; i++) b[L.x + 68 + i] = 0; const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify({ wavex: WAVEX.version, layout: L.size, data: Array.from(b) })])); a.download = "wavex-dm32-settings.json"; a.click(); pcSt("Saved (without the privacy key).", "ok"); } catch (e) { pcSt(e.message, "bad"); } };
+$("pcSave").onclick = () => { try { const b = gather(); const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify({ wavex: WAVEX.version, layout: L.size, data: Array.from(b) })])); a.download = "wavex-dm32-settings.json"; a.click(); pcSt("Saved.", "ok"); } catch (e) { pcSt(e.message, "bad"); } };
 $("pcLoad").onclick = () => $("pcFile").click();
 // a forgotten power-on PIN: the radio still talks to this page on its PIN screen; this clears it and writes
 $("pcPin").onclick = () => guard(async () => { if (!pcBuf) throw new Error("Read from the radio first"); pcBuf[L.x + 200] = 0; pcBuf[L.x + 160 + 30] = 0; await pcWriteAll(); pcSt("PIN cleared. Turn the radio off and on: it starts without it.", "ok"); });

@@ -9,9 +9,6 @@ const { chromium } = require('playwright');
   await page.setInputFiles('#zFile', [__dirname + '/chirp.csv']);
   await page.waitForTimeout(500);
   console.log('chirp:', await page.$eval('#zSt', e => e.textContent));
-  await page.setInputFiles('#zFile', [__dirname + '/gmrs.csv']);
-  await page.waitForTimeout(500);
-  console.log('gmrs:', await page.$eval('#zSt', e => e.textContent));
   const res = await page.evaluate(() => {
     RXG[0] = { name: "BM", tg: "91, 3100, 9990" }; rxgSave();
     Z[0].ch[0].rxg = 1; Z[0].ch[3].sq = 4; Z[0].ch[3].pw = 1;

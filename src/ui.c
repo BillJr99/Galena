@@ -41,7 +41,6 @@
 #include "iddb.h"
 #include "gps.h"
 #include "fsk4.h"
-#include "crypt.h"
 #include "port.h"
 #include "net.h"
 #include "hotspot.h"
@@ -372,9 +371,7 @@ static int ui_region(void)
 	if (tz_region[z]) return tz_region[z];
 	return tz_custom() <= -180 && tz_custom() >= -600 ? 2 : 1;	// a typed offset: the Americas, or the narrower plan
 }
-// 1.5 (Discord, Laurent): the region known for sure (Settings > Region set by hand, a GPS fix now or before), for the
-// encryption check: a guess from the time zone keeps every region's amateur bands closed to it
-static void region_update(void) { int v = settings[SET_REGION].v; radio_set_region(ui_region()); radio_region_sure((v >= 1 && v <= 3) || gps.fix || saved.last_lat != 0x7FFFFFFF); }
+static void region_update(void) { radio_set_region(ui_region()); }
 static void toast(const char *s);
 static int vfo_clean(void); static void vfo_clean_note(int was);
 static int restoring;
@@ -1121,9 +1118,9 @@ static void home_side_b(void)
 			if (t3.unmapped_n) { q = put_s(q, "  ch "); put_u(q, t3.unmapped, 1, ' '); q = put_s(q + strlen(q), "?"); }
 			SB_FIT(&f_small, 14, B_Y + 6, tt, C_ORANGE);
 		} else
-		{ int cs = rv.rx ? crypt_rx_state() : 0;
-		  SB_FIT(&f_small, 14, B_Y + 6, cs == 2 ? "ENCRYPTED  (no key)" : cs == 1 ? "IN CALL  (decrypting)" : rv.rx ? "IN CALL" NO_VOICE_MARK : crypt_tx_on() ? "TALKGROUP  (TX encrypted)" : radio_roam_kept() ? "TALKGROUP  (roaming)" : "TALKGROUP",
-			   cs == 2 ? C_RED : rv.rx ? C_GREEN : C_DIM); }
+		{ int enc = rv.rx && dmr_rx_encrypted();	// an encrypted call: muted (Galena has no keys)
+		  SB_FIT(&f_small, 14, B_Y + 6, enc ? "ENCRYPTED  (muted)" : rv.rx ? "IN CALL" NO_VOICE_MARK : radio_roam_kept() ? "TALKGROUP  (roaming)" : "TALKGROUP",
+			   enc ? C_RED : rv.rx ? C_GREEN : C_DIM); }
 		p = put_s(t, rv.group || !rv.rx ? "TG " : "Private "); p = put_u(p, rv.tg, 1, ' ');
 		const char *nm = tg_name(rv.tg);
 		if (nm) { p = put_s(p, "  "); put_s(p, nm); }
@@ -1367,7 +1364,7 @@ static void p25_draw(int full)
 	if (full) {
 		app_title("P25");
 		gfx_text_c(&f_tiny, SAFE_W / 2, 278, on ? "*TG  #NAC  0 trunk  1 filter  2/3 sys" : "OK: listen to P25 here", C_DIM, C_BG);
-		if (on) gfx_text_c(&f_tiny, SAFE_W / 2, 293, "Trunk call: 4 skip this TG  5 hold it", C_DIM, C_BG);
+		if (on) gfx_text_c(&f_tiny, SAFE_W / 2, 293, radio_p25_monitoring() ? "Monitor only   6 stop" : "4 skip TG  5 hold  6 monitor", C_DIM, C_BG);
 	}
 	// issue #74: each part is drawn in one go (gfx_text_panel), the cards only on a full drawing: this runs each second
 	gfx_item_t it[6]; char bf[6][96]; int ni;
@@ -1393,7 +1390,7 @@ static void p25_draw(int full)
 	if (!on) { p = put_s(t, "Off: the radio is on "); put_s(p, mode_name(rv.mode)); }
 	else if (radio_trunking()) {
 		if (tvoice) { p = put_s(t, rv.rx ? "TRUNK CALL  " : "TRUNK  "); p = put_freq(p, thz, 4); }
-		else if (radio_trunk_cc_lost()) put_s(t, "Control ch. lost: trying");
+		else if (radio_trunk_cc_lost()) put_s(t, radio_p25_monitoring() ? "Control ch. lost" : "Control ch. lost: trying");
 		else if (p25t.seen) { p = put_s(t, "Control ch.  sys "); for (int i = 8; i >= 0; i -= 4) *p++ = hx[(p25t.sysid >> i) & 15];
 			p = put_s(p, " site "); put_u(p, p25t.site, 1, ' '); }
 		else put_s(t, "Trunk: finding control ch.");
@@ -2552,7 +2549,7 @@ static void ab_swap(void)
 	// the other side (first time: the dual watch channel, so B starts somewhere useful)
 	int vfo, z, i, mode; uint32_t hz;
 	if (saved.x[140] == 0xB1) { vfo = saved.x[141]; z = saved.x[142]; i = saved.x[143] | saved.x[144] << 8; memcpy(&hz, &saved.x[145], 4); mode = saved.x[149]; }
-	else { vfo = 0; z = 0; i = saved.b_idx < 40 ? saved.b_idx : 11; hz = 0; mode = 0; }
+	else { vfo = 0; z = 0; i = saved.b_idx < 40 ? saved.b_idx : 1; hz = 0; mode = 0; }
 	if (vfo || z >= zone_count() || i >= zone_len(z)) {
 		if (!hz) hz = rv.hz;
 		settings[SET_MODE].v = mode <= 10 ? mode : 0; settings_apply(SET_MODE);
@@ -2587,7 +2584,7 @@ static void star_tick(uint32_t ms)
 // 1.3 (GitHub #30): the side watched is the home screen's other side (the one * swaps to: any channel of any zone, or
 // a VFO frequency), where the app had a WaveX zone channel of its own. Up / Down step it through its zone, P1 / P2
 // through the zones. Dual watch stays on over power-off (saved.x[136]).
-static int dual_b = 11;		// WaveX zone index for the other side until one has been chosen (GMRS 1)
+static int dual_b = 1;		// WaveX zone index for the other side until one has been chosen (70CM CALL)
 static void side_show_other(void);
 static int zone_shown(int z);
 static void other_get(int *vfo, int *z, int *i, uint32_t *hz)
@@ -2838,17 +2835,13 @@ static char *put_local(char *p, double jd)	// a time as local h:mm
 static int id_edit;
 static uint32_t id_val;
 // Contacts: your IDs first (DMR / P25 ID, NXDN ID, NXDN talk group, NXDN RAN), then the talk groups
-#define C_IDS 9
-static const char *const id_title[C_IDS] = { "My DMR ID", "My NXDN ID", "NXDN talk group", "NXDN RAN", "My MDC ID", "Emergency calls", "DMR privacy", "Privacy key", "Encrypt my TX" };
-static const char *const id_help[C_IDS] = { "Your radioid.net ID (P25 too)", "1 to 65519", "1 to 65519", "0 to 63", "1 to 65535 (sent as 4 hex digits)", "", "", "Basic: 1-255. 16-bit: 0-65535. Others: key ID", "" };
-static const uint32_t id_max[C_IDS] = { 16777215u, 65519u, 65519u, 63u, 65535u, 1u, 0, 65535u, 1u };
-// DMR privacy (crypt.h) in saved.x: [64] type, [65..66] basic key, [67] key ID, [68..99] key (the PC page), [100] encrypt TX
-void ui_crypt_apply(void)
-{
-	crypt_set(saved.x[64], (uint16_t)(saved.x[65] << 8 | saved.x[66]), saved.x[67], &saved.x[68], saved.x[100]);
-}
-void ui_reapply(void) { analog_apply(); ui_crypt_apply(); }
-static int key_present(void) { for (int i = 0; i < 32; i++) if (saved.x[68 + i]) return 1; return 0; }
+#define C_IDS 6
+static const char *const id_title[C_IDS] = { "My DMR ID", "My NXDN ID", "NXDN talk group", "NXDN RAN", "My MDC ID", "Emergency calls" };
+static const char *const id_help[C_IDS] = { "Your radioid.net ID (P25 too)", "1 to 65519", "1 to 65519", "0 to 63", "1 to 65535 (sent as 4 hex digits)", "" };
+static const uint32_t id_max[C_IDS] = { 16777215u, 65519u, 65519u, 63u, 65535u, 1u };
+// saved.x[64..100]: reserved, ex-privacy. WaveX kept its DMR privacy type, keys and transmit switch here; Galena has no
+// encryption and leaves these bytes unused so the saved layout (and the PC page's copy of it) stays as it was
+void ui_reapply(void) { analog_apply(); }
 static uint32_t id_get(int k)
 {
 	switch (k) {
@@ -2862,15 +2855,6 @@ static uint32_t id_get(int k)
 static void contact_row(int i, char *a, char *b)
 {
 	if (i == 5) { put_s(a, id_title[i]); put_s(b, dmr_emergency ? "ON" : "Off"); return; }
-	if (i == 6) { put_s(a, id_title[i]); put_s(b, priv_names[crypt_type()]); return; }
-	if (i == 7) {
-		int t = crypt_type(); put_s(a, t == PRIV_BASIC || t == PRIV_ANYTONE ? "Privacy key" : "Key ID");
-		if (t == PRIV_OFF) put_s(b, "-");
-		else if (t == PRIV_BASIC || t == PRIV_ANYTONE) put_u(b, (uint32_t)(saved.x[65] << 8 | saved.x[66]), 1, ' ');
-		else { char *p = put_u(b, saved.x[67], 1, ' '); put_s(p, key_present() ? "  key set" : "  no key (PC page)"); }
-		return;
-	}
-	if (i == 8) { put_s(a, id_title[i]); put_s(b, crypt_tx_on() ? "ON" : "Off"); return; }
 	if (i < C_IDS) {
 		put_s(a, id_title[i]);
 		if (i == 0 && !radio_dmr_id()) put_s(b, "not set"); else put_u(b, id_get(i), 1, ' ');
@@ -3679,6 +3663,11 @@ static void app_key(int k)
 			p25_draw(1);
 			return;
 		}
+		if (k == K_6 && rv.mode == 2) {
+			if (!radio_p25_monitor(!radio_p25_monitoring())) toast("Stop following or scanning first");
+			p25_draw(1);
+			return;
+		}
 		if (k == K_0 && rv.mode == 2) {	// trunking: this frequency is the control channel
 			int now = !radio_trunking();
 			radio_trunk(now);
@@ -3801,26 +3790,12 @@ static void app_key(int k)
 				else if (w == 2 && id_val) saved.nxdn_tg = (uint16_t)id_val;
 				else if (w == 3) saved.nxdn_ran = (uint8_t)id_val;
 				else if (w == 4 && id_val) { saved.x[0] = (uint8_t)(id_val >> 8); saved.x[1] = (uint8_t)id_val; analog_apply(); }
-				else if (w == 7) {
-					int t = crypt_type();
-					if (t == PRIV_BASIC || t == PRIV_ANYTONE) { uint32_t v = t == PRIV_BASIC && (id_val < 1 || id_val > 255) ? 1 : id_val; saved.x[65] = (uint8_t)(v >> 8); saved.x[66] = (uint8_t)v; }
-					else saved.x[67] = (uint8_t)(id_val > 255 ? 255 : id_val);
-					ui_crypt_apply();
-				}
 				settings_dirty(); id_edit = 0; list_set(NTGS + C_IDS, w, contact_row);
 			}
 			contacts_draw();
 			return;
 		}
 		if (k == K_OK && lst_i == 5) { dmr_emergency = !dmr_emergency; toast(dmr_emergency ? "DMR calls go out as emergency" : "Emergency off"); list_set(NTGS + C_IDS, 5, contact_row); contacts_draw(); return; }
-		if (k == K_OK && lst_i == 6) { saved.x[64] = (uint8_t)((saved.x[64] + 1) % PRIV_N); ui_crypt_apply(); settings_dirty(); list_set(NTGS + C_IDS, 6, contact_row); contacts_draw(); return; }
-		if (k == K_OK && lst_i == 8) {
-			if (!crypt_type()) { toast("Choose a privacy type first"); return; }
-			saved.x[100] = !saved.x[100]; ui_crypt_apply(); settings_dirty();
-			toast(crypt_tx_on() ? "Your DMR calls go out encrypted" : "Your DMR calls go out clear");
-			list_set(NTGS + C_IDS, 8, contact_row); contacts_draw(); return;
-		}
-		if (k == K_OK && lst_i == 7 && !crypt_type()) { toast("Choose a privacy type first"); return; }
 		if (k == K_OK && lst_i < C_IDS) { id_edit = lst_i + 1; id_val = 0; contacts_draw(); return; }	// typed fresh
 		if (k == K_OK) {
 			uint32_t id = tgs[lst_i - C_IDS].id;
@@ -4105,7 +4080,6 @@ void ui_init(void)
 	memset(&rv, 0, sizeof rv);
 	rv.ts = 1; rv.cc = 1; rv.tg = 91; strcpy(rv.tg_name, "WORLDWIDE");
 	settings_restore();
-	ui_crypt_apply();
 	sats_init();
 	fm_khz = saved.fm_khz >= 65000 && saved.fm_khz <= 108000 ? saved.fm_khz : 100000;
 	{ uint32_t sys[4]; int n = 0;			// P25 trunking: the systems to scan
@@ -4113,7 +4087,7 @@ void ui_init(void)
 	  radio_trunk_systems(sys, n); }
 	if (saved.v[0] != 0xFF && (saved.v[20] | saved.v[21] | saved.v[22] | saved.v[23]))	// P25 transmit: NAC, talk group
 		radio_set_p25((uint16_t)(saved.v[20] << 8 | saved.v[21]), (uint16_t)(saved.v[22] << 8 | saved.v[23]));
-	dual_b = saved.b_idx < 40 ? saved.b_idx : 11;
+	dual_b = saved.b_idx < 40 ? saved.b_idx : 1;
 	radio_set_b_side(0, 0, dual_b, 0, 0);
 	side_show_other();	// 1.1.2: the other side (A/B) on the home card
 	rv.battery = 0; rv.battery_raw = -1; rv.hour = 12; rv.minute = 0;
@@ -4209,7 +4183,7 @@ static void detect_tick(uint32_t ms)
 }
 
 // 1.3: a frequency typed or jumped to, and the VFO entered from a channel, start clean: no offset, tone or code left
-// over from the last repeater or satellite. They stayed on before: a typed 462.5625 was sent 5 MHz up, and a leftover
+// over from the last repeater or satellite. They stayed on before: a typed 446.000 was sent 5 MHz up, and a leftover
 // tone kept the speaker shut on every frequency after it. What is set after arriving stays until the next jump
 // (Up / Down keep it). A message says so when something was turned off.
 static int vfo_clean(void)		// what was on: 1 an offset, 2 a tone or code

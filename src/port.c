@@ -456,7 +456,7 @@ void port_nmea(char c)
 }
 // ---- clone: this radio's settings and channels to another WaveX DM-32 over a radio-to-radio cable. This radio
 // plays the PC page's part (I, O, W, C); the other one just needs Cable = PC link. Its own identity stays: callsign,
-// SSID, DMR and NXDN IDs, privacy keys and PIN are not sent
+// SSID, DMR and NXDN IDs, the unused bytes that held WaveX's privacy keys, and PIN are not sent
 static int clone_cmd(uint8_t cmd, const uint8_t *p, int n, uint8_t *ans, int ms)
 {
 	static uint8_t f[300];
@@ -484,8 +484,8 @@ static int clone_cmd(uint8_t cmd, const uint8_t *p, int n, uint8_t *ans, int ms)
 	}
 	return -1;
 }
-// What the other radio keeps of its own in a copy: its call sign, SSID, DMR and NXDN IDs, the privacy keys and the
-// cable's job (x[64..101]; 1.5.1: x[102..103], the Custom APRS frequency, goes across) and the power-on PIN. 1.5.1: as
+// What the other radio keeps of its own in a copy: its call sign, SSID, DMR and NXDN IDs, the unused bytes that held
+// WaveX's privacy keys, the cable's job (x[64..101]; 1.5.1: x[102..103], the Custom APRS frequency, goes across) and the power-on PIN. 1.5.1: as
 // ranges (a byte-a-byte table here took 2 KB of RAM for good, for this one rare copy)
 static int clone_keeps(uint32_t off)
 {

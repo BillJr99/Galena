@@ -253,6 +253,22 @@ int main(int argc, char **argv)
 				continue;
 			}
 			if (!strncmp(t, "vfomode:", 8)) { radio_set_dmr(atoi(t + 8), 1, 1, 0); ui_redraw(); continue; }	// 1.5: tests: the VFO's mode (3 P25)
+			if (!strcmp(t, "p25systems")) {
+				const uint32_t systems[] = { 146520000, 146700000 };
+				radio_trunk_systems(systems, 2);
+				continue;
+			}
+			if (!strcmp(t, "p25grant")) {	// one decoded control block with a voice grant and an alternate channel
+				p25t.seen = 1; p25t.tsbks++; p25t.grants++; p25t.alt[0] = 146700000;
+				p25t.g[p25t.g_head % 8].hz = 146600000; p25t.g[p25t.g_head % 8].tg = 42; p25t.g_head++;
+				continue;
+			}
+			if (!strcmp(t, "p25state")) {
+				uint32_t sim_tuned_hz(void);
+				printf("%d %u %u %u %d|", radio_trunking(), (unsigned)sim_tuned_hz(), (unsigned)p25t.tsbks,
+				       (unsigned)(p25t.g_head - p25t.g_tail), radio_trunk_cc_lost());
+				continue;
+			}
 			if (!strncmp(t, "p25enc:", 7)) { extern p25_state_t p25; p25.alg = (uint8_t)atoi(t + 7); p25.es_ok++; continue; }	// 1.5: tests: the call's encryption sync heard (128 clear)
 			if (!strcmp(t, "why")) { printf("%s|", radio_tx_why()); continue; }	// tests: why the last PTT was refused
 			if (!strcmp(t, "txst")) { printf("%d|", rv.tx); continue; }	// 1.5: tests: transmitting (1) or not
@@ -361,6 +377,7 @@ int main(int argc, char **argv)
 	if (getenv("SIM_CRC")) {	// tests (1.4.1): 'h' as the PC gets it, and the channel area it was taken from
 		static uint8_t w[4096], o[256]; int len = pcread_crcs(0, w, o);
 		printf("crc len=%d n=%d", len, o[1]); for (int s = 0; s < o[1]; s++) printf(" %08x", (unsigned)(o[2 + 4 * s] | o[3 + 4 * s] << 8 | o[4 + 4 * s] << 16 | (unsigned)o[5 + 4 * s] << 24)); printf("\n");
+		int flash_read(uint32_t, void *, uint32_t);	// sim/sim_hw.c: the backup image stands in for data flash
 		FILE *cf = fopen(getenv("SIM_CRC"), "wb"); if (cf) { for (uint32_t s = 0; s < 48; s++) { flash_read(0xF80000u + 4096u * s, w, 4096); fwrite(w, 1, 4096, cf); } fclose(cf); }
 	}
 	if (getenv("SIM_PCREAD")) {	// tests (1.4.1): what the PC reads with 'k' and 'c', page by page as it asks (pcread.c)

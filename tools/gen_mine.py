@@ -4,7 +4,7 @@ Channels that WaveX may not transmit on get tx = 0 (receive only)."""
 import csv, sys
 src, out, zname = sys.argv[1], sys.argv[2], (sys.argv[3] if len(sys.argv) > 3 else "UV-32")
 def tx_ok(hz):
-    return 144000000 <= hz <= 148000000 or 420000000 <= hz <= 450000000 or 462550000 <= hz <= 462725000 or 467550000 <= hz <= 467725000
+    return 144000000 <= hz <= 148000000 or 420000000 <= hz <= 450000000
 rows = []
 for r in csv.DictReader(open(src, newline='')):
     rx = round(float(r['Frequency']) * 1e6)

@@ -2,7 +2,7 @@
 // WaveX DM-32: the Call app (included by ui.c). A phone-style private DMR call to another WaveX radio by its DMR ID:
 // a keypad to type the number, Recents, a ringing screen on both sides and an in-call screen with a timer.
 // The ring, answer, decline and end go as short private DMR texts ("#WXC R/A/D/E"); the voice is a private call to
-// that ID only, encrypted when a privacy key is on and the frequency is not a ham band (never there: FCC 97.113).
+// that ID only, always in the clear (Galena has no encryption).
 enum { CL_DIAL, CL_OUT, CL_IN, CL_TALK, CL_END };
 static int cl_state, cl_tab, cl_hl = -1, cl_mute, cl_pend, cl_rings, cl_ring_ms;
 static int cl_hf;			// 1.5: this transmission was started by P2 (hands-free): it ends by itself after a while
@@ -143,8 +143,7 @@ static void cl_status(void)
 	else put_s(t, cl_why);
 	gfx_text_c(&f_small, SAFE_W / 2, 150, t, cl_state == CL_TALK && rv.tx ? C_RED : C_DIM, C_BG);
 	if (cl_state == CL_END) { if (!strcmp(cl_why, "No answer")) gfx_text_c(&f_tiny, SAFE_W / 2, 172, "Their radio needs WaveX too", C_DIM, C_BG); return; }
-	int sec = radio_call_secure();
-	gfx_text_c(&f_tiny, SAFE_W / 2, 172, sec ? "Encrypted" : radio_call_ready() ? "Not encrypted" : "DMR is off", sec ? C_GREEN : C_DIM, C_BG);
+	if (!radio_call_ready()) gfx_text_c(&f_tiny, SAFE_W / 2, 172, "DMR is off", C_DIM, C_BG);
 }
 static void cl_bar(void)		// the call screens' buttons: accept / decline; end, mute, talk
 {

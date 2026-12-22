@@ -34,8 +34,8 @@ uint16_t rf_reg(uint8_t r);
 int rf_tx_on(uint32_t hz, int wide, int power, int tone, uint16_t value);	// FM transmit; 0 if refused
 int rf_tx_tail(void);			// 1.2.1: a DCS transmission: the 134.4 Hz turn-off code on (1: the caller keeps the carrier 180 ms)
 void rf_sub_peek(void);			// 1.2.1: a look at the tone / code flags between rf_poll passes
-// Transmit range, as the installer set it (WXTXPOL in the image): 0 ham + GMRS (default), 1 listen only, 2 the radio's
-// full factory range. Digital modes are ham-only in mode 0 (they aren't allowed on GMRS).
+// Transmit range, as the installer set it (WXTXPOL in the image): 0 the ham bands (default), 1 listen only, 2 the
+// radio's full factory range. Galena never transmits on 462.550-462.725 or 467.550-467.725 MHz, in any mode.
 int tx_policy(void);
 int tx_policy_ok(uint32_t hz, int digital);
 void rf_tx_off(void);

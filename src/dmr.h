@@ -29,6 +29,7 @@ void dmr_start(uint32_t rx_hz, int cc, int ts);
 void dmr_rx_groups(const uint32_t *tg, int n);	// 1.1.3: only these talk groups play (n 0: every group)	// DMR receive on rx_hz; ts 1/2 (0 = either)
 void dmr_stop(void);			// back to FM (the caller retunes)
 int dmr_active(void);
+int dmr_rx_encrypted(void);		// the call heard is encrypted (Galena has no keys: it is muted)
 int dmr_tx(int on, uint32_t tx_hz, int power, uint32_t dst, int group, uint32_t src);	// PTT; 0 = refused / ended
 int dmr_transmitting(void);
 void dmr_poll(void);			// main loop: codec work, receiver upkeep

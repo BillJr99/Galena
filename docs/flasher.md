@@ -1,0 +1,37 @@
+# Galena Flasher (Android)
+
+> [!CAUTION]
+> UNTESTED: Galena has never been tested on a real radio. Do not use it on a real radio. If you do, it is at your own risk: there is no warranty, and the author accepts no liability for damage, injury, license violations or legal trouble. Transmit only with a license for the band.
+
+Galena Flasher is a minimal Android app under `flasher/` for flashing verified Galena firmware images to the Baofeng DM-32 and backing up or restoring the radio's flash memory over USB serial (`115200 8N1`).
+
+## Status
+
+The app connects to a CDC-ACM style USB serial adapter (`UsbSerialPort`, 115200 8N1; other adapter chips are not supported yet), backs up the radio flash to app storage, verifies a chosen firmware image against an expected SHA-256, and flashes only after a backup exists and the image verified (`FlasherController`, `FlashWorkflowState`). Restore writes the saved backup's codeplug pages back. It never writes page 0, the calibration page at `0xA7000` or any page whose last byte is the calibration ID (2), and it stops before writing anything if the backup's calibration differs from the connected radio's. After a backup or restore the radio is in programming mode: power it on holding PTT and SK1 (update mode) and use the update-mode reconnect button before flashing. The SHA-256 you enter covers the whole firmware file as downloaded, header included. JVM unit tests with fake radios cover the protocol, session, USB and controller logic. The app has not been tried on a real radio yet.
+
+## Scope
+
+The app handles only firmware flashing and radio flash backup/restore using the DM-32 serial protocols documented in `tools/flasher-template.html` and `tools/dm32-backup.html`:
+
+- **Mandatory backup before flashing.** The state machine (`FlashWorkflowState`, driven by the UI) keeps flashing disabled until a verified flash backup has been saved from the radio.
+- **Image verification.** `FirmwareImage.verifyBaofengImage` checks the `BFUV32-V2` header, `END` trailer, payload size limit (`0xF4000`), and SHA-256 digest of the complete Baofeng `.bin` file (including the 256-byte header, matching `sha256sum` on the release file rather than the stripped-payload hash in `tools/flasher-template.html`) before allowing a flash.
+- **Calibration protection.** `Dm32Protocol.buildRestorePageFrame` refuses to overwrite page 0 (`< 0x1000`) or the factory calibration page at `0xA7000` by default. `Dm32Session.restore` also compares the connected radio's calibration page at `0xA7000` against the backup before writing, stops on mismatch, and skips any page whose ID byte at `page+0xFFF` is `2`.
+- **Update mode before flashing.** After a programming-mode backup or restore, power the radio off, hold PTT + SK1 while turning it on to enter update mode, and tap Connect again before tapping Flash. The controller refuses to send the loader hello on a port that just finished programming mode.
+- **No RF or TX settings.** The flasher does not edit channels, power limits, or RF configuration.
+
+## Building and testing
+
+Run unit tests and build the debug APK inside a JDK 17 container:
+
+```sh
+bash tools/galena/flasher-build.sh test debug
+```
+
+## Signing
+
+Release builds read `galena-flasher.jks` and `signing.properties` from `GALENA_KEYSTORE_DIR` (or `keystore/` at the repository root). Both files are gitignored and never committed. When no key is present, Gradle prints a warning and produces an unsigned release APK. A release workflow that refuses to publish without signing secrets is the release lane's job and is not part of this change.
+
+## Importing a stock codeplug (host side)
+
+`cps/stock_import.c` reads a stock DM-32UV codeplug file (the 659456-byte `.data` image the stock CPS saves) into channel names, receive and transmit frequencies, digital or analog, color code, time slot, and zones, for the codeplug editor and other host tools. It refuses a file of the wrong size, one that is not for a DM-32UV, or one with more than 4000 channels, 250 zones or 64 zone members, and never reads outside the file. Tones, contacts, scan lists and receive groups are not imported yet. The record layout comes from the WaffleCPS definition for this radio (GPL-3.0, compuvin); see `THIRD-PARTY-LICENSES.md`. The code is not linked into the firmware, and `tests/cps_import_test.c` builds its own synthetic image.
+

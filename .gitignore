@@ -1,0 +1,21 @@
+# Galena release signing key material: never in git, anywhere.
+keystore/
+
+# Yours alone, never in git: a signing folder, the AMBE voice source (DEVELOPING.md) and an install script of your own.
+# tools/ci/check_leaks.py --tracked fails if one of them is added anyway.
+/local-signing/
+/local-voice/
+/local-install.*
+
+# PC build output (make, make sim).
+/build/
+*.jks
+*.keystore
+signing.properties
+
+# Python bytecode
+__pycache__/
+*.pyc
+
+# Build output (make, make sim, make test): never committed
+build/

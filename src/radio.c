@@ -27,7 +27,6 @@
 #include "ysftx.h"
 #include "wxtext.h"
 #include "repeaters.h"
-#include "crypt.h"
 #include "aprs.h"
 #include "afsk.h"		// 1.5: afsk_busy (a packet coming in)
 #include "pocsag.h"
@@ -53,12 +52,6 @@ static const chan_t builtin[] = {
 	CH("2M CALL", 146520000, W), CH("70CM CALL", 446000000, W), CH("APRS", 144390000, W), CH("ISS VOICE", 145800000, W),
 	CH("NOAA 1", 162550000, W), CH("NOAA 2", 162400000, W), CH("NOAA 3", 162475000, W), CH("NOAA 4", 162425000, W),
 	CH("NOAA 5", 162450000, W), CH("NOAA 6", 162500000, W), CH("NOAA 7", 162525000, W),
-	CH("GMRS 1", 462562500, W), CH("GMRS 2", 462587500, W), CH("GMRS 3", 462612500, W), CH("GMRS 4", 462637500, W),
-	CH("GMRS 5", 462662500, W), CH("GMRS 6", 462687500, W), CH("GMRS 7", 462712500, W),
-	CH("GMRS 8", 467562500, NW), CH("GMRS 9", 467587500, NW), CH("GMRS 10", 467612500, NW), CH("GMRS 11", 467637500, NW),
-	CH("GMRS 12", 467662500, NW), CH("GMRS 13", 467687500, NW), CH("GMRS 14", 467712500, NW),
-	CH("GMRS 15", 462550000, W), CH("GMRS 16", 462575000, W), CH("GMRS 17", 462600000, W), CH("GMRS 18", 462625000, W),
-	CH("GMRS 19", 462650000, W), CH("GMRS 20", 462675000, W), CH("GMRS 21", 462700000, W), CH("GMRS 22", 462725000, W),
 	CH("MURS 1", 151820000, NW), CH("MURS 2", 151880000, NW), CH("MURS 3", 151940000, NW),
 	CH("MURS 4", 154570000, W), CH("MURS 5", 154600000, W),
 	CH("MARINE 16", 156800000, W), CH("AIR GUARD", 121500000, W),
@@ -662,6 +655,13 @@ int radio_trunk(int on)
 	changed = 1;
 	return 1;
 }
+enum { P25_MONITOR = 2 };
+int radio_p25_monitoring(void) { return trunk_on == P25_MONITOR; }
+int radio_p25_monitor(int on)
+{
+	if (tap_mode != 3 || txing || scanning || (trunk_on && !radio_p25_monitoring())) return 0;
+	return radio_trunk(on ? P25_MONITOR : 0);
+}
 int radio_trunking(void) { return trunk_on || t3_on || nxt_on; }
 int radio_trunk_voice(uint32_t *hz, uint16_t *tg) { *hz = trunk_hz; *tg = trunk_tg; return trunk_voice; }
 uint32_t radio_trunk_cc(void) { return trunk_cc; }
@@ -706,6 +706,13 @@ static void nxt_tick(uint32_t ms)	// NXDN Type-C: as P25's below, grants from th
 }
 static void trunk_tick(uint32_t ms)
 {
+	if (radio_p25_monitoring()) {
+		// Keep the decoded counters, but discard grants before the follow and fallback paths.
+		p25t.g_tail = p25t.g_head;
+		if (p25t.tsbks != trunk_cc_seen) { trunk_cc_seen = p25t.tsbks; trunk_cc_ms = 0; }
+		else if (trunk_cc_ms <= 3000) trunk_cc_ms += ms;
+		return;
+	}
 	if (trunk_voice && trunk_priority && trunk_tg != trunk_priority) {	// a priority call pre-empts this one
 		while (p25t.g_tail != p25t.g_head) {
 			uint32_t hz = p25t.g[p25t.g_tail % 8].hz; uint16_t tg = p25t.g[p25t.g_tail % 8].tg;
@@ -793,7 +800,6 @@ int radio_text_send(const char *t)
 static uint32_t call_dst;
 void radio_call_target(uint32_t dst) { call_dst = dst; }
 static int ham_hz(uint32_t hz) { return (hz >= 144000000u && hz <= 148000000u) || (hz >= 222000000u && hz <= 225000000u) || (hz >= 420000000u && hz <= 450000000u); }	// 1.2.1: and 1.25 m
-static int gmrs_hz(uint32_t hz) { return (hz >= 462550000u && hz <= 462725000u) || (hz >= 467550000u && hz <= 467725000u); }	// 1.2.1
 int radio_call_ready(void) { return digital_now() == 1 && dmr_active() && saved.dmr_id; }
 // What sends by itself (the CW beacon, the fox) only does so on a band that is amateur in the IARU region the radio is
 // in (region.c; the interface says which: GPS, the last position, or the time zone chosen). 0: not told, any ham band
@@ -801,14 +807,6 @@ static uint8_t tx_region;
 void radio_set_region(int r) { tx_region = (uint8_t)r; }
 int radio_region(void) { return tx_region; }
 int radio_ham_tx(void) { uint32_t hz = radio_tx_hz(); return tx_region ? region_ham(tx_region, hz) : ham_hz(hz); }
-// 1.5 (Discord, Laurent): no encryption on the amateur bands; in IARU Region 1 (Europe, Africa), when the radio knows
-// it is there for sure (Settings > Region, or a position), those are 144-146 and 430-440 MHz: the Americas' 146-148,
-// 420-430 and 440-450 MHz are other services there. Elsewhere, or not known for sure: every region's bands, as before
-// (the Americas' plan holds the others'; Australia's 70 cm is 420-450 too)
-static uint8_t tx_region_sure;
-void radio_region_sure(int sure) { tx_region_sure = (uint8_t)(sure != 0); }
-static int crypt_ham(uint32_t hz) { return tx_region == 1 && tx_region_sure ? region_ham(1, hz) : ham_hz(hz); }
-int radio_call_secure(void) { return crypt_tx_on() && !crypt_ham(radio_tx_hz()) && !gmrs_hz(radio_tx_hz()); }	// the voice is encrypted (never on ham bands or GMRS)
 int radio_call_signal(uint32_t dst, char kind)
 {
 	if (txing) { why = "Busy transmitting"; return 0; }
@@ -1220,11 +1218,6 @@ int radio_ptt(int down)
 		if (gw_once && gw_tg) { tg = gw_tg; grp = 0; }	// a gateway command: a private call (4000 unlinks)
 		gw_once = 0;
 		if (!saved.dmr_id) { why = "Set your DMR ID (Contacts)"; return 0; }
-		// Encryption to hide the meaning is not allowed on the amateur bands, nor on GMRS: clear only there. 1.2.1: GMRS
-		// too (a factory-range build could send encrypted DMR on the GMRS channels)
-		if (crypt_tx_on() && (crypt_ham(hz) || gmrs_hz(hz))) {
-			why = "No encryption on ham or GMRS"; return 0;
-		}
 		if (!dmr_tx(1, hz, power_now(), tg ? tg : 9, grp, saved.dmr_id)) { why = rf_tx_why(radio_tx_hz(), digital_now()); return 0; }
 		txing = 1; tx_ms = 0; rv.tx = 1; rv.rx = 0; changed = 1;
 		return 1;
@@ -1459,7 +1452,7 @@ void radio_decoders(int mask)
 static void text_send_now(void)		// the queued text packet(s) on the physical layer
 {
 	uint32_t hz = radio_tx_hz();
-	phy_data_burst();	// text bursts go where FM may (GMRS allows short data), not just the ham bands
+	phy_data_burst();	// a text burst: allowed where FM is
 	if (phy_tx_begin(hz, power_now(), wxtext_dev(), 0x5F, wxtext_chunk, 0)) { text_tx = 1; txing = 1; rv.tx = 1; changed = 1; }
 	else { wxtext_refused(); why = rf_tx_why(radio_tx_hz(), digital_now()); changed = 1; }
 }

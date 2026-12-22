@@ -28,6 +28,21 @@ uint32_t geo_metres_e5(int32_t la1, int32_t lo1, int32_t la2, int32_t lo2)
 {
 	return (uint32_t)(geo_distance_km(la1 / 1e5, lo1 / 1e5, la2 / 1e5, lo2 / 1e5) * 1000.0 + 0.5);
 }
+int32_t geo_lon_diff_e5(int32_t lon_e5, int32_t ref_e5)	// the difference in 1e-5 degrees, wrapped to -180..180 (the date line)
+{
+	// 32-bit only: no 64-bit division (no __moddi3 on the radio). Each side is
+	// wrapped first so the subtraction cannot overflow, whatever a malformed
+	// report holds; the difference of two wrapped sides needs one last pass.
+	int32_t a = lon_e5, b = ref_e5;
+	while (a > 18000000) a -= 36000000;
+	while (a <= -18000000) a += 36000000;
+	while (b > 18000000) b -= 36000000;
+	while (b <= -18000000) b += 36000000;
+	int32_t d = a - b;
+	if (d > 18000000) d -= 36000000;
+	else if (d < -18000000) d += 36000000;
+	return d;
+}
 int geo_bearing_e5(int32_t la1, int32_t lo1, int32_t la2, int32_t lo2)
 {
 	return (int)(geo_bearing(la1 / 1e5, lo1 / 1e5, la2 / 1e5, lo2 / 1e5) + 0.5) % 360;

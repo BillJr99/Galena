@@ -108,7 +108,7 @@ static void aprs_map_draw(void)
 		double far = 0;
 		for (int i = 0; i < nstations; i++) {
 			if (stations[i].lat_e5 == 0x7FFFFFFF || (aprs_map_team && aprs_team_slot(stations[i].call) < 0)) continue;
-			double dx = (stations[i].lon_e5 - mlo) / 1e5 * kx, dy = (stations[i].lat_e5 - mla) / 1e5 * ky, d = m_sqrt(dx * dx + dy * dy);
+			double dx = geo_lon_diff_e5(stations[i].lon_e5, mlo) / 1e5 * kx, dy = (stations[i].lat_e5 - mla) / 1e5 * ky, d = m_sqrt(dx * dx + dy * dy);
 			if (d > far) far = d;
 		}
 		km = 500;
@@ -134,7 +134,7 @@ static void aprs_map_draw(void)
 		int j = i == 0 ? lst_i : (i == lst_i ? 0 : i);
 		const station_t *st = &stations[j];
 		if (st->lat_e5 == 0x7FFFFFFF || (aprs_map_team && aprs_team_slot(st->call) < 0)) continue;
-		double dx = (st->lon_e5 - mlo) / 1e5 * kx, dy = (st->lat_e5 - mla) / 1e5 * ky;
+		double dx = geo_lon_diff_e5(st->lon_e5, mlo) / 1e5 * kx, dy = (st->lat_e5 - mla) / 1e5 * ky;
 		int x = MAP_CX + (int)(dx * MAP_R / km), y = MAP_CY - (int)(dy * MAP_R / km);
 		if (x < 4 || x > SAFE_W - 4 || y < 44 || y > 266) continue;
 		color_t c = st->flags & ST_EMERG ? C_RED : j == lst_i ? C_ORANGE : C_GREEN;

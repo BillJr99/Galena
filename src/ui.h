@@ -63,7 +63,6 @@ int ui_pc_active(void);		// 1.1: Settings > Watchdog		// 1.1: the sleep timer ha
 uint32_t ui_apo_ms(void);		// Settings > Auto power off, 0 off		// Settings > Start-up sound
 void ui_key_raw(int key);
 void ui_ptt(int down);		// PTT pressed / released	// every key as it is held (the key test screen)
-void ui_crypt_apply(void);		// the DMR privacy settings to the call stack
 void ui_reapply(void);			// settings changed from the PC: the keys and signalling to the radio
 void ui_clean_start(void);		// 1.3, a personal build kept clean (WAVEX_NORPT) only: the VFO's offset, tone and code off
 void ui_notes(int *txt, int *calls);	// 1.6 (the PC simulator's tests): DMR texts not read, private calls not answered

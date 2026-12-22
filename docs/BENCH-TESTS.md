@@ -1,0 +1,78 @@
+# Bench tests
+
+> [!CAUTION]
+> UNTESTED: Galena has never been tested on a real radio. Do not use it on a real radio. If you do, it is at your own risk: there is no warranty, and the author accepts no liability for damage, injury, license violations or legal trouble. Transmit only with a license for the band.
+
+Steps to run on a real radio. Every step below is **unverified on hardware**: it was
+written with the change and has not been run on a radio yet. Nothing here keys a
+transmitter unless a step says so, and then only on an amateur band into a dummy load
+or an allowed frequency.
+
+The radio itself shows no untested warning. The README, the Android flasher and the web
+flasher page carry it, so a radio with Galena on it gives no sign of its own.
+
+## galena-dmr-data-1217: DMR talker alias and GPS Info on receive
+
+Unverified on hardware.
+
+1. Receive only. On a local amateur DMR repeater, listen to a call from a station that sends a talker alias (it travels in the embedded link control, which is the path read). Expect
+   the alias on the home screen in place of a bare ID when the DMR ID database has no name for that ID, filling in as
+   the alias parts arrive.
+2. Try senders with different alias formats if you can (7-bit, ISO 8-bit, UTF-8, UTF-16). Expect plain text, and one
+   `?` for each character outside ASCII (not one for every byte).
+3. Listen to a call from a station that sends GPS Info in its voice call, with your own GPS fix on. Expect the
+   sender's distance and direction after the name.
+4. A call with no alias and no GPS Info: expect the screen as before.
+
+## galena-rf-fixes-1217: AFC off in FM receive (RadioFoundry #1958)
+
+Unverified on hardware.
+
+1. Tune a steady FM carrier with a CTCSS tone (a signal generator or a second radio
+   into a dummy load, 100 Hz tone, 600 Hz deviation) and listen for 30 s on section A
+   and on section B. Expect clean audio with no buzz building after about 2 s and no
+   loss of the carrier.
+2. Move the carrier 1.5 kHz and then 3 kHz off frequency. Expect the audio as clean as
+   on frequency.
+3. Weak signal: lower the carrier until the squelch is only just open. Expect no more
+   drops than before the change.
+4. Switch the channel to AM (air band), then back to FM. Expect AM unchanged and FM
+   clean again.
+5. Switch to DMR and back to FM. Expect DMR decoding unchanged and FM clean again.
+6. Section B has no upstream measurement (RadioFoundry changed section A only). On a
+   radio with the section B chip (ID 0x4829), repeat steps 1 to 3 and compare against a
+   build from before this change. Confirm FM audio is no worse with the AFC off; if it
+   is worse, revert the section B word and keep section A.
+
+## galena-nxdn-p25-rx-1217: FM receive continuity
+
+Unverified on hardware.
+
+1. Weak FM call, squelch 1, dual watch on and off. Receive the same station for a minute each way and count audio
+   dropouts. Expect no dropouts that a noise spike would cause (the code already holds a closing squelch for about
+   a quarter of a second); compare against the previous build if you have it.
+2. Check the tail: when the other station unkeys, expect the audio to close within about a quarter of a second, with
+   no long noise burst and no clipped last word.
+3. Check false opens: on an empty channel at squelch 1, expect no more opens than before.
+4. Dual watch: key a second radio on side A's frequency just as a look at side B is due (the wait is 300 ms).
+   Expect the call to play without a gap and side B not to be visited during it.
+
+## galena-wafflecps-import-1217: stock DM-32UV codeplug import
+
+Unverified on hardware.
+
+1. Read a codeplug from a real DM-32UV with the stock CPS and save it as a `.data` file. Import it with the host
+   importer (`cps/stock_import.c`, for example through the codeplug editor once it uses it). Expect the channel names,
+   receive and transmit frequencies, digital or analog, color codes, time slots and zones to match what the stock CPS
+   and the radio show.
+2. Check a channel past number 84 and one past number 169 (the record pages change there), and a zone past number 28.
+3. Try a file of the wrong size and a file saved for another model. Expect a refusal and no crash.
+
+## P25 control-channel monitor (galena-p25-monitor-1219)
+
+Use a receive-only bench setup with a synthetic P25 control signal. Leave PTT alone.
+
+1. Stop scanning and turn off call following. Tune the test channel, open DIGITAL > P25 trunking and press 6. Look for **Monitor only**.
+2. Supply system and site information and a voice grant. Check the displayed identifiers and counts. The receiver should remain on the original frequency.
+3. Remove the signal for six seconds with a second system in the list. Check that the display reports loss and that the receiver stays put. Restore the signal and check that the counters advance again.
+4. Press 6 to exit, then 0 to follow calls. Check that the receiver waits for a new grant before changing frequency.

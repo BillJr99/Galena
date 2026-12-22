@@ -78,8 +78,7 @@ uint16_t radio_tone(void);		// receive tone of what the radio is on
 uint16_t radio_tx_tone(void);
 int radio_ham_tx(void);			// transmitting here would be on an amateur band of this IARU region
 void radio_set_region(int r);		// 1..3 the IARU region the radio is in (0: not known)
-void radio_region_sure(int sure);
-int radio_sending_data(void);		// 1.5: a data transmission (a text, a reply, a position): no mic in it	// 1.5: set by hand or from a position (not a time zone's guess): for the encryption check
+int radio_sending_data(void);		// 1.5: a data transmission (a text, a reply, a position): no mic in it
 int radio_region(void);
 void radio_set_offset(int32_t hz);
 int radio_vfo_extras(void);		// 1.3: 1 the VFO has an offset, 2 a tone or code (to send or to listen for)
@@ -174,6 +173,8 @@ int radio_roam_mode(void);
 int radio_roam_kept(void);		// on a repeater reached by roaming, with the talk group you brought
 int radio_trunk(int on);			// P25 trunking on the current frequency (the control channel)
 int radio_trunking(void);
+int radio_p25_monitoring(void);
+int radio_p25_monitor(int on);		// stay on the tuned control channel, without following grants
 int radio_trunk_cc_lost(void);		// P25: no control channel for 3 s (trying the others)
 int radio_trunk_lockout(void);		// P25: skip the talk group playing now (returns how many are skipped, 0: none playing)
 int radio_trunk_lockouts(void);
@@ -207,7 +208,6 @@ void radio_call_target(uint32_t dst);
 void radio_call_channel(uint32_t hz, int cc, int ts, uint32_t tg);	// the radio to the call channel (DMR), what it was on kept
 void radio_call_restore(void);		// and back	// the Call app: PTT makes a private call to dst (0: back to normal)
 int radio_call_ready(void);		// DMR on and an ID set
-int radio_call_secure(void);		// the call's voice goes encrypted (a privacy key on, not a ham band)
 int radio_call_signal(uint32_t dst, char kind);	// R ring, A answer, D decline, E end	// DMR text in DMR, else a WaveX text
 // 1.3: a channel left out of every scan for good. Your own channels keep it in their record, the Memories in
 // their slot, the WaveX zone in the saved block (its NOAA channels start out skipped: they never stop talking)

@@ -31,6 +31,14 @@ int main(void)
 	NEAR(geo_bearing(0, 0, -1, 0), 180.0, 1e-9, "south"); NEAR(geo_bearing(0, 0, 0, -1), 270.0, 1e-9, "west");
 	CHECK(geo_metres_e5(3653000, -629000, 3653000, -629000) == 0, "no distance");
 	NEAR(geo_metres_e5(3653000, -629000, 3654000, -629000), 1111.95, 1.0, "0.01 degrees north");
+	// the date line: the difference between two longitudes wraps to -180..180, so the APRS map does not put a station
+	// just across it on the far side of the world (the auto range and the station's place both use this)
+	CHECK(geo_lon_diff_e5(17990000, -17990000) == -20000, "across the date line, 0.2 degrees west");
+	CHECK(geo_lon_diff_e5(-17990000, 17990000) == 20000, "across the date line, 0.2 degrees east");
+	CHECK(geo_lon_diff_e5(-629000, -629000) == 0, "the same longitude");
+	CHECK(geo_lon_diff_e5(-600000, -700000) == 100000, "a degree apart, no wrap");
+	CHECK(geo_lon_diff_e5(-18000000, 18000000) == 0, "the date line itself");
+	CHECK(geo_lon_diff_e5(99900000, 0) == -8100000, "a malformed longitude several turns out");
 	CHECK(geo_bearing_e5(3653000, -629000, 3653000, -628000) == 90 && geo_bearing_e5(3653000, -629000, 3652000, -629000) == 180, "bearings from 1e-5 degrees");
 	char t[9];
 	geo_locator(3662000, -635000, 6, t); CHECK(!strcmp(t, "IM66to"), "locator Rota");

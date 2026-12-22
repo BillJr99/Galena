@@ -104,7 +104,7 @@ static void pcm_isr(void)
 	mic(b, 80);
 }
 
-static int data_next;	// the next transmission is a short data burst (WaveX text): allowed where FM is (GMRS)
+static int data_next;	// the next transmission is a short data burst (WaveX text): allowed where FM is
 void phy_data_burst(void) { data_next = 1; }
 int phy_tx_begin(uint32_t tx_hz, int power, uint16_t dev_hz, uint8_t idle, phy_source_t src, phy_mic_t m)
 {

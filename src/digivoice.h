@@ -3,7 +3,7 @@
 // AMBE is the voice coding of DMR, NXDN, YSF (DN), dPMR and D-STAR. As published, every function below does nothing:
 // a received call shows its IDs, text and data and plays silence, and radio_ptt refuses to transmit digital voice in
 // those modes (NO_VOICE). P25 and YSF VW (IMBE), M17 (Codec 2), FM and data are not affected.
-// "make VOICE_DIR=folder" defines VOICE_AMBE and takes the real functions from the folder (NOTICE).
+// "make VOICE_DIR=folder" defines VOICE_AMBE and takes the real functions from the folder (DEVELOPING.md).
 #pragma once
 #include <stdint.h>
 #ifdef VOICE_AMBE

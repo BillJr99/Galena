@@ -3,7 +3,8 @@
 
 color_t gfx_pal[9] = { RGB(0, 0, 0), RGB(28, 28, 30), RGB(44, 44, 46), RGB(58, 58, 60), RGB(255, 255, 255), RGB(142, 142, 147), RGB(58, 58, 60), RGB(255, 255, 255), RGB(255, 255, 255) };
 uint8_t gfx_out_mode;
-static color_t out_in = 1, out_out = 1;
+static color_t out_in, out_out;
+static int out_ok;		// whether out_in/out_out hold a conversion for this theme: 1 is RGB(0,0,8), a legal colour
 void gfx_theme(int t)
 {
 	static const color_t th[16][6] = {
@@ -35,7 +36,7 @@ void gfx_theme(int t)
 	gfx_pal[7] = t == 15 ? RGB(0, 0, 0) : gfx_pal[4];		// and its text
 	gfx_pal[8] = t == 15 ? RGB(255, 255, 0) : gfx_pal[4];		// the ring round the selected app
 	gfx_out_mode = (uint8_t)(t == 9 ? 1 : t >= 11 && t <= 14 ? t - 9 : 0);	// dark keeps the WaveX colours
-	out_in = 1; out_out = 1;			// the last colour converted, for the new theme
+	out_ok = 0;				// the last colour converted is forgotten with the old theme
 }
 // The APRS+ themes also change what goes to the panel (disp_color, disp_push), so that every colour fits the
 // theme's scale: on the light theme the fixed colours become darker ones (white text on them
@@ -53,7 +54,7 @@ color_t gfx_out_px(color_t c)
 		{ RGB(0x2D, 0x76, 0x2D), RGB(0x2D, 0x76, 0x2D), RGB(0x67, 0x82, 0x17), RGB(0xA9, 0x6D, 0x04) },	// green
 		{ RGB(0x2D, 0x6D, 0x9A), RGB(0x2D, 0x6D, 0x9A), RGB(0x2B, 0x82, 0x82), RGB(0xD9, 0x12, 0x33) },	// night blue
 	};
-	if (c == out_in) return out_out;
+	if (out_ok && c == out_in) return out_out;
 	color_t o = c;
 	int m = gfx_out_mode - 1, hit = 0;
 	for (int i = 0; i < 9; i++) if (c == from[i]) { o = to[m][kind[i]]; hit = 1; break; }
@@ -69,7 +70,7 @@ color_t gfx_out_px(color_t c)
 			o = (color_t)((R << 11) | (G << 5) | B);
 		}
 	}
-	out_in = c; out_out = o;
+	out_in = c; out_out = o; out_ok = 1;
 	return o;
 }
 
