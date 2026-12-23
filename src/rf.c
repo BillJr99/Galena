@@ -134,6 +134,7 @@ static int16_t sq_pk;		// 1.7: the level while open, its peak falling 3 dB a pol
 // watch look at a digital channel on plain FM, for its carrier. The squelch still opens there, but the speaker stays
 // off. Every tune ends the look
 static uint8_t peek_mute;
+static int txing, napping;	// defined below, but rf_poll reads them
 static void speaker(int on);
 void rf_peek_mute(int on) { peek_mute = (uint8_t)(on != 0); if (peek_mute && open_now) speaker(0); }
 static int settle;		// readings to skip after a tune: the noise reading needs ~40 ms
@@ -459,6 +460,7 @@ void rf_poll(int sq)		// sq < 0: Monitor: open, whatever tone or code the channe
 	int monitor = sq < 0;
 	if (monitor) sq = 0;
 	if (section == '-') return;
+	if (txing || napping) return;	// never open the speaker while keyed or asleep (rf.c:447)
 	if (settle) { settle--; return; }
 	uint16_t r67 = fd_rd(0x67), r65 = fd_rd(0x65);
 	int noise = r65 & 0xFF;
@@ -554,7 +556,7 @@ void rf_quick_tune(uint32_t hz)	// retune without touching the audio or the tone
 uint16_t rf_reg(uint8_t r) { return fd_rd(r); }
 
 // ---- transmit (FM) ----
-static int txing, tx_dcs;
+static int tx_dcs;
 static uint32_t tx_since;		// 1.5 (PR #86): when this transmission began (millis), for the duty cycle
 void radio_duty_add(uint32_t ms);
 static uint16_t tx_drive, r24;
@@ -568,7 +570,7 @@ void rf_vox_listen(int on)		// 1.1.3: see vox_route
 int rf_mic_level(void) { return txing && section != '-' ? (int)(fd_rd(0x64) & 0x7FFF) : -1; }	// 1.1.3: the FD6818's mic amplitude in FM TX
 // Battery saver (1.1): the receiver chip naps (register 0x30 off, 0x37 into its sleep setting, as the stock firmware
 // does it) and wakes with its own 0x37 value back; the caller retunes after waking
-static uint16_t r37_awake; static int napping;
+static uint16_t r37_awake;
 void rf_sleep(int on)
 {
 	if (section == '-' || txing || on == napping) return;
