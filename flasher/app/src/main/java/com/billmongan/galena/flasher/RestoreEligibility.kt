@@ -33,7 +33,7 @@ fun checkRestore(record: BackupRecord?, reread: ByteArray?, consent: Boolean, de
             return RestoreCheck.Refused("Saved backup changed since it was recorded: refusing to restore.")
         }
         // A backup belongs to the radio it was read from: never write radio A's data to radio B.
-        if (deviceId != null && record.deviceId.isNotBlank() && deviceId != record.deviceId) {
+        if (deviceId != null && deviceId.isNotBlank() && record.deviceId.isNotBlank() && deviceId != record.deviceId) {
             return RestoreCheck.Refused("Saved backup is from another radio: refusing to restore.")
         }
     }
