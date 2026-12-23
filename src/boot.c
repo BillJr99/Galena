@@ -37,12 +37,17 @@ static void note(uint32_t hz, uint32_t ms, int vol)	// one note (0 Hz: a rest), 
 		voice_out(buf);
 	}
 }
-static void finish(void)		// let the queue play out, then the speaker off
+static int fin_left;
+void finish(void)		// let the queue play out, then the speaker off
+{
+	fin_left = 6;		// sweep item 15: the silence plays from boot_tick, not a busy wait here
+}
+void boot_tick(void)		// every main-loop pass: the silence finish() asked for
 {
 	static const int16_t z[160];
-	for (int i = 0; i < 6; i++) { uint32_t t0 = board_ticks(); while (!voice_room() && board_ticks() - t0 < 100u * TICK_MS) {} voice_out(z); }
-	delay_ms(260);
-	voice_stop();
+	if (!fin_left || !voice_room()) return;
+	voice_out(z);
+	if (!--fin_left) voice_stop();
 }
 
 #define CX (SAFE_W / 2)
