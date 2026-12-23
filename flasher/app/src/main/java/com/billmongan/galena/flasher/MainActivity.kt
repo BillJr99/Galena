@@ -64,10 +64,12 @@ fun FlasherScreen() {
     val usb = remember { ctx.getSystemService(Context.USB_SERVICE) as UsbManager }
     val restoreConsent = remember { mutableStateOf(false) }
     var port by remember { mutableStateOf<SerialPort?>(null) }
-    // A pending USB open belongs to this composition: bump this on disposal so a late result
-    // is dropped instead of published into a screen that is gone.
-    val connectGen = remember { mutableStateOf(0) }
-    DisposableEffect(Unit) { onDispose { connectGen.value++ } }
+    // The open port and the generation that decides whether a late open still belongs to this
+    // composition. PortConnector owns both; the state above only mirrors it for the buttons.
+    val connector = remember {
+        PortConnector().also { it.listener = { p -> port = p } }
+    }
+    DisposableEffect(Unit) { onDispose { connector.cancel() } }
     val controller = remember {
         val wf = FlashWorkflowState()
         FlasherController(
@@ -87,10 +89,10 @@ fun FlasherScreen() {
 
     fun work(action: () -> String) {
         if (busy) return
-        busy = true; status = "Working. Do not unplug the cable."
+        busy = true; connector.begin(); status = "Working. Do not unplug the cable."
         thread {
             val r = try { action() } catch (_: Exception) { "Operation failed. Check the cable and saved backup." }
-            android.os.Handler(ctx.mainLooper).post { status = r; flashable = controller.canFlash; busy = false }
+            android.os.Handler(ctx.mainLooper).post { status = r; flashable = controller.canFlash; busy = false; connector.end() }
         }
     }
 
@@ -104,18 +106,14 @@ fun FlasherScreen() {
             return
         }
         // Opening the USB device enumerates interfaces and endpoints; keep it off the UI thread.
-        val gen = connectGen.value
+        val gen = connector.generation
         work {
-            if (connectGen.value != gen) {
-                port?.close()
-                return@work "Connection cancelled."
-            }
-            port = runCatching { AndroidUsb.open(usb, dev) }.onFailure { status = it.message ?: "open failed" }.getOrNull()
-            if (port != null) {
-                controller.noteReconnectedInUpdateMode()
-                if (updateMode) "Connected in update mode." else "Connected."
-            } else {
-                "open failed"
+            var reason = "open failed"
+            val p = try { connector.open { AndroidUsb.open(usb, dev) } } catch (e: Exception) { reason = e.message ?: "open failed"; null }
+            when {
+                p != null -> { controller.noteReconnectedInUpdateMode(); if (updateMode) "Connected in update mode." else "Connected." }
+                connector.generation != gen -> "Connection cancelled."
+                else -> reason
             }
         }
     }
