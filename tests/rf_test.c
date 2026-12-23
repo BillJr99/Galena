@@ -126,6 +126,12 @@ int main(void)
 		check(N("SSB (the AM demodulator): the AFC on, as before"), last(n0, 0x73) == AFC_ON, logstr(n0));
 		rf_ssb(0); n0 = nlog; rf_tune_tone(146550000, 1, 0, 0);
 		check(N("back to FM from SSB: the AFC off again"), last(n0, 0x73) == AFC_OFF, logstr(n0));
+		// ---- rf.c:402: leaving SSB for AM must leave the AM gain and audio words, not the FM ones
+		rf_ssb(1); n0 = nlog; rf_tune_tone(14200000, 1, 0, 0);
+		check(N("SSB set up: 47=6540 (the baseband demodulator)"), last(n0, 0x47) == 0x6540, logstr(n0));
+		rf_ssb(0); n0 = nlog; rf_tune_tone(125000000, 1, 0, 0);
+		snprintf(d, sizeof d, "13=%04x 47=%04x", last(n0, 0x13), last(n0, 0x47));
+		check(N("back to AM from SSB: 13=03FF, 47=6740 (the AM words, not the FM ones)"), last(n0, 0x13) == 0x03FF && last(n0, 0x47) == 0x6740, d);
 
 		// ---- receive, D023 normal
 		n0 = nlog;
