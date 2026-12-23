@@ -93,28 +93,37 @@ static void chan_put(const chan_t *c, uint8_t *f, int sym0, const uint8_t *data)
 	}
 }
 
-// Viterbi on hard bits with the punctured G2 bits as erasures (they cost nothing either way)
+// EA7JRS: how sure each symbol of the frame is (fsk4.c), set by the receiver (nxdn.c); 0: hard decision (tests)
+const uint8_t *nx_soft_rel;
+static uint8_t fw(int j) { if (!nx_soft_rel) return 1; uint8_t r = nx_soft_rel[j >> 1]; int v = (j & 1) ? (r & 15) : (r >> 4); return (uint8_t)((v > 4 ? 4 : v) + 1); }
+// (1..5: a sure symbol weighs no more than five doubtful ones; past that the clicks of an FM discriminator near threshold,
+// sure and wrong, cost more than they give)	// a bit's weight
+// Viterbi with the punctured G2 bits as erasures (they cost nothing either way). EA7JRS: soft decision: a bit that
+// disagrees with a path costs how sure the demodulator was of it, so the doubtful ones are the first corrected
 static int chan_get(const chan_t *c, const uint8_t *f, int sym0, uint8_t *data)
 {
 	static int8_t rx[2 * 176];
+	uint8_t rw[2 * 176];		// (1.7: on the stack, for this one decode: RAM)
 	int n = c->data + c->cw + 4, y = 0;
 	for (int i = 0; i < n; i++) {
-		rx[2 * i] = (int8_t)fget(f, 2 * sym0 + ileave(c, y++));
-		rx[2 * i + 1] = kept(c, i) ? (int8_t)fget(f, 2 * sym0 + ileave(c, y++)) : -1;
+		int j = 2 * sym0 + ileave(c, y++);
+		rx[2 * i] = (int8_t)fget(f, j); rw[2 * i] = fw(j);
+		if (kept(c, i)) { j = 2 * sym0 + ileave(c, y++); rx[2 * i + 1] = (int8_t)fget(f, j); rw[2 * i + 1] = fw(j); }
+		else { rx[2 * i + 1] = -1; rw[2 * i + 1] = 0; }
 	}
 	static uint16_t surv[176];			// per step: bit s = the input bit's predecessor choice for state s
-	uint16_t m[16], nm[16];
-	for (int s = 0; s < 16; s++) m[s] = s ? 0x3FFF : 0;
+	uint32_t m[16], nm[16];
+	for (int s = 0; s < 16; s++) m[s] = s ? 0x3FFFFFFF : 0;
 	for (int i = 0; i < n; i++) {
 		uint16_t sv = 0;
 		for (int s = 0; s < 16; s++) {		// new state s: the last four inputs, the newest in bit 0
 			int b = s & 1;
-			uint16_t best = 0xFFFF; int pick = 0;
+			uint32_t best = 0xFFFFFFFF; int pick = 0;
 			for (int h = 0; h < 2; h++) {	// the old state: (s >> 1) | h << 3
 				int ps = (s >> 1) | (h << 3);
 				unsigned reg = (unsigned)(ps << 1 | b) & 0x1F;
 				uint8_t o = branch(reg);
-				uint16_t d = (uint16_t)(m[ps] + ((o >> 1) != rx[2 * i]) + (rx[2 * i + 1] >= 0 && (o & 1) != rx[2 * i + 1]));
+				uint32_t d = m[ps] + ((o >> 1) != rx[2 * i] ? rw[2 * i] : 0) + (rx[2 * i + 1] >= 0 && (o & 1) != rx[2 * i + 1] ? rw[2 * i + 1] : 0);
 				if (d < best) { best = d; pick = h; }
 			}
 			nm[s] = best;

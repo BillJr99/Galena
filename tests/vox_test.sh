@@ -6,7 +6,7 @@
 # vox:<level>:<ms> sets the mic level (quiet about 90; thresholds 114, 134, 152, 162, 171). Needs build/sim.
 sim=${SIM:-build/sim}; fails=0; n=0
 P="v0=0,v1=4,x254=3,x51=1"
-run() { SIM_FLASH=/nonexistent SIM_POKE="$1" $sim "$2" /tmp/vox_test.rgb565 2>/dev/null | tr -d '\n'; }
+run() { SIM_FLASH=/nonexistent SIM_POKE="$1" $sim "$2" build/vox_test.rgb565 2>/dev/null | tr -d '\n'; }
 check() { n=$((n+1)); if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: got $2, want $3"; fails=$((fails+1)); fi; }
 if [ "$1" = vox ]; then
 check "keys on speech, lets go after the hang time" "$(run "$P" "quiet vfo:146520000 t:500 vox:200:300 txst vox:90:1700 txst")" "1|0|"

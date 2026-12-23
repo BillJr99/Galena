@@ -13,6 +13,8 @@ static conceal_t nxdn_conceal;	// 1.4: frame repeat and mute (conceal.c)
 #include "nxdnfec.h"
 
 nxdn_state_t nxdn;
+extern const uint8_t *nx_soft_rel;	// (nxdnfec.c, EA7JRS: soft decision)
+uint32_t nxdn_fec_ok;		// (EA7JRS: the frames whose SACCH or FACCH1 passed: the PC's air test counts them)
 static const int8_t fsw[10] = { -3, 1, -3, 3, -3, -3, 3, 3, -1, 3 };	// CDF59
 static uint8_t pn[182];
 
@@ -40,7 +42,9 @@ static void call_msg(const uint8_t *m)	// VCALL (0x01) or TX_REL (0x08): source 
 	if (t == 0x08) { nxdn.active = 0; call_on = 0; released = 1; }
 	else released = 0;
 }
-static void frame(const int8_t *s, int n)
+static void frame2(const int8_t *s, int n);
+static void frame(const int8_t *s, int n) { nx_soft_rel = fsk4_rel_of(s); frame2(s, n); nx_soft_rel = 0; }
+static void frame2(const int8_t *s, int n)
 {
 	static uint8_t bits[384];
 	nxdn.frames++;
@@ -93,6 +97,7 @@ static void frame(const int8_t *s, int n)
 			if (part == 3 && have == 15) call_msg(sm);
 		}
 	}
+	if (proven) nxdn_fec_ok++;		// (EA7JRS: the frames whose SACCH or FACCH1 passed: the PC's air test counts them)
 	int rf = l[0] << 1 | l[1], usc = l[2] << 1 | l[3], opt = l[4] << 1 | l[5];
 	if (rf == 0 && usc == 0) {		// a trunked site's control channel (RCCH, outbound CAC): voice assignments
 		static uint8_t fr[192], c[20];
@@ -135,7 +140,7 @@ voice:
 
 static fsk4_cfg_t cfg = { 10, fsw, 10, 192, frame, 0, 0, 0, 0, 0 };	// sps 10: 4800 bit/s; 5: 9600
 
-void nxdn_start_rate(int r9600) { cfg.sps = r9600 ? 5 : 10; nxdn_start(); }
+void nxdn_start_rate(int r9600) { cfg.sps = r9600 ? 5 : 10; cfg.rrc5 = r9600 ? 2 : 0; nxdn_start(); }	// (EA7JRS: 9600 with its RRC)
 void nxdn_start(void)
 {
 	uint8_t st[9] = { 0, 1, 1, 1, 0, 0, 1, 0, 0 };	// the scrambler: shift right, out the last, fed back last ^ bit 4

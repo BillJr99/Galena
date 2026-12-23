@@ -23,7 +23,7 @@ open(sys.argv[1], 'wb').write(img)
 PY
 }
 P="v0=0,v1=4,x254=3"; M="m0=146520000,m5=446000000"
-run() { img /tmp/chmode_test.bin "$1"; SIM_FLASH=/nonexistent SIM_CH=/tmp/chmode_test.bin SIM_POKE="$2" SIM_DUMP="$4" $sim "$3" /tmp/chmode_test.rgb565 | tr '\n' ' '; }
+run() { img build/chmode_test.bin "$1"; SIM_FLASH=/nonexistent SIM_CH=build/chmode_test.bin SIM_POKE="$2" SIM_DUMP="$4" $sim "$3" build/chmode_test.rgb565 | tr '\n' ' '; }
 check() { n=$((n+1)); if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1"; echo "  got  $2"; echo "  want $3"; fails=$((fails+1)); fi; }
 # the zone list: WaveX, A, B, C, D (the Memories and Repeaters show only with channels in them)
 A="open:4 down ok ok"; B="open:4 down down ok ok"; D="open:4 down down down down ok ok"

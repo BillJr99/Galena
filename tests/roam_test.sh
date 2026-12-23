@@ -5,7 +5,7 @@
 # "tg" the talk group / slot in use. SIM_POKE: x57 Roaming (0 off, 1 on, 2 keep TG), x161 Roam below, x162 Roam after (1.5: the rows moved)
 # (4: 5 s). SIM_CODEC so a DMR channel is not taken up by the simulator's made-up call.
 sim=${SIM:-build/sim}; fails=0; n=0
-python3 - /tmp/roam_test.bin <<'PY'
+python3 - build/roam_test.bin <<'PY'
 import struct, sys
 def rec(name, rx, tg, ts):
     r = bytearray(40); r[0:len(name)] = name.encode(); struct.pack_into('<II', r, 14, rx, rx - 7600000)
@@ -19,7 +19,7 @@ open(sys.argv[1], 'wb').write(img)
 PY
 P="v0=0,v1=4,x254=3,x162=4"
 AT="open:4 down ok ok"			# the zone list: WaveX, AT
-run() { SIM_FLASH=/nonexistent SIM_CODEC=1 SIM_CH=/tmp/roam_test.bin SIM_POKE="$1" $sim "quiet $AT $2" /tmp/roam_test.rgb565 | tr '\n' ' '; }
+run() { SIM_FLASH=/nonexistent SIM_CODEC=1 SIM_CH=build/roam_test.bin SIM_POKE="$1" $sim "quiet $AT $2" build/roam_test.rgb565 | tr '\n' ' '; }
 check() { n=$((n+1)); if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1"; echo "  got  $2"; echo "  want $3"; fails=$((fails+1)); fi; }
 weak="st:0,438000000,-112 st:1,438100000,-120 st:2,438200000,-80 st:3,438300000,-95"
 check "Roaming off: stays on AT1" "$(run "$P,x57=0" "$weak who t:8000 who")" "AT1|AT1|"
