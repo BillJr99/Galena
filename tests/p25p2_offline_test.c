@@ -236,9 +236,9 @@ int main(void)
         return 1;
     }
 
-    /* Frequency offset: +500 ppm clock error (6000 -> 6000.003? no:
-     * 500 ppm = 6000*0.0005 = 3 Hz, so the receiver samples input symbol
-     * index floor(i*6000/(6000+3))). */
+    /* Frequency offset: the receiver runs 500 ppm slow, so it samples the
+     * input one symbol every 6001 receiver clocks. The skipped symbol is at
+     * index floor(i * 6000 / 6001). */
     {
         static uint8_t stream[40 * 2160];
         for (int sf = 0; sf < 40; sf++) {
@@ -321,6 +321,30 @@ int main(void)
             p25p2_rx_sym(&rx, noise[i]);
         }
         printf("noise60s: sync_found=%lu (want 0)\n", rx.sync_found);
+        printf("noise60s: frames_nosync=%lu\n", rx.frames_nosync);
+        /* A frame cut short, then noise: the partial frame is dropped and counted. */
+        {
+            static uint8_t gap[2160];
+            gen_superframe(gap);
+            p25p2_rx_t gx;
+            p25p2_rx_init(&gx);
+            /* One whole frame, then a second frame cut short: the sync word at
+             * the start of the second frame arrives with nothing to abandon, and
+             * the third sync word arrives while the second frame is incomplete,
+             * so that partial frame is dropped and counted. */
+            for (unsigned i = 0; i < 2160; i++) {
+                p25p2_rx_sym(&gx, gap[i]);
+            }
+            for (unsigned i = 0; i < P25P2_FRAME_DIBITS - 1; i++) {
+                p25p2_rx_sym(&gx, gap[i]);
+            }
+            printf("gap: sync_found=%lu frames_out=%lu frames_nosync=%lu\n",
+                   gx.sync_found, gx.frames_out, gx.frames_nosync);
+            if (gx.frames_nosync == 0) {
+                printf("FAIL dropped frame not counted\n");
+                return 1;
+            }
+        }
         if (rx.sync_found != 0) {
             printf("FAIL false sync\n");
             return 1;

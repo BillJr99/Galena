@@ -54,7 +54,9 @@ int p25p2_isch_lookup(const uint8_t dibits[P25P2_ISCH_DIBITS])
             return p25p2_isch_table[i].msg;
         }
     }
-    /* Closest codeword within P25P2_ISCH_ERRS bit errors (40,9,16). */
+    /* Closest codeword within P25P2_ISCH_ERRS bit errors (40,9,16).
+     * The whole table is scanned: stopping at the first codeword inside the
+     * tolerance would return that one even when another is closer. */
     int best = -1;
     unsigned best_errs = 41;
     for (size_t i = 0; i < P25P2_ISCH_TABLE_LEN; i++) {
@@ -68,9 +70,6 @@ int p25p2_isch_lookup(const uint8_t dibits[P25P2_ISCH_DIBITS])
         if (errs < best_errs) {
             best_errs = errs;
             best = p25p2_isch_table[i].msg;
-            if (errs <= P25P2_ISCH_ERRS) {
-                break;
-            }
         }
     }
     if (best >= 0 && best_errs <= P25P2_ISCH_ERRS) {
@@ -83,6 +82,11 @@ int p25p2_rx_sym(p25p2_rx_t *rx, uint8_t dibit)
 {
     rx->nid = (rx->nid << 2) | (uint64_t)(dibit & 0x3);
     if (sync_match(rx->nid)) {
+        /* A sync word while a frame is still short means the stream slipped:
+         * count the abandoned frame before resynchronizing on this one. */
+        if (rx->filled > 0) {
+            rx->frames_nosync++;
+        }
         /* Frame sync: the 20 sync dibits are the frame's first 20 dibits. */
         uint64_t w = rx->nid & ((UINT64_C(1) << 40) - 1);
         for (unsigned i = 0; i < P25P2_ISCH_DIBITS; i++) {
@@ -116,6 +120,13 @@ int p25p2_rx_sym(p25p2_rx_t *rx, uint8_t dibit)
             rx->filled = 0;
             return 1;
         }
+        return 0;
+    }
+    /* Sync has been lost: count the frame the receiver drops so a run
+       through a gap is visible, then wait for the next sync word. */
+    if (rx->filled > 0) {
+        rx->frames_nosync++;
+        rx->filled = 0;
     }
     return 0;
 }
