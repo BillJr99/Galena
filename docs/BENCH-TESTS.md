@@ -76,3 +76,12 @@ Use a receive-only bench setup with a synthetic P25 control signal. Leave PTT al
 2. Supply system and site information and a voice grant. Check the displayed identifiers and counts. The receiver should remain on the original frequency.
 3. Remove the signal for six seconds with a second system in the list. Check that the display reports loss and that the receiver stays put. Restore the signal and check that the counters advance again.
 4. Press 6 to exit, then 0 to follow calls. Check that the receiver waits for a new grant before changing frequency.
+
+## FM squelch tail and a digital channel's look (galena-rx-fixes-17)
+
+Receive only. Leave PTT alone. Four checks, two for the squelch tail and two for a look at a digital channel.
+
+1. **A strong station, then gone.** On an FM channel with a strong signal, unkey and let the signal stop. The audio should shut at once, with no quarter second of noise after the carrier goes.
+2. **A weak station, then gone.** On a weak or fading station at the same squelch level, unkey: the audio should hold briefly and then stop, as before.
+3. **Scan over a digital channel.** With a DMR channel in the scan list, start the scan. When it stops on the digital channel, the squelch opens but no 4FSK pop or buzz comes from the speaker.
+4. **Dual watch on a digital B.** With a digital channel on side B in dual watch, the look at B is silent; entering B plays its audio as before.

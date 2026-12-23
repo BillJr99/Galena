@@ -8,6 +8,7 @@ upstream notices.
 | Part | Licence | Licence text |
 |---|---|---|
 | WaveX (`uv32-wavex/wavex-dm32`), the upstream firmware this fork builds on; its AMBE voice source is left out (see NOTICE) | GPL-3.0-or-later | LICENSE |
+| WaveX 1.7 receive fixes (`src/p25.c`, `src/ax25.c`, `src/il2p.c`, `src/rf.c`, `src/radio.c`, tests; commits `e57b8ac9` and `7ce3c726`, Alex Harvey and contributors) | GPL-3.0-or-later | LICENSE |
 | Codec 2 (`src/c2`) | LGPL-2.1 | `src/c2/COPYING` |
 | MBE voice synthesis and IMBE for P25 (`src/mbe`, The RadioFoundry Authors) | MIT | header comments in `src/mbe/`; `src/mbe/THIRD_PARTY` |
 | mbelib part inside `src/mbe` (mbelib Author, 2010) | ISC | `LICENSES/ISC.txt`; noted in `src/mbe/THIRD_PARTY` |
