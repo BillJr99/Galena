@@ -62,7 +62,7 @@ int main(int argc, char **argv) {
 	if (!chans_add(rep, -1, &c)) return 1;
 	c = chan("Wide", 446000000, 446000000, 0, 0, 1, 0, 0, 1, 3, 0); // wide FM
 	if (!chans_add(rep, -1, &c)) return 1;
-	c = chan("DCS", 445000000, 440000000, 0x8237, 0xC237, 0, 0, 0, 1, 1, 0); // DCS 237, inverted TX
+	c = chan("DCS", 445000000, 440000000, 0x809F, 0xC09F, 0, 0, 0, 1, 1, 0); // DCS 237 (0o237), inverted TX
 	if (!chans_add(dx, -1, &c)) return 1;
 	c = chan("SkipMe", 146940000, 146340000, 885, 885, 0x40, 0, 0, 1, 0, 0); // left out of scans
 	if (!chans_add(dx, -1, &c)) return 1;
