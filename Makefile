@@ -86,6 +86,11 @@ APRS_TEST = src/ax25.c src/fx25.c src/il2p.c src/afsk.c src/aprs_fmt.c
 tnccd: | build
 	gcc -O2 -Wall -Wextra -Isrc -o build/tnc_cd_test tests/tnc_cd_test.c src/afsk.c src/ax25.c src/fx25.c src/il2p.c
 
+# EA7JRS (WaveX 1.7): 15-byte AX.25 S and U frames through AX.25, FX.25 and IL2P
+ax25short: | build
+	gcc -O2 -Wall -Wextra -Isrc -o build/ax25_short_test tests/ax25_short_test.c src/ax25.c src/fx25.c src/il2p.c
+	./build/ax25_short_test
+
 # The tests that run on the PC (the ones that need other projects' reference code are not here)
 test: sim
 	gcc -O2 -Wall -Wextra -Wno-unused-parameter -Isrc -o build/aprs_test tests/aprs_test.c tests/aprs_fmt_test.c $(APRS_TEST) -lm
