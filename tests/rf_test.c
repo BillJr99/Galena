@@ -78,6 +78,8 @@ static void quiet(void) { regs[0x65] = 55; regs[0x67] = 96; }		// no signal: noi
 static void carrier(void) { regs[0x65] = 8; regs[0x67] = 200; }	// a strong carrier
 static void flags(uint16_t f) { regs[0x0C] = (uint16_t)(0x0200 | f); }	// the lock bit stays
 static void polls(int n) { for (int i = 0; i < n; i++) rf_poll(3); }
+static char tm[160];
+static const char *T(const char *s) { return snprintf(tm, sizeof tm, "A: %s", s), tm; }
 
 static void start(uint16_t id)
 {
@@ -299,6 +301,40 @@ int main(void)
 		check("2 m and 70 cm still transmit, FM and digital", tx_policy_ok(146520000u, 0) && tx_policy_ok(146520000u, 1) && tx_policy_ok(446000000u, 0) && tx_policy_ok(446000000u, 1), "");
 		check("nothing outside the ham bands transmits in the standard install (MURS, marine, 151 MHz)", !tx_policy_ok(151820000u, 0) && !tx_policy_ok(156800000u, 0) && !tx_policy_ok(151000000u, 0), "");
 	}
+		// ---- WaveX 1.7: the squelch tail (#125) and a digital channel's look (#168)
+		// Red first: rf.ste_n and rf_peek_mute do not exist yet.
+		quiet(); polls(1);
+		check(T("1.7: a strong carrier gone: shut at the next look (no tail of noise)"), !rf.open && rf.ste_n >= 1, "");
+		polls(40);
+		regs[0x65] = 30; regs[0x67] = 98; polls(3);		// a weak station: noise 30, the level 1 dB over the floor
+		int w1 = rf.open; regs[0x65] = 55; regs[0x67] = 96; polls(1);
+		int w2 = rf.open; polls(12);
+		check(T("1.7: a weak station fading out keeps the hold, then shuts"), w1 && w2 && !rf.open, "");
+		carrier(); for (int i = 0; i < 3; i++) rf_poll(-1);
+		quiet(); rf_poll(-1);
+		check(T("1.7: Monitor: open on the empty channel after a carrier"), rf.open, "");
+		polls(40);
+		carrier(); polls(3); regs[0x65] = 55; regs[0x67] = 150; polls(1);
+		int s1 = rf.open; regs[0x67] = 120; polls(1);
+		check(T("1.7: a level that sinks over a few looks: held while well over the floor, shut within 16 dB of it"), s1 && !rf.open, "");
+		polls(40);
+		carrier(); polls(3); regs[0x65] = 55; regs[0x67] = 112; polls(1);
+		check(T("1.7 test2: a strong carrier gone, the level held 8 dB over the floor: shut at the next look"), !rf.open, "");
+		polls(40);
+		regs[0x65] = 20; regs[0x67] = 128; polls(3); regs[0x65] = 55; regs[0x67] = 112; polls(1);
+		int m1 = rf.open; polls(12);
+		check(T("1.7 test2: a station 16 dB over the floor fading out keeps the hold, then shuts"), m1 && !rf.open, "");
+		polls(40);
+		carrier(); polls(3); regs[0x65] = 40; regs[0x67] = 112; polls(1);
+		check(T("1.7 test2: a reading just over the threshold after a strong carrier: held"), rf.open, "");
+		quiet(); polls(40);
+		rf_tune(146550000, 1, 0); rf_peek_mute(1); carrier(); polls(3);
+		int pk = rf.open && !pins[PIN_AMP & 127];
+		rf_tune(146550000, 1, 0); polls(3);
+		check(T("1.7: a scan's look at a digital channel: squelch open, amplifier off; after a tune, on"), pk && rf.open && pins[PIN_AMP & 127], "");
+		quiet(); polls(40);
+		carrier(); polls(3); regs[0x65] = 50; regs[0x67] = 150; polls(1);
+		check(T("1.7: a carrier still well over the floor with a noisy reading: held open"), rf.open, "");
 	printf(fails ? "FAILED: %d\n" : "all %d checks passed\n", fails ? fails : oks);
 	return fails != 0;
 }
