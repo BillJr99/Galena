@@ -479,6 +479,7 @@ static void b91_put(char *p, int32_t v, int n) { for (int i = n - 1; i >= 0; i--
 
 int aprs_info_pos(const aprs_pos_t *q, int fmt, char *info, int max, char *dest)
 {
+	if (max < 64) return 0;
 	char *p = info, *end = info + max - 1;
 	int32_t la = q->lat < 0 ? -q->lat : q->lat, lo = q->lon < 0 ? -q->lon : q->lon;
 	int moving = q->speed > 0 && q->course >= 0;
@@ -546,6 +547,7 @@ int aprs_info_pos(const aprs_pos_t *q, int fmt, char *info, int max, char *dest)
 
 int aprs_info_status(const char *text, char *info, int max)
 {
+	if (max < 8) return 0;
 	char *p = info, *end = info + max - 1;
 	*p++ = '>';
 	p = put_s(p, text, end);
@@ -553,18 +555,20 @@ int aprs_info_status(const char *text, char *info, int max)
 	return (int)(p - info);
 }
 
-static char *addressee(char *p, const char *to)
+static char *addressee(char *p, const char *to, char *end)
 {
+	if (p >= end) return p;
 	*p++ = ':';
 	int i = 0;
-	for (; i < 9 && to[i]; i++) *p++ = to[i] >= 'a' && to[i] <= 'z' ? (char)(to[i] - 32) : to[i];
-	for (; i < 9; i++) *p++ = ' ';
-	*p++ = ':';
+	for (; i < 9 && to[i] && p < end; i++) *p++ = to[i] >= 'a' && to[i] <= 'z' ? (char)(to[i] - 32) : to[i];
+	for (; i < 9 && p < end; i++) *p++ = ' ';
+	if (p < end) *p++ = ':';
 	return p;
 }
 int aprs_info_msg(const char *to, const char *text, const char *id, char *info, int max)
 {
-	char *p = addressee(info, to), *end = info + max - 8;
+	if (max < 12) return 0;
+	char *p = addressee(info, to, info + max - 8), *end = info + max - 8;
 	for (int i = 0; text[i] && i < 67 && p < end; i++) { char c = text[i]; if (c == '|' || c == '~' || c == '{') c = ' '; *p++ = c; }
 	if (id && id[0]) { *p++ = '{'; p = put_s(p, id, info + max - 1); }
 	*p = 0;
@@ -572,7 +576,8 @@ int aprs_info_msg(const char *to, const char *text, const char *id, char *info, 
 }
 int aprs_info_ack(const char *to, const char *id, int reject, char *info, int max)
 {
-	char *p = addressee(info, to);
+	if (max < 12) return 0;
+	char *p = addressee(info, to, info + max - 8);
 	p = put_s(p, reject ? "rej" : "ack", info + max - 1);
 	p = put_s(p, id, info + max - 1);
 	*p = 0;

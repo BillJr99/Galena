@@ -705,7 +705,13 @@ void aprs_tick(uint32_t ms)
 		if (n && send(f, n)) reply_to[0] = 0;
 		return;
 	}
-	if (beacon_due < 0) { beacon_due = 0; if (gps.fix) radio_beacon(); return; }
+	if (beacon_due < 0) {
+		if (!gps.fix) { beacon_due = 0; return; }
+		const char *w = radio_beacon();
+		if (!strcmp(w, "Channel busy") || !strcmp(w, "Transmitting")) beacon_due = 5000;	// the answer again in 5 s
+		else beacon_due = 0;
+		return;
+	}
 	if (status_due) {
 		n = aprs_info_status(aprs_cfg.status[0] ? aprs_cfg.status : "WaveX DM-32 APRS", info, sizeof info);
 		n = frame(f, fmax, APRS_TOCALL, info, n, 1);

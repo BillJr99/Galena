@@ -109,9 +109,11 @@ int bcast_on(uint32_t khz)
 	r02 = 0xC000 | 0x0008 | 0x0004 | 0x0001;	// audio driven, unmuted, RDS on, new method, enabled; 32.768 kHz crystal
 	r03 = 0; r04 = 0x0000;		// 75 us de-emphasis (the Americas)
 	r07 = (0x10 << 10) | 0x0002;	// soft blend
-	r02 |= 0x0002; wr_all();	// soft reset
+	r02 |= 0x0002;
+	if (!wr_all()) { r02 &= ~0x0002; return 0; }	// soft reset
 	delay_ms(5);
-	r02 &= ~0x0002; wr_all();
+	r02 &= ~0x0002;
+	if (!wr_all()) return 0;				// sweep item 11: an unacknowledged write fails the call
 	delay_ms(60);
 	on = 1;
 	bcast_tune(khz);
