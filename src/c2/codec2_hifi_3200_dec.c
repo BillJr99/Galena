@@ -478,7 +478,6 @@ static const int32_t energy_log2_q16[32] = {
 // The tables the inner loops read, from the copy codec2_hifi_3200_dec_init puts in the decoder's state: on an MCU
 // running from XIP flash, scattered table reads miss the cache and cost more than the arithmetic around them
 static const struct codec2_hifi_tabs *tab;
-static int tab_busy;	// sweep item 8: a nested decode would repoint tab at another decoder's tables
 
 // (a*c) >> 15 without a 64-bit product, while (a >> 15) * c fits in 32 bits
 static inline int32_t mulw(int32_t a, int32_t c)
@@ -1026,8 +1025,6 @@ void codec2_hifi_3200_dec_init(struct codec2_hifi_dec *d)
 
 void codec2_hifi_3200_decode(struct codec2_hifi_dec *d, short speech[], const unsigned char *bits)
 {
-	if (tab_busy) return;	// sweep item 8: refuse a nested decode
-	tab_busy = 1;
 	unsigned nbit = 0;
 	int voiced[2], wo[2];
 	uint32_t wf[2];		// Wo as the reference's float, for its rounding ties
@@ -1071,5 +1068,4 @@ void codec2_hifi_3200_decode(struct codec2_hifi_dec *d, short speech[], const un
 	d->prev_voiced = (uint8_t)voiced[1];
 	d->prev_le = le[1];
 	memcpy(d->prev_lsp, lsp[1], sizeof d->prev_lsp);
-	tab_busy = 0;
 }
