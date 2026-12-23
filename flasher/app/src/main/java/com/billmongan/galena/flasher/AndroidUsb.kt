@@ -31,6 +31,7 @@ object AndroidUsb {
 
     private class Bulk(val c: UsbDeviceConnection, val i: UsbEndpoint, val o: UsbEndpoint) : BulkEndpoints {
         override fun bulkIn(buffer: ByteArray, timeoutMs: Int) = c.bulkTransfer(i, buffer, buffer.size, timeoutMs)
+        override fun close() { c.close() }
         override fun bulkOut(data: ByteArray, offset: Int, length: Int, timeoutMs: Int) =
             c.bulkTransfer(o, data.copyOfRange(offset, offset + length), length, timeoutMs)
     }

@@ -106,7 +106,10 @@ fun FlasherScreen() {
         // Opening the USB device enumerates interfaces and endpoints; keep it off the UI thread.
         val gen = connectGen.value
         work {
-            if (connectGen.value != gen) return@work "Connection cancelled."
+            if (connectGen.value != gen) {
+                port?.close()
+                return@work "Connection cancelled."
+            }
             port = runCatching { AndroidUsb.open(usb, dev) }.onFailure { status = it.message ?: "open failed" }.getOrNull()
             if (port != null) {
                 controller.noteReconnectedInUpdateMode()
