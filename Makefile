@@ -168,6 +168,7 @@ endif
 	sh tests/no_gmrs_test.sh
 	sh tests/rows_test.sh
 	sh tests/aprsf_test.sh
+	python3 tests/aprs_map_test.py
 	sh tests/dmrroute_test.sh
 	sh tests/beeplvl_test.sh
 	sh tests/notes_test.sh
