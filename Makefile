@@ -127,6 +127,10 @@ test: sim
 	./build/same_test
 	gcc -O2 -Wall -Wextra -Isrc -o build/ssdv_test tests/ssdv_test.c src/ssdv.c src/rs8.c -lm
 	./build/ssdv_test
+	gcc -O2 -Wall -Wextra -Isrc -o build/rs8_test tests/rs8_test.c src/rs8.c -lm
+	./build/rs8_test
+	gcc -O1 -g -fsanitize=address -Isrc -o build/ssdv_px_test tests/ssdv_px_test.c
+	./build/ssdv_px_test
 	gcc -O2 -Wall -Wextra -Isrc -o build/sstvtx_test tests/sstvtx_test.c src/sstvtx.c src/sstv.c -lm
 	./build/sstvtx_test
 	gcc -O2 -Wall -Wextra -Isrc -o build/region_test tests/region_test.c src/region.c
