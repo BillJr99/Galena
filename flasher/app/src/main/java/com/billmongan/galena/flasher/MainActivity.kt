@@ -28,6 +28,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -63,14 +64,16 @@ fun FlasherScreen() {
     val usb = remember { ctx.getSystemService(Context.USB_SERVICE) as UsbManager }
     val restoreConsent = remember { mutableStateOf(false) }
     var port by remember { mutableStateOf<SerialPort?>(null) }
-    // Which radio the saved backup belongs to: set on Connect, checked before a restore.
-    val deviceIdState = remember { mutableStateOf("") }
+    // A pending USB open belongs to this composition: bump this on disposal so a late result
+    // is dropped instead of published into a screen that is gone.
+    val connectGen = remember { mutableStateOf(0) }
+    DisposableEffect(Unit) { onDispose { connectGen.value++ } }
     val controller = remember {
         val wf = FlashWorkflowState()
         FlasherController(
             wf,
             { Dm32Session(port ?: error("Connect the radio first"), wf) },
-            { bytes -> persistBackup(ctx.filesDir, bytes, deviceId = deviceIdState.value) },
+            { bytes -> persistBackup(ctx.filesDir, bytes) },
         )
     }
     var status by remember { mutableStateOf(controller.status) }
@@ -101,10 +104,11 @@ fun FlasherScreen() {
             return
         }
         // Opening the USB device enumerates interfaces and endpoints; keep it off the UI thread.
+        val gen = connectGen.value
         work {
+            if (connectGen.value != gen) return@work "Connection cancelled."
             port = runCatching { AndroidUsb.open(usb, dev) }.onFailure { status = it.message ?: "open failed" }.getOrNull()
             if (port != null) {
-                deviceIdState.value = dev.deviceId.toString()
                 controller.noteReconnectedInUpdateMode()
                 if (updateMode) "Connected in update mode." else "Connected."
             } else {
@@ -175,7 +179,7 @@ fun FlasherScreen() {
                         if (saved == null) {
                             "No saved backup to restore."
                         } else {
-                            controller.restore(saved.bytes, checkRestore(saved.record, saved.bytes, consent, deviceIdState.value))
+                            controller.restore(saved.bytes, checkRestore(saved.record, saved.bytes, consent))
                         }
                     }
                 },

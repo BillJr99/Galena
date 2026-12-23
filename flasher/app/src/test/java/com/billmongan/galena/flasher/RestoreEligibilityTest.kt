@@ -6,11 +6,10 @@ import org.junit.Test
 
 class RestoreEligibilityTest {
     private val bytes = ByteArray(512) { (it % 251).toByte() }
-    private fun record(deviceId: String = "") = BackupRecord(
+    private fun record() = BackupRecord(
         sha256 = FirmwareImage.sha256Hex(bytes),
         sizeBytes = bytes.size.toLong(),
         savedAtMs = 1_764_000_000_000L,
-        deviceId = deviceId,
     )
 
     @Test fun readyWhenRereadMatchesRecordAndConsent() {
@@ -20,16 +19,6 @@ class RestoreEligibilityTest {
     @Test fun existingBackupWithoutARecordStillRestores() {
         // Backups saved before records existed have no sidecar; they must not be locked out.
         assertTrue(checkRestore(null, bytes, consent = true) is RestoreCheck.Ready)
-    }
-
-    @Test fun aBackupFromAnotherRadioRefuses() {
-        val check = checkRestore(record(deviceId = "radio-a"), bytes, consent = true, deviceId = "radio-b")
-        assertTrue(check is RestoreCheck.Refused)
-        assertTrue((check as RestoreCheck.Refused).reason.contains("another radio", ignoreCase = true))
-    }
-
-    @Test fun aBackupWithNoRadioIdStillRestores() {
-        assertTrue(checkRestore(record(), bytes, consent = true, deviceId = "radio-b") is RestoreCheck.Ready)
     }
 
     @Test fun missingBackupRefuses() {
