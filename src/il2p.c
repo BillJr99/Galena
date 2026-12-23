@@ -163,7 +163,7 @@ int il2p_decode(const uint8_t hdr[IL2P_HDR], uint8_t *enc, const uint8_t crc[IL2
 {
 	int type = GET_TYPE(hdr), n = GET_COUNT(hdr), fx = fixed ? *fixed : 0;
 	if (n > IL2P_RX_PAYLOAD) return 0;
-	if (!type && (n > max || n < 16)) return 0;
+	if (!type && (n > max || n < 15)) return 0;	// (EA7JRS: 15, an S or U frame)
 	if (type && (GET_PID(hdr) <= 1 || !GET_UI(hdr) || n + 16 > max)) return 0;
 	uint8_t *out = type ? frame + 16 : frame;		// the payload straight into the frame (no copies: RAM)
 	if (n) {
