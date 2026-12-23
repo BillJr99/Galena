@@ -4,10 +4,10 @@
 #  (b) aprs_send_raw puts out all the frame's bits before it returns
 # Both were red on the tick-split versions (875a316 left the radio keyed, f70ec2d
 # returned with the bits still queued). The sim writes its panel to a fresh mktemp
-# file; the files are small and left in /tmp for the caller to clear.
+# file under build/ (the repo build folder, gitignored).
 sim=${SIM:-build/sim}
-t1=$(mktemp /tmp/sim_eai.XXXXXX.rgb565)
-t2=$(mktemp /tmp/sim_tx.XXXXXX.rgb565)
+t1=$(mktemp build/sim_eai.XXXXXX.rgb565)
+t2=$(mktemp build/sim_tx.XXXXXX.rgb565)
 out=$("$sim" "eaikey" "$t1" 2>&1) || { echo "FAIL eaikey: $out"; exit 1; }
 out=${out%|}
 on=${out%%/*}; rest=${out#*/}; off=${rest%%/*}; fin=${rest#*/}
