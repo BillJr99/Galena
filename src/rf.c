@@ -761,6 +761,8 @@ void rf_dmr(int on, uint32_t rx_hz)	// DMR receive on rx_hz (on), or back to FM 
 	if (open_now) { speaker(0); open_now = 0; rf.open = 0; }
 	pa_safe();
 	if (on) {
+		am_set(0);			// an AM or SSB tune before this leaves its gain step and audio words behind
+		ssb_set(0);
 		fd_wr(0x51, 0x0000);		// no FM receive tone: it would ride on the 4FSK
 		// 1.1.2: section B as OpenDMR / RadioFoundry checked it on these radios: the no-tone words, the AFC off
 		// 1.1.2b: section B as RadioFoundry's DM-32 B variant, word for word (the 0x2E / 0x2F / AFC words are gone)
@@ -779,6 +781,7 @@ void rf_dmr(int on, uint32_t rx_hz)	// DMR receive on rx_hz (on), or back to FM 
 		pin_out(PIN_SPK_SRC, 0);	// the FD6818's audio into the HR_C7000 (DMR receive needs it)
 		pin_out(PIN_AUDIO_SEL, 0);	// the mic to the DMR codec
 		dmr_rx_hz = rx_hz;
+		cur_hz = rx_hz; rf.hz = rx_hz;		// the quiet reading and the status follow the DMR frequency
 		cur_tone = 0xFFFF; cur_dcs = 0;
 	} else if (dmr_mode) {
 		if (section == 'B') fd_table(b_fm, N(b_fm)); else fd_table(a_fm, N(a_fm));	// FM as before
