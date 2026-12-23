@@ -25,8 +25,7 @@ class PracticeLink extends FakeLink {
     this.lastWritten = null;
     this.onRead = (len) => {
       const out = new Uint8Array(len);
-      for (let i = 0; i < len; i++) out[i] = this.memory[(this.offset + i) % this.memory.length];
-      this.offset = (this.offset + len) % this.memory.length;
+      for (let i = 0; i < len; i++) out[i] = this.memory[i % this.memory.length];
       return out;
     };
     this.onWrite = (data) => {
@@ -125,7 +124,7 @@ export function boot(adapter) {
     el.connect.disabled = busy;
     el.practice.disabled = busy;
     el.backup.disabled = !connected || busy;
-    el.save.disabled = !session || !session.backup || busy;
+    el.save.disabled = !session || !session.saved || busy;
     el.write.disabled = !session || !session.readyToWrite || busy;
   };
 
@@ -175,8 +174,8 @@ export function boot(adapter) {
   }
 
   async function saveBackup() {
-    if (!session || !session.backup) return;
-    const description = session.backup.description;
+    if (!session || !session.saved) return;
+    const description = session.saved.description;
     const payload = {
       format: description.format,
       version: description.version,
@@ -187,7 +186,7 @@ export function boot(adapter) {
         name: part.name,
         bytes: part.bytes,
         sha256: part.sha256,
-        data: base64(session.backup.parts[part.name]),
+        data: base64(session.saved.parts[part.name]),
       })),
     };
     const name = "radio-backup-" + (session.radio || "radio") + "-" + description.savedAt.slice(0, 10) + ".json";

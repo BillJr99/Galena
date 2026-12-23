@@ -10,7 +10,7 @@ export class Session {
     this.link = link;
     this.radio = null;
     this.firmware = null;
-    this.backup = null;
+    this.saved = null;
     this.readyToWrite = false;
     // The page sets this to a function that takes a fraction from 0 to 1.
     this.progress = () => {};
@@ -22,15 +22,15 @@ export class Session {
     const identity = await this.adapter.identify(this.link);
     this.radio = identity ? identity.radio : null;
     this.firmware = identity ? identity.firmware : null;
-    this.backup = null;
+    this.saved = null;
     this.readyToWrite = false;
     return identity;
   }
 
   async backup() {
     const result = await this.adapter.backup(this.link, this.progress);
-    this.backup = { description: result.description, parts: result.parts };
-    return this.backup;
+    this.saved = { description: result.description, parts: result.parts };
+    return this.saved;
   }
 
   // A failed check locks the write again, so a later write cannot slip past

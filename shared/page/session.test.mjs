@@ -64,7 +64,7 @@ async function readySession(opts = {}) {
   const session = new Session(adapter, link);
   await session.identify();
   await session.backup();
-  await session.check(session.backup.description, session.backup.parts);
+  await session.check(session.saved.description, session.saved.parts);
   return { session, link, adapter };
 }
 
@@ -76,7 +76,7 @@ test('write before any backup is refused', async () => {
 test('write after a failed backup check is refused', async () => {
   const { session } = await readySession();
   const bad = { 'block0.bin': bytes(64, 9) };
-  assert.equal(await session.check(session.backup.description, bad), false);
+  assert.equal(await session.check(session.saved.description, bad), false);
   await assert.rejects(session.write(bytes(8)), /backup/i);
 });
 
@@ -86,7 +86,7 @@ test('write to a different radio is refused', async () => {
   const other = new Session(fakeAdapter({ identity: { radio: RADIO_B, firmware: '1.0' }, backupRadio: RADIO_B }), new FakeLink());
   await other.identify();
   await other.backup();
-  await other.check(other.backup.description, other.backup.parts);
+  await other.check(other.saved.description, other.saved.parts);
   await assert.rejects(session.write(bytes(8)), /backup/i);
   assert.equal(other.readyToWrite, true);
 });
@@ -154,7 +154,7 @@ test('the practice link goes through identify, backup, check, write and verify',
   const session = new Session(adapter, adapter.practiceLink());
   await session.identify();
   await session.backup();
-  assert.equal(await session.check(session.backup.description, session.backup.parts), true);
+  assert.equal(await session.check(session.saved.description, session.saved.parts), true);
   const result = await session.write(bytes(64, 0x5a));
   assert.equal(result.ok, true);
   assert.deepEqual(adapter.calls, ['identify', 'backup', 'write', 'verify']);

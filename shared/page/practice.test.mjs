@@ -31,9 +31,10 @@ test("re-identifying the practice radio locks the write again", async () => {
   const adapter = new PracticeAdapter();
   const session = new Session(adapter, adapter.practiceLink());
   await session.identify();
-  await session.backup();
-  await session.check(session.backup.description, session.backup.parts);
+  const saved = await session.backup();
+  await session.check(saved.description, saved.parts);
+  const data = saved.parts["block0.bin"];
   await session.identify();
   assert.equal(session.readyToWrite, false);
-  await assert.rejects(session.write(session.backup.parts["block0.bin"]), /backup/i);
+  await assert.rejects(session.write(data), /backup/i);
 });
