@@ -177,7 +177,45 @@ class Edits(AreaTestCase):
         self.assertIn(0, [m.number for m in
                           r2.get_mapping_models()[0].get_mapping_memories(bank)])
 
+    def bank_members(self, radio, index=0):
+        model = radio.get_mapping_models()[0]
+        bank = model.get_mappings()[index]
+        return [m.number for m in model.get_mapping_memories(bank)]
 
+    def test_erase_and_empty_remove_the_record_from_its_zone(self):
+        r = self.radio()
+        self.assertIn(0, self.bank_members(r))
+        r.erase_memory(0)
+        path = self.saved(r)
+        self.assertNotIn(0, self.bank_members(galena_dm32.GalenaDM32Radio(path)))
+
+        r = self.radio()
+        m = r.get_memory(0)
+        m.empty = True
+        r.set_memory(m)
+        path = self.saved(r)
+        self.assertNotIn(0, self.bank_members(galena_dm32.GalenaDM32Radio(path)))
+
+    def test_cross_mode_is_transmit_to_receive(self):
+        normal = str(0x8000 | 23)
+        for cross, fields, want_rx, want_tx in (
+            ("DTCS->Tone", {"dtcs": 23, "rtone": 88.5}, "885", normal),
+            ("Tone->DTCS", {"ctone": 88.5, "dtcs": 23}, normal, "885"),
+        ):
+            r = self.radio()
+            m = r.get_memory(1)
+            m.tmode = "Cross"
+            m.cross_mode = cross
+            m.dtcs_polarity = "NN"
+            for key, value in fields.items():
+                setattr(m, key, value)
+            r.set_memory(m)
+            path = self.saved(r)
+            rec = self.record_from(path, 1)
+            self.assertEqual(rec["rxtone"], want_rx, cross)
+            self.assertEqual(rec["txtone"], want_tx, cross)
+            again = galena_dm32.GalenaDM32Radio(path).get_memory(1)
+            self.assertEqual(again.cross_mode, cross)
 
     def record_from(self, path, rec):
         line = [line for line in self.dump(path).splitlines()
