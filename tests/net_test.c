@@ -17,12 +17,22 @@ int iddb_find(uint32_t id, char *c, char *n) { if (id == 3187654) { strcpy(c, "N
 // the lists for the computer's page
 page_t pages[NPAGERMSG]; int npages; uint32_t pocsag_syncs; station_t stations[NSTATIONS]; int nstations;
 static int sv_busy_line; int port_line_busy(void) { return sv_busy_line; }
+// the CAT lists (rigctld) and the FLEX sync counter: not under test here
+uint32_t cat_get(int which) { return rv.hz; }
+int cat_set_hz(int which, uint32_t hz) { rv.hz = hz; return 1; }
+int cat_split(int on) { return 0; }
+int cat_vfo(int b) { return 0; }
+uint16_t cat_tone(int rx, int set, uint16_t t) { return 0; }
+int cat_md(int set) { return 4; }
+uint32_t flex_syncs;
 const char *sstv_mode(void) { return "Martin M1"; } int sstv_busy(void) { return 1; } int sstv_pct(void) { return 42; } uint32_t sstv_count(void) { return 3; }
 // what the radio sent, deframed
 static uint8_t fr[64][1600]; static int fl[64], nf; static uint8_t cur[1600]; static int cn, esc;
+static int maxout;		// the longest net_out frame: ob is 1300 bytes, so no frame may be longer
 static uint16_t fcs16(uint16_t f, uint8_t c) { f ^= c; for (int i = 0; i < 8; i++) f = (f & 1) ? (f >> 1) ^ 0x8408 : f >> 1; return f; }
 void net_out(const uint8_t *p, int n)
 {
+	if (n > maxout) maxout = n;
 	for (int i = 0; i < n; i++) { uint8_t c = p[i];
 		if (c == 0x7E) { if (cn) { uint16_t f = 0xFFFF; for (int j = 0; j < cn; j++) f = fcs16(f, cur[j]); if (f != 0xF0B8) printf("BAD FCS out\n"); else if (nf < 64) { memcpy(fr[nf], cur, cn - 2); fl[nf++] = cn - 2; } } cn = 0; continue; }
 		if (c == 0x7D) { esc = 1; continue; } if (esc) { c ^= 0x20; esc = 0; } cur[cn++] = c; }
@@ -71,6 +81,15 @@ static void collect(int port)
 int main(void)
 {
 	rv.hz = 146520000; strcpy(rv.name, "SIMPLEX"); rv.level = 7; rv.src = 3187654; rv.battery_mv = 7900; rv.battery = 80; rf.dbm = -91;
+	// a Configure-Request whose 1090 option bytes fill the 1100 byte input frame: the ack echoes
+	// them, and escaping every byte below 0x20 needs 2180 bytes of the 1300 byte output buffer
+	nf = 0; maxout = 0;
+	uint8_t big[1094]; int bn = 0; big[bn++] = 1; big[bn++] = 7; big[bn++] = 4; big[bn++] = 0x46;	// Configure-Request, len 1094
+	while (bn < (int)sizeof big) { big[bn++] = 1; big[bn++] = 2; }	// 545 accepted two-byte options
+	send(0xC021, big, bn);
+	printf("configure-ack: %d frames out, longest %d bytes (ob is 1300)\n", nf, maxout);
+	if (maxout > 1300) { printf("FAIL: output buffer overflow\n"); return 1; }
+	nf = 0;
 	gps.fix = 1; gps.lat_e5 = 4075500; gps.lon_e5 = -7398400;
 	// LCP: pppd-like request (ACCM 0, magic, PFC, ACFC) + an auth option it must reject
 	uint8_t lr[] = { 1, 1, 0, 24, 2, 6, 0, 0, 0, 0, 5, 6, 0x12, 0x34, 0x56, 0x78, 7, 2, 8, 2, 3, 4, 0xC0, 0x23 };
