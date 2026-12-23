@@ -13,6 +13,7 @@
 #include "p25fec.h"
 #include "conceal.h"
 #include "p25_bits.h"
+const uint16_t *p25_test_lc_pos(void);	// src/p25.c (P25_AIRTEST): the decoder's own lc_pos
 
 // what p25.c needs around it
 uint32_t board_ticks(void) { return 0; }
@@ -50,22 +51,27 @@ static uint16_t info_air(uint16_t i) { uint16_t k = i >> 1; return (uint16_t)(2 
 // 1.7 (GitHub #178): an LDU1 with a real link control, group voice with these service options (-1: random bits,
 // as before: no link control read). 0x40 is "protected": an encrypted call, known from its first LDU1
 static int lc_opts = -1;
+// The transmitter (src/p25tx.c) puts the link-control codewords at these positions with put(), which is
+// info_air(); the voice codewords are written first, so this call comes after them.
 static void lc_put(uint8_t *a, uint8_t opts)
 {
 	uint8_t d[12] = { 0x00, 0x00, opts, 0x00, 0x0F, 0xA0, 0x12, 0x34, 0x56 }, hex[24];	// TG 4000 from 0x123456
 	for (int i = 0; i < 12; i++) { uint8_t v = 0; for (int b = 0; b < 6; b++) { int bit = 6 * i + b; v = (uint8_t)(v << 1 | ((d[bit >> 3] >> (7 - (bit & 7))) & 1)); } hex[i] = v; }
 	fec_rs(hex, 24, 12);
-	static const uint16_t words_at[6] = { 400, 584, 768, 952, 1136, 1320 };
-	for (int w = 0; w < 24; w++) { uint16_t v = fec_ham10(hex[w]), pos = (uint16_t)(words_at[w / 4] + 10 * (w % 4)); for (int b = 9; b >= 0; b--) a[info_air(pos++)] = (uint8_t)((v >> b) & 1); }
+	const uint16_t *lcp = p25_test_lc_pos();
+	for (int w = 0; w < 24; w++) {
+		uint16_t v = fec_ham10(hex[w]);
+		for (int b = 0; b < 10; b++) a[lcp[10 * w + b]] = (uint8_t)((v >> (9 - b)) & 1);	// the decoder's own lc_pos
+	}
 }
 static void ldu(int duid, int8_t *sym)		// 864 symbols
 {
 	static const int8_t fs[24] = { 3,3,3,3,3,-3,3,3,-3,-3,3,3,-3,-3,-3,-3,3,-3,3,-3,-3,-3,-3,-3 };
 	uint8_t a[1728];
 	for (int i = 0; i < 1728; i++) a[i] = (uint8_t)(rand() & 1);
-	if (duid == 0x5 && lc_opts >= 0) lc_put(a, (uint8_t)lc_opts);
 	uint64_t nid = fec_nid(0x293, (uint8_t)duid);
 	for (int i = 0; i < 64; i++) a[info_air((uint16_t)(48 + i))] = (uint8_t)((nid >> (63 - i)) & 1);
+	if (duid == 0x5 && lc_opts >= 0) lc_put(a, (uint8_t)lc_opts);
 	for (int v = 0; v < 9; v++) {
 		int16_t u[8]; uint8_t cw[144];
 		for (int k = 0; k < 8; k++) u[k] = (int16_t)(rand() % (wmax[k] + 1));
@@ -73,6 +79,7 @@ static void ldu(int duid, int8_t *sym)		// 864 symbols
 		imbe_cw(u, cw);
 		for (int i = 0; i < 144; i++) a[voice_codeword_bits[v][i]] = cw[i];
 	}
+	if (duid == 0x5 && lc_opts >= 0) lc_put(a, (uint8_t)lc_opts);
 	for (int k = 0; k < 864; k++) {
 		int d = a[2 * k] << 1 | a[2 * k + 1];
 		sym[k] = (int8_t)(d == 1 ? 3 : d == 0 ? 1 : d == 2 ? -1 : -3);
@@ -203,6 +210,7 @@ int main(int argc, char **argv)
 		// 1.7 (GitHub #178): the link control's "protected" bit: every code word of the call is muted, the first LDU1's
 		// own included; a clear one plays. Red first: p25_encrypted() and p25.prot do not exist yet.
 		lc_opts = 0x40; ncw_enc = ncw_all = 0; run(30, 0, 20, 6);
+		printf("DBG lc_ok=%u lc_bad=%u ncw_all=%d prot=%d frames=%u ldus=%u\n", p25.lc_ok, p25.lc_bad, ncw_all, p25.prot, p25.frames, p25.ldus);
 		CHECK(ncw_all > 150 && ncw_enc == ncw_all && p25.prot, "an encrypted call by its link control: %d of %d code words muted, from the first", ncw_enc, ncw_all);
 		lc_opts = 0x00; ncw_enc = ncw_all = 0; run(30, 0, 20, 7);
 		CHECK(ncw_all > 150 && ncw_enc == 0 && !p25.prot && p25.lc_ok > 5, "a clear call with its link control: none muted (%d of %d)", ncw_enc, ncw_all);
