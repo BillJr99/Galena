@@ -2,6 +2,23 @@
 // Draw before the rings and stations. The road coordinates are metres from the extract centre.
 #include "aprs_roads.inc"
 
+// Clip the step indices, keeping the original slope and integer rounding.
+// The caller has rejected segments wholly beyond either edge of this axis.
+static void highway_clip(int start, int delta, int steps, int *first, int *last)
+{
+	if (!delta) return;
+	if (delta < 0) { start = -start; delta = -delta; }
+	if (start < -MAP_R) {
+		int enter = ((-MAP_R - start) * steps + delta - 1) / delta;
+		if (*first < enter) *first = enter;
+	}
+	if (start + delta > MAP_R) {
+		// The first excluded pixel has offset MAP_R + 1 from the centre.
+		int leave = ((MAP_R + 1 - start) * steps - 1) / delta;
+		if (*last > leave) *last = leave;
+	}
+}
+
 static void highway_segment(int x, int y, int end_x, int end_y)
 {
 	if ((x < -MAP_R && end_x < -MAP_R) || (x > MAP_R && end_x > MAP_R) ||
@@ -10,7 +27,10 @@ static void highway_segment(int x, int y, int end_x, int end_y)
 	int steps = dx < 0 ? -dx : dx;
 	if (steps < dy) steps = dy;
 	if (steps < -dy) steps = -dy;
-	for (int k = 0; k <= steps; k++) {
+	int first = 0, last = steps;
+	highway_clip(x, dx, steps, &first, &last);
+	highway_clip(y, dy, steps, &first, &last);
+	for (int k = first; k <= last; k++) {
 		int xx = x + (steps ? dx * k / steps : 0);
 		int yy = y + (steps ? dy * k / steps : 0);
 		if (xx * xx + yy * yy < MAP_R * MAP_R)
