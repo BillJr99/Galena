@@ -75,20 +75,29 @@ same list without throwing.
 Nothing is rounded, shortened or dropped silently. A frequency from CHIRP's `"146.520000"` is read with whole
 numbers, so it is exactly 146520000 and never 146519999.9999.
 
-## CHIRP CSV
+<longcat_arg_value>## CHIRP CSV
 
-`fromChirpCsv(text)` and `toChirpCsv(file)` read and write CHIRP's columns:
+`fromChirpCsv(text)` and `toChirpCsv(file)` read and write CHIRP's columns, as CHIRP defines them:
 
-- `Frequency` is the receive, `Duplex` `-`, `+`, `off` or blank, `Offset` in MHz. `-` and `+` move the transmit by
-  the offset; `off` transmits on the receive; a blank Duplex is a split, so the transmit is the receive plus the
-  offset.
-- `Tone` is `Tone` (CTCSS to send), `TSQL` (both ways), `DTCS`, `Cross` or blank. `rToneFreq` is the tone to send and
-  `cToneFreq` the tone to squelch on, in tenths of Hz as a decimal (`123.0` is 1230). `88.5` in `cToneFreq` is
-  CHIRP's column default, not a tone.
-- `DtcsCode` is the three octal digits; `DtcsPolarity` `N` or `R` inverts the receive. A code with a blank `Tone`
-  column is CHIRP's default and is not a tone.
-- `Mode` maps to the file's modes (`DN` is DMR).
-- Quoted commas, Windows line ends and a byte order mark are read; the writer emits Windows line ends.
+- `Frequency` is the receive in MHz. `Duplex` is blank (simplex: the transmit is the receive and `Offset` is
+  ignored), `-` or `+` (the transmit is the receive minus or plus `Offset`), `split` (`Offset` is the absolute
+  transmit frequency) or `off` (transmit inhibited, so `txHz` is null).
+- `Tone` is blank, `Tone` (a CTCSS to send; `rToneFreq`), `TSQL` (one CTCSS both ways; `cToneFreq`), `DTCS` (a DCS
+  code both ways) or `Cross` (the two sides differ, and `CrossMode` says which way). `rToneFreq` is the tone to send
+  and `cToneFreq` the tone to squelch on, in tenths of Hz as a decimal (`123.0` is 1230). CHIRP writes `88.5` in a
+  column the row does not use, so a `TSQL` row whose `cToneFreq` is `88.5` while its `rToneFreq` is another value
+  has no tone of its own.
+- `DtcsCode` is the three octal digits and `RxDtcsCode` the receive code for a `Cross` row. `DtcsPolarity` is two
+  letters, the transmit first: `N` normal, `R` reversed. `CrossMode` is `Tone->Tone`, `Tone->`, `->Tone`, `DTCS->`,
+  `->DTCS`, `Tone->DTCS`, `DTCS->Tone` or `DTCS->DTCS`, the left side the transmit and the right the receive.
+- `Mode` maps to the file's modes. `DN` is CHIRP's name for YSF's DN (V/D) mode, which this format has no mode for,
+  so it is refused rather than written as DMR. An unknown `Mode`, `Duplex`, `Tone`, `CrossMode` or `Skip` value is
+  refused with the row named.
+- A frequency with more than six decimals is read only when the extra digits are zero; a tone with more than one is
+  read only when the extra digit is zero.
+- The writer emits Windows line ends, a blank `Duplex` for simplex, `split` with the transmit in `Offset` when the
+  two are more than 70 MHz apart (CHIRP's own rule), and a `Cross` row whenever the two tones differ.
+- Quoted commas, Windows line ends and a byte order mark are read.
 
 ## Who may use it
 

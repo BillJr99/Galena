@@ -8,6 +8,8 @@ import {
   parse,
   serialize,
   check,
+  hertz,
+  tenths,
   fromChirpCsv,
   toChirpCsv,
   txAllowed,
@@ -42,6 +44,33 @@ const file = (channels, zones = []) => ({
 
 const GALENA = { maxName: 32, maxChannels: 512, maxZones: 64, modes: null, bands: US_2M_70CM };
 
+/// A CHIRP CSV with the columns the reader uses, from rows of values.
+const CSV = (rows, head = "Location,Name,Frequency,Duplex,Offset,Tone,rToneFreq,cToneFreq,DtcsCode,DtcsPolarity,RxDtcsCode,CrossMode,Mode,TStep,Skip,Power") =>
+  head + "\r\n" + rows.map((r) => (Array.isArray(r) ? r.join(",") : Object.values(r).join(","))).join("\r\n");
+
+const row = (over = {}) => ({
+  Location: "0",
+  Name: "Made Up",
+  Frequency: "146.940000",
+  Duplex: "-",
+  Offset: "0.600000",
+  Tone: "",
+  rToneFreq: "88.5",
+  cToneFreq: "88.5",
+  DtcsCode: "023",
+  DtcsPolarity: "NN",
+  RxDtcsCode: "023",
+  CrossMode: "",
+  Mode: "FM",
+  TStep: "5.00",
+  Skip: "",
+  Power: "50W",
+  ...over,
+});
+
+/// CHIRP's six Duplex values, in its own words.
+const DUPLEX = ["", "-", "+", "split", "off", "mismatch"];
+
 test("parse then serialize gives the same data", () => {
   const f = file(
     [
@@ -55,9 +84,9 @@ test("parse then serialize gives the same data", () => {
 });
 
 test("extra is kept exactly as read", () => {
-  const f = file([CH({ extra: { galena: { note: "a" }, lodestone: { chip: 1 } } })]);
+  const f = file([CH({ extra: { galena: { note: "a" }, other: { chip: 1 } } })]);
   const back = parse(serialize(f));
-  assert.deepEqual(back.channels[0].extra, { galena: { note: "a" }, lodestone: { chip: 1 } });
+  assert.deepEqual(back.channels[0].extra, { galena: { note: "a" }, other: { chip: 1 } });
 });
 
 test("an unknown version is an error naming the file", () => {
@@ -134,50 +163,156 @@ test("CSV reads quoted commas, Windows line ends and a byte order mark", () => {
   assert.equal(f.channels[0].rxHz, 146_940_000);
 });
 
-test("CSV reads Duplex off, split, + and -", () => {
-  const head = "Location,Name,Frequency,Duplex,Offset,Tone,rToneFreq,cToneFreq,DtcsCode,DtcsPolarity,Mode\r\n";
-  const rows = [
-    ["0", "Off", "146.520000", "off", "0.000000", "", "88.5", "88.5", "023", "NN", "FM"],
-    ["1", "Minus", "146.940000", "-", "0.600000", "", "88.5", "88.5", "023", "NN", "FM"],
-    ["2", "Plus", "145.250000", "+", "0.600000", "", "88.5", "88.5", "023", "NN", "FM"],
-    ["3", "Split", "146.520000", "", "5.000000", "", "88.5", "88.5", "023", "NN", "FM"],
-  ];
-  const f = fromChirpCsv(head + rows.map((r) => r.join(",")).join("\r\n"));
-  assert.equal(f.channels[0].txHz, 146_520_000, "Duplex off: transmit on the receive");
-  assert.equal(f.channels[1].txHz, 146_340_000, "-: receive minus the offset");
-  assert.equal(f.channels[2].txHz, 145_850_000, "+: receive plus the offset");
-  assert.equal(f.channels[3].txHz, 151_520_000, "blank: the Offset is the transmit");
+// ---- the six Duplex values, CHIRP's own meanings ----------------------------------------------
+
+test("H1 Duplex off means transmit inhibited, and a receive-only row survives the round trip", () => {
+  const f = fromChirpCsv(CSV([row({ Name: "Off", Frequency: "162.550000", Duplex: "off", Offset: "0.000000" })]));
+  assert.equal(f.channels[0].txHz, null, "off is receive only");
+  const back = fromChirpCsv(toChirpCsv(f));
+  assert.equal(back.channels[0].txHz, null, "receive only comes back receive only");
 });
 
-test("CSV reads Tone, TSQL and DTCS", () => {
-  const head = "Location,Name,Frequency,Duplex,Offset,Tone,rToneFreq,cToneFreq,DtcsCode,DtcsPolarity,Mode\r\n";
-  const rows = [
-    ["0", "Tone", "146.940000", "-", "0.600000", "Tone", "123.0", "88.5", "023", "NN", "FM"],
-    ["1", "TSQL", "438.200000", "-", "7.600000", "TSQL", "77.0", "88.5", "023", "NN", "FM"],
-    ["2", "DTCS", "145.712500", "-", "0.600000", "DTCS", "88.5", "88.5", "047", "NR", "FM"],
-  ];
-  const f = fromChirpCsv(head + rows.map((r) => r.join(",")).join("\r\n"));
+test("H2 a blank Duplex is simplex and the Offset column is ignored", () => {
+  const f = fromChirpCsv(CSV([row({ Name: "Blank", Frequency: "146.520000", Duplex: "", Offset: "0.600000" })]));
+  assert.equal(f.channels[0].txHz, 146_520_000, "simplex transmits on the receive, not the offset");
+});
+
+test("H3 Duplex split: the Offset column is the transmit frequency itself", () => {
+  const f = fromChirpCsv(CSV([row({ Name: "Split", Frequency: "146.520000", Duplex: "split", Offset: "147.000000" })]));
+  assert.equal(f.channels[0].txHz, 147_000_000, "split's Offset is the transmit, not a shift");
+});
+
+test("H4 a frequency with more than six decimals is refused unless the extra digits are zero", () => {
+  assert.equal(hertz("146.5200000"), 146_520_000, "a trailing zero is the same frequency");
+  assert.equal(hertz("146.5200001"), null, "a seventh significant digit is not a whole hertz");
+  assert.equal(tenths("123.00"), 1230, "a trailing zero is the same tone");
+  assert.equal(tenths("123.01"), null, "a hundredth of a hertz is not a whole tenth");
+  const f = fromChirpCsv(CSV([row({ Frequency: "146.5200000" })]));
+  assert.equal(f.channels[0].rxHz, 146_520_000);
+});
+
+test("an unknown Duplex or Mode is an error naming the row, never a silent default", () => {
+  assert.throws(() => fromChirpCsv(CSV([row({ Duplex: "sideways" })])), /row 2|Duplex/i);
+  assert.throws(() => fromChirpCsv(CSV([row({ Mode: "DN" })])), /row 2|Mode/i);
+  assert.throws(() => fromChirpCsv(CSV([row({ Mode: "NOAA" })])), /row 2|Mode/i);
+  assert.throws(() => fromChirpCsv(CSV([row({ Skip: "X" })])), /row 2|Skip/i);
+});
+
+// ---- tones ----------------------------------------------------------------------------------
+
+test("M1 TSQL uses cToneFreq, the tone to squelch on", () => {
+  const f = fromChirpCsv(CSV([row({ Tone: "TSQL", rToneFreq: "100.0", cToneFreq: "123.0" })]));
+  assert.deepEqual(f.channels[0].txTone, { type: "ctcss", tenthsHz: 1230 }, "cToneFreq is the tone both ways");
+  assert.deepEqual(f.channels[0].rxTone, { type: "ctcss", tenthsHz: 1230 });
+});
+
+test("M2 Tone is transmit only: rToneFreq, and rxTone stays null", () => {
+  const f = fromChirpCsv(CSV([row({ Tone: "Tone", rToneFreq: "123.0", cToneFreq: "88.5" })]));
   assert.deepEqual(f.channels[0].txTone, { type: "ctcss", tenthsHz: 1230 });
-  assert.deepEqual(f.channels[1].txTone, { type: "ctcss", tenthsHz: 770 });
-  assert.deepEqual(f.channels[1].rxTone, { type: "ctcss", tenthsHz: 770 }, "TSQL tones both ways");
-  assert.deepEqual(f.channels[2].txTone, { type: "dcs", code: "047", inverted: false });
-  assert.deepEqual(f.channels[2].rxTone, { type: "dcs", code: "047", inverted: true }, "NR inverts the receive");
+  assert.equal(f.channels[0].rxTone, null, "a Tone row has no receive tone, and 88.5 is not a guess");
+});
+
+test("M3 DtcsPolarity's first letter is the transmit, the second the receive, R inverts", () => {
+  const f = fromChirpCsv(CSV([row({ Tone: "DTCS", DtcsCode: "047", DtcsPolarity: "NR" })]));
+  assert.deepEqual(f.channels[0].txTone, { type: "dcs", code: "047", inverted: false });
+  assert.deepEqual(f.channels[0].rxTone, { type: "dcs", code: "047", inverted: true }, "the second letter is the receive");
+  const r = fromChirpCsv(CSV([row({ Tone: "DTCS", DtcsCode: "047", DtcsPolarity: "RN" })]));
+  assert.deepEqual(r.channels[0].txTone, { type: "dcs", code: "047", inverted: true }, "the first letter is the transmit");
+  assert.deepEqual(r.channels[0].rxTone, { type: "dcs", code: "047", inverted: false });
+});
+
+test("M5 CrossMode says which tone goes which way", () => {
+  const head = "Location,Name,Frequency,Duplex,Offset,Tone,rToneFreq,cToneFreq,DtcsCode,DtcsPolarity,RxDtcsCode,CrossMode,Mode,TStep,Skip,Power";
+  const read = (cross) => fromChirpCsv(CSV([row({ Tone: "Cross", rToneFreq: "100.0", cToneFreq: "123.0", CrossMode: cross })], head)).channels[0];
+  assert.deepEqual(read("Tone->Tone").txTone, { type: "ctcss", tenthsHz: 1000 });
+  assert.deepEqual(read("Tone->Tone").rxTone, { type: "ctcss", tenthsHz: 1230 });
+  assert.deepEqual(read("Tone->").txTone, { type: "ctcss", tenthsHz: 1000 });
+  assert.equal(read("Tone->").rxTone, null);
+  assert.equal(read("->Tone").txTone, null);
+  assert.deepEqual(read("->Tone").rxTone, { type: "ctcss", tenthsHz: 1230 }, "receive only is ->Tone");
+  assert.deepEqual(read("DTCS->").txTone, { type: "dcs", code: "023", inverted: false });
+  assert.deepEqual(read("->DTCS").rxTone, { type: "dcs", code: "023", inverted: false });
+  assert.deepEqual(read("Tone->DTCS").txTone, { type: "ctcss", tenthsHz: 1000 });
+  assert.deepEqual(read("Tone->DTCS").rxTone, { type: "dcs", code: "023", inverted: false });
+  assert.deepEqual(read("DTCS->Tone").txTone, { type: "dcs", code: "023", inverted: false });
+  assert.deepEqual(read("DTCS->Tone").rxTone, { type: "ctcss", tenthsHz: 1230 });
+  assert.deepEqual(read("DTCS->DTCS").txTone, { type: "dcs", code: "023", inverted: false });
+  assert.deepEqual(read("DTCS->DTCS").rxTone, { type: "dcs", code: "023", inverted: false });
+});
+
+test("L1 simplex writes a blank Duplex and a split transmit writes split", () => {
+  const simplex = toChirpCsv(file([CH({ rxHz: 146_520_000, txHz: 146_520_000 })]));
+  const split = toChirpCsv(file([CH({ rxHz: 146_520_000, txHz: 216_520_001 })]));
+  const minus = toChirpCsv(file([CH({ rxHz: 146_520_000, txHz: 145_400_000 })]));
+  const only = toChirpCsv(file([CH({ rxHz: 162_550_000, txHz: null })]));
+  const at = (csv, col) => csv.split("\r\n")[1].split(",")[col];
+  assert.equal(at(simplex, 3), "", "simplex is a blank Duplex, never off");
+  assert.equal(at(minus, 3), "-", "a lower transmit is -");
+  assert.equal(at(split, 3), "split", "a transmit 70 MHz away is a split, as CHIRP's own rule has it");
+  assert.equal(at(only, 3), "off", "receive only is off");
+  assert.equal(at(split, 4), "216.520001", "split's Offset column is the transmit frequency");
+});
+
+test("the writer uses Cross whenever the two tones differ, and a receive tone alone is ->Tone", () => {
+  const cross = toChirpCsv(file([CH({ rxTone: { type: "ctcss", tenthsHz: 1000 }, txTone: { type: "ctcss", tenthsHz: 1230 } })]));
+  const only = toChirpCsv(file([CH({ rxTone: { type: "ctcss", tenthsHz: 1230 }, txTone: null })]));
+  assert.equal(fromChirpCsv(cross).channels[0].rxTone.tenthsHz, 1000, "the two tones survive");
+  assert.match(cross, /Tone->Tone/, "differing tones are Cross");
+  assert.match(only, /->Tone/, "a receive tone with no transmit tone is ->Tone");
+});
+
+test("L2 a CSV row with a null or negative frequency is refused, not a channel", () => {
+  assert.throws(() => fromChirpCsv(CSV([row({ Frequency: "" })])), /row 2|Frequency/i);
+  assert.throws(() => fromChirpCsv(CSV([row({ Frequency: "0" })])), /row 2|Frequency/i);
+  assert.throws(() => fromChirpCsv(CSV([row({ Frequency: "-146.520000" })])), /row 2|Frequency/i);
+});
+
+test("the round trip keeps every duplex x tone x polarity combination, and receive only", () => {
+  const duplexes = ["", "-", "+", "split"];
+  const tones = [null, { type: "ctcss", tenthsHz: 1230 }, { type: "dcs", code: "047", inverted: false }, { type: "dcs", code: "047", inverted: true }];
+  const polarities = ["NN", "NR", "RN", "RR"];
+  const rows = [];
+  duplexes.forEach((duplex, d) => {
+    tones.forEach((tone, t) => {
+      polarities.forEach((pol, p) => {
+        rows.push(row({
+          Location: `${d}${t}${p}`,
+          Name: `R${d}${t}${p}`,
+          Frequency: "146.940000",
+          Duplex: duplex,
+          Offset: duplex === "split" ? "147.240000" : "0.600000",
+          Tone: tone === null ? "" : tone.type === "dcs" ? "DTCS" : "TSQL",
+          rToneFreq: tone?.type === "ctcss" ? "123.0" : "88.5",
+          cToneFreq: tone?.type === "ctcss" ? "123.0" : "88.5",
+          DtcsCode: tone?.type === "dcs" ? "047" : "023",
+          DtcsPolarity: pol,
+        }));
+      });
+    });
+  });
+  rows.push(row({ Name: "RxOnly", Frequency: "162.550000", Duplex: "off", Offset: "0.000000" }));
+  const f = fromChirpCsv(CSV(rows));
+  const back = fromChirpCsv(toChirpCsv(f));
+  assert.equal(back.channels.length, rows.length);
+  back.channels.forEach((c, i) => {
+    const want = f.channels[i];
+    assert.equal(c.rxHz, want.rxHz, `row ${i} receive`);
+    assert.equal(c.txHz, want.txHz, `row ${i} transmit`);
+    assert.deepEqual(c.txTone, want.txTone, `row ${i} transmit tone`);
+    assert.deepEqual(c.rxTone, want.rxTone, `row ${i} receive tone`);
+  });
+  assert.equal(back.channels.at(-1).txHz, null, "the receive-only row stays receive only");
 });
 
 test("CSV modes map to the file's modes", () => {
-  const head = "Location,Name,Frequency,Duplex,Offset,Tone,rToneFreq,cToneFreq,DtcsCode,DtcsPolarity,Mode\r\n";
-  const rows = ["0", "FM", "146.520000", "", "0.000000", "", "88.5", "88.5", "023", "NN", "FM"];
-  assert.equal(fromChirpCsv(head + rows.join(",")).channels[0].mode, "FM");
-  for (const [chirp, want] of [["NFM", "NFM"], ["AM", "AM"], ["USB", "USB"], ["LSB", "LSB"], ["CW", "CW"], ["DMR", "DMR"], ["P25", "P25"], ["YSF", "YSF"], ["M17", "M17"], ["DSTAR", "DSTAR"], ["DN", "DMR"]]) {
-    const row = ["0", "X", "146.520000", "", "0.000000", "", "88.5", "88.5", "023", "NN", chirp];
-    assert.equal(fromChirpCsv(head + row.join(",")).channels[0].mode, want, chirp);
+  for (const [chirp, want] of [["FM", "FM"], ["NFM", "NFM"], ["AM", "AM"], ["WFM", "WFM"], ["USB", "USB"], ["LSB", "LSB"], ["CW", "CW"], ["DMR", "DMR"], ["P25", "P25"], ["NXDN", "NXDN96"], ["YSF", "YSF"], ["M17", "M17"], ["DSTAR", "DSTAR"]]) {
+    const f = fromChirpCsv(CSV([row({ Mode: chirp })]));
+    assert.equal(f.channels[0].mode, want, chirp);
   }
 });
 
 test("a frequency string becomes whole hertz, not a float", () => {
-  const head = "Location,Name,Frequency,Duplex,Offset,Tone,rToneFreq,cToneFreq,DtcsCode,DtcsPolarity,Mode\r\n";
-  const row = ["0", "X", "146.520000", "-", "0.600000", "", "88.5", "88.5", "023", "NN", "FM"];
-  const f = fromChirpCsv(head + row.join(","));
+  const f = fromChirpCsv(CSV([row({ Frequency: "146.520000", Duplex: "-", Offset: "0.600000" })]));
   assert.equal(f.channels[0].rxHz, 146_520_000);
   assert.equal(f.channels[0].txHz, 145_920_000);
   assert.ok(Number.isInteger(f.channels[0].rxHz));
@@ -189,7 +324,13 @@ test("the fixture file reads and checks", async () => {
   const f = fromChirpCsv(csv);
   assert.equal(f.channels.length, 5);
   assert.equal(check(f, { ...GALENA, modes: null }).length, 0);
-  assert.equal(f.channels[4].txHz, 149_200_000, "the split row's transmit is the receive plus the offset");
+  assert.equal(f.channels[0].txHz, 146_340_000, "-: the receive minus the offset");
+  assert.equal(f.channels[1].txTone, null, "a TSQL row with CHIRP's 88.5 default and no tone of its own");
+  assert.equal(f.channels[1].rxTone, null);
+  assert.deepEqual(f.channels[2].txTone, { type: "dcs", code: "047", inverted: false });
+  assert.deepEqual(f.channels[2].rxTone, { type: "dcs", code: "047", inverted: true }, "NR inverts the receive");
+  assert.equal(f.channels[3].txHz, null, "Duplex off is receive only");
+  assert.equal(f.channels[4].txHz, 144_200_000, "a blank Duplex is simplex, so the Offset column is ignored");
 });
 
 test("the default limits are exported", () => {
