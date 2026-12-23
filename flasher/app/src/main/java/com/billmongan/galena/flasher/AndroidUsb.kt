@@ -33,5 +33,6 @@ object AndroidUsb {
         override fun bulkIn(buffer: ByteArray, timeoutMs: Int) = c.bulkTransfer(i, buffer, buffer.size, timeoutMs)
         override fun bulkOut(data: ByteArray, offset: Int, length: Int, timeoutMs: Int) =
             c.bulkTransfer(o, data.copyOfRange(offset, offset + length), length, timeoutMs)
+        override fun close() { c.close() }
     }
 }
