@@ -418,6 +418,7 @@ $("rsFile").onchange = async () => {
   rsImg = null; $("btnRestore").disabled = $("btnRsSim").disabled = true;
   const f = $("rsFile").files[0]; if (!f) return;
   const b = new Uint8Array(await f.arrayBuffer());
+  if ($("rsFile").files[0] !== f) return;	// a newer selection superseded this read
   if (b.length !== QUICK_END && b.length !== FULL_END) { rsSt("That isn't a backup from this page (it should be 1.25 MB or 16 MB).", "bad"); return; }
   const cal = findCalibration(b, b.length);
   if (cal < 0 || b[cal] !== 0x00 || b[cal + 1] !== 0x40 || b[cal + 2] !== 0x00 || b[cal + 3] !== 0x47) { rsSt("That file has no DM-32 calibration page: it doesn't look like a DM-32 backup.", "bad"); return; }
@@ -438,6 +439,7 @@ async function writePage(link, addr, data) {
 async function restore(simulate) {
   if (busy || !rsImg) return;
   busy = true; stopFlag = false;
+  $("rsFile").disabled = true;	// the file cannot change under the write loop
   $("btnRestore").disabled = $("btnRsSim").disabled = $("btnStart").disabled = $("btnSim").disabled = true; $("btnStop").disabled = false;
   $("rsFill").style.width = "0";
   let link = null;
@@ -488,6 +490,7 @@ async function restore(simulate) {
     if (link) await link.close();
     await stayAwake(false);
     busy = false; $("btnStart").disabled = $("btnSim").disabled = false; $("btnStop").disabled = true;
+    $("rsFile").disabled = false;
     $("btnRestore").disabled = !rsImg || !("serial" in navigator); $("btnRsSim").disabled = !rsImg;
   }
 }
