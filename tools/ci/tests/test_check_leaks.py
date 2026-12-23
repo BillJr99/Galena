@@ -143,6 +143,21 @@ class CheckLeaksTest(unittest.TestCase):
             res = self._run(p)
             self.assertNotEqual(res.returncode, 0, "expected token shape to fail")
 
+    def test_missing_path_is_reported(self):
+        with tempfile.TemporaryDirectory() as td:
+            res = self._run(os.path.join(td, "nope.txt"))
+            self.assertNotEqual(res.returncode, 0, "a missing path must not pass the scan")
+
+    def test_walk_skips_node_modules_and_venv(self):
+        leak = "host " + ".".join(["192", "168", "1", "42"]) + "\n"
+        with tempfile.TemporaryDirectory() as td:
+            for d in ("node_modules/pkg", ".venv/lib"):
+                os.makedirs(os.path.join(td, d))
+                with open(os.path.join(td, d, "x.txt"), "w", encoding="utf-8") as f:
+                    f.write(leak)
+            res = self._run(td)
+            self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()
