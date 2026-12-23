@@ -18,17 +18,20 @@ void disp_window(int x, int y, int w, int h) {} void disp_push(const uint16_t *p
 static uint8_t out[70000]; static int on;
 void port_tx_byte(uint8_t c) { out[on++] = c; }
 extern void port_test_rx(const uint8_t *p, int n);
+static int fails;
+static int want = 6;	// sweep app: the reply length the next pc() must reach
 static void pc(char cmd, const uint8_t *p, int n)
 {
 	uint8_t f[1100]; f[0] = 0xAB; f[1] = 0xCD; f[2] = (uint8_t)cmd; f[3] = (uint8_t)n; f[4] = (uint8_t)(n >> 8); memcpy(f + 5, p, n);
 	uint8_t s = 0; for (int i = 2; i < 5 + n; i++) s += f[i]; f[5 + n] = s;
 	on = 0; port_test_rx(f, n + 6); for (int k = 0; k < 10; k++) port_poll();
+	if (on < want) { printf("FAIL short reply: %d < %d\n", on, want); fails++; }	// sweep app: out is stale when no reply came
 }
-static int fails;
 #define CHECK(c, m) do { if (!(c)) { printf("FAIL %s\n", m); fails++; } else printf("ok   %s\n", m); } while (0)
 int main(void)
 {
 	saved.magic = 0x12345678; strcpy(saved.call, "N7WAV"); saved.dmr_id = 3112345;
+	want = 31;	// the info reply carries the name and the settings size
 	pc('I', 0, 0);
 	CHECK(on > 6 && out[2] == ('I' | 0x80) && !memcmp(out + 5, "WAVEX DM-32", 11) && (out[5 + 24] | out[5 + 25] << 8) == sizeof(saved_t), "info: name and settings size");
 	pc('O', 0, 0);
