@@ -4,7 +4,7 @@
 # Needs build/sim (make sim). SIM_POKE sets saved bytes before the first screen, SIM_DUMP prints them at the end.
 sim=${SIM:-build/sim}; fails=0; n=0
 D="x151,x152,x153,x230,x231,x232,x233,x234,x235,x236,x237,x254"
-run() { SIM_FLASH=/nonexistent SIM_POKE="$1" SIM_DUMP="$D" $sim "" /tmp/rows_test.rgb565 | tr '\n' ' '; }
+run() { SIM_FLASH=/nonexistent SIM_POKE="$1" SIM_DUMP="$D" $sim "" build/rows_test.rgb565 | tr '\n' ' '; }
 check() { n=$((n+1)); got=$(run "$2"); if [ "$got" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1"; echo "  got  $got"; echo "  want $3"; fails=$((fails+1)); fi; }
 check "a new radio: nothing to move, marked done" "" \
  "x151=0 x152=0 x153=0 x230=0 x231=0 x232=0 x233=0 x234=0 x235=0 x236=0 x237=0 x254=5 "

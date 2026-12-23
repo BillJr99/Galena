@@ -12,7 +12,7 @@ typedef struct {
 	// says how long the frame is (symbols), or 0 to hunt for the next sync from here (it has used the frame)
 	int (*head)(const int8_t *sym, int n);
 	int head_syms;
-	int rrc5;			// M17: the RRC (0.5) matched filter at 5 samples a symbol
+	int rrc5;			// the RRC matched filter at 5 samples a symbol: 1 M17's (0.5), 2 NXDN 9600's (0.2)
 	int idump;			// EA7JRS: P25 (C4FM): integrate and dump over each symbol, clicks clipped
 	// EA7JRS: D-STAR: a real sync only every this many frames (its data sync starts every third 672-symbol chunk). The
 	// frames between are taken where they fall, with no sync looked for; only a missing real sync counts as a miss, and
@@ -27,3 +27,8 @@ extern uint32_t fsk4_syncs, fsk4_lost;
 extern int fsk4_next_ok;
 extern int fsk4_pol;
 const uint8_t *fsk4_rel_of(const int8_t *s);	// EA7JRS: each symbol's sureness (sign bit high nibble, size bit low)
+// EA7JRS: what came before the first sync of a lock: fsk4_pre_syms symbols, sliced back from it at its level and
+// timing, handed to fsk4_pre (D-STAR: its radio header and the first voice frame; M17: its LSF frame). Set after
+// fsk4_start (which clears it). It returns 1 when this was no sync after all: the hunt goes on
+extern int (*fsk4_pre)(const int8_t *sym, int n);
+extern int fsk4_pre_syms;

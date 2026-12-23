@@ -3,7 +3,7 @@
 # in use, so another make (an AnyTone through a hotspot) hears it. OK stays WaveX's own ringing call on the call channel.
 # P2 with nothing typed redials, as before. Needs build/sim. "gwtx" prints the last DMR destination (p: private).
 sim=${SIM:-build/sim}; fails=0; n=0
-run() { SIM_CODEC=1 SIM_FLASH=/nonexistent $sim "$1" /tmp/privcall_test.rgb565 2>/dev/null | tr '\n' ' ' | sed 's/ $//'; }
+run() { SIM_CODEC=1 SIM_FLASH=/nonexistent $sim "$1" build/privcall_test.rgb565 2>/dev/null | tr '\n' ' ' | sed 's/ $//'; }
 check() { n=$((n+1)); if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1"; echo "  got  $2"; echo "  want $3"; fails=$((fails+1)); fi; }
 DIAL="open:226 t:100 2 t:20 3 t:20 2 t:20 9 t:20 9 t:20 9 t:20 9 t:20"
 if [ -n "$VOICE_DIR" ]; then

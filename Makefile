@@ -142,6 +142,8 @@ endif
 	./build/rf_afc_test
 	gcc -O1 -Wall -Wextra -o build/cps_import_test tests/cps_import_test.c cps/stock_import.c
 	./build/cps_import_test
+	gcc -O2 -Wall -Wextra -Isrc -o build/dig_miclimit_test tests/dig_miclimit_test.c
+	./build/dig_miclimit_test
 	gcc -O1 -w -Isrc -o build/m17_loop tests/m17_loop.c src/m17.c src/fsk4.c src/c2/codec2_fixed_3200.c src/c2/codec2_hifi_3200_dec.c src/c2/pack.c src/mini.c -lm
 	./build/m17_loop
 	gcc -O1 -w -Isrc -o build/chans_test tests/chans_test.c src/chans.c src/mini.c
@@ -156,6 +158,12 @@ endif
 	./build/cat_test
 	gcc -O1 -w $(VOICEFLAGS) -Isrc -o build/nxdn_loop tests/nxdn_loop.c src/nxdn.c src/nxdntx.c src/nxdnfec.c src/fsk4.c $(V_FEC) src/conceal.c src/mini.c -lm
 	./build/nxdn_loop
+ifneq ($(VOICE_DIR),)
+	gcc -O1 -w -DM17_TEST $(VOICEFLAGS) -Isrc -o build/dig_air_test tests/dig_air_test.c src/m17.c src/nxdn.c src/nxdntx.c src/nxdnfec.c src/fsk4.c $(V_FEC) src/conceal.c src/c2/codec2_fixed_3200.c src/c2/codec2_hifi_3200_dec.c src/c2/pack.c src/mini.c -lm
+	./build/dig_air_test -c
+else
+	@echo "dig_air_test: not run, it needs the voice source (make VOICE_DIR=... test)"
+endif
 	sh tests/no_crypt_test.sh
 	sh tests/no_gmrs_test.sh
 	sh tests/rows_test.sh

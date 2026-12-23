@@ -86,6 +86,15 @@ jobs:
           make sim
           make test
 
+      - name: Set up JDK 17 for the Android flasher
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Build flasher app and run JVM unit tests
+        run: bash tools/galena/flasher-build.sh test debug
+
       - name: Cache csky-elf toolchain
         id: tc-cache
         uses: actions/cache@v4

@@ -4,7 +4,7 @@
 # (x[254] 5) clears those bits on a radio coming from an older version. Needs build/sim (make sim).
 sim=${SIM:-build/sim}; fails=0; n=0
 NAV="t:200 open:998 down down down ok down down down down down down down down down"	# Settings > Display & sound > Beep level
-run() { SIM_FLASH=/nonexistent SIM_POKE="$1" SIM_DUMP="x45,x254" $sim "$2" /tmp/beeplvl_test.rgb565 2>/dev/null | tr '\n' ' ' | sed 's/ $//'; }
+run() { SIM_FLASH=/nonexistent SIM_POKE="$1" SIM_DUMP="x45,x254" $sim "$2" build/beeplvl_test.rgb565 2>/dev/null | tr '\n' ' ' | sed 's/ $//'; }
 check() { n=$((n+1)); if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1"; echo "  got  $2"; echo "  want $3"; fails=$((fails+1)); fi; }
 check "a new radio: Mid (bits 0), step 5 done" "$(run "" "t:200")" "x45=0 x254=5"
 check "from 1.5 with other bits set: only the DCS bit stays" "$(run "v0=0,x254=4,x45=7" "t:200")" "x45=1 x254=5"
