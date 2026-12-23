@@ -206,6 +206,10 @@ static void tone_bit(int tone, void *ctx)
 		if (++spin > 1000 && board_ticks() == t0) break;	// (the simulator's clock stands still)
 	if (!(++bits_out & 63)) wd_feed();	// FX.25 / IL2P frames can take a few seconds
 }
+uint32_t aprs_tx_bits_sent(void)	// tests: the bits the last aprs_send_raw put out
+{
+	return (uint32_t)bits_out;
+}
 int aprs_send_raw(const uint8_t *f, int len)
 {
 	if (len < 16 || len > AX25_MAX) return 0;
@@ -707,14 +711,14 @@ void aprs_tick(uint32_t ms)
 		return;
 	}
 	if (beacon_due < 0) {
-		if (!gps.fix) { beacon_due = 0; return; }
+		if (!gps.fix) { beacon_due = 0; beacon_wait_start = 0; return; }	// review M1: a new query starts its own 60 s
 		const char *w = radio_beacon();
 		if (!strcmp(w, "Channel busy") || !strcmp(w, "Transmitting")) {
 			if (!beacon_wait_start) beacon_wait_start = now_ms;
 			if (now_ms - beacon_wait_start >= 60000) { beacon_due = 0; beacon_wait_start = 0; return; }	// review item 2: 60 s
 			beacon_due = 5000;	// the answer again in 5 s
 		}
-		else beacon_due = 0;
+		else { beacon_due = 0; beacon_wait_start = 0; }	// review M1: the answer went out, so the next busy one gets its own 60 s
 		return;
 	}
 	if (status_due) {

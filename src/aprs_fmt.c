@@ -366,7 +366,7 @@ static void nmea(aprs_pkt_t *p, const char *s, int n)
 	p->lat = la; p->lon = lo; p->type = AP_POS; p->sym_t = '/'; p->sym_c = '/';
 }
 
-#define APRS_THIRD_MAX 3	// sweep item 9: a nested third-party packet recurses once per level
+#define APRS_THIRD_MAX 3	// sweep item 9: at most this many nested third-party packets
 static void aprs_parse_info_d(const char *s, int n, aprs_pkt_t *p, int depth);
 void aprs_parse_info(const char *s, int n, aprs_pkt_t *p) { aprs_parse_info_d(s, n, p, 0); }
 static void aprs_parse_info_d(const char *s, int n, aprs_pkt_t *p, int depth)
@@ -444,7 +444,7 @@ static void aprs_parse_info_d(const char *s, int n, aprs_pkt_t *p, int depth)
 		const char *de = gt + 1; while (de < co && *de != ',') de++;
 		cpy(p->dst, gt + 1, (int)(de - gt - 1), sizeof p->dst);
 		p->third = 1; p->via[0] = 0;
-		if (depth >= APRS_THIRD_MAX) break;	// sweep item 9: refuse a deeper nest
+		if (depth >= APRS_THIRD_MAX) { p->type = AP_OTHER; break; }	// sweep item 9: refuse a deeper nest, and say it
 		aprs_parse_info_d(co + 1, (int)(s + n - co - 1), p, depth + 1);
 		return;
 	}

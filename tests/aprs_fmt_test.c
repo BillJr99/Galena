@@ -167,6 +167,28 @@ static void bounds(void)
 	CHECK((unsigned char)info[0] == 0xAA, "pos max 63 wrote nothing");
 }
 
+static void nest(void)
+{
+	// sweep item 9 / review L1: a third-party packet nests once per '}', and past
+	// APRS_THIRD_MAX the parse says AP_OTHER instead of reading a deeper level.
+	char t[600];
+	strcpy(t, "EA7JRS-9>APZWVX:");
+	for (int i = 0; i < 3; i++) strcat(t, "}A>A:");
+	strcat(t, "!3638.04N/00609.62W>090/027");
+	parse(t);
+	CHECK(P.type == AP_POS, "3 levels nest: %d", P.type);
+	strcpy(t, "EA7JRS-9>APZWVX:");
+	for (int i = 0; i < 4; i++) strcat(t, "}A>A:");
+	strcat(t, "!3638.04N/00609.62W>090/027");
+	parse(t);
+	CHECK(P.type == AP_OTHER, "4 levels refused: %d", P.type);
+	strcpy(t, "EA7JRS-9>APZWVX:");
+	for (int i = 0; i < 50; i++) strcat(t, "}A>A:");
+	strcat(t, "!3638.04N/00609.62W>090/027");
+	parse(t);
+	CHECK(P.type == AP_OTHER, "50 levels refused: %d", P.type);
+}
+
 void aprs_fmt_tests(int *checks, int *fails)
 {
 	C = checks; F = fails;
@@ -174,4 +196,5 @@ void aprs_fmt_tests(int *checks, int *fails)
 	writing();
 	qsy();
 	bounds();
+	nest();
 }
