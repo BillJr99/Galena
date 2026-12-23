@@ -142,8 +142,8 @@ class Edits(AreaTestCase):
         self.assertEqual(rec["txtone"], "885")
 
     def test_dcs_normal_and_inverted(self):
-        normal = str(0x8023)
-        inverted_rx = str(0xC023)
+        normal = str(0x8013)
+        inverted_rx = str(0xC013)
         path = self.edit(1, tmode="DTCS", dtcs=23, dtcs_polarity="NN")
         self.assertEqual(self.record_from(path, 1)["rxtone"], normal)
         self.assertEqual(self.record_from(path, 1)["txtone"], normal)
@@ -209,7 +209,7 @@ class Edits(AreaTestCase):
         self.assertNotIn(0, self.bank_members(galena_dm32.GalenaDM32Radio(path)))
 
     def test_cross_mode_is_transmit_to_receive(self):
-        normal = str(0x8023)
+        normal = str(0x8013)
         # CHIRP reads cross_mode as transmit then receive: rtone/ctone are the
         # transmit/receive CTCSS and dtcs/rx_dtcs the transmit/receive DCS.
         for cross, fields, want_rx, want_tx in (

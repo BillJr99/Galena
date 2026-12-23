@@ -73,15 +73,16 @@ def _encode_text(text, length):
 
 
 def _packed_dcs(value):
-    """The packed three octal digits (src/chans.h: 0x8000 | octal).
+    """The firmware's code: the VALUE of the octal number CHIRP lists.
 
-    ``0x8237`` is DCS 237: the low bits hold the digits 2, 3, 7, not the
-    binary value 0x237.
+    src/radio.c:556 keeps ``tone & 0x1FF`` (9 bits, 0 to 0777 octal) and
+    src/ui.c:2688 prints it as three octal digits, so CHIRP code 237 is
+    ``0o237 = 0x9F`` and the word is ``0x809F``. DCS 754 is ``0x81EC``.
     """
-    digits = "%03X" % (value & 0x0FFF)
-    if any(c > "7" for c in digits):
+    try:
+        return int("%03d" % int(value), 8)
+    except ValueError:
         return None
-    return int(digits)
 
 
 def _tone_value(value):
@@ -89,9 +90,9 @@ def _tone_value(value):
     if value in (0, 0xFFFF):
         return None
     if value & 0x8000:
-        # DCS is 0x8000 | octal digits; inversion is 0x4000 on top.
-        code = _packed_dcs(value)
-        return ("dtcs", code, bool(value & 0x4000)) if code else None
+        # DCS is 0x8000 | (the value of the octal code); 0x4000 inverts.
+        code = int("%03o" % (value & 0x1FF))
+        return ("dtcs", code, bool(value & 0x4000))
     return ("tone", value / 10.0, False)
 
 
@@ -104,9 +105,11 @@ def _ctcss_word(hz):
 def _dcs_word(code, inverted):
     if not code:
         return 0
-    # CHIRP's DCS number is the three octal digits written in decimal
-    # (237 means 2, 3, 7); the firmware packs them as hex nibbles.
-    digits = int("%03d" % int(code), 16)
+    # CHIRP's DCS number is the octal number written in decimal; the
+    # firmware stores its value (237 -> 0o237 = 0x9F).
+    digits = _packed_dcs(int(code))
+    if digits is None:
+        return 0
     word = 0x8000 | digits
     # polarity is passed either as a bool or as the polarity character.
     if inverted is True or inverted == 1 or inverted == "R":
@@ -386,6 +389,7 @@ class GalenaDM32Radio(chirp_common.FileBackedRadio):
             raw[0:14] = _encode_text(d["name"], 14)
             struct.pack_into("<I", raw, 14, d["freq"])
             struct.pack_into("<I", raw, 18, d["tx"])
+            # src/chans.h: byte 22 is the receive tone, byte 24 the transmit tone.
             struct.pack_into("<H", raw, 22, d["tone_rx"])
             struct.pack_into("<H", raw, 24, d["tone_tx"])
             # Keep the two bits this driver does not model: bit 7 (WaveX 1.7

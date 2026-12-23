@@ -3,6 +3,7 @@
 records, bandwidth, short writes, advertised duplexes and bank removal."""
 
 import os
+import struct
 import unittest
 
 import os
@@ -14,6 +15,33 @@ from test_galena_dm32 import AreaTestCase  # noqa: E402
 
 
 class ReviewFindings(AreaTestCase):
+    def test_every_chirp_dcs_code_round_trips_through_the_firmware_rule(self):
+        # src/radio.c:556 keeps tone & 0x1FF and src/ui.c:2688 prints three
+        # octal digits; CHIRP code 237 therefore packs to 0o237 = 0x9F.
+        for code in chirp_common.ALL_DTCS_CODES:
+            if code < 23:               # CHIRP's zero placeholder, not a code
+                continue
+            r = self.radio()
+            mem = chirp_common.Memory(code)
+            mem.freq = 146_520_000
+            mem.mode = "FM"
+            mem.tmode = "Cross"
+            mem.cross_mode = "Tone->DTCS"   # receive the DCS code
+            mem.rtone = 88.5
+            mem.rx_dtcs = code
+            mem.dtcs_polarity = "NN"
+            r.set_memory(mem)
+            img = open(self.saved(r), "rb").read()
+            base = galena_dm32.RECORDS_BASE + galena_dm32.RECORD_SIZE * code
+            rx = struct.unpack_from("<H", img, base + 22)[0]
+            self.assertEqual(rx & 0x1FF, int(str(code), 8))
+            back = r.get_memory(code)
+            self.assertEqual(back.rx_dtcs, code)
+            mem.dtcs_polarity = "NR"
+            r.set_memory(mem)
+            img = open(self.saved(r), "rb").read()
+            tx = struct.unpack_from("<H", img, base + 22)[0]
+            self.assertEqual(tx & 0x5FFF, 0x4000 | int(str(code), 8))
     def record(self, number, **changes):
         r = self.radio()
         d = r._decode(number)
@@ -25,7 +53,8 @@ class ReviewFindings(AreaTestCase):
         return r
 
     def test_dcs_237_packs_and_reads_with_reversed_polarity(self):
-        # src/chans.h:11: DCS is 0x8000 | octal digits; 0x8237 is DCS 237.
+        # src/radio.c:556 + src/ui.c:2688: DCS stores the VALUE of the octal code:
+        # 237 -> 0o237 = 0x9F, word 0x809F.
         r = self.radio()
         mem = r.get_memory(4)
         self.assertEqual(mem.dtcs, 237)
@@ -40,7 +69,7 @@ class ReviewFindings(AreaTestCase):
         r.set_memory(edited)
         rec = self.record_from(self.saved(r), 1)
         # polarity NR inverts the receive DCS (src/chans.h:11).
-        self.assertEqual(rec["rxtone"], str(0xC237))
+        self.assertEqual(rec["rxtone"], str(0xC09F))
         self.assertEqual(rec["txtone"], "885")        # transmit tone
 
     def test_wavex_bytes_are_not_decoded_as_tones(self):

@@ -102,8 +102,8 @@ class ChirpApi(AreaTestCase):
         mem.rx_dtcs = 23            # receive DCS
         r.set_memory(mem)
         rx, tx = self.raw_tones(self.saved(r), 10)
-        # DCS 23 packs as the digits 0, 2, 3: 0x8000 | 0x023.
-        self.assertEqual(rx, str(0x8023))
+        # DCS 23 = 0o23 = 0x13.
+        self.assertEqual(rx, str(0x8013))
         self.assertEqual(tx, "1000")
 
     def test_a_staged_create_reads_back_and_erases_before_save(self):
