@@ -294,10 +294,10 @@ function findCalibration(img, end) {
   return -1;
 }
 
-async function backup(link, end) {
+async function backup(link, end, simulate) {
   const img = new Uint8Array(end).fill(0xFF);
   let start = 0;
-  if (DB.db) {	// continue a backup that was cut off
+  if (DB.db && !simulate) {	// continue a backup that was cut off (never a practice run's chunks)
     const prog = await dbGet("progress");
     if (prog && prog.end === end && prog.done > 0) {
       for (let a = 0; a < prog.done; a += CHUNK) { const c = await dbGet("c" + a); if (!c) { start = a; break; } img.set(new Uint8Array(c), a); start = a + CHUNK; }
@@ -317,7 +317,7 @@ async function backup(link, end) {
     const r = await readBlock(link, a, n);
     if (!r) throw Object.assign(new Error("LOST"), { at: a });
     img.set(r, a);
-    if (DB.db && (a + n) % CHUNK === 0) {
+    if (DB.db && !simulate && (a + n) % CHUNK === 0) {
       const c0 = a + n - CHUNK;
       await dbPut("c" + c0, img.slice(c0, c0 + CHUNK).buffer);
       await dbPut("progress", { end, done: a + n });
@@ -389,7 +389,7 @@ async function run(simulate) {
     else link = new Link(await navigator.serial.requestPort());
     await link.open();
     log((simulate ? "practice radio" : "port open at " + BAUD) + ", reading 0x0 – 0x" + end.toString(16));
-    const { img, cal } = await backup(link, end);
+    const { img, cal } = await backup(link, end, simulate);
     const sum = await sha256(img), id = radioId(img, cal);
     if (id) { fact("Radio ID", id, "p-ok"); log("radio ID " + id + " (WaveX shows it in Settings > About)"); }
     const stamp = new Date().toISOString().slice(0, 10);
