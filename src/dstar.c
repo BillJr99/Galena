@@ -11,8 +11,11 @@ extern void inbox_add(int type, const char *from, const char *text) __attribute_
 #include "mini.h"
 #include "mbe/mbe.h"
 #include "digivoice.h"
+#include "mbe/miclimit.h"
 
 dstar_state_t dstar;
+static miclimit_t tx_mic_lim;
+#define DIG_MIC_GAIN_Q8 1019u	/* +12 dB, as the P25 chain */
 int dstar_tx_invert;
 static const uint8_t SLOW_MASK[3] = { 0x70, 0x4F, 0x93 }, SLOW_SYNC[3] = { 0x55, 0x2D, 0x16 };
 static int gl(const uint8_t *p, int i) { return (p[i >> 3] >> (i & 7)) & 1; }	// LSB first
@@ -175,9 +178,7 @@ void dstar_poll(void)
 {
 	if (vq_h != vq_t && dvmem_owner != DV_DSTAR) dec_take();	// (EA7JRS: another receiver had the RAM)
 	while (vq_h != vq_t && voice_room()) {
-		static miclimit_t tx_mic_lim;
-#define DIG_MIC_GAIN_Q8 1019u	/* +12 dB, as the P25 chain */
-static int16_t pcm[MBE_FRAME_LEN];
+	static int16_t pcm[MBE_FRAME_LEN];
 		uint8_t errs;
 		if (dv_decode(vq[vq_t % VQ3], &errs, pcm)) dstar.bad_voice++;
 		// 1.6: six frames in a row that only decode with five or more corrections, or not at all: the carrier went (its
@@ -193,7 +194,6 @@ static int16_t pcm[MBE_FRAME_LEN];
 
 // ---- transmit ----
 #include "txq.h"
-#include "mbe/miclimit.h"
 #define QN TXQ_N
 #define q txq		// shared with the other digital transmitters (txq.h)
 #define pend txpend

@@ -4,12 +4,15 @@
 #include "m17.h"
 #include "fsk4.h"
 #include "voice.h"
+#include "mbe/miclimit.h"
 #include "board.h"
 #include "mini.h"
 #include "c2/codec2_hifi_3200_dec.h"
 #include "c2/codec2_fixed_3200.h"
 
 m17_state_t m17;
+static miclimit_t tx_mic_lim;
+#define DIG_MIC_GAIN_Q8 1019u	/* +12 dB, as the P25 chain */
 static const uint8_t P1[61] = { 1,1,0,1,1,1,0,1,1,1,0,1,1,1,0,1,1, 1,0,1,1,1,0,1,1,1,0,1,1,1,0,1,1, 1,0,1,1,1,0,1,1,1,0,1,1,1,0,1,1, 1,0,1,1,1,0,1,1,1,0,1,1 };
 static const uint8_t P2[12] = { 1,1,1,1,1,1,1,1,1,1,1,0 };
 static const uint8_t RAND[46] = { 0xD6, 0xB5, 0xE2, 0x30, 0x82, 0xFF, 0x84, 0x62, 0xBA, 0x4E, 0x96, 0x90, 0xD8, 0x98, 0xDD, 0x5D, 0x0C, 0xC8,
@@ -241,9 +244,7 @@ void m17_poll(void)
 {
 	if (vq_h != vq_t && dvmem_owner != DV_M17) dec_take();	// (EA7JRS: another receiver had the RAM)
 	while (vq_h != vq_t && voice_room()) {
-		static miclimit_t tx_mic_lim;
-#define DIG_MIC_GAIN_Q8 1019u	/* +12 dB, as the P25 chain */
-static int16_t pcm[160];
+	static int16_t pcm[160];
 		for (int h = 0; h < 2; h++) {
 			uint32_t t0 = board_ticks();
 			codec2_hifi_3200_decode(&dec, pcm, vq[vq_t % VQ2] + 8 * h);
@@ -260,7 +261,6 @@ static int16_t pcm[160];
 static struct CODEC2 enc;
 static uint8_t lsf_tx[30];
 #include "txq.h"
-#include "mbe/miclimit.h"
 #define QN TXQ_N
 #define q txq		// shared with the other digital transmitters (txq.h)
 #define pend txpend
