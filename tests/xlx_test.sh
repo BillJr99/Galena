@@ -7,11 +7,11 @@
 # DMRGateway.ini's Base=64000 (Base+4000+nnn links XLXnnn, Base+1..26 module A..Z, Base unlinks, Base+1000 status).
 sim=${SIM:-build/sim}; fails=0
 dn() { i=0; s=""; while [ $i -lt $1 ]; do s="$s down"; i=$((i+1)); done; echo "$s"; }
-run() { SIM_FLASH=/nonexistent SIM_POKE="v0=1,f=1,d=3136001" $sim "vfo:438500000 open:245 $1 gwtx" /tmp/xlx_test.rgb565 | grep -o '|[0-9]*p*|' | tr -d '\n'; }
+run() { SIM_FLASH=/nonexistent SIM_POKE="v0=1,f=1,d=3136001" $sim "vfo:438500000 open:245 $1 gwtx" build/xlx_test.rgb565 | grep -o '|[0-9]*p*|' | tr -d '\n'; }
 check() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: got $2, want $3"; fails=$((fails+1)); fi; }
 if [ -z "$VOICE_DIR" ]; then	# no AMBE voice in this build: the call that carries the command is refused
 	echo "     the numbers sent: not run, they need the voice source (make VOICE_DIR=... test)"
-	why() { SIM_FLASH=/nonexistent SIM_POKE="v0=1,f=1,d=3136001" $sim "vfo:438500000 open:245 $1 t:300 txst gwtx why" /tmp/xlx_test.rgb565 | tr -d '\n'; }
+	why() { SIM_FLASH=/nonexistent SIM_POKE="v0=1,f=1,d=3136001" $sim "vfo:438500000 open:245 $1 t:300 txst gwtx why" build/xlx_test.rgb565 | tr -d '\n'; }
 	for r in 0 1 5 6; do check "row $r: refused, nothing sent" "$(why "$(dn $r) ok")" "0||0p|No AMBE voice in this build|"; done
 	[ $fails = 0 ] && echo "xlx_test: all passed" || { echo "xlx_test: $fails failed"; exit 1; }
 	exit 0

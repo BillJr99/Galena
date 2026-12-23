@@ -4,7 +4,7 @@
 # too: Roger level, DMR replies and Text format at x[166..168]). Needs build/sim (make sim).
 sim=${SIM:-build/sim}; fails=0; n=0
 NAV="t:200 open:998 down down down down down down down ok down down down down"	# Settings > Zones & region > APRS
-run() { SIM_FLASH=/nonexistent SIM_POKE="$1" SIM_DUMP="$3" $sim "$2" /tmp/aprsf_test.rgb565 2>/dev/null | tr '\n' ' ' | sed 's/ $//'; }
+run() { SIM_FLASH=/nonexistent SIM_POKE="$1" SIM_DUMP="$3" $sim "$2" build/aprsf_test.rgb565 2>/dev/null | tr '\n' ' ' | sed 's/ $//'; }
 check() { n=$((n+1)); if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1"; echo "  got  $2"; echo "  want $3"; fails=$((fails+1)); fi; }
 
 check "a new radio: 144.390, nothing typed" "$(run "" "t:200 aprshz" "x102,x103,x254")" "144390000|x102=0 x103=0 x254=5"

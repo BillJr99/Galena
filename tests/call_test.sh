@@ -4,7 +4,7 @@
 # answers, "txst" prints 1 while transmitting. Needs build/sim.
 sim=${SIM:-build/sim}; fails=0; n=0
 P="v0=0,v1=4,x254=3"
-run() { SIM_FLASH=/nonexistent SIM_POKE="$P" $sim "open:227 t:300 sig:R t:500 ok t:300 $1" /tmp/call_test.rgb565 2>/dev/null | tr -d '\n'; }
+run() { SIM_FLASH=/nonexistent SIM_POKE="$P" $sim "open:227 t:300 sig:R t:500 ok t:300 $1" build/call_test.rgb565 2>/dev/null | tr -d '\n'; }
 check() { n=$((n+1)); if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: got $2, want $3"; fails=$((fails+1)); fi; }
 if [ -n "$VOICE_DIR" ]; then
 check "P2 talks hands-free, P2 again listens" "$(run "txst p2 t:300 txst p2 t:300 txst")" "0|1|0|"
