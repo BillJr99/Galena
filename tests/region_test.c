@@ -35,6 +35,7 @@ int main(void)
 	CHECK(region_ham(1, 433500000) && !region_ham(1, 446000000) && !region_ham(1, 425000000) && !region_ham(1, 223500000), "Region 1: 430-440, no 1.25 m");
 	CHECK(region_ham(2, 146520000) && region_ham(2, 223500000) && region_ham(2, 446000000) && region_ham(2, 420000000) && !region_ham(2, 148500000), "Region 2");
 	CHECK(region_ham(3, 147000000) && region_ham(3, 435000000) && !region_ham(3, 445000000) && !region_ham(3, 223500000), "Region 3");
+	CHECK(region_ham(0, 145825000) && !region_ham(0, 146520000) && !region_ham(0, 148500000), "unknown region: the narrower plan (144-146)");
 	for (int r = 1; r <= 3; r++) CHECK(!region_ham(r, 462562500) && !region_ham(r, 151820000) && !region_ham(r, 162550000) && region_ham(r, 145825000), "no GMRS, MURS or NOAA anywhere; the satellite APRS frequency everywhere");
 	printf("region_test: %d checks, %d failed\n", checks, fails);
 	return fails != 0;
