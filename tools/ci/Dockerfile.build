@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Build and gate container for Galena (C-SKY firmware + host ASan/UBSan + Python checks).
+# Build and gate container for Galena (C-SKY firmware + host ASan/UBSan + Python and Node checks).
 FROM debian:trixie-slim
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -10,6 +10,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     gcc \
     git \
     make \
+    nodejs \
     python3 \
     python3-minimal \
     && rm -rf /var/lib/apt/lists/*

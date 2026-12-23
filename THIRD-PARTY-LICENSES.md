@@ -22,6 +22,7 @@ upstream notices.
 | dm32-web-cps-flasher | MIT | its own repo (not vendored here) |
 | D-STAR reflector list (`src/dstar_refl.h`, from DStarGateway by G4KLX) | per upstream | generator noted in the header |
 | M17 reflector list (`src/m17_refl.h`, from M17-Project hostfiles, DVRef data) | CC BY 4.0 | generator noted in the header |
+| `shared/` (the shared channel file and any other MIT formats: the reader, writer, tests and fixtures) | MIT | `shared/LICENSE` |
 
 Full Galena sources, including the linked-in pieces above, ship with every
 Galena release, as the GPL requires for the combined firmware.

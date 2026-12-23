@@ -31,6 +31,9 @@ fi
 echo "[gate] CI python unit tests"
 python3 -m unittest discover -s tools/ci/tests
 
+echo "[gate] shared formats (MIT, Node tests)"
+bash tools/ci/shared-tests.sh
+
 if [ "$MODE" = "quick" ]; then
   echo "[gate] quick OK"
   exit 0
