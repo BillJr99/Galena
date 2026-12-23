@@ -1,8 +1,8 @@
 # Galena DM-32 image driver
 
 `galena_dm32.py` is a CHIRP driver for a Galena DM-32 channel-area image. It is file only:
-it opens and saves the 196,608-byte area from `0xF80000` to `0xFB0000`, which is what the
-website's channel editor reads and writes. The programming cable is not part of this slice;
+it opens and saves the 196,608-byte area from `0xF80000` to `0xFB0000`, the DM-32 channel
+area. The programming cable is not part of this slice;
 `sync_in` and `sync_out` raise a clear "not supported yet" error.
 
 ## Loading it in CHIRP

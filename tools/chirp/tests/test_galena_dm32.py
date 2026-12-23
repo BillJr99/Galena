@@ -46,10 +46,22 @@ class AreaTestCase(unittest.TestCase):
     @classmethod
     def build_tools(cls):
         cc = os.environ.get("CC", "cc")
+        # src/mini.c is the radio's libc. Rename its symbols for the host helpers so
+        # they keep the real printf and libc string routines; otherwise the radio's
+        # no-op printf silences dump_area on some toolchains.
+        renames = [
+            "-D%s=host_mini_%s" % (name, name)
+            for name in ("memcpy", "memmove", "memset", "memcmp", "strlen",
+                         "strcpy", "strncpy", "strcmp", "printf", "abort")
+        ]
+        mini = os.path.join(cls.tmp.name, "mini_host.o")
+        subprocess.run(
+            [cc, "-O1", "-w", "-Isrc", "-c", "src/mini.c", "-o", mini, *renames],
+            cwd=ROOT, check=True)
         for name in ("make_area", "dump_area"):
             subprocess.run(
                 [cc, "-O1", "-w", "-Isrc", "-o", os.path.join(cls.tmp.name, name),
-                 os.path.join(TESTS, name + ".c"), "src/chans.c", "src/mini.c"],
+                 os.path.join(TESTS, name + ".c"), "src/chans.c", mini],
                 cwd=ROOT, check=True)
 
     @classmethod

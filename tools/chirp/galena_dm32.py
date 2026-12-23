@@ -286,12 +286,6 @@ class GalenaDM32Radio(chirp_common.Radio):
     def _record_in_use(self, raw):
         return struct.unpack_from("<I", raw, 14)[0] != FREE_RX
 
-    def _alloc_record(self):
-        for rec in range(RECORD_COUNT):
-            if not self._record_in_use(self._record_raw(rec)):
-                return rec
-        raise errors.RadioError("no free channel record in the image")
-
     def _decode(self, rec):
         cached = self._records.get(rec)
         if cached is not None:
@@ -472,7 +466,8 @@ class GalenaDM32Radio(chirp_common.Radio):
             rec = number
             d = self._decode(number)
         else:
-            rec = number if not self._record_in_use(self._record_raw(number)) else self._alloc_record()
+            # `exists` is false, so this record is free by construction.
+            rec = number
             mem.number = rec
             d = {"raw": bytearray(b"\xFF" * RECORD_SIZE), "name": "", "freq": 0, "tx": 0,
                  "tone_rx": 0, "tone_tx": 0, "wide": 0, "am": 0, "power": 0, "skip": 0,
@@ -499,6 +494,9 @@ class GalenaDM32Radio(chirp_common.Radio):
     def _remove_from_zones(self, rec):
         for zone in self._zones:
             zone["members"] = [r for r in zone["members"] if r != rec]
+        # The zone table and member list live outside the record area; without this
+        # flag _write_image leaves the freed record listed on disk.
+        self._zones_dirty = True
 
     def _free_record(self, rec):
         self._image[RECORDS_BASE + RECORD_SIZE * rec:RECORDS_BASE + RECORD_SIZE * (rec + 1)] = \
@@ -552,7 +550,8 @@ def _apply_tones(mem, rx, tx):
         return
     if rx[0] == tx[0]:
         mem.tmode = "Cross"
-        mem.cross_mode = "%s->%s" % (_cross_name(rx[0]), _cross_name(tx[0]))
+        # CHIRP reads cross_mode as transmit then receive.
+        mem.cross_mode = "%s->%s" % (_cross_name(tx[0]), _cross_name(rx[0]))
         if rx[0] == "tone":
             mem.rtone, mem.ctone = rx[1], tx[1]
         else:
@@ -561,7 +560,8 @@ def _apply_tones(mem, rx, tx):
             mem.dtcs_polarity = ("R" if tx[2] else "N") + ("R" if rx[2] else "N")
         return
     mem.tmode = "Cross"
-    mem.cross_mode = "%s->%s" % (_cross_name(rx[0]), _cross_name(tx[0]))
+    # CHIRP reads cross_mode as transmit then receive.
+    mem.cross_mode = "%s->%s" % (_cross_name(tx[0]), _cross_name(rx[0]))
     if rx[0] == "tone":
         mem.rtone = rx[1]
     else:
@@ -607,11 +607,11 @@ def _tone_words_from_memory(mem):
     if cross == "DTCS->":
         return 0, _dcs_word(mem.dtcs, mem.dtcs_polarity[0])
     if cross == "Tone->DTCS":
-        # left side of the cross mode is transmit, right side receive
-        return _ctcss_word(mem.ctone), _dcs_word(mem.rx_dtcs or mem.dtcs,
-                                                mem.dtcs_polarity[1])
+        # Transmit tone, receive DCS.
+        return _dcs_word(mem.rx_dtcs or mem.dtcs, mem.dtcs_polarity[1]), \
+            _ctcss_word(mem.ctone)
     if cross == "DTCS->Tone":
-        # left side of the cross mode is transmit, right side receive
-        return _ctcss_word(mem.ctone), _dcs_word(mem.rx_dtcs or mem.dtcs,
-                                                mem.dtcs_polarity[1])
+        # Transmit DCS, receive tone.
+        return _ctcss_word(mem.rtone), \
+            _dcs_word(mem.dtcs, mem.dtcs_polarity[0])
     return 0, 0
