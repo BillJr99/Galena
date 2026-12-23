@@ -416,6 +416,7 @@ let rsImg = null;
 const rsSt = (t, cls) => { $("rsSt").textContent = t; $("rsSt").className = "status " + (cls || ""); };
 $("rsFile").onchange = async () => {
   rsImg = null; $("btnRestore").disabled = $("btnRsSim").disabled = true;
+  $("rsCal").checked = false; $("rsCalBox").style.display = "none";	// the consent belongs to the last file
   const f = $("rsFile").files[0]; if (!f) return;
   const b = new Uint8Array(await f.arrayBuffer());
   if ($("rsFile").files[0] !== f) return;	// a newer selection superseded this read
