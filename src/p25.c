@@ -380,8 +380,8 @@ static int head(const int8_t *sy, int n)
 	switch (duid) {
 	case 0x5: case 0xA: return 864;
 	case 0x0: return 396;
-	case 0x3: p25.active = 0; return 72;
-	case 0xF: p25.active = 0; return 216;
+	case 0x3: p25.active = 0; p25.prot = 0; p25.alg = 0x80; return 72;	// 1.7 (#178): a terminator clears the call's encryption
+	case 0xF: p25.active = 0; p25.prot = 0; p25.alg = 0x80; return 216;
 	case 0x7: {					// a trunking signalling unit: up to three blocks
 		int nb = 0;
 		for (int k = 0; k < 3; k++) {
