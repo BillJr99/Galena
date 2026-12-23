@@ -27,11 +27,16 @@ uint32_t net_hits(void) { return hits; }
 
 // ---- PPP framing ----
 static uint16_t fcs16(uint16_t f, uint8_t c) { f ^= c; for (int i = 0; i < 8; i++) f = (f & 1) ? (uint16_t)((f >> 1) ^ 0x8408) : (uint16_t)(f >> 1); return f; }
-static uint8_t ob[1300]; static int on; static uint16_t ofcs;
-static void o_byte(uint8_t c) { ofcs = fcs16(ofcs, c); if (c == 0x7E || c == 0x7D || c < 0x20) { ob[on++] = 0x7D; c ^= 0x20; } ob[on++] = c; }
+static uint8_t ob[1300]; static int on, oerr; static uint16_t ofcs;
+static void o_byte(uint8_t c)
+{
+	if (oerr) return;
+	if (on > (int)sizeof ob - 2) { oerr = 1; return; }		// no room for the escaped pair: drop the frame
+	ofcs = fcs16(ofcs, c); if (c == 0x7E || c == 0x7D || c < 0x20) { ob[on++] = 0x7D; c ^= 0x20; } ob[on++] = c;
+}
 static void o_bytes(const uint8_t *p, int n) { while (n-- > 0) o_byte(*p++); }
-static void o_begin(uint16_t proto) { on = 0; ofcs = 0xFFFF; ob[on++] = 0x7E; o_byte(0xFF); o_byte(0x03); o_byte((uint8_t)(proto >> 8)); o_byte((uint8_t)proto); }
-static void o_end(void) { uint16_t f = (uint16_t)~ofcs; o_byte((uint8_t)f); o_byte((uint8_t)(f >> 8)); ob[on++] = 0x7E; net_out(ob, on); }
+static void o_begin(uint16_t proto) { on = 0; oerr = 0; ofcs = 0xFFFF; ob[on++] = 0x7E; o_byte(0xFF); o_byte(0x03); o_byte((uint8_t)(proto >> 8)); o_byte((uint8_t)proto); }
+static void o_end(void) { uint16_t f = (uint16_t)~ofcs; o_byte((uint8_t)f); o_byte((uint8_t)(f >> 8)); if (!oerr && on < (int)sizeof ob) ob[on++] = 0x7E; if (!oerr) net_out(ob, on); }
 
 // ---- LCP and IPCP ----
 enum { LCP, IPCP };
