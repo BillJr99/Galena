@@ -62,6 +62,7 @@ static void dn_field(const uint8_t *params, uint8_t *field) { (void)params; mems
 
 // ---- the symbol queue (4800/s) ----
 #include "txq.h"
+#include "digivoice_gain.h"
 #define QN TXQ_N
 #define q txq		// shared with the other digital transmitters (txq.h)
 #define pend txpend
@@ -141,7 +142,7 @@ void ysftx_poll(void)
 	// (GitHub #13, with this fix)
 	for (int ne = 0; ne < 3 && state == 0 && !want_end && p_head - p_tail >= CODEC_FRAME && f_head - f_tail < FQ; ne++) {	// 1.4: up to three a call when behind
 		static int16_t pcm[CODEC_FRAME];
-		for (int i = 0; i < CODEC_FRAME; i++) pcm[i] = pend[(p_tail + (uint32_t)i) & 1023];
+		for (int i = 0; i < CODEC_FRAME; i++) pcm[i] = dig_voice_gain(pend[(p_tail + (uint32_t)i) & 1023]);
 		WX_SYNC(); p_tail += CODEC_FRAME;
 		codec_encode(pcm, fq[f_head % FQ]);
 		WX_SYNC(); f_head++;

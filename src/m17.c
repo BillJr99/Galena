@@ -258,6 +258,7 @@ void m17_poll(void)
 static struct CODEC2 enc;
 static uint8_t lsf_tx[30];
 #include "txq.h"
+#include "digivoice_gain.h"
 #define QN TXQ_N
 #define q txq		// shared with the other digital transmitters (txq.h)
 #define pend txpend
@@ -290,7 +291,7 @@ void m17tx_poll(void)
 {
 	for (int ne = 0; ne < 2 && tstate == 0 && !twant_end && p_head - p_tail >= 160 && c_head - c_tail < 8; ne++) {	// 1.1.3: none after PTT up (as ysftx.c); 1.4: two a call when behind (Codec 2 is the slowest)
 		static int16_t pcm[160];
-		for (int i = 0; i < 160; i++) pcm[i] = pend[(p_tail + (uint32_t)i) & 1023];
+		for (int i = 0; i < 160; i++) pcm[i] = dig_voice_gain(pend[(p_tail + (uint32_t)i) & 1023]);
 		WX_SYNC(); p_tail += 160;
 		uint32_t t0 = board_ticks();
 		codec2_fixed_3200_encode(&enc, c2q[c_head % 8], pcm);

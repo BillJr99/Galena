@@ -11,6 +11,19 @@ or an allowed frequency.
 The radio itself shows no untested warning. The README, the Android flasher and the web
 flasher page carry it, so a radio with Galena on it gives no sign of its own.
 
+## galena-louder-voice: louder digital voice transmit
+
+One shared input gain (`src/digivoice_gain.h`, about +15 dB) is applied where every
+digital encoder takes PCM for transmit (DMR, D-STAR, M17, NXDN, YSF). P25 keeps its own
+limiter.
+
+- `make test` builds and runs `tests/dig_gain_test.c`, which prints the deviation of the
+  gain from unity and checks the clamp.
+- **Not measured on a radio**: no step here measures loudness, deviation against a real
+  transmitter, or audio quality on air. To measure, put a known tone into a dummy load,
+  key into a service monitor or a second receiver on an allowed frequency, and compare the
+  reported deviation with a meter. Nothing here keys a transmitter by itself.
+
 ## galena-dmr-data-1217: DMR talker alias and GPS Info on receive
 
 Unverified on hardware.

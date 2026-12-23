@@ -14,6 +14,7 @@ static uint8_t vcall[10], rel[10];
 
 // ---- symbols for the physical layer (4800/s) ----
 #include "txq.h"
+#include "digivoice_gain.h"
 #define QN TXQ_N
 #define q txq		// shared with the other digital transmitters (txq.h)
 #define pend txpend
@@ -117,7 +118,7 @@ void nxdntx_poll(void)
 	for (int ne = 0; ne < 3 && state != S_DONE && !want_end && p_head - p_tail >= CODEC_FRAME && f_head - f_tail < FQ; ne++) {	// 20 ms blocks, up to three a call when behind (1.4; 1.1.3: none after PTT up, as ysftx.c)
 		static int16_t pcm[CODEC_FRAME];
 		static uint8_t bits[49];
-		for (int i = 0; i < CODEC_FRAME; i++) pcm[i] = pend[(p_tail + (uint32_t)i) & 1023];
+		for (int i = 0; i < CODEC_FRAME; i++) pcm[i] = dig_voice_gain(pend[(p_tail + (uint32_t)i) & 1023]);
 		WX_SYNC(); p_tail += CODEC_FRAME;
 		codec_encode(pcm, bits);
 		ambe_encode(bits, fq[f_head % FQ]);

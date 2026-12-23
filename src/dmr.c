@@ -19,6 +19,7 @@
 #include "mini.h"
 // EA7JRS: the MESSAGES inbox (inbox.c), weak: host tests link without it
 #include "inbox.h"
+#include "digivoice_gain.h"
 extern void inbox_add(int type, const char *from, const char *text) __attribute__((weak));
 
 #define C7(o)	REG(0x11000000u + (o))
@@ -1147,7 +1148,7 @@ void dmr_poll(void)
 		while (mic_head - mic_tail >= CODEC_FRAME && tq_head - tq_tail < TQ) {
 			static int16_t pcm[CODEC_FRAME];
 			static uint8_t bits[49];
-			for (int i = 0; i < CODEC_FRAME; i++) pcm[i] = micq[(mic_tail + (uint32_t)i) & (MQ - 1)];
+			for (int i = 0; i < CODEC_FRAME; i++) pcm[i] = dig_voice_gain(micq[(mic_tail + (uint32_t)i) & (MQ - 1)]);
 			WX_SYNC(); mic_tail += CODEC_FRAME;
 			codec_encode(pcm, bits);
 			uint8_t *q = tq[tq_head % TQ]; memset(q, 0, 9);

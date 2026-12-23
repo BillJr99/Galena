@@ -191,6 +191,7 @@ void dstar_poll(void)
 
 // ---- transmit ----
 #include "txq.h"
+#include "digivoice_gain.h"
 #define QN TXQ_N
 #define q txq		// shared with the other digital transmitters (txq.h)
 #define pend txpend
@@ -246,7 +247,7 @@ void dstartx_poll(void)
 	// behind for good at one a call: the queue then sent silence in the middle of the voice)
 	for (int ne = 0; ne < 3 && tstate == 0 && !twant_end && p_head - p_tail >= MBE_FRAME_LEN && a_head - a_tail < 8; ne++) {	// 1.1.3: none after PTT up (as ysftx.c)
 		static int16_t pcm[MBE_FRAME_LEN];
-		for (int i = 0; i < MBE_FRAME_LEN; i++) pcm[i] = pend[(p_tail + (uint32_t)i) & 1023];
+		for (int i = 0; i < MBE_FRAME_LEN; i++) pcm[i] = dig_voice_gain(pend[(p_tail + (uint32_t)i) & 1023]);
 		WX_SYNC(); p_tail += MBE_FRAME_LEN;
 		dv_encode(pcm, aq[a_head % 8]);
 		WX_SYNC(); a_head++;
