@@ -3,6 +3,9 @@
 # Galena CI gate runner (checks | quick | full).
 set -euo pipefail
 
+# The browser image the channel page test runs in; a runner without it skips that one check.
+CHANNELS_CI_IMAGE="${CHANNELS_CI_IMAGE:-firecrawl-playwright-service:latest}"
+
 MODE="${1:-quick}"
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT"
@@ -32,7 +35,16 @@ echo "[gate] CI python unit tests"
 python3 -m unittest discover -s tools/ci/tests
 
 echo "[gate] web app and tool unit tests"
-node --test tools/galena/*.test.mjs
+node --test tools/galena/channels.test.mjs
+
+# The page's own test needs a browser. It runs in the CI image that carries one, through Docker; a runner
+# without that image still runs every other check.
+if docker image inspect "$CHANNELS_CI_IMAGE" >/dev/null 2>&1; then
+  echo "[gate] channel page in a browser"
+  docker run --rm -v "$PWD":/app -w /app "$CHANNELS_CI_IMAGE"     node --test tools/galena/channels.page.test.mjs
+else
+  echo "[gate] channel page skipped (no browser image; set CHANNELS_CI_IMAGE)"
+fi
 
 if [ "$MODE" = "quick" ]; then
   echo "[gate] quick OK"

@@ -1,0 +1,86 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// The page's own test. It runs the real HTML in a browser under Docker, opens a file, edits, adds, removes and
+// saves, then reopens the saved copy. The Node-only test in channels.test.mjs covers the rules; this one covers the
+// wiring, which a rules test cannot.
+
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { dirname, join } from "node:path";
+import { createServer } from "node:http";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const pagePath = join(here, "..", "..", "tools", "channels.html");
+const fixture = join(here, "fixtures");
+
+// The CI image carries the browser driver in its own tree; the test takes its path from the environment so a local
+// run can point at its own install.
+const driver = process.env.CHANNELS_DRIVER || "/usr/src/app/node_modules/.pnpm/playwright@1.58.1/node_modules/playwright/index.js";
+const { createRequire } = await import("node:module");
+const chromium = createRequire(import.meta.url)(driver).chromium;
+
+test("the page opens a file, edits, adds, removes, saves and reopens", async () => {
+  const browser = await chromium.launch({ args: ["--no-sandbox"] });
+  // A file:// page cannot import a module (CORS), so the test serves the two files over a local HTTP server.
+  const root = join(here, "..", "..");
+  const server = createServer((req, res) => {
+    const isPage = req.url === "/channels.html";
+    const path = isPage ? join(root, "tools", "channels.html") : join(root, "tools", "galena", "channels.mjs");
+    // a module is checked strictly, so its content type must be JavaScript
+    res.writeHead(200, { "content-type": isPage ? "text/html" : "text/javascript" });
+    res.end(readFileSync(path));
+  });
+  await new Promise(r => server.listen(0, "127.0.0.1", r));
+  try {
+    const url = `http://127.0.0.1:${server.address().port}/channels.html`;
+    const page = await browser.newPage();
+    await page.goto(url);
+    mkdirSync(fixture, { recursive: true });
+
+    // a file is opened through the input; the browser's picker is driven by setInputFiles
+    const file = {
+      format: "galena-channels",
+      version: 1,
+      channels: [
+        { id: "c1", name: "Repeater A", rxHz: 146940000, txHz: 146340000, mode: "NFM", rxTone: null, txTone: null, power: "high", scan: true, squelch: 1, digital: null, extra: null },
+        { id: "c2", name: "Simplex", rxHz: 146520000, txHz: 146520000, mode: "FM", rxTone: null, txTone: null, power: "low", scan: false, squelch: 2, digital: null, extra: null },
+      ],
+      zones: [{ name: "Home", members: ["c1", "c2"] }],
+    };
+    const inPath = join(fixture, "page-in.json");
+    writeFileSync(inPath, JSON.stringify(file, null, 2));
+    await page.locator("#file").setInputFiles(inPath);
+
+    // the edit card is shown and both rows are listed
+    assert.equal(await page.locator("#edit").isVisible(), true, "the edit card opens");
+    assert.equal(await page.locator("#rows tr").count(), 2, "two rows");
+    assert.equal(await page.locator("#st").textContent(), "Opened page-in.json: 2 channels.");
+
+    // edit the first name
+    await page.locator("#rows tr").first().locator("input").first().fill("Repeater B");
+    assert.match(await page.locator("#st2").textContent(), /Checked and ready: 2 channels/);
+
+    // add, then remove it
+    await page.locator("#add").click();
+    assert.equal(await page.locator("#rows tr").count(), 3, "three rows after add");
+    await page.locator("#rows tr").last().getByText("Remove").click();
+    assert.equal(await page.locator("#rows tr").count(), 2, "two rows after remove");
+
+    // save, then reopen the saved copy
+    const [download] = await Promise.all([page.waitForEvent("download"), page.locator("#save").click()]);
+    const outPath = join(fixture, "page-out.json");
+    await download.saveAs(outPath);
+    const out = JSON.parse(readFileSync(outPath, "utf8"));
+    assert.equal(out.channels[0].name, "Repeater B", "the edit is in the saved file");
+    assert.equal(out.channels.length, 2, "the removed channel is not saved");
+    assert.equal(out.zones[0].members.length, 2, "the zone survives");
+
+    await page.locator("#file").setInputFiles(outPath);
+    assert.equal(await page.locator("#st").textContent(), "Opened page-out.json: 2 channels.");
+    assert.equal(await page.locator("#rows tr").count(), 2, "the saved file reopens");
+  } finally {
+    await browser.close();
+    server.close();
+  }
+});

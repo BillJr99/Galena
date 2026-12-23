@@ -51,7 +51,7 @@
 </main>
 
 <script type="module">
-import { checkChannels, serializeChannels, parseChannels } from "./galena/channels.mjs";
+import { MODES, POWER, checkChannels, serializeChannels, parseChannels } from "./galena/channels.mjs";
 // The page: it reads the file, checks it, and writes a copy. The rules live in galena/channels.mjs.
 const $ = id => document.getElementById(id);
 const blank = () => ({ id: "c" + Date.now().toString(36), name: "", rxHz: 146520000, txHz: 146520000, mode: "NFM", rxTone: null, txTone: null, power: "high", scan: true, squelch: 1, digital: null, extra: null });
@@ -94,7 +94,7 @@ function render() {
     const pw = document.createElement("select");
     for (const m of POWER) { const o = document.createElement("option"); o.textContent = m; pw.appendChild(o); }
     pw.value = c.power; pw.onchange = () => { c.power = pw.value; save(); };
-    const pm = document.createElement("td"); pm.appendChild(pm); pm.appendChild(pw); tr.appendChild(pm);
+    const pm = document.createElement("td"); pm.appendChild(pw); tr.appendChild(pm);
     const del = document.createElement("button"); del.textContent = "Remove"; del.className = "alt";
     del.onclick = () => { current.channels.splice(i, 1); render(); save(); };
     const dm = document.createElement("td"); dm.appendChild(del); tr.appendChild(dm);
