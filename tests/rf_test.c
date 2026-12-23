@@ -133,6 +133,15 @@ int main(void)
 		snprintf(d, sizeof d, "13=%04x 47=%04x", last(n0, 0x13), last(n0, 0x47));
 		check(N("back to AM from SSB: 13=03FF, 47=6740 (the AM words, not the FM ones)"), last(n0, 0x13) == 0x03FF && last(n0, 0x47) == 0x6740, d);
 
+		// ---- rf.c:447: a poll while TX is keyed or the chip is napping must not open the speaker
+		floor_settled();
+		txing = 1; carrier(); polls(30);
+		check(N("TX keyed: the poll does not open the speaker"), !rf.open && !pins[PIN_AMP & 127], "");
+		txing = 0; quiet(); polls(20);
+		napping = 1; carrier(); polls(30);
+		check(N("napping: the poll does not open the speaker"), !rf.open && !pins[PIN_AMP & 127], "");
+		napping = 0;
+
 		// ---- receive, D023 normal
 		n0 = nlog;
 		rf_tune_tone(146550000, 1, 0, 0x13);
