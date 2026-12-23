@@ -98,7 +98,10 @@ static void pdu(int dt, const uint8_t *b, int ok)
 		return;
 	}
 	if (op >= 0x30 && op <= 0x34) { if (t3.state == T3_CAMPED) { nosig = 0; grant(op, b, 0); } return; }
-	if (op == 0x2E && t3.state == T3_FOLLOW) { follow_ms = 99999; return; }	// P_CLEAR: back to the TSCC
+	if (op == 0x2E) {			// P_CLEAR: back to the TSCC; a grant queued with it is dropped
+		if (t3.state == T3_FOLLOW) { follow_ms = 99999; return; }
+		if (t3.state == T3_CAMPED) { pend = 0; return; }
+	}
 	if (t3.state == T3_CAMPED) nosig = 0;
 }
 int t3_poll(uint32_t ms, int voice, int ended, uint32_t *hz, int *ts)
