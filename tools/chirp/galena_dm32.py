@@ -105,6 +105,13 @@ def _in_us_band(hz):
     return 144000000 <= hz <= 148000000 or 420000000 <= hz <= 450000000
 
 
+POWER_LEVELS = [
+    chirp_common.PowerLevel("Low"),
+    chirp_common.PowerLevel("Mid"),
+    chirp_common.PowerLevel("High"),
+]
+
+
 class GalenaDM32BankModel(chirp_common.BankModel):
     """One CHIRP bank per radio zone."""
 
@@ -123,18 +130,19 @@ class GalenaDM32BankModel(chirp_common.BankModel):
                 for r in self._radio._zones[bank.get_index()]["members"]]
 
     def get_memory_mappings(self, memory):
-        found = []
-        for bank in self.get_mappings():
-            members = self._radio._zones[bank.get_index()]["members"]
-            for i, rec in enumerate(members):
-                if rec == memory.number:
-                    found.append((bank, i))
-        return found
+        # CHIRP's consumers expect the mapping objects themselves; the position in a
+        # zone comes from get_mapping_index().
+        return [bank for bank in self.get_mappings()
+                if memory.number in self._radio._zones[bank.get_index()]["members"]]
 
     def add_memory_to_mapping(self, memory, bank, index=None):
         members = self._radio._zones[bank.get_index()]["members"]
         if memory.number in members:
             return
+        total = sum(len(z["members"]) for z in self._radio._zones)
+        if total >= MEMBER_COUNT:
+            raise errors.RadioError(
+                "the channel-area image holds %d zone memberships at most" % MEMBER_COUNT)
         if index is None:
             members.append(memory.number)
         else:
@@ -154,10 +162,11 @@ class GalenaDM32BankModel(chirp_common.BankModel):
         members = self._radio._zones[mapping.get_index()]["members"]
         members.remove(memory.number)
         members.insert(max(0, min(index, len(members))), memory.number)
+        self._radio._zones_dirty = True
 
 
 @directory.register
-class GalenaDM32Radio(chirp_common.Radio):
+class GalenaDM32Radio(chirp_common.FileBackedRadio):
     """A Galena DM-32 channel-area image."""
 
     VENDOR = "Galena"
@@ -190,9 +199,7 @@ class GalenaDM32Radio(chirp_common.Radio):
         rf.valid_characters = chirp_common.CHARSET_ASCII
         rf.has_mode = True
         rf.valid_modes = EDITABLE_MODES + sorted(set(SHOWN_MODES.values()))
-        rf.has_duplex = True
-        rf.valid_duplexes = ["", "+", "-", "split", "off"]
-        rf.has_tone = True
+        rf.has_offset = True
         rf.has_cross = True
         rf.has_ctone = True
         rf.has_rx_dtcs = True
@@ -205,12 +212,7 @@ class GalenaDM32Radio(chirp_common.Radio):
         rf.valid_dtcs_codes = tuple(chirp_common.ALL_DTCS_CODES)
         rf.has_dtcs_polarity = True
         rf.valid_dtcs_pols = ["NN", "NR", "RN", "RR"]
-        rf.has_power = True
-        rf.valid_power_levels = [
-            chirp_common.PowerLevel("Low"),
-            chirp_common.PowerLevel("Mid"),
-            chirp_common.PowerLevel("High"),
-        ]
+        rf.valid_power_levels = list(POWER_LEVELS)
         rf.valid_bands = [(144000000, 148000000), (420000000, 450000000)]
         rf.valid_skips = ["", "S"]
         rf.memory_bounds = (0, RECORD_COUNT - 1)
@@ -286,6 +288,10 @@ class GalenaDM32Radio(chirp_common.Radio):
     def _record_in_use(self, raw):
         return struct.unpack_from("<I", raw, 14)[0] != FREE_RX
 
+    def _pending(self, rec):
+        """A record staged by set_memory but not yet written to the image."""
+        return rec in self._records and not self._record_in_use(self._record_raw(rec))
+
     def _decode(self, rec):
         cached = self._records.get(rec)
         if cached is not None:
@@ -323,6 +329,9 @@ class GalenaDM32Radio(chirp_common.Radio):
         img = self._image
         if self._zones_dirty:
             flat = [rec for zone in self._zones for rec in zone["members"]]
+            if len(flat) > MEMBER_COUNT:
+                raise errors.RadioError(
+                    "the channel-area image holds %d zone memberships at most" % MEMBER_COUNT)
             for z, zone in enumerate(self._zones):
                 entry = bytearray(zone["raw"])
                 entry[0:16] = _encode_text(zone["name"], 16)
@@ -346,7 +355,9 @@ class GalenaDM32Radio(chirp_common.Radio):
             struct.pack_into("<I", raw, 18, d["tx"])
             struct.pack_into("<H", raw, 22, d["tone_rx"])
             struct.pack_into("<H", raw, 24, d["tone_tx"])
-            flags = raw[26] & 0x80
+            # Keep the two bits this driver does not model: bit 7 (WaveX 1.7
+            # settings) and bit 1 (the channel group).
+            flags = raw[26] & 0x82
             flags |= d["wide"] & 1
             flags |= (d["am"] & 3) << 2
             flags |= (d["power"] & 3) << 4
@@ -367,7 +378,7 @@ class GalenaDM32Radio(chirp_common.Radio):
             raise errors.InvalidMemoryLocation(number)
         raw = self._record_raw(number)
         mem = chirp_common.Memory(number)
-        if not self._record_in_use(raw):
+        if not self._record_in_use(raw) and not self._pending(number):
             mem.empty = True
             return mem
         d = self._decode(number)
@@ -391,7 +402,8 @@ class GalenaDM32Radio(chirp_common.Radio):
         return mem
 
     def _mode_and_lock(self, rec, d):
-        raw = self._record_raw(rec)
+        # A staged record's own bytes, not the erased image slot behind it.
+        raw = d["raw"]
         if raw[28] & 0x80:
             shown = SHOWN_MODES.get(d["digital"], "DV")
             return shown, list(IMMUTABLE_FIELDS)
@@ -409,15 +421,15 @@ class GalenaDM32Radio(chirp_common.Radio):
         return ("FM" if d["wide"] else "NFM"), []
 
     def _power_label(self, level):
-        if not level:
+        if not level or not 1 <= level <= len(POWER_LEVELS):
             return None
-        return ["Low", "Mid", "High"][level - 1]
+        return POWER_LEVELS[level - 1]
 
     def _power_index(self, level):
         if level is None:
             return 0
-        for i, label in enumerate(["Low", "Mid", "High"]):
-            if str(level) == label:
+        for i, known in enumerate(POWER_LEVELS):
+            if str(level) == str(known):
                 return i + 1
         return 0
 
@@ -447,29 +459,34 @@ class GalenaDM32Radio(chirp_common.Radio):
     def set_memory(self, mem):
         number = int(mem.number)
         raw = self._record_raw(number)
-        exists = self._record_in_use(raw)
-        if exists and not self._editable(raw):
+        exists = self._record_in_use(raw) or self._pending(number)
+        guard = self._records[number]["raw"] if self._pending(number) else raw
+        if exists and not self._editable(guard):
             raise errors.InvalidValueError(
                 "channel %d cannot be edited (digital mode settings)" % number)
-        problems = [p for p in self.validate_memory(mem)
-                    if isinstance(p, chirp_common.ValidationError)]
-        if problems:
-            raise errors.InvalidValueError(str(problems[0]))
-
+        # A deletion is handled before field validation: it writes none of the
+        # fields being validated, so an out-of-band transmit cannot block it.
         if mem.empty:
             if exists:
                 self._remove_from_zones(number)
                 self._free_record(number)
             return
 
+        problems = [p for p in self.validate_memory(mem)
+                    if isinstance(p, chirp_common.ValidationError)]
+        if problems:
+            raise errors.InvalidValueError(str(problems[0]))
+
         if exists:
             rec = number
             d = self._decode(number)
         else:
-            # `exists` is false, so this record is free by construction.
+            # `exists` is false, so this record is free by construction. Start from
+            # zeroed defaults, not erased flash: an all-FF record carries the WaveX
+            # marker and would come back read-only.
             rec = number
             mem.number = rec
-            d = {"raw": bytearray(b"\xFF" * RECORD_SIZE), "name": "", "freq": 0, "tx": 0,
+            d = {"raw": bytearray(RECORD_SIZE), "name": "", "freq": 0, "tx": 0,
                  "tone_rx": 0, "tone_tx": 0, "wide": 0, "am": 0, "power": 0, "skip": 0,
                  "digital": 0}
             self._records[rec] = d
@@ -487,7 +504,16 @@ class GalenaDM32Radio(chirp_common.Radio):
 
     def erase_memory(self, number):
         rec = int(number)
-        if self._record_in_use(self._record_raw(rec)):
+        if self._pending(rec):
+            del self._records[rec]
+            self._remove_from_zones(rec)
+            self._dirty.add(rec)
+            return
+        raw = self._record_raw(rec)
+        if self._record_in_use(raw):
+            if not self._editable(raw):
+                raise errors.InvalidValueError(
+                    "channel %d cannot be edited (digital mode settings)" % rec)
             self._remove_from_zones(rec)
             self._free_record(rec)
 
@@ -508,110 +534,36 @@ class GalenaDM32Radio(chirp_common.Radio):
         return [GalenaDM32BankModel(self)]
 
 
-def _cross_name(kind):
-    return "DTCS" if kind == "dtcs" else "Tone"
+def _tone_spec(t):
+    """A decoded record tone word (`_tone_value`'s tuple) as CHIRP's spec."""
+    if t is None:
+        return (None, None, None)
+    kind, payload, inverted = t
+    if kind == "dtcs":
+        return ("DTCS", payload & 0x3FFF, "R" if inverted else "N")
+    return ("Tone", payload, None)
+
+
+def _spec_word(spec):
+    mode, value, polarity = spec
+    if not mode:
+        return 0
+    if mode == "Tone":
+        return _ctcss_word(value)
+    return _dcs_word(int(value), polarity == "R")
 
 
 def _apply_tones(mem, rx, tx):
-    """Set a Memory's tone fields from two decoded record tone values."""
-    if rx is None and tx is None:
-        mem.tmode = ""
-        return
-    if rx is not None and tx is not None and rx == tx:
-        if rx[0] == "dtcs":
-            mem.tmode = "DTCS"
-            mem.dtcs = rx[1]
-            mem.dtcs_polarity = ("R" if tx[2] else "N") + ("R" if rx[2] else "N")
-        else:
-            mem.tmode = "TSQL"
-            mem.rtone = mem.ctone = rx[1]
-        return
-    if tx is None and rx is not None:
-        if rx[0] == "dtcs":
-            mem.tmode = "Cross"
-            mem.cross_mode = "->DTCS"
-            mem.dtcs = rx[1]
-            mem.dtcs_polarity = "N" + ("R" if rx[2] else "N")
-        else:
-            mem.tmode = "Cross"
-            mem.cross_mode = "->Tone"
-            mem.rtone = rx[1]
-            mem.ctone = rx[1]
-        return
-    if rx is None and tx is not None:
-        if tx[0] == "dtcs":
-            mem.tmode = "Cross"
-            mem.cross_mode = "DTCS->"
-            mem.dtcs = tx[1]
-            mem.dtcs_polarity = ("R" if tx[2] else "N") + "N"
-        else:
-            mem.tmode = "Tone"
-            mem.ctone = tx[1]
-        return
-    if rx[0] == tx[0]:
-        mem.tmode = "Cross"
-        # CHIRP reads cross_mode as transmit then receive.
-        mem.cross_mode = "%s->%s" % (_cross_name(tx[0]), _cross_name(rx[0]))
-        if rx[0] == "tone":
-            mem.rtone, mem.ctone = rx[1], tx[1]
-        else:
-            mem.dtcs = tx[1]
-            mem.rx_dtcs = rx[1]
-            mem.dtcs_polarity = ("R" if tx[2] else "N") + ("R" if rx[2] else "N")
-        return
-    mem.tmode = "Cross"
-    # CHIRP reads cross_mode as transmit then receive.
-    mem.cross_mode = "%s->%s" % (_cross_name(tx[0]), _cross_name(rx[0]))
-    if rx[0] == "tone":
-        mem.rtone = rx[1]
-    else:
-        mem.rx_dtcs = rx[1]
-    if tx[0] == "tone":
-        mem.ctone = tx[1]
-    else:
-        mem.dtcs = tx[1]
-    polarity = ["N", "N"]
-    if rx[0] == "dtcs":
-        polarity[1] = "R" if rx[2] else "N"
-    if tx[0] == "dtcs":
-        polarity[0] = "R" if tx[2] else "N"
-    mem.dtcs_polarity = "".join(polarity)
+    """Set a Memory's tone fields with CHIRP's split-tone convention.
+
+    `rtone` is the transmit CTCSS, `ctone` the receive CTCSS, `dtcs` the
+    transmit DCS and `rx_dtcs` the receive DCS; `split_tone_decode` encodes
+    that into the mode fields.
+    """
+    chirp_common.split_tone_decode(mem, _tone_spec(tx), _tone_spec(rx))
 
 
 def _tone_words_from_memory(mem):
-    """The record's rx/tx tone words from a Memory."""
-    if mem.tmode == "":
-        return 0, 0
-    if mem.tmode == "Tone":
-        return 0, _ctcss_word(mem.ctone)
-    if mem.tmode == "TSQL":
-        word = _ctcss_word(mem.ctone)
-        return word, word
-    if mem.tmode == "DTCS":
-        return _dcs_word(mem.dtcs, mem.dtcs_polarity[1]), \
-            _dcs_word(mem.dtcs, mem.dtcs_polarity[0])
-    if mem.tmode != "Cross":
-        return 0, 0
-    cross = mem.cross_mode
-    if cross == "Tone->Tone":
-        return _ctcss_word(mem.rtone), _ctcss_word(mem.ctone)
-    if cross == "->Tone":
-        return _ctcss_word(mem.rtone), 0
-    if cross == "Tone->":
-        return 0, _ctcss_word(mem.ctone)
-    if cross == "DTCS->DTCS":
-        return _dcs_word(mem.rx_dtcs or mem.dtcs, mem.dtcs_polarity[1]), \
-            _dcs_word(mem.dtcs, mem.dtcs_polarity[0])
-    if cross == "->DTCS":
-        return _dcs_word(mem.dtcs, mem.dtcs_polarity[1]), 0
-    if cross == "DTCS->":
-        return 0, _dcs_word(mem.dtcs, mem.dtcs_polarity[0])
-    if cross == "Tone->DTCS":
-        # Transmit tone, receive DCS.
-        return _dcs_word(mem.rx_dtcs or mem.dtcs, mem.dtcs_polarity[1]), \
-            _ctcss_word(mem.ctone)
-    if cross == "DTCS->Tone":
-        # Transmit DCS, receive tone.
-        return _ctcss_word(mem.rtone), \
-            _dcs_word(mem.dtcs, mem.dtcs_polarity[0])
-    return 0, 0
+    """The record's rx/tx tone words from a Memory, through CHIRP's encoder."""
+    tx, rx = chirp_common.split_tone_encode(mem)
+    return _spec_word(rx), _spec_word(tx)

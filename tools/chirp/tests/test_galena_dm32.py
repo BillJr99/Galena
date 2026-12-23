@@ -210,9 +210,11 @@ class Edits(AreaTestCase):
 
     def test_cross_mode_is_transmit_to_receive(self):
         normal = str(0x8000 | 23)
+        # CHIRP reads cross_mode as transmit then receive: rtone/ctone are the
+        # transmit/receive CTCSS and dtcs/rx_dtcs the transmit/receive DCS.
         for cross, fields, want_rx, want_tx in (
-            ("DTCS->Tone", {"dtcs": 23, "rtone": 88.5}, "885", normal),
-            ("Tone->DTCS", {"ctone": 88.5, "dtcs": 23}, normal, "885"),
+            ("DTCS->Tone", {"dtcs": 23, "ctone": 88.5}, "885", normal),
+            ("Tone->DTCS", {"rtone": 88.5, "rx_dtcs": 23}, normal, "885"),
         ):
             r = self.radio()
             m = r.get_memory(1)

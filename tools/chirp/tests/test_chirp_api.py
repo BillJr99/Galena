@@ -3,6 +3,7 @@
 staged edits and the standard tone/power field conventions."""
 
 import os
+import struct
 import sys
 import unittest
 
@@ -14,26 +15,32 @@ from test_galena_dm32 import AreaTestCase  # noqa: E402
 
 
 class ChirpApi(AreaTestCase):
+    def raw_tones(self, path, rec):
+        base = galena_dm32.RECORDS_BASE + galena_dm32.RECORD_SIZE * rec
+        data = open(path, "rb").read()
+        return (str(struct.unpack_from("<H", data, base + 22)[0]),
+                str(struct.unpack_from("<H", data, base + 24)[0]))
+
     def test_get_features_uses_only_pinned_chirp_attributes(self):
         features = self.radio().get_features()
         self.assertTrue(features.has_bank)
         self.assertFalse(features.has_bank_names)
 
     def test_an_image_is_detected_through_directory(self):
-        cls = directory.get_radio_by_image(self.base)
-        self.assertIs(cls, galena_dm32.GalenaDM32Radio)
+        found = directory.get_radio_by_image(self.base)
+        self.assertIsInstance(found, galena_dm32.GalenaDM32Radio)
 
     def test_a_membership_beyond_the_table_is_refused(self):
         r = self.radio()
         model = r.get_mapping_models()[0]
         bank = model.get_mappings()[0]
-        members = r._zones[bank.get_index()]["members"]
-        while len(members) + sum(len(z["members"]) for z in r._zones) < galena_dm32.MEMBER_COUNT:
-            model.add_memory_to_mapping(chirp_common.Memory(
-                len(members) + sum(len(z["members"]) for z in r._zones)), bank)
+        have = sum(len(z["members"]) for z in r._zones)
+        for i in range(have, galena_dm32.MEMBER_COUNT):
+            model.add_memory_to_mapping(chirp_common.Memory(1000 + i), bank)
         total = sum(len(z["members"]) for z in r._zones)
+        self.assertEqual(total, galena_dm32.MEMBER_COUNT)
         with self.assertRaises(errors.RadioError):
-            model.add_memory_to_mapping(chirp_common.Memory(total), bank)
+            model.add_memory_to_mapping(chirp_common.Memory(9999), bank)
 
     def test_a_new_channel_is_editable_and_not_marked_wavex(self):
         r = self.radio()
@@ -58,9 +65,9 @@ class ChirpApi(AreaTestCase):
         mem.rtone = 100.0
         mem.ctone = 88.5
         r.set_memory(mem)
-        rec = self.record_from(self.saved(r), 10)
-        self.assertEqual(rec["rxtone"], "0")
-        self.assertEqual(rec["txtone"], "1000")
+        rx, tx = self.raw_tones(self.saved(r), 10)
+        self.assertEqual(rx, "0")
+        self.assertEqual(tx, "1000")
 
     def test_cross_mode_keeps_tx_and_rx_tones_apart(self):
         r = self.radio()
@@ -72,9 +79,9 @@ class ChirpApi(AreaTestCase):
         mem.rtone = 100.0           # transmit tone
         mem.rx_dtcs = 23            # receive DCS
         r.set_memory(mem)
-        rec = self.record_from(self.saved(r), 10)
-        self.assertEqual(rec["rxtone"], str(0x8000 | 23))
-        self.assertEqual(rec["txtone"], "1000")
+        rx, tx = self.raw_tones(self.saved(r), 10)
+        self.assertEqual(rx, str(0x8000 | 23))
+        self.assertEqual(tx, "1000")
 
     def test_a_staged_create_reads_back_and_erases_before_save(self):
         r = self.radio()
@@ -84,6 +91,10 @@ class ChirpApi(AreaTestCase):
         mem.name = "Staged"
         r.set_memory(mem)
         self.assertEqual(r.get_memory(10).name, "Staged")
+        staged = r.get_memory(10)
+        staged.name = "Renamed"
+        r.set_memory(staged)
+        self.assertEqual(r.get_memory(10).name, "Renamed")
         r.erase_memory(10)
         self.assertTrue(r.get_memory(10).empty)
         path = self.saved(r)
