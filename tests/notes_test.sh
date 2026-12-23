@@ -3,8 +3,8 @@
 # announced (a banner, the screen lit) and stay on the top bar ("TXT n", "CALL n") until the Text app / Recent calls or
 # the Call app is opened. A private call answered within 20 s, or a group call, is not missed. Needs build/sim.
 sim=${SIM:-build/sim}; fails=0; n=0
-run() { SIM_FLASH=/nonexistent SIM_POKE="$1" $sim "$2" /tmp/notes_test.rgb565 2>/dev/null | tr '\n' ' ' | sed 's/ $//'; }
-runp() { SIM_DMRPRIV=$1 SIM_FLASH=/nonexistent $sim "$2" /tmp/notes_test.rgb565 2>/dev/null | tr '\n' ' ' | sed 's/ $//'; }
+run() { SIM_FLASH=/nonexistent SIM_POKE="$1" $sim "$2" build/notes_test.rgb565 2>/dev/null | tr '\n' ' ' | sed 's/ $//'; }
+runp() { SIM_DMRPRIV=$1 SIM_FLASH=/nonexistent $sim "$2" build/notes_test.rgb565 2>/dev/null | tr '\n' ' ' | sed 's/ $//'; }
 check() { n=$((n+1)); if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1"; echo "  got  $2"; echo "  want $3"; fails=$((fails+1)); fi; }
 check "nothing yet" "$(run "" "t:200 notes")" "txt=0 call=0|"
 check "a DMR text: TXT 1 (it went unnoticed before)" "$(run "" "t:1200 myid:2321234 dmrtext:2329999 t:1200 notes")" "txt=1 call=0|"

@@ -3,7 +3,7 @@
 # no-op printf; if it is linked into the PC build it silences every SIM_* report, and
 # tests/rows_test.sh and tests/chmode_test.sh fail all their checks with an empty "got".
 sim=${SIM:-build/sim}
-out=$(SIM_FLASH=/nonexistent SIM_DUMP="x151,x254" $sim "" /tmp/sim_stdout.rgb565) || exit "$?"
+out=$(SIM_FLASH=/nonexistent SIM_DUMP="x151,x254" $sim "" build/sim_stdout.rgb565) || exit "$?"
 case "$out" in
   *"x151="*) echo "ok   the sim prints its SIM_DUMP report" ;;
   *) echo "FAIL the sim printed nothing: [$out]"; exit 1 ;;
