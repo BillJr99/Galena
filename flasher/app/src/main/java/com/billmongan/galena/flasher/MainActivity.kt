@@ -28,6 +28,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -63,6 +64,12 @@ fun FlasherScreen() {
     val usb = remember { ctx.getSystemService(Context.USB_SERVICE) as UsbManager }
     val restoreConsent = remember { mutableStateOf(false) }
     var port by remember { mutableStateOf<SerialPort?>(null) }
+    // The open port and the generation that decides whether a late open still belongs to this
+    // composition. PortConnector owns both; the state above only mirrors it for the buttons.
+    val connector = remember {
+        PortConnector().also { it.listener = { p -> port = p } }
+    }
+    DisposableEffect(Unit) { onDispose { connector.cancel() } }
     val controller = remember {
         val wf = FlashWorkflowState()
         FlasherController(
@@ -82,26 +89,32 @@ fun FlasherScreen() {
 
     fun work(action: () -> String) {
         if (busy) return
-        busy = true; status = "Working. Do not unplug the cable."
+        busy = true; connector.begin(); status = "Working. Do not unplug the cable."
         thread {
             val r = try { action() } catch (_: Exception) { "Operation failed. Check the cable and saved backup." }
-            android.os.Handler(ctx.mainLooper).post { status = r; flashable = controller.canFlash; busy = false }
+            android.os.Handler(ctx.mainLooper).post { status = r; flashable = controller.canFlash; busy = false; connector.end() }
         }
     }
 
-    fun connect() {
+    fun connect(updateMode: Boolean = false) {
         restoreConsent.value = false
         val dev = usb.deviceList.values.firstOrNull() ?: run { status = "No USB device found."; return }
-        if (usb.hasPermission(dev)) {
-            port = runCatching { AndroidUsb.open(usb, dev) }.onFailure { status = it.message ?: "open failed" }.getOrNull()
-            if (port != null) {
-                controller.noteReconnectedInUpdateMode()
-                status = "Connected."
-            }
-        } else {
+        if (!usb.hasPermission(dev)) {
             val flags = if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
             usb.requestPermission(dev, PendingIntent.getBroadcast(ctx, 0, Intent(USB_PERMISSION).setPackage(ctx.packageName), flags))
             status = "Allow USB access, then tap Connect again."
+            return
+        }
+        // Opening the USB device enumerates interfaces and endpoints; keep it off the UI thread.
+        val gen = connector.generation
+        work {
+            var reason = "open failed"
+            val p = try { connector.open { AndroidUsb.open(usb, dev) } } catch (e: Exception) { reason = e.message ?: "open failed"; null }
+            when {
+                p != null -> { controller.noteReconnectedInUpdateMode(); if (updateMode) "Connected in update mode." else "Connected." }
+                connector.generation != gen -> "Connection cancelled."
+                else -> reason
+            }
         }
     }
 
@@ -122,7 +135,7 @@ fun FlasherScreen() {
             Text(status)
             OutlinedButton(onClick = { connect() }, Modifier.fillMaxWidth()) { Text("Connect radio (USB)") }
             OutlinedButton(
-                onClick = { connect(); if (port != null) { controller.noteReconnectedInUpdateMode(); status = "Connected in update mode." } },
+                onClick = { connect(updateMode = true) },
                 Modifier.fillMaxWidth(),
             ) { Text("Reconnect in update mode (power on with PTT + SK1)") }
 

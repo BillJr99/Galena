@@ -8,6 +8,13 @@
 #include "../src/settings.h"
 #include "../src/ui.h"
 
+// A flash range test that cannot overflow: `a + n` wrapped in the old checks and let a
+// wild address through. `n <= end - a` needs no 64-bit arithmetic.
+static int sim_range_hit(uint32_t a, uint32_t n, uint32_t base, uint32_t end)
+{
+	return a >= base && a <= end && n <= end - a;
+}
+
 rf_status_t rf = { 'A', 0, 0, 0, 55, 0, -128, 0, 0, 0, 0 };
 static uint32_t at;
 static struct { uint32_t f; int d; } st[12] = { {146520000,-70},{162550000,-85},{162400000,-104},{446000000,-95},{146640000,-100} };
@@ -64,7 +71,7 @@ int flash_read(uint32_t addr, void *buf, uint32_t len)
 	{	// EA7JRS: pictures and tests: a repeater list (SIM_RPT, a file as the website or tools/repeaters.html writes it)
 		static unsigned char *rp; static long rn = -1;
 		if (rn < 0) { rn = 0; extern void *sim_load(const char *, long *); if (getenv("SIM_RPT")) rp = sim_load(getenv("SIM_RPT"), &rn); }
-		if (rp && addr >= 0xFC0000u && addr + len <= 0xFF0000u) {
+		if (rp && sim_range_hit(addr, len, 0xFC0000u, 0xFF0000u)) {
 			uint32_t o = addr - 0xFC0000u;
 			for (uint32_t i = 0; i < len; i++) ((unsigned char *)buf)[i] = o + i < (uint32_t)rn ? rp[o + i] : 0xFF;
 			return 1;
@@ -76,7 +83,7 @@ int flash_read(uint32_t addr, void *buf, uint32_t len)
 		getenv("SIM_FLASH") ? getenv("SIM_FLASH") :
 #endif
 		"backups/dm32-backup-2026-12-06-quick.bin", &n); }
-	if (!img || addr + len > (uint32_t)n) { memset(buf, 0xFF, len); return 1; }
+	if (!img || (uint64_t)addr + len > (uint64_t)n) { memset(buf, 0xFF, len); return 1; }
 	memcpy(buf, img + addr, len);
 	return 1;
 }
@@ -149,7 +156,7 @@ int sim_ch_hit(uint32_t a, uint32_t n)
 		}
 #endif
 	}
-	return a >= 0xF80000u && a + n <= 0xFB0000u;
+	return sim_range_hit(a, n, 0xF80000u, 0xFB0000u);
 }
 int flash_save(uint32_t a, const void *b, uint32_t n) { if (sim_ch_hit(a, n)) memcpy(sim_ch + (a - 0xF80000u), b, n); return 1; }
 int sim_route; void rf_decode(int on) { sim_route = on; }	// 1.5: tests ("route")
@@ -350,7 +357,7 @@ void rf_counter(int on) { (void)on; } int rf_counter_read(uint32_t *a, uint32_t 
 static int sim_nap; void rf_sleep(int on) { sim_nap = on; } int rf_napping(void) { return sim_nap; }
 // APRS+ (EA7JRS): the SSDV picture's sectors (FLASH_SSDV) kept in memory, so the app finds its packets again
 static unsigned char sim_ssdv[0x7000]; static int sim_ssdv_init;
-static int sim_ssdv_hit(uint32_t a, uint32_t n) { if (!sim_ssdv_init) { memset(sim_ssdv, 0xFF, sizeof sim_ssdv); sim_ssdv_init = 1; } return a >= 0xFB1000u && a + n <= 0xFB8000u; }
+static int sim_ssdv_hit(uint32_t a, uint32_t n) { if (!sim_ssdv_init) { memset(sim_ssdv, 0xFF, sizeof sim_ssdv); sim_ssdv_init = 1; } return sim_range_hit(a, n, 0xFB1000u, 0xFB8000u); }
 int flash_erase(uint32_t a) { if (sim_ssdv_hit(a, 4096)) memset(sim_ssdv + (a - 0xFB1000u), 0xFF, 4096); return 1; }
 int flash_program(uint32_t a, const void *b, uint32_t n) { if (sim_ssdv_hit(a, n)) memcpy(sim_ssdv + (a - 0xFB1000u), b, n); return 1; }
 int sim_ssdv_read(uint32_t a, void *b, uint32_t n) { if (!sim_ssdv_hit(a, n)) return 0; memcpy(b, sim_ssdv + (a - 0xFB1000u), n); return 1; }

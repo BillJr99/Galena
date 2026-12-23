@@ -6,6 +6,8 @@ interface BulkEndpoints {
     fun bulkIn(buffer: ByteArray, timeoutMs: Int): Int
     /** Returns bytes written or a negative value on error. */
     fun bulkOut(data: ByteArray, offset: Int, length: Int, timeoutMs: Int): Int
+    /** Releases the endpoints. The default does nothing. */
+    fun close() {}
 }
 
 /** [SerialPort] over bulk endpoints. */
@@ -73,5 +75,9 @@ class UsbSerialPort(
             if (n == 0) continue
             // discard status-only or data packets
         }
+    }
+
+    override fun close() {
+        ep.close()
     }
 }

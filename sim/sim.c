@@ -302,6 +302,7 @@ int main(int argc, char **argv)
 			if (!strncmp(t, "gpsat:", 6)) {	// EA7JRS: a fix at lat,lon (degrees): gpsat:36.53,-6.29
 				double la = atof(t + 6), lo = atof(strchr(t, ',') ? strchr(t, ',') + 1 : "0"); char g[120], b[130]; unsigned char x = 0;
 				double ala = la < 0 ? -la : la, alo = lo < 0 ? -lo : lo;
+				if (la != la || lo != lo || ala > 90.0 || alo > 180.0) { printf("gpsat: latitude -90..90, longitude -180..180\n"); continue; }
 				sprintf(g, "GNRMC,083016.00,A,%02d%07.4f,%c,%03d%07.4f,%c,0.0,0.0,061226,,,A", (int)ala, (ala - (int)ala) * 60, la < 0 ? 'S' : 'N', (int)alo, (alo - (int)alo) * 60, lo < 0 ? 'W' : 'E');
 				for (char *q = g; *q; q++) x ^= (unsigned char)*q;
 				sprintf(b, "$%s*%02X\r\n", g, x); for (char *q = b; *q; q++) gps_byte(*q);
