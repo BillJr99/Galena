@@ -64,6 +64,24 @@ int main()
         printf("FAIL cross isch\n");
         return 1;
     }
+
+    /* A correctable S-ISCH (one bit error) must be returned, not refused:
+     * the sync detector accepts it, so the lookup must too, and OP25 agrees. */
+    {
+        uint8_t sisch[P25P2_ISCH_DIBITS];
+        uint64_t w = P25P2_FS_MAGIC ^ UINT64_C(1);
+        for (unsigned i = 0; i < P25P2_ISCH_DIBITS; i++) {
+            sisch[i] = (uint8_t)((w >> (2 * (P25P2_ISCH_DIBITS - 1 - i))) & 0x3);
+        }
+        int mine = p25p2_isch_lookup(sisch);
+        int op25 = isch.isch_lookup(sisch);
+        printf("cross: corrupted sisch mine=%d op25=%d (want %d)\n", mine, op25,
+               P25P2_ISCH_SISCH);
+        if (mine != P25P2_ISCH_SISCH || op25 != P25P2_ISCH_SISCH) {
+            printf("FAIL cross corrupted sisch\n");
+            return 1;
+        }
+    }
     printf("CROSS PASS\n");
     return 0;
 }

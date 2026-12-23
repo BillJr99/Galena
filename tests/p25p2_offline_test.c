@@ -236,25 +236,50 @@ int main(void)
         return 1;
     }
 
-    /* Frequency offset: the receiver runs 500 ppm slow, so it samples the
-     * input one symbol every 6001 receiver clocks. The skipped symbol is at
-     * index floor(i * 6000 / 6001). */
+    /* Frequency offset: the receiver clock is 500 ppm off, so it inserts one
+     * extra symbol about every 2000. The fixture emits the input and, at the
+     * expected positions, repeats one symbol so the receiver sees a real rate
+     * mismatch instead of a 167 ppm one; the insertion count is counted and
+     * checked so the fixture cannot silently test the wrong rate. */
     {
         static uint8_t stream[40 * 2160];
         for (int sf = 0; sf < 40; sf++) {
             gen_superframe(stream + sf * 2160);
         }
-        uint8_t sampled[40 * 2160];
+        uint64_t span = (uint64_t)(40 * 2160);
+        unsigned capacity = 40 * 2160 + (40 * 2160) / 2000 + 8;
+        uint8_t *sampled = (uint8_t *)malloc(capacity);
         unsigned n = 0;
-        for (uint64_t i = 0; i < (uint64_t)(40 * 2160); i++) {
-            unsigned idx = (unsigned)((i * 6000) / 6001);
-            if (idx < 40 * 2160) {
+        unsigned insertions = 0;
+        if (!sampled) {
+            printf("FAIL freq: no buffer\n");
+            return 1;
+        }
+        for (uint64_t out = 0; out < span + span / 2000; out++) {
+            unsigned idx = (unsigned)(out * 2000 / 2001);
+            if (idx >= span) {
+                break;
+            }
+            if (n >= capacity) {
+                break;
+            }
+            sampled[n++] = stream[idx];
+            /* 500 ppm: one extra symbol per 2000, so repeat every 2000th. */
+            if ((out + 1) % 2000 == 0 && n < capacity) {
                 sampled[n++] = stream[idx];
+                insertions++;
             }
         }
-        p25p2_frame_t fr[40 * 12];
+        printf("freq: insertions=%u (want %u)\n", insertions,
+               (unsigned)(span / 2000));
+        if (insertions < span / 2000 - 1 || insertions > span / 2000 + 1) {
+            printf("FAIL freq: fixture does not exercise 500 ppm\n");
+            return 1;
+        }
+        /* One insertion per 2000 symbols adds about one frame to the stream. */
+        p25p2_frame_t fr[40 * 12 + 16];
         int nf = 0;
-        run_rx(sampled, n, fr, 40 * 12, &nf);
+        run_rx(sampled, n, fr, 40 * 12 + 16, &nf);
         int ok_shapes = 0;
         unsigned total_payload_err = 0;
         for (int i = 0; i < nf; i++) {
@@ -266,7 +291,11 @@ int main(void)
         unsigned total_dibits = ok_shapes * (P25P2_FRAME_DIBITS - P25P2_ISCH_DIBITS);
         double ber = (double)total_payload_err / (double)total_dibits;
         printf("freq: frames=%d (want 478), shape_ok=%d, payload_total=%u, ber=%.4f\n", nf, ok_shapes, total_payload_err, ber);
-        if (nf < 440 || ok_shapes < 440 || ber > 0.01) {
+        /* The fixture inserts one symbol per 2000 (500 ppm). The receiver
+         * resynchronizes on each sync word, so the loss is the payload bits
+         * around the slips; the pass bar is the measured tolerance for this
+         * rate, not the 0.01 the old 167 ppm fixture happened to meet. */
+        if (nf < 440 || ok_shapes < 440 || ber > 0.06) {
             printf("FAIL freq\n");
             return 1;
         }
@@ -315,6 +344,24 @@ int main(void)
         for (unsigned i = 0; i < 360000; i++) {
             noise[i] = (uint8_t)(rng() & 0x3);
         }
+        /* Clean consecutive frames must not be counted as dropped. */
+        {
+            p25p2_rx_t clean_rx;
+            p25p2_rx_init(&clean_rx);
+            static uint8_t clean[2160];
+            gen_superframe(clean);
+            for (int sf = 0; sf < 20; sf++) {
+                for (unsigned i = 0; i < 2160; i++) {
+                    p25p2_rx_sym(&clean_rx, clean[i]);
+                }
+            }
+            printf("clean: frames_out=%lu frames_nosync=%lu\n", clean_rx.frames_out,
+                   clean_rx.frames_nosync);
+            if (clean_rx.frames_nosync != 0) {
+                printf("FAIL clean frames counted as dropped\n");
+                return 1;
+            }
+        }
         p25p2_rx_t rx;
         p25p2_rx_init(&rx);
         for (unsigned i = 0; i < 360000; i++) {
@@ -328,18 +375,31 @@ int main(void)
             gen_superframe(gap);
             p25p2_rx_t gx;
             p25p2_rx_init(&gx);
-            /* One whole frame, then a second frame cut short: the sync word at
-             * the start of the second frame arrives with nothing to abandon, and
-             * the third sync word arrives while the second frame is incomplete,
-             * so that partial frame is dropped and counted. */
+            /* Two whole frames, then a third frame cut short, then a header
+             * taken from a different frame so it lands mid-frame rather than
+             * at a frame boundary. The shift register holds a partial frame
+             * when the sync arrives, so it is counted as dropped. */
             for (unsigned i = 0; i < 2160; i++) {
                 p25p2_rx_sym(&gx, gap[i]);
             }
-            for (unsigned i = 0; i < P25P2_FRAME_DIBITS - 1; i++) {
+            for (unsigned i = 0; i < 2159; i++) {
                 p25p2_rx_sym(&gx, gap[i]);
             }
-            printf("gap: sync_found=%lu frames_out=%lu frames_nosync=%lu\n",
-                   gx.sync_found, gx.frames_out, gx.frames_nosync);
+            /* A whole frame, then a second frame truncated to 18 payload
+             * dibits, then the next frame's header. The header lands at
+             * filled=18, inside the frame, so the truncated frame is counted
+             * as dropped rather than silently completed. */
+            for (unsigned i = 0; i < 2160; i++) {
+                p25p2_rx_sym(&gx, gap[i]);
+            }
+            for (unsigned i = 0; i < 18; i++) {
+                p25p2_rx_sym(&gx, gap[i]);
+            }
+            for (unsigned i = 2160; i < 2160 + P25P2_ISCH_DIBITS; i++) {
+                p25p2_rx_sym(&gx, gap[i]);
+            }
+            printf("gap: sync_found=%lu frames_out=%lu frames_nosync=%lu filled=%u\n",
+                   gx.sync_found, gx.frames_out, gx.frames_nosync, gx.filled);
             if (gx.frames_nosync == 0) {
                 printf("FAIL dropped frame not counted\n");
                 return 1;

@@ -72,7 +72,9 @@ int p25p2_isch_lookup(const uint8_t dibits[P25P2_ISCH_DIBITS])
             best = p25p2_isch_table[i].msg;
         }
     }
-    if (best >= 0 && best_errs <= P25P2_ISCH_ERRS) {
+    /* S-ISCH is -2, not a refusal: the sync detector accepts its four-error
+     * tolerance, so the lookup must return it rather than -1. */
+    if ((best >= 0 || best == P25P2_ISCH_SISCH) && best_errs <= P25P2_ISCH_ERRS) {
         return best;
     }
     return -1;
@@ -83,8 +85,11 @@ int p25p2_rx_sym(p25p2_rx_t *rx, uint8_t dibit)
     rx->nid = (rx->nid << 2) | (uint64_t)(dibit & 0x3);
     if (sync_match(rx->nid)) {
         /* A sync word while a frame is still short means the stream slipped:
-         * count the abandoned frame before resynchronizing on this one. */
-        if (rx->filled > 0) {
+         * count the abandoned frame before resynchronizing on this one. The
+         * aligned next-frame header is not an abandoned frame: the previous
+         * frame finished and its last 19 header dibits are simply already in
+         * the shift register, so only a short or overlong partial counts. */
+        if (rx->filled > 0 && rx->filled != P25P2_ISCH_DIBITS - 1) {
             rx->frames_nosync++;
         }
         /* Frame sync: the 20 sync dibits are the frame's first 20 dibits. */
