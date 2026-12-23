@@ -290,7 +290,7 @@ static void sv_send(void)
 	static uint8_t d[4 + 12 + 2 * SV_CH];
 	int k = 0, n = SSTV_W - sv_x < SV_CH ? SSTV_W - sv_x : SV_CH;
 	d[k++] = 'S'; d[k++] = sv_y0[0]; d[k++] = sv_y1[0]; d[k++] = sv_x;
-	if (!sv_x) { const char *m = sstv_mode(); int e = 0; for (int i = 0; i < 12; i++) { if (!m[i]) e = 1; d[k++] = e ? 0 : (uint8_t)m[i]; } }
+	if (!sv_x) { const char *m = sstv_mode(); int e = 0; for (int i = 0; i < 12; i++) { if (!e && !m[i]) e = 1; d[k++] = e ? 0 : (uint8_t)m[i]; } }
 	for (int i = 0; i < n; i++) { uint16_t v = sv_px[0][sv_x + i]; d[k++] = (uint8_t)(v >> 8); d[k++] = (uint8_t)v; }
 	udp_out(d, k);
 	sv_x = (uint8_t)(sv_x + n);
@@ -546,6 +546,7 @@ static void frame_in(void)
 	const uint8_t *p = ib; int n = in_n - 2;
 	if (p[0] == 0xFF && p[1] == 0x03) { p += 2; n -= 2; }
 	uint16_t proto; if (p[0] & 1) { proto = p[0]; p++; n--; } else { proto = (uint16_t)(p[0] << 8 | p[1]); p += 2; n -= 2; }
+	if (n < 0) return;		// a short frame (FF 03 plus FCS) leaves nothing to dispatch
 	heard_ms = 1;
 	if (proto == 0xC021) cp_in(LCP, p, n);
 	else if (proto == 0x8021) cp_in(IPCP, p, n);
