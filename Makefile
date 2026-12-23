@@ -137,6 +137,8 @@ test: sim
 	./build/sstvtx_test
 	gcc -O2 -Wall -Wextra -Isrc -o build/region_test tests/region_test.c src/region.c
 	./build/region_test
+	gcc -O2 -Wall -Wextra -Isrc -o build/track_test tests/track_test.c src/track.c
+	./build/track_test
 	gcc -O2 -Wall -Wextra -Isrc -o build/t3_test tests/t3_test.c src/t3.c
 	./build/t3_test
 	gcc -O2 -w $(VOICEFLAGS) -Isrc -o build/dstar_lock_test tests/dstar_lock_test.c src/dstar.c src/fsk4.c src/mbe/*.c $(V_DSTAR) -lm
