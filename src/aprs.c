@@ -195,13 +195,15 @@ static int frame(uint8_t *f, int max, const char *dest, const char *info, int il
 }
 
 // ---- transmit: tone bits from the HR_C7000's tone sender, 1200 a second ----
-static int tone_now, bits_out;
-static uint8_t txb[AX25_MAX * 2];	// sweep item 13: the frame's bits, played a tick at a time
-static int txb_bits, txb_pos; static uint32_t txb_next;
-static void tone_bit(int tone, void *ctx)	// one bit, from aprs_tick (the tick paces it)
+static uint32_t t_next; static int tone_now, bits_out;
+static void tone_bit(int tone, void *ctx)
 {
 	(void)ctx;
 	if (tone != tone_now) { tone_now = tone; c7_tone_freq(tone ? 1200 : 2200); }
+	t_next += 70000;		// 84 MHz / 1200 baud
+	uint32_t spin = 0, t0 = board_ticks();
+	while ((int32_t)(board_ticks() - t_next) < 0)
+		if (++spin > 1000 && board_ticks() == t0) break;	// (the simulator's clock stands still)
 	if (!(++bits_out & 63)) wd_feed();	// FX.25 / IL2P frames can take a few seconds
 }
 int aprs_send_raw(const uint8_t *f, int len)
@@ -212,9 +214,9 @@ int aprs_send_raw(const uint8_t *f, int len)
 	int lead = aprs_txd_ms[aprs_cfg.txd < N_TXD ? aprs_cfg.txd : 1] * 3 / 20;	// flags (or 0x55 bytes): 8 bits at 1200 baud
 	tone_now = 1; bits_out = 0;
 	c7_tone(1200);
-	int n = ax25_tx_bits(c, len, aprs_cfg.fec, lead, txb, (int)sizeof txb);
-	if (!n) { c7_tone(0); return 0; }
-	txb_bits = n; txb_pos = 0; txb_next = board_ticks();
+	t_next = board_ticks();
+	ax25_tx_stream(c, len, aprs_cfg.fec, lead, tone_bit, 0);
+	c7_tone(0);
 	return 1;
 }
 
@@ -675,14 +677,6 @@ static void beacon_timers(uint32_t ms)
 void aprs_tick(uint32_t ms)
 {
 	now_ms += ms;
-	// sweep item 13: the APRS frame's bits go out a tick at a time, not in one busy wait
-	if (txb_pos < txb_bits) {
-		while (txb_pos < txb_bits && (int32_t)(board_ticks() - txb_next) >= 0) {
-			tone_bit((txb[txb_pos >> 3] >> (7 - (txb_pos & 7))) & 1, 0);
-			txb_pos++; txb_next += 70000;		// 84 MHz / 1200 baud
-		}
-		if (txb_pos >= txb_bits) c7_tone(0);
-	}
 	if ((team_ms += ms) >= 1000) { team_ms -= 1000; team_second(); }
 	if (emerg_on && emerg_left_ms) { if (emerg_left_ms > ms) emerg_left_ms -= ms; else { aprs_emergency(0); changed = 1; } }	// a timed emergency ends	// (a time heard long ago no longer counts)
 	if (cfg_dirty && (cfg_wait += ms) > 3000) { cfg_dirty = 0; cfg_save(); }
