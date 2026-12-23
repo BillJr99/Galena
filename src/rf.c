@@ -305,8 +305,11 @@ static void ssb_set(int on)
 		am_i = AM_TOP; am_hold = 0; am_prev = 0;
 	} else if (cur_ssb) {
 		if (saved_3d != 0xFFFF) fd_wr(0x3D, saved_3d);
-		fd_wr(0x13, section == 'B' ? 0x03DF : 0x037E);
-		fd_wr(0x47, 0x0140);
+		/* AM was set before this SSB off (rf_tune_tone sets AM then clears SSB): leave the AM words alone. */
+		if (!cur_am) {
+			fd_wr(0x13, section == 'B' ? 0x03DF : 0x037E);
+			fd_wr(0x47, 0x0140);
+		}
 		if (!cur_am) fd_wr(0x73, section == 'B' ? B_AFC_OFF : A_AFC_OFF);	// (AM, if that is where it went, keeps it on)
 	}
 	cur_ssb = on;
