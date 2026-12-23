@@ -31,6 +31,9 @@ fi
 echo "[gate] CI python unit tests"
 python3 -m unittest discover -s tools/ci/tests
 
+echo "[gate] web app and tool unit tests"
+node --test tools/galena/*.test.mjs
+
 if [ "$MODE" = "quick" ]; then
   echo "[gate] quick OK"
   exit 0
