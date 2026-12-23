@@ -129,7 +129,6 @@ int main(void)
 		gps_tick(dt);
 		radio_tick(dt);
 		ui_tick(dt);
-		boot_tick();
 		batt_ms += dt;
 		if (batt_ms >= 5000) { batt_ms = 0; read_battery(); stack_watch(); }
 		off_scans = pin_get(PIN_PWR_SENSE) ? off_scans + 1 : 0;
