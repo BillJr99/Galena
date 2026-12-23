@@ -7,9 +7,12 @@
 #include "ysf_gps.h"
 #include "p25fec.h"
 #include "digivoice.h"
+#include "mbe/miclimit.h"
 #include "mini.h"
 
 ysftx_stats_t ysftx_stats;
+static miclimit_t tx_mic_lim;
+#define DIG_MIC_GAIN_Q8 1019u	/* +12 dB, as the P25 chain */
 static ysftx_cfg_t c;
 static uint8_t gps_b[20];		// EA7JRS: our position, encoded at the start (ysf_gps_encode)
 static int gb(const uint8_t *p, unsigned i) { return (p[i >> 3] >> (7 - (i & 7))) & 1; }
@@ -124,7 +127,7 @@ static void voice_frame(void)
 }
 
 void ysftx_start(const ysftx_cfg_t *cfg)
-{
+{	miclimit_reset(&tx_mic_lim, DIG_MIC_GAIN_Q8);
 	c = *cfg; ft_now = 7;
 	if (c.gps) ysf_gps_encode(c.lat, c.lon, 0, gps_b);
 	q_head = q_tail = q_last = 0; f_head = f_tail = 0; p_head = p_tail = 0;
@@ -140,8 +143,8 @@ void ysftx_poll(void)
 	// out, the queue never emptied, and the terminator never came: the carrier stayed up until the 3 s cut-off
 	// (GitHub #13, with this fix)
 	for (int ne = 0; ne < 3 && state == 0 && !want_end && p_head - p_tail >= CODEC_FRAME && f_head - f_tail < FQ; ne++) {	// 1.4: up to three a call when behind
-		static int16_t pcm[CODEC_FRAME];
-		for (int i = 0; i < CODEC_FRAME; i++) pcm[i] = pend[(p_tail + (uint32_t)i) & 1023];
+static int16_t pcm[CODEC_FRAME];
+		static int16_t raw[CODEC_FRAME]; for (int i = 0; i < CODEC_FRAME; i++) raw[i] = pend[(p_tail + (uint32_t)i) & 1023]; miclimit_block(&tx_mic_lim, DIG_MIC_GAIN_Q8, raw, pcm, CODEC_FRAME);
 		WX_SYNC(); p_tail += CODEC_FRAME;
 		codec_encode(pcm, fq[f_head % FQ]);
 		WX_SYNC(); f_head++;

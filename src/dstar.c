@@ -11,8 +11,11 @@ extern void inbox_add(int type, const char *from, const char *text) __attribute_
 #include "mini.h"
 #include "mbe/mbe.h"
 #include "digivoice.h"
+#include "mbe/miclimit.h"
 
 dstar_state_t dstar;
+static miclimit_t tx_mic_lim;
+#define DIG_MIC_GAIN_Q8 1019u	/* +12 dB, as the P25 chain */
 int dstar_tx_invert;
 static const uint8_t SLOW_MASK[3] = { 0x70, 0x4F, 0x93 }, SLOW_SYNC[3] = { 0x55, 0x2D, 0x16 };
 static int gl(const uint8_t *p, int i) { return (p[i >> 3] >> (i & 7)) & 1; }	// LSB first
@@ -207,7 +210,7 @@ void dstar_poll(void)
 {
 	if (vq_h != vq_t && dvmem_owner != DV_DSTAR) dec_take();	// (EA7JRS: another receiver had the RAM)
 	while (vq_h != vq_t && voice_room()) {
-		static int16_t pcm[MBE_FRAME_LEN];
+	static int16_t pcm[MBE_FRAME_LEN];
 		uint8_t errs;
 		if (dv_decode(vq[vq_t % VQ3], &errs, pcm)) dstar.bad_voice++;
 		// 1.6: six frames in a row that only decode with five or more corrections, or not at all: the carrier went (its
@@ -238,7 +241,7 @@ void dstartx_start(const char *my, const char *ur, const char *text) { dstartx_s
 // its gateway ("EA7JRS B", "EA7JRS G"), and the repeater flag (0x40) in the first byte: MMDVMHost (Pi-Star) drops a
 // header without it ("non repeater RF header") or for another RPT1. rpt1 0: DIRECT both, no flag (simplex)
 void dstartx_start_via(const char *my, const char *ur, const char *rpt1, const char *rpt2, const char *text)
-{
+{	miclimit_reset(&tx_mic_lim, DIG_MIC_GAIN_Q8);
 	char m[9] = { 0 }, sfx[5] = { 0 }; int i = 0, j = 0;
 	while (my[i] && my[i] != ' ' && i < 8) { m[i] = my[i]; i++; }
 	if (my[i] == ' ') { i++; while (my[i] && j < 4) sfx[j++] = my[i++]; }
@@ -278,7 +281,7 @@ void dstartx_poll(void)
 	// behind for good at one a call: the queue then sent silence in the middle of the voice)
 	for (int ne = 0; ne < 3 && tstate == 0 && !twant_end && p_head - p_tail >= MBE_FRAME_LEN && a_head - a_tail < 8; ne++) {	// 1.1.3: none after PTT up (as ysftx.c)
 		static int16_t pcm[MBE_FRAME_LEN];
-		for (int i = 0; i < MBE_FRAME_LEN; i++) pcm[i] = pend[(p_tail + (uint32_t)i) & 1023];
+		static int16_t raw[MBE_FRAME_LEN]; for (int i = 0; i < MBE_FRAME_LEN; i++) raw[i] = pend[(p_tail + (uint32_t)i) & 1023]; miclimit_block(&tx_mic_lim, DIG_MIC_GAIN_Q8, raw, pcm, MBE_FRAME_LEN);
 		WX_SYNC(); p_tail += MBE_FRAME_LEN;
 		dv_encode(pcm, aq[a_head % 8]);
 		WX_SYNC(); a_head++;
