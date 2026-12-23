@@ -21,7 +21,7 @@ class UsbSerialPortTest {
 
     @Test fun readJoinsChunksPreservesTrailingBytesAndTimesOutShort() {
         val ep = FakeEp(mutableListOf(byteArrayOf(1, 2), byteArrayOf(3, 4, 5)))
-        val port = UsbSerialPort(ep) { ep.now }
+        val port = UsbSerialPort(ep, clock = { ep.now })
         assertArrayEquals(byteArrayOf(1, 2, 3), port.read(3, 1000))
         // Unread bytes from the second USB packet must be queued for the next read, not dropped.
         assertArrayEquals(byteArrayOf(4, 5), port.read(4, 300))
@@ -31,15 +31,41 @@ class UsbSerialPortTest {
     @Test fun writeSplitsLargeFramesAndFailsOnError() {
         val ep = FakeEp(mutableListOf())
         val data = ByteArray(1300) { it.toByte() }
-        UsbSerialPort(ep) { ep.now }.write(data)
+        UsbSerialPort(ep, clock = { ep.now }).write(data)
         assertArrayEquals(data, ep.out.toByteArray())
-        assertThrows(IllegalStateException::class.java) { UsbSerialPort(FakeEp(mutableListOf(), true)) { 0 }.write(byteArrayOf(1)) }
+        assertThrows(IllegalStateException::class.java) { UsbSerialPort(FakeEp(mutableListOf(), true), clock = { 0L }).write(byteArrayOf(1)) }
     }
 
     @Test fun dropDiscardsPendingBytes() {
         val ep = FakeEp(mutableListOf(byteArrayOf(9, 9)))
-        val port = UsbSerialPort(ep) { ep.now }
+        val port = UsbSerialPort(ep, clock = { ep.now })
         port.drop()
         assertEquals(0, port.read(1, 100).size)
+    }
+
+    @Test fun ftdiStripsTwoStatusBytesPerPacket() {
+        // First two bytes of each USB packet are modem status bytes, not payload.
+        val ep = FakeEp(mutableListOf(byteArrayOf(1, 96, 0x41, 0x42), byteArrayOf(1, 96, 0x43)))
+        val port = UsbSerialPort(ep, clock = { ep.now }, statusBytesPerPacket = 2)
+        assertArrayEquals(byteArrayOf(0x41, 0x42, 0x43), port.read(3, 1000))
+    }
+
+    @Test fun ftdiStatusOnlyPacketsDoNotBecomeDataAndDoNotStopRead() {
+        val ep = FakeEp(mutableListOf(byteArrayOf(1, 96), byteArrayOf(1, 96), byteArrayOf(1, 96, 0x55)))
+        val port = UsbSerialPort(ep, clock = { ep.now }, statusBytesPerPacket = 2)
+        assertArrayEquals(byteArrayOf(0x55), port.read(1, 1000))
+    }
+
+    @Test fun ftdiDropDiscardsStatusAndData() {
+        val ep = FakeEp(mutableListOf(byteArrayOf(1, 96, 0x99.toByte()), byteArrayOf(1, 96)))
+        val port = UsbSerialPort(ep, clock = { ep.now }, statusBytesPerPacket = 2)
+        port.drop()
+        assertEquals(0, port.read(1, 100).size)
+    }
+
+    @Test fun ftdiShortPacketAfterStatusIsIgnored() {
+        val ep = FakeEp(mutableListOf(byteArrayOf(1), byteArrayOf(1, 96, 0x7A.toByte())))
+        val port = UsbSerialPort(ep, clock = { ep.now }, statusBytesPerPacket = 2)
+        assertArrayEquals(byteArrayOf(0x7A), port.read(1, 1000))
     }
 }

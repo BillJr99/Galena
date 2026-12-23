@@ -77,6 +77,21 @@ class UsbIdTableTest {
         assertEquals(SetupTransfer(0x40, 0x04, 8, 1, null, 5000), steps[4])
     }
 
+    @Test fun ftdiHighSpeedUsesShiftedBaudIndex() {
+        val steps = SerialDrivers.setupSteps(SerialDriver.FTDI, baudRate = 115200, ftdiHighSpeed = true)
+        assertEquals(SetupTransfer(0x40, 0x03, 26, 1, null, 5000), steps[3])
+        assertTrue(SerialDrivers.isFtdiHighSpeed(0x6010))
+        assertTrue(SerialDrivers.isFtdiHighSpeed(0x6011))
+        assertTrue(SerialDrivers.isFtdiHighSpeed(0x6014))
+        assertFalse(SerialDrivers.isFtdiHighSpeed(0x6001))
+    }
+
+    @Test fun cdcAcmLineCodingUsesControlInterfaceIndex() {
+        val steps = SerialDrivers.setupSteps(SerialDriver.CdcAcm, controlInterface = 2)
+        val coding = byteArrayOf(0x00, 0xC2.toByte(), 0x01, 0x00, 0, 0, 8)
+        assertEquals(listOf(SetupTransfer(0x21, 0x20, 0, 2, coding, 1000)), steps)
+    }
+
     @Test fun prolificHxSetupRunsBlackMagicAndLineCoding() {
         val steps = SerialDrivers.setupSteps(SerialDriver.PROLIFIC, baudRate = 115200, prolificHxn = false)
         // purge (2) + black magic (11) + control lines + flow + line coding + purge (2)

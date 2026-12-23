@@ -10,39 +10,68 @@ import android.hardware.usb.UsbManager
 object AndroidUsb {
     fun open(manager: UsbManager, device: UsbDevice): UsbSerialPort {
         val conn = manager.openDevice(device) ?: error("USB permission missing or device busy")
-        var inEp: UsbEndpoint? = null
-        var outEp: UsbEndpoint? = null
-        for (i in 0 until device.interfaceCount) {
-            val itf = device.getInterface(i)
-            for (e in 0 until itf.endpointCount) {
-                val ep = itf.getEndpoint(e)
-                if (ep.type != UsbConstants.USB_ENDPOINT_XFER_BULK) continue
-                if (ep.direction == UsbConstants.USB_DIR_IN) inEp = ep else outEp = ep
-                conn.claimInterface(itf, true)
+        try {
+            var inEp: UsbEndpoint? = null
+            var outEp: UsbEndpoint? = null
+            var dataInterfaceId = 0
+            var controlInterfaceId = -1
+            for (i in 0 until device.interfaceCount) {
+                val itf = device.getInterface(i)
+                if (itf.interfaceClass == UsbConstants.USB_CLASS_COMM) controlInterfaceId = itf.id
             }
-        }
-        val i = inEp ?: error("no bulk IN endpoint")
-        val o = outEp ?: error("no bulk OUT endpoint")
-        val driver = UsbIdTable.driverForOrDefault(device.vendorId, device.productId)
-        val steps = SerialDrivers.setupSteps(
-            driver,
-            baudRate = Dm32Protocol.BAUD_RATE,
-            prolificHxn = UsbIdTable.isProlificHxn(device.productId),
-        )
-        for (step in steps) {
-            val expected = step.payload?.size ?: 0
-            val n = conn.controlTransfer(
-                step.requestType,
-                step.request,
-                step.value,
-                step.index,
-                step.payload,
-                expected,
-                step.timeoutMs,
+            for (i in 0 until device.interfaceCount) {
+                val itf = device.getInterface(i)
+                var foundIn: UsbEndpoint? = null
+                var foundOut: UsbEndpoint? = null
+                for (e in 0 until itf.endpointCount) {
+                    val ep = itf.getEndpoint(e)
+                    if (ep.type != UsbConstants.USB_ENDPOINT_XFER_BULK) continue
+                    if (ep.direction == UsbConstants.USB_DIR_IN) foundIn = ep else foundOut = ep
+                }
+                if (foundIn != null && foundOut != null) {
+                    inEp = foundIn
+                    outEp = foundOut
+                    dataInterfaceId = itf.id
+                    conn.claimInterface(itf, true)
+                    break
+                }
+            }
+            val i = inEp ?: error("no bulk IN endpoint")
+            val o = outEp ?: error("no bulk OUT endpoint")
+            if (controlInterfaceId < 0) controlInterfaceId = dataInterfaceId
+            val driver = UsbIdTable.driverForOrDefault(device.vendorId, device.productId)
+            val steps = SerialDrivers.setupSteps(
+                driver,
+                baudRate = Dm32Protocol.BAUD_RATE,
+                prolificHxn = UsbIdTable.isProlificHxn(device.productId),
+                ftdiHighSpeed = SerialDrivers.isFtdiHighSpeed(device.productId),
+                controlInterface = controlInterfaceId,
             )
-            if (n != expected) error("USB setup failed for $driver: request 0x${Integer.toHexString(step.request)}")
+            for (step in steps) {
+                val expected = step.payload?.size ?: 0
+                val n = conn.controlTransfer(
+                    step.requestType,
+                    step.request,
+                    step.value,
+                    step.index,
+                    step.payload,
+                    expected,
+                    step.timeoutMs,
+                )
+                val ok = if (driver == SerialDriver.CdcAcm) n >= 0 else n == expected
+                if (!ok) error("USB setup failed for $driver: request 0x${Integer.toHexString(step.request)}")
+            }
+            return UsbSerialPort(
+                Bulk(conn, i, o),
+                statusBytesPerPacket = if (driver == SerialDriver.FTDI) 2 else 0,
+            )
+        } catch (t: Throwable) {
+            try {
+                conn.close()
+            } catch (_: Throwable) {
+            }
+            throw t
         }
-        return UsbSerialPort(Bulk(conn, i, o))
     }
 
     private class Bulk(val c: UsbDeviceConnection, val i: UsbEndpoint, val o: UsbEndpoint) : BulkEndpoints {

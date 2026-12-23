@@ -87,23 +87,36 @@ object UsbIdTable {
 /**
  * Pure setup plans for each [SerialDriver], in the order the adapter expects them.
  * The transfers are executed by [AndroidUsb]; control transfers cannot run in a JVM test.
+ *
+ * The control-transfer sequences are derived from usb-serial-for-android
+ * (https://github.com/mik3y/usb-serial-for-android, commit 18be5076eac9609e05fc6f8eb8364c4c97a34695),
+ * MIT License; see THIRD-PARTY-LICENSES.md and LICENSES/usb-serial-for-android-MIT.txt.
  */
 object SerialDrivers {
     const val DEFAULT_BAUD_RATE = 115200
 
-    fun setupSteps(driver: SerialDriver, baudRate: Int = DEFAULT_BAUD_RATE, prolificHxn: Boolean = false): List<SetupTransfer> =
+    fun setupSteps(
+        driver: SerialDriver,
+        baudRate: Int = DEFAULT_BAUD_RATE,
+        prolificHxn: Boolean = false,
+        ftdiHighSpeed: Boolean = false,
+        controlInterface: Int = 0,
+    ): List<SetupTransfer> =
         when (driver) {
-            SerialDriver.CdcAcm -> cdcAcmSteps()
+            SerialDriver.CdcAcm -> cdcAcmSteps(controlInterface)
             SerialDriver.CH340 -> ch340Steps(baudRate)
             SerialDriver.CP21XX -> cp21xxSteps(baudRate)
-            SerialDriver.FTDI -> ftdiSteps(baudRate)
+            SerialDriver.FTDI -> ftdiSteps(baudRate, ftdiHighSpeed)
             SerialDriver.PROLIFIC -> prolificSteps(baudRate, prolificHxn)
         }
 
-    private fun cdcAcmSteps(): List<SetupTransfer> {
+    /** True for FTDI H-series devices that encode the baud index in the high byte. */
+    fun isFtdiHighSpeed(productId: Int): Boolean = productId == 0x6010 || productId == 0x6011 || productId == 0x6014
+
+    private fun cdcAcmSteps(controlInterface: Int = 0): List<SetupTransfer> {
         // SET_LINE_CODING: 115200 baud, 1 stop bit, no parity, 8 data bits.
         val coding = byteArrayOf(0x00, 0xC2.toByte(), 0x01, 0x00, 0, 0, 8)
-        return listOf(SetupTransfer(0x21, 0x20, 0, 0, coding, 1000))
+        return listOf(SetupTransfer(0x21, 0x20, 0, controlInterface, coding, 1000))
     }
 
     private const val CH340_OUT = 0x40
@@ -184,8 +197,8 @@ object SerialDrivers {
     private const val FTDI_OUT = 0x40
     private const val FTDI_TIMEOUT = 5000
 
-    private fun ftdiSteps(baudRate: Int): List<SetupTransfer> {
-        val (value, index) = ftdiBaudValues(baudRate)
+    private fun ftdiSteps(baudRate: Int, highSpeed: Boolean = false): List<SetupTransfer> {
+        val (value, index) = ftdiBaudValues(baudRate, highSpeed)
         return listOf(
             SetupTransfer(FTDI_OUT, 0x00, 0x0000, 1, null, FTDI_TIMEOUT), // reset
             SetupTransfer(FTDI_OUT, 0x01, 0x0300, 1, null, FTDI_TIMEOUT), // DTR/RTS low
@@ -195,7 +208,7 @@ object SerialDrivers {
         )
     }
 
-    private fun ftdiBaudValues(baudRate: Int): Pair<Int, Int> {
+    private fun ftdiBaudValues(baudRate: Int, highSpeed: Boolean = false): Pair<Int, Int> {
         if (baudRate <= 0) throw IllegalArgumentException("Invalid baud rate: $baudRate")
         if (baudRate > 3500000) throw UnsupportedOperationException("Baud rate too high")
         val divisor: Int
@@ -235,6 +248,7 @@ object SerialDrivers {
                 index = index or 1
             }
         }
+        if (highSpeed) index = (index shl 8) or 1
         return value to index
     }
 

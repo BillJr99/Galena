@@ -8,10 +8,11 @@ interface BulkEndpoints {
     fun bulkOut(data: ByteArray, offset: Int, length: Int, timeoutMs: Int): Int
 }
 
-/** [SerialPort] over bulk endpoints (CDC-ACM style adapters). */
+/** [SerialPort] over bulk endpoints. */
 class UsbSerialPort(
     private val ep: BulkEndpoints,
     private val clock: () -> Long = System::currentTimeMillis,
+    private val statusBytesPerPacket: Int = 0,
 ) : SerialPort {
     private val buf = ByteArray(4096)
     private var pending = ByteArray(0)
@@ -32,14 +33,30 @@ class UsbSerialPort(
             if (left <= 0) break
             val n = ep.bulkIn(buf, minOf(left, 200L).toInt())
             if (n < 0) break
-            if (n > 0) pending += buf.copyOfRange(0, n)
+            if (n == 0) continue
+            appendPacket(n)
         }
         val take = minOf(count, pending.size)
         return pending.copyOfRange(0, take).also { pending = pending.copyOfRange(take, pending.size) }
     }
 
+    private fun appendPacket(n: Int) {
+        if (statusBytesPerPacket <= 0) {
+            pending += buf.copyOfRange(0, n)
+            return
+        }
+        if (n <= statusBytesPerPacket) return
+        pending += buf.copyOfRange(statusBytesPerPacket, n)
+    }
+
     override fun drop() {
         pending = ByteArray(0)
-        while (ep.bulkIn(buf, 20) > 0) { /* discard */ }
+        val end = clock() + 200
+        while (clock() < end) {
+            val n = ep.bulkIn(buf, 20)
+            if (n < 0) break
+            if (n == 0) continue
+            // discard status-only or data packets
+        }
     }
 }
