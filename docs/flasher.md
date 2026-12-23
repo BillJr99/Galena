@@ -25,7 +25,7 @@ Keep a copy of the stock firmware for your radio and hardware revision. The Andr
 
 Before backup, the app checks free space in private storage for the radio data, a working copy and a package allowance. It writes the data, size, timestamp and SHA-256 digest to one temporary file, syncs it, reads it back and checks it before replacing `dm32-backup.v1`. An interrupted write leaves the previous file available. Keep the app installed to retain its private files.
 
-Restore checks that file again and uses the verified bytes. If no new file exists, the app can still read a full-length legacy `dm32-backup.bin`. Legacy files have no recorded digest. A damaged new file blocks restore. Confirm the radio before each restore. The existing calibration and page protections still apply.
+Restore checks that file again and uses the verified bytes. A saved backup is bound to the radio it was read from (its USB device id); restoring it to a different radio is refused. If no new file exists, the app can still read a full-length legacy `dm32-backup.bin`. Legacy files have no recorded digest. A damaged new file blocks restore. Confirm the radio before each restore. The existing calibration and page protections still apply.
 
 In Step 4, run the local diagnostics. Use the simulated free byte field to check low storage. Mark P01 through P05 by hand. Use a spare radio for interruption and stock recovery. Share the report explicitly. Unrun checks stay unrun.
 
