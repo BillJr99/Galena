@@ -105,3 +105,27 @@ Unverified on hardware. Receive only: no step here keys a transmitter.
    first voice frame to play, not the second superframe. WaveX 1.7 has an open report about D-STAR audio quality
    (#248): compare what you hear against the current image on the same call and note any difference.
 5. Noise alone on each mode: expect no callsign, no voice and no call started.
+
+## APRS highway map
+
+These checks are pending. Use a receive-only bench setup with simulated
+GPS fixes and APRS station data. Keep beacons off. Do not transmit.
+
+1. Compare otherwise identical builds with and without the highway layer.
+   After a cold start, record the untouched stack bytes in Radio check.
+   Use the same station list, screen theme and positions on both runs.
+2. Set a fix at 39.955 N, 75.165 W. Open the APRS list and press **0**.
+   Check automatic range with no distant stations, then select 1 km.
+   Verify that roads stay inside the circle, that station symbols and calls
+   remain readable and that the selected station, key help and OpenStreetMap
+   credit fit on separate lines. Use **P1** and **P2**, then **0** to return.
+3. Repeat at 39.955 N, 75.150 W. Record video of 30 changes between 1 km
+   and 2 km. Count frames from each key press to the completed redraw.
+   Record the frame rate, median and worst delay in both builds. Check
+   for missed keys or audio interruptions.
+4. Repeat with a full station list for five minutes. Check Radio check
+   again and record the lowest untouched stack count and any stack warning
+   or restart. Compare the two runs before accepting the release.
+5. Check Group radar, a missing fix without a saved position, a distant fix
+   and positions near each coverage edge. These views should show no roads
+   or road credit. Verify the station controls still work.
