@@ -21,6 +21,7 @@ static const int8_t fs[24] = { 3,3,3,3,3,-3,3,3,-3,-3,3,3,-3,-3,-3,-3,3,-3,3,-3,
 #define NVF 27			// three LDUs
 static int16_t vf[NVF][8];
 static uint8_t vf_e0[NVF], vf_et[NVF];	// 1.4: the errors corrected in u0, and in the whole code word
+static uint8_t vf_enc[NVF];		// 1.7 (#178): the frame came in an encrypted call (decided as it came in)
 conceal_t p25_conceal;
 uint32_t p25_vf_drop, p25_dec_us;	// 1.1.2 diag: frames dropped (decoder behind), slowest decode in us		// IMBE parameter vectors waiting for the decoder
 static volatile uint32_t vf_head, vf_tail;
@@ -154,7 +155,7 @@ static void codeword(const uint8_t *cw, const uint8_t *rel)
 	if (e0 >= 2 || et >= 10) p25.bad++;
 	if (vf_head - vf_tail >= NVF) { p25_vf_drop++; return; }	// diag: the decoder fell behind
 	memcpy(vf[vf_head % NVF], t, sizeof t);
-	vf_e0[vf_head % NVF] = (uint8_t)e0; vf_et[vf_head % NVF] = (uint8_t)et;
+	vf_e0[vf_head % NVF] = (uint8_t)e0; vf_et[vf_head % NVF] = (uint8_t)et; vf_enc[vf_head % NVF] = (uint8_t)p25_encrypted();
 	WX_SYNC(); vf_head++;
 	p25.voice++;
 }
@@ -164,6 +165,9 @@ static void codeword(const uint8_t *cw, const uint8_t *rel)
 // (LDU1) or RS (24,16,9) (LDU2) over GF(64). Only clean blocks are taken: the RS syndromes must all be zero (data bits
 // as received, Hamming not used), so a noisy LC shows nothing rather than a wrong talkgroup.
 static uint16_t lc_pos[240];
+#if defined(P25_AIRTEST)
+const uint16_t *p25_test_lc_pos(void) { return lc_pos; }
+#endif
 // (EA7JRS: the frame's bits, the header's and lc_init's marks in the shared digital voice RAM, dvmem.h: scratch, each
 // call fills what it reads)
 #include "dvmem.h"
@@ -209,6 +213,10 @@ static void link_data(const uint8_t *bits, int ldu1)
 	for (int j = 0; j < nd && k < 12; j++) { acc = acc << 6 | w[j]; nb += 6; while (nb >= 8 && k < 12) { d[k++] = (uint8_t)(acc >> (nb - 8)); nb -= 8; } }
 	if (ldu1) {
 		uint8_t lcf = d[0];
+		// 1.7 (#178): the service options' "protected" bit (0x40) says the call is encrypted from its first LDU1,
+		// before the LDU2 with the algorithm: its voice was played as loud noise until then. Only the two standard
+		// voice formats (MFID 0 or 1) count
+		if ((lcf == 0x00 || lcf == 0x03) && d[1] <= 1) p25.prot = (d[2] & 0x40) != 0;
 		if (lcf == 0x00) {			// group voice: LCF, MFID, options, reserved, talkgroup (16), source (24)
 			p25.tg = (uint16_t)(d[4] << 8 | d[5]); p25.src = (uint32_t)d[6] << 16 | d[7] << 8 | d[8]; p25.group = 1;
 		} else if (lcf == 0x03) {		// unit to unit: LCF, MFID, options, target (24), source (24)
@@ -250,7 +258,9 @@ static void frame_(const int8_t *s, int n)
 	p25.nac = nac;
 	p25.duid = duid;
 	if (p25.duid != 0x5 && p25.duid != 0xA) {	// a header, a terminator, signalling: the head step handled it
-		if (p25.duid == 0x3 || p25.duid == 0xF) p25.active = 0;
+		// (1.7, GitHub #178: at a call's end its encryption is forgotten, so the next call, clear, plays from its
+		// first frame; the frames still queued keep their own mark, vf_enc)
+		if (p25.duid == 0x3 || p25.duid == 0xF) { p25.active = 0; p25.prot = 0; p25.alg = 0x80; }
 		return;
 	}
 	p25.ldus++; p25.active = 1;
@@ -393,8 +403,9 @@ static int head(const int8_t *sy, int n)
 }
 
 static const fsk4_cfg_t cfg = { 5, fs, 24, 864, frame, head, 360, 0, 1, 0 };	// (EA7JRS: integrate and dump)
+int p25_encrypted(void) { return p25.prot || (p25.es_ok && p25.alg != 0x80); }
 void p25_start(void) { memset(&p25, 0, sizeof p25); fec_init(); p25.alg = 0x80; ham_votes = 0; lc_init(); vf_head = vf_tail = 0; conceal_reset(&p25_conceal); imbe_init(); fsk4_start(&cfg); }
-void p25_rx_reset(void) { fsk4_start(&cfg); p25.active = 0; p25.alg = 0x80; vf_tail = vf_head; conceal_reset(&p25_conceal); }	// (the last call's encryption forgotten)	// a new frequency
+void p25_rx_reset(void) { fsk4_start(&cfg); p25.active = 0; p25.alg = 0x80; p25.prot = 0; vf_tail = vf_head; conceal_reset(&p25_conceal); }	// (the last call's encryption forgotten)	// a new frequency
 // EA7JRS: where the P25 time goes (84 MHz ticks, for Radio check): the demodulator, the frames' codes, the vocoder
 uint32_t p25_t_dem, p25_t_fec, p25_t_voc;
 void p25_samples(const int16_t *x, int n)
@@ -414,7 +425,7 @@ void p25_poll(void)
 		int16_t *f = vf[vf_tail % NVF];
 		int what = conceal_imbe(&p25_conceal, f, vf_e0[vf_tail % NVF], vf_et[vf_tail % NVF]);
 		// 1.5 (Discord): an encrypted call (no P25 keys here) is silence, not the noise its frames decode to
-		if (what == CONCEAL_MUTE || (p25.es_ok && p25.alg != 0x80)) memset(pcm, 0, sizeof pcm); else imbe_decode(f, pcm);
+		if (what == CONCEAL_MUTE || vf_enc[vf_tail % NVF]) memset(pcm, 0, sizeof pcm); else imbe_decode(f, pcm);
 		{ uint32_t dt = board_ticks() - t0, us = dt / 84u; if (us > p25_dec_us) p25_dec_us = us; p25_t_voc += dt; }
 		voice_out(pcm);
 		WX_SYNC(); vf_tail++;
