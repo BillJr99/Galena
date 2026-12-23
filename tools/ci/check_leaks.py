@@ -46,10 +46,23 @@ LOCAL_ONLY = re.compile(
     re.IGNORECASE)
 
 
+# A renamed voice source file: it includes the voice headers by their path
+VOICE_INCLUDE = re.compile(rb'^\s*#\s*include\s+"[^"]*mbe/(?:golay|mbe2400\w*)\.h"', re.MULTILINE)
+
+
 def tracked_local_files(root: str) -> list[str]:
     """Files in the index (committed or staged) that must stay on the owner's computer."""
     names = subprocess.run(["git", "ls-files", "-z"], cwd=root, capture_output=True, text=True, check=True).stdout
-    return [f"{n}: local signing, voice or install file is tracked or staged" for n in names.split("\0") if LOCAL_ONLY.search(n)]
+    errors = []
+    for n in names.split("\0"):
+        path = os.path.join(root, n)
+        if LOCAL_ONLY.search(n):
+            errors.append(f"{n}: local signing, voice or install file is tracked or staged")
+        elif n.endswith((".c", ".h")) and os.path.isfile(path):
+            with open(path, "rb") as f:
+                if VOICE_INCLUDE.search(f.read()):
+                    errors.append(f"{n}: includes the voice source by path, so it belongs in local-voice")
+    return errors
 
 
 def scan_file(path: str, patterns=PATTERNS) -> list[str]:

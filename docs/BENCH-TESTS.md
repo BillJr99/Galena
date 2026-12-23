@@ -76,3 +76,19 @@ Use a receive-only bench setup with a synthetic P25 control signal. Leave PTT al
 2. Supply system and site information and a voice grant. Check the displayed identifiers and counts. The receiver should remain on the original frequency.
 3. Remove the signal for six seconds with a second system in the list. Check that the display reports loss and that the receiver stays put. Restore the signal and check that the counters advance again.
 4. Press 6 to exit, then 0 to follow calls. Check that the receiver waits for a new grant before changing frequency.
+
+## galena-digital-rx-17: WaveX 1.7 receive (M17, NXDN, D-STAR)
+
+Unverified on hardware. Receive only: no step here keys a transmitter.
+
+1. Receive one real call per mode on each RF section (A and B): M17, NXDN 4800, NXDN 9600 and D-STAR. Expect the
+   callsigns (D-STAR and M17 from the first frame, not a superframe later) and the voice to start from the first
+   voice frame of the call, and no worse intelligibility than the image before this change at the same signal level.
+2. M17: a call that starts while you are already listening on the channel. Expect the source and destination callsigns
+   as soon as the LSF frame arrives, and the first voice frame to play.
+3. NXDN 9600: a weak call at the edge of intelligibility. Expect more of the call to decode than before (the 9600
+   root-raised-cosine filter and the soft-decision Viterbi), and no new noise or buzz.
+4. D-STAR: a call that starts while you are listening. Expect the radio header (the calling station) at once and the
+   first voice frame to play, not the second superframe. WaveX 1.7 has an open report about D-STAR audio quality
+   (#248): compare what you hear against the current image on the same call and note any difference.
+5. Noise alone on each mode: expect no callsign, no voice and no call started.
