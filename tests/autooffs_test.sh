@@ -5,8 +5,8 @@
 # the band plan of its region. "offs" prints the Offset row as its index: 0 Off, 1 +600k, 2 -600k, 3 +5M, 6 -7.6M,
 # 4 -5M, 7 +1.6M. Up / Down on the VFO: ARS follows. SIM_POKE: v4 the Offset row, x198 ARS (the automatic repeater shift), x156 the Region row (0 Auto, 1-3).
 sim=${SIM:-build/sim}; fails=0
-run() { SIM_FLASH=/nonexistent SIM_POKE="v0=0,x198=1,x156=$1" $sim "vfo:145000000 $2 # t:300 offs" /tmp/autooffs_test.rgb565 | tr -d '\n'; }
-raw() { SIM_FLASH=/nonexistent SIM_POKE="v0=0,x198=1,$1" $sim "$2" /tmp/autooffs_test.rgb565 | tr -d '\n'; }
+run() { SIM_FLASH=/nonexistent SIM_POKE="v0=0,x198=1,x156=$1" $sim "vfo:145000000 $2 # t:300 offs" build/autooffs_test.rgb565 | tr -d '\n'; }
+raw() { SIM_FLASH=/nonexistent SIM_POKE="v0=0,x198=1,$1" $sim "$2" build/autooffs_test.rgb565 | tr -d '\n'; }
 check() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: got $2, want $3"; fails=$((fails+1)); fi; }
 check "Region 1, 145.650: -600 kHz"           "$(run 1 '1 4 5 6 5 0')"   "2|"
 check "Region 1, 145.7875: -600 kHz"          "$(run 1 '1 4 5 7 8 7 5')" "2|"

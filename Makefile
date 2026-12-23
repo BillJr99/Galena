@@ -200,6 +200,9 @@ endif
 	./build/dpmr_test
 	gcc -O2 -w -DP25_AIRTEST -Isrc -o build/p25_air_test tests/p25_air_test.c src/p25.c src/fsk4.c src/p25fec.c src/conceal.c src/mini.c -lm
 	./build/p25_air_test -c
+	gcc -O2 -Wall -Wextra -Isrc -o build/sim_range_test tests/sim_range_test.c sim/sim_hw.c
+	./build/sim_range_test
+	sh tests/sim_gps_test.sh
 	python3 tests/asan_ui.py quick
 
 wasm: | build

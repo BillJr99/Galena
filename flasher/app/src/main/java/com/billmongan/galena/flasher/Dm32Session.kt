@@ -7,6 +7,8 @@ interface SerialPort {
     fun read(count: Int, timeoutMs: Long): ByteArray
     /** Discards anything received but not yet read. */
     fun drop()
+    /** Releases the port. The default does nothing; the Android adapter closes its connection. */
+    fun close() {}
 }
 
 /**
