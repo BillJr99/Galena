@@ -129,6 +129,13 @@ static uint32_t cur_hz;
 static int cur_am, cur_wide, open_now, forced_mute;
 static uint16_t cur_tone;
 static uint8_t sq_over;	// polls the noise has been over the threshold while open (the squelch tail)
+static int16_t sq_pk;		// 1.7: the level while open, its peak falling 3 dB a poll (the squelch tail: a carrier that went)
+// 1.7 (Discord: popping while scanning DMR; GitHub #168: dual watch played a DMR side B as FM): the scan and dual
+// watch look at a digital channel on plain FM, for its carrier. The squelch still opens there, but the speaker stays
+// off. Every tune ends the look
+static uint8_t peek_mute;
+static void speaker(int on);
+void rf_peek_mute(int on) { peek_mute = (uint8_t)(on != 0); if (peek_mute && open_now) speaker(0); }
 static int settle;		// readings to skip after a tune: the noise reading needs ~40 ms
 static int am_i = AM_TOP, am_hold;
 static uint16_t am_prev, saved_4a = 0xFFFF;
@@ -391,6 +398,7 @@ int rf_atten_on(void) { return atten; }
 void rf_tune_tone(uint32_t hz, int wide, uint16_t ctcss_x10, uint16_t dcs)
 {
 	int am = rf_is_am(hz) || want_am;
+	peek_mute = 0;
 	if (open_now) { speaker(0); open_now = 0; }
 	pa_safe();
 	pin_out(PIN_UHF_LNA, !atten && hz >= UHF_FROM);
@@ -499,8 +507,23 @@ void rf_poll(int sq)		// sq < 0: Monitor: open, whatever tone or code the channe
 	}
 	else if (want || !open_now) sq_over = 0;
 	else if (++sq_over < 12) want = 1;			// 12 polls of 20 ms: about a quarter of a second of tail
+	// 1.7 (GitHub #125, Discord: the squelch tail): the hold above is for a weak or fading station; a carrier that
+	// was well over the empty channel's level and is now down at it, with the noise saying nothing is there, has
+	// gone: the speaker shuts at once instead of playing a quarter of a second of noise. A weak station (never 12 dB
+	// over) keeps the hold; Monitor (sq 0), AM and SSB are left as they were
+	// (the peak falls 3 dB a poll, so a level that takes a few polls to sink still counts as the carrier that went)
+	// 1.7 test2 (the owner's black radio): a strong carrier (24 dB or more over the floor) whose level has
+	// fallen 20 dB or more under its peak to within 16 dB of the floor, with the noise reading well into the empty
+	// channel's, has gone too: there the level sank slowly after a close transmitter let go, so "at the floor" came only
+	// as the quarter second ran out. A strong station's multipath (a noisy reading, its level still high) keeps it open
+	int q0 = quiet_db[qs];
+	if (sq && open_now && !cur_am && !cur_ssb && q0 && noise >= thr &&
+	    ((sq_pk >= q0 + 12 && dbm <= q0 + 4) || (sq_pk >= q0 + 24 && dbm <= sq_pk - 20 && dbm <= q0 + 16 && noise >= thr + 6))) {
+		want = 0; sq_over = 12; rf.ste_n++;
+	}
+	sq_pk = (int16_t)(open_now && dbm < sq_pk - 3 ? sq_pk - 3 : dbm);
 	int open = want && (tone_ok || monitor) && !forced_mute;
-	if (open != open_now) { open_now = open; speaker(open); }
+	if (open != open_now) { open_now = open; speaker(open && !peek_mute); }
 	rf.open = (uint8_t)open;
 	rf.carrier = (uint8_t)(want != 0);
 	if (sub_c >= 0) {			// for Tools > Radio check: what the chip says about the tone or code
@@ -729,6 +752,7 @@ static uint16_t dmr_drive;
 
 void rf_dmr(int on, uint32_t rx_hz)	// DMR receive on rx_hz (on), or back to FM (the caller retunes)
 {
+	peek_mute = 0;
 	if (open_now) { speaker(0); open_now = 0; rf.open = 0; }
 	pa_safe();
 	if (on) {

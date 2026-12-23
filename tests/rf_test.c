@@ -78,6 +78,8 @@ static void quiet(void) { regs[0x65] = 55; regs[0x67] = 96; }		// no signal: noi
 static void carrier(void) { regs[0x65] = 8; regs[0x67] = 200; }	// a strong carrier
 static void flags(uint16_t f) { regs[0x0C] = (uint16_t)(0x0200 | f); }	// the lock bit stays
 static void polls(int n) { for (int i = 0; i < n; i++) rf_poll(3); }
+// 1.7 (#125): settle this slot quiet floor before a carrier, as a real tune does
+static void floor_settled(void) { rf_tune_tone(146550000, 1, 0, 0); quiet(); polls(30); }
 static char tm[160];
 static const char *T(const char *s) { return snprintf(tm, sizeof tm, "A: %s", s), tm; }
 
@@ -191,14 +193,16 @@ int main(void)
 			}
 			snprintf(d, sizeof d, "squelch %d: open before %d, dropped in a spike %d", q, !cut, dropped);
 			check(N("FM voice: an isolated noise reading never closes the audio (every squelch level)"), !cut && !dropped && rf.open, d);
-			quiet(); rf_poll(q);			// the signal is gone: noise up and the level down
-			int one = rf.open; rf_poll(q);
-			int two = rf.open;
-			snprintf(d, sizeof d, "squelch %d: open after 1 reading %d, after 2 %d", q, one, two);
-			check(N("FM voice: two noise readings in a row do not close it yet"), one && two, d);
-			int n = 2; while (rf.open && n < 40) { rf_poll(q); n++; }
+			quiet(); rf_poll(q);			// the signal is gone: noise up and the level back at the floor
+			int one = rf.open;
+			snprintf(d, sizeof d, "squelch %d: open after 1 reading %d", q, one);
+			// WaveX 1.7 (#125) replaces the old hold: a carrier that was well over the floor and is now back at it
+			// shuts the speaker at once, so the end of a strong signal makes no quarter second of noise. A weak
+			// station keeps the hold (the 1.7 cases below).
+			check(N("FM voice: a strong signal back at the floor closes the audio at once (1.7 #125, was: held)"), !one, d);
+			int n = 1; while (rf.open && n < 40) { rf_poll(q); n++; }
 			snprintf(d, sizeof d, "squelch %d: closed after %d readings", q, n);
-			check(N("FM voice: the end of the signal closes the audio after a few readings"), !rf.open && n <= 14, d);
+			check(N("FM voice: the end of the signal closes the audio"), !rf.open && n <= 14, d);
 			carrier();
 		}
 		quiet(); polls(40);
@@ -302,38 +306,29 @@ int main(void)
 		check("nothing outside the ham bands transmits in the standard install (MURS, marine, 151 MHz)", !tx_policy_ok(151820000u, 0) && !tx_policy_ok(156800000u, 0) && !tx_policy_ok(151000000u, 0), "");
 	}
 		// ---- WaveX 1.7: the squelch tail (#125) and a digital channel's look (#168)
-		// Red first: rf.ste_n and rf_peek_mute do not exist yet.
-		quiet(); polls(1);
-		check(T("1.7: a strong carrier gone: shut at the next look (no tail of noise)"), !rf.open && rf.ste_n >= 1, "");
-		polls(40);
-		regs[0x65] = 30; regs[0x67] = 98; polls(3);		// a weak station: noise 30, the level 1 dB over the floor
-		int w1 = rf.open; regs[0x65] = 55; regs[0x67] = 96; polls(1);
-		int w2 = rf.open; polls(12);
+		// The floor is settled first, as a real tune does: quiet_db[slot] is this slot's own quiet reading.
+		floor_settled(); carrier(); polls(3); quiet(); polls(1);
+		check(T("1.7: a strong carrier gone, the level back at the floor: shut at the next look (no tail of noise)"), !rf.open && rf.ste_n >= 1, "");
+		floor_settled(); regs[0x65] = 30; regs[0x67] = 98; polls(3);	// a weak station: noise 30, the level 1 dB over the floor
+		int w1 = rf.open; quiet(); polls(1); int w2 = rf.open; polls(12);
 		check(T("1.7: a weak station fading out keeps the hold, then shuts"), w1 && w2 && !rf.open, "");
-		carrier(); for (int i = 0; i < 3; i++) rf_poll(-1);
-		quiet(); rf_poll(-1);
-		check(T("1.7: Monitor: open on the empty channel after a carrier"), rf.open, "");
-		polls(40);
-		carrier(); polls(3); regs[0x65] = 55; regs[0x67] = 150; polls(1);
-		int s1 = rf.open; regs[0x67] = 120; polls(1);
-		check(T("1.7: a level that sinks over a few looks: held while well over the floor, shut within 16 dB of it"), s1 && !rf.open, "");
-		polls(40);
-		carrier(); polls(3); regs[0x65] = 55; regs[0x67] = 112; polls(1);
-		check(T("1.7 test2: a strong carrier gone, the level held 8 dB over the floor: shut at the next look"), !rf.open, "");
-		polls(40);
-		regs[0x65] = 20; regs[0x67] = 128; polls(3); regs[0x65] = 55; regs[0x67] = 112; polls(1);
+		floor_settled(); carrier(); polls(3); regs[0x65] = 55; regs[0x67] = 112; polls(1);
+		check(T("1.7 test2: a strong carrier gone, the level held 8 dB over the floor: shut at the next look"), !rf.open && rf.ste_n >= 1, "");
+		floor_settled(); regs[0x65] = 20; regs[0x67] = 128; polls(3); regs[0x65] = 55; regs[0x67] = 112; polls(1);
 		int m1 = rf.open; polls(12);
 		check(T("1.7 test2: a station 16 dB over the floor fading out keeps the hold, then shuts"), m1 && !rf.open, "");
-		polls(40);
-		carrier(); polls(3); regs[0x65] = 40; regs[0x67] = 112; polls(1);
-		check(T("1.7 test2: a reading just over the threshold after a strong carrier: held"), rf.open, "");
-		quiet(); polls(40);
+		floor_settled(); carrier(); polls(3); regs[0x65] = 40; regs[0x67] = 112; polls(1);
+		check(T("1.7 test2: a level still above the floor with a noisy reading: held"), rf.open, "");
+		floor_settled(); carrier(); polls(3); quiet(); polls(1);
+		check(T("1.7: a second look after the carrier: still shut"), !rf.open, "");
+		floor_settled(); carrier(); for (int i = 0; i < 3; i++) rf_poll(-1); quiet(); rf_poll(-1);
+		check(T("1.7: Monitor: a look at the empty channel after a carrier is open (no tail hold)"), rf.open, "");
+		floor_settled();
 		rf_tune(146550000, 1, 0); rf_peek_mute(1); carrier(); polls(3);
 		int pk = rf.open && !pins[PIN_AMP & 127];
 		rf_tune(146550000, 1, 0); polls(3);
 		check(T("1.7: a scan's look at a digital channel: squelch open, amplifier off; after a tune, on"), pk && rf.open && pins[PIN_AMP & 127], "");
-		quiet(); polls(40);
-		carrier(); polls(3); regs[0x65] = 50; regs[0x67] = 150; polls(1);
+		floor_settled(); carrier(); polls(3); regs[0x65] = 50; regs[0x67] = 150; polls(1);
 		check(T("1.7: a carrier still well over the floor with a noisy reading: held open"), rf.open, "");
 	printf(fails ? "FAILED: %d\n" : "all %d checks passed\n", fails ? fails : oks);
 	return fails != 0;
