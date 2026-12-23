@@ -113,6 +113,14 @@ object SerialDrivers {
     /** True for FTDI H-series devices that encode the baud index in the high byte. */
     fun isFtdiHighSpeed(productId: Int): Boolean = productId == 0x6010 || productId == 0x6011 || productId == 0x6014
 
+    /**
+     * True when a control transfer result is acceptable. CDC ignores the result: a refused
+     * SET_LINE_CODING (-1) still opens at the requested rate. Every other driver must get
+     * the expected number of bytes back.
+     */
+    fun setupResultOk(driver: SerialDriver, result: Int, expected: Int): Boolean =
+        driver == SerialDriver.CdcAcm || result == expected
+
     private fun cdcAcmSteps(controlInterface: Int = 0): List<SetupTransfer> {
         // SET_LINE_CODING: 115200 baud, 1 stop bit, no parity, 8 data bits.
         val coding = byteArrayOf(0x00, 0xC2.toByte(), 0x01, 0x00, 0, 0, 8)

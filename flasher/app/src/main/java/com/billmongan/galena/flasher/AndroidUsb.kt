@@ -4,6 +4,7 @@ import android.hardware.usb.UsbConstants
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbDeviceConnection
 import android.hardware.usb.UsbEndpoint
+import android.hardware.usb.UsbInterface
 import android.hardware.usb.UsbManager
 
 /** Opens a USB serial adapter at 115200 8N1, configuring the chip family the adapter uses. */
@@ -15,9 +16,13 @@ object AndroidUsb {
             var outEp: UsbEndpoint? = null
             var dataInterfaceId = 0
             var controlInterfaceId = -1
+            var controlInterface: UsbInterface? = null
             for (i in 0 until device.interfaceCount) {
                 val itf = device.getInterface(i)
-                if (itf.interfaceClass == UsbConstants.USB_CLASS_COMM) controlInterfaceId = itf.id
+                if (itf.interfaceClass == UsbConstants.USB_CLASS_COMM) {
+                    controlInterfaceId = itf.id
+                    controlInterface = itf
+                }
             }
             for (i in 0 until device.interfaceCount) {
                 val itf = device.getInterface(i)
@@ -35,6 +40,11 @@ object AndroidUsb {
                     conn.claimInterface(itf, true)
                     break
                 }
+            }
+            // The CDC line coding goes to the control interface; claim it too, or a kernel
+            // driver holding it can make the request fail.
+            if (controlInterface != null && controlInterface.id != dataInterfaceId) {
+                conn.claimInterface(controlInterface, true)
             }
             val i = inEp ?: error("no bulk IN endpoint")
             val o = outEp ?: error("no bulk OUT endpoint")
@@ -58,12 +68,14 @@ object AndroidUsb {
                     expected,
                     step.timeoutMs,
                 )
-                val ok = if (driver == SerialDriver.CdcAcm) n >= 0 else n == expected
-                if (!ok) error("USB setup failed for $driver: request 0x${Integer.toHexString(step.request)}")
+                if (!SerialDrivers.setupResultOk(driver, n, expected)) {
+                    error("USB setup failed for $driver: request 0x${Integer.toHexString(step.request)}")
+                }
             }
             return UsbSerialPort(
                 Bulk(conn, i, o),
                 statusBytesPerPacket = if (driver == SerialDriver.FTDI) 2 else 0,
+                maxPacketSize = i.maxPacketSize,
             )
         } catch (t: Throwable) {
             try {

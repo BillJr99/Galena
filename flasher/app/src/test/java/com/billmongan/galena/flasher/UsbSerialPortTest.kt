@@ -6,10 +6,15 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class UsbSerialPortTest {
-    private class FakeEp(val inChunks: MutableList<ByteArray>, val failOut: Boolean = false) : BulkEndpoints {
+    private class FakeEp(
+        val inChunks: MutableList<ByteArray>,
+        val failOut: Boolean = false,
+        var failIns: Int = 0,
+    ) : BulkEndpoints {
         val out = java.io.ByteArrayOutputStream()
         var now = 0L
         override fun bulkIn(buffer: ByteArray, timeoutMs: Int): Int {
+            if (failIns > 0) { failIns--; now += timeoutMs; return -1 }
             if (inChunks.isEmpty()) { now += timeoutMs; return 0 }
             val c = inChunks.removeAt(0); c.copyInto(buffer); return c.size
         }
@@ -67,5 +72,57 @@ class UsbSerialPortTest {
         val ep = FakeEp(mutableListOf(byteArrayOf(1), byteArrayOf(1, 96, 0x7A.toByte())))
         val port = UsbSerialPort(ep, clock = { ep.now }, statusBytesPerPacket = 2)
         assertArrayEquals(byteArrayOf(0x7A), port.read(1, 1000))
+    }
+
+    private fun packet(packetSize: Int, statusOnly: Boolean, tag: Int): ByteArray {
+        val p = ByteArray(if (statusOnly) 2 else packetSize)
+        p[0] = 1; p[1] = 96
+        if (!statusOnly) for (i in 2 until packetSize) p[i] = (tag + i).toByte()
+        return p
+    }
+
+    private fun expectedData(packetSize: Int, packets: Int, tag: Int): ByteArray {
+        val out = ByteArray((packetSize - 2) * packets)
+        var k = 0
+        for (p in 0 until packets) for (i in 2 until packetSize) out[k++] = (tag + p * packetSize + i).toByte()
+        return out
+    }
+
+    @Test fun ftdiStripsStatusAtEvery64BytePacketInOneBulkIn() {
+        val chunk = packet(64, false, 0x10) + packet(64, false, 0x50)
+        val ep = FakeEp(mutableListOf(chunk))
+        val port = UsbSerialPort(ep, clock = { ep.now }, statusBytesPerPacket = 2, maxPacketSize = 64)
+        assertArrayEquals(expectedData(64, 2, 0x10), port.read(124, 1000))
+    }
+
+    @Test fun ftdiStripsStatusOnFullPacketPlusShortLastPacket() {
+        val short = ByteArray(40); short[0] = 1; short[1] = 96
+        for (i in 2 until 40) short[i] = (0x80 + i).toByte()
+        val chunk = packet(64, false, 0x10) + short
+        val ep = FakeEp(mutableListOf(chunk))
+        val port = UsbSerialPort(ep, clock = { ep.now }, statusBytesPerPacket = 2, maxPacketSize = 64)
+        val expected = expectedData(64, 1, 0x10) + short.copyOfRange(2, 40)
+        assertArrayEquals(expected, port.read(expected.size, 1000))
+    }
+
+    @Test fun ftdiFullPacketPlusStatusOnlyPacketKeepsFullPacketData() {
+        val chunk = packet(64, false, 0x10) + packet(64, true, 0)
+        val ep = FakeEp(mutableListOf(chunk))
+        val port = UsbSerialPort(ep, clock = { ep.now }, statusBytesPerPacket = 2, maxPacketSize = 64)
+        assertArrayEquals(expectedData(64, 1, 0x10), port.read(62, 1000))
+    }
+
+    @Test fun ftdiStripsStatusAtEvery512BytePacketInOneBulkIn() {
+        val chunk = packet(512, false, 0x10) + packet(512, false, 0x210)
+        val ep = FakeEp(mutableListOf(chunk))
+        val port = UsbSerialPort(ep, clock = { ep.now }, statusBytesPerPacket = 2, maxPacketSize = 512)
+        assertArrayEquals(expectedData(512, 2, 0x10), port.read(1020, 1000))
+    }
+
+    @Test fun readContinuesAfterNegativeBulkInUntilDeadline() {
+        // Android bulkTransfer returns -1 on a timeout as well as on an error.
+        val ep = FakeEp(mutableListOf(byteArrayOf(7)), failIns = 1)
+        val port = UsbSerialPort(ep, clock = { ep.now })
+        assertArrayEquals(byteArrayOf(7), port.read(1, 1000))
     }
 }
