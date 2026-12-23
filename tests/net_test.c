@@ -24,8 +24,9 @@ static uint16_t fcs16(uint16_t f, uint8_t c) { f ^= c; for (int i = 0; i < 8; i+
 void net_out(const uint8_t *p, int n)
 {
 	for (int i = 0; i < n; i++) { uint8_t c = p[i];
-		if (c == 0x7E) { if (cn) { uint16_t f = 0xFFFF; for (int j = 0; j < cn; j++) f = fcs16(f, cur[j]); if (f != 0xF0B8) printf("BAD FCS out\n"); else if (nf < 64) { memcpy(fr[nf], cur, cn - 2); fl[nf++] = cn - 2; } } cn = 0; continue; }
-		if (c == 0x7D) { esc = 1; continue; } if (esc) { c ^= 0x20; esc = 0; } cur[cn++] = c; }
+		if (c == 0x7E) { if (cn) { uint16_t f = 0xFFFF; for (int j = 0; j < cn; j++) f = fcs16(f, cur[j]); if (f != 0xF0B8) printf("BAD FCS out\n"); else if (cn < 2 || cn > (int)sizeof cur) printf("BAD frame length %d\n", cn);	// sweep app: cn-2 and cur were both unbounded
+			else if (nf < 64) { memcpy(fr[nf], cur, cn - 2); fl[nf++] = cn - 2; } } cn = 0; continue; }
+		if (c == 0x7D) { esc = 1; continue; } if (esc) { c ^= 0x20; esc = 0; } if (cn < (int)sizeof cur) cur[cn++] = c; }	// sweep app: a long frame must not overflow cur
 }
 static void send(uint16_t proto, const uint8_t *d, int n)
 {
@@ -63,7 +64,7 @@ static void collect(int port)
 		uint8_t ph[12] = { 10, 73, 0, 1, 10, 73, 0, 2, 0, 6, (tl - 20) >> 8, tl - 20 }; if (fold(sum(sum(0, ph, 12), t, tl - 20))) printf("BAD TCP SUM\n");
 		uint32_t s = t[4] << 24 | t[5] << 16 | t[6] << 8 | t[7];
 		if (t[13] & 2) theirs = s + 1;
-		if (dn > 0 && s == theirs) { memcpy(got + gn, t + off, dn); gn += dn; theirs += dn; }
+		if (dn > 0 && s == theirs && gn + dn <= (int)sizeof got) { memcpy(got + gn, t + off, dn); gn += dn; theirs += dn; }	// sweep app: bound the collected body
 		if ((t[13] & 1) && s + dn == theirs) { theirs++; gfin = 1; }
 	}
 	nf = 0;
