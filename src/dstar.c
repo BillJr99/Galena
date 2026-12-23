@@ -49,17 +49,22 @@ void dstar_header_encode(const uint8_t h[41], uint8_t air[83])
 	}
 	scramble(air);
 }
-int dstar_header_decode(const uint8_t a0[83], uint8_t h[41])
+int dstar_header_decode(const uint8_t a0[83], uint8_t h[41]) { return dstar_header_decode_soft(a0, 0, h); }
+// EA7JRS: w (if not null): each air bit's sureness as fsk4.c gives it (its high nibble, 0..15), a wrong guess at a sure
+// bit costing more
+int dstar_header_decode_soft(const uint8_t a0[83], const uint8_t *w, uint8_t h[41])
 {
-	uint8_t a[83]; static uint8_t surv[330];
+	uint8_t a[83], surv[330];	// (EA7JRS: on the stack: RAM is short, and this runs once a transmission)
 	memcpy(a, a0, 83); scramble(a);
-	unsigned m[4] = { 0, 9999, 9999, 9999 };
+	unsigned m[4] = { 0, 99999, 99999, 99999 };
 	for (int i = 0; i < 330; i++) {
-		uint8_t r = (uint8_t)(gl(a, (int)air_index(2u * i)) | gl(a, (int)air_index(2u * i + 1)) << 1), hi = 0;
+		unsigned i0 = air_index(2u * i), i1 = air_index(2u * i + 1);
+		uint8_t r = (uint8_t)(gl(a, (int)i0) | gl(a, (int)i1) << 1), hi = 0;
+		unsigned w0 = w ? 1u + (w[i0] >> 4) : 1u, w1 = w ? 1u + (w[i1] >> 4) : 1u;
 		unsigned nm[4];
 		for (uint8_t s = 0; s < 4; s++) {
 			uint8_t lo = s >> 1, hs = lo | 2, in = s & 1, x = r ^ cv(lo, in), y = r ^ cv(hs, in);
-			unsigned da = m[lo] + (x & 1) + (x >> 1), db = m[hs] + (y & 1) + (y >> 1);
+			unsigned da = m[lo] + (x & 1) * w0 + (x >> 1) * w1, db = m[hs] + (y & 1) * w0 + (y >> 1) * w1;
 			nm[s] = da; if (db < da) { nm[s] = db; hi |= (uint8_t)(1 << s); }
 		}
 		memcpy(m, nm, sizeof m); surv[i] = hi;
@@ -91,6 +96,13 @@ static int chunk; static uint32_t lock_n;
 #define VQ3 24
 static uint8_t vq[VQ3][9]; static volatile uint32_t vq_h, vq_t;
 static uint32_t last_t;
+static void hdr_apply(const uint8_t *h)	// a radio header's callsigns (from the slow data, or EA7JRS: from the air)
+{
+	memcpy(dstar.my, h + 27, 8); dstar.my[8] = ' '; memcpy(dstar.my + 9, h + 35, 4);
+	for (int i = 12; i > 0 && dstar.my[i] == ' '; i--) dstar.my[i] = 0;
+	memcpy(dstar.ur, h + 19, 8); dstar.ur[8] = 0; memcpy(dstar.rpt1, h + 11, 8); dstar.rpt1[8] = 0;
+	memcpy(dstar.rpt2, h + 3, 8); dstar.rpt2[8] = 0; dstar.flag1 = h[0];
+}
 static void slow(const uint8_t *b, int fr)	// the slow data of frame fr (1..20): 5-byte blocks over two frames
 {
 	static uint8_t blk[6];
@@ -103,10 +115,7 @@ static void slow(const uint8_t *b, int fr)	// the slow data of frame fr (1..20):
 		for (int i = 0; i < n && off + i < 41; i++) slow_hdr[off + i] = blk[1 + i];
 		slow_have |= (uint8_t)(1 << ((fr - 1) / 2));
 		if ((slow_have & 0xFF) == 0xFF && dstar_fcs(slow_hdr, 39) == (uint16_t)(slow_hdr[39] | slow_hdr[40] << 8)) {
-			memcpy(dstar.my, slow_hdr + 27, 8); dstar.my[8] = ' '; memcpy(dstar.my + 9, slow_hdr + 35, 4);
-			for (int i = 12; i > 0 && dstar.my[i] == ' '; i--) dstar.my[i] = 0;
-			memcpy(dstar.ur, slow_hdr + 19, 8); dstar.ur[8] = 0; memcpy(dstar.rpt1, slow_hdr + 11, 8); dstar.rpt1[8] = 0;
-			memcpy(dstar.rpt2, slow_hdr + 3, 8); dstar.rpt2[8] = 0; dstar.flag1 = slow_hdr[0];
+			hdr_apply(slow_hdr);
 			dstar.headers++; slow_have = 0;
 		}
 	} else if (type == 4 && n < 4) {	// the text message, 5 characters a block
@@ -116,7 +125,7 @@ static void slow(const uint8_t *b, int fr)	// the slow data of frame fr (1..20):
 	}
 }
 #ifdef DSTAR_TEST
-void dstar_test_voice(const uint8_t *v);	// tests/dstar_air_test.c: the frame as it goes to the vocoder
+void dstar_test_voice(const uint8_t *v);	// local-voice/dstar_air_test.c: the frame as it goes to the vocoder
 #endif
 static void voice_bits(int from)
 {
@@ -138,6 +147,28 @@ static int is_end(int at)
 	int bad = 0;
 	for (int i = 0; i < 48 && bad <= 4; i++) bad += gl(sfb, at + i) != ((e[i >> 3] >> (i & 7)) & 1);
 	return bad <= 4;
+}
+// EA7JRS (Copyright (C) 2026 Manuel - EA7JRS): what came before the first data sync of a transmission: its frame sync
+// (15 bits), the radio header (660 bits) and the first voice frame (72 bits). A header with a good FCS shows the
+// callsigns at once and proves the lock, so the voice plays from that first frame on, not from the second superframe
+// (the first 0.4 s of every transmission were lost); joined later, the bits there are voice and the FCS fails: as before
+#define PRE_SYMS (15 + 660 + 72)
+static int pre(const int8_t *s, int n)
+{
+	if (n != PRE_SYMS) return 0;
+	static const uint16_t fs = 0x7650;
+	int bad = 0; for (int k = 0; k < 15; k++) bad += (s[k] > 0) != (int)((fs >> (14 - k)) & 1);
+	if (bad > 3) return 0;
+	uint8_t air[83], h[41]; memset(air, 0, sizeof air);
+	for (int i = 0; i < 660; i++) pl(air, i, s[15 + i] > 0);
+	if (!dstar_header_decode_soft(air, fsk4_rel_of(s) + 15, h)) return 0;	// (each bit's sureness: soft decision)
+	hdr_apply(h); dstar.rf_headers++; dstar.headers++;
+	lock_n = fsk4_syncs; chunk = 0; confirmed = 1; noisy = 0; faded = 0;
+	dstar.active = 1; last_t = board_ticks();
+	for (int i = 0; i < 72; i++) pl(sfb, i, s[675 + i] > 0);	// the first voice frame, as frame 21 of a superframe before
+	voice_bits(0);
+	for (int i = 0; i < 72; i++) pl(sfb, i, 0);
+	return 0;
 }
 static void frame(const int8_t *s, int n)
 {
@@ -169,6 +200,7 @@ void dstar_start(void)
 	memset(&dstar, 0, sizeof dstar); vq_h = vq_t = 0; slow_have = txt_have = 0; lock_n = fsk4_syncs;
 	dec_take();
 	fsk4_start(&cfg);
+	fsk4_pre = pre; fsk4_pre_syms = PRE_SYMS;	// (EA7JRS: the radio header before the first sync)
 }
 void dstar_samples(const int16_t *x, int n) { fsk4_samples(x, n); }
 void dstar_poll(void)

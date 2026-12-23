@@ -78,23 +78,26 @@ static int conv(uint8_t *out, int out_len, const uint8_t *in, int in_bits, const
 	}
 	return n;
 }
-// Viterbi, hard bits, punctured positions as erasures; out: in_bits bits (packed)
-static int viterbi(uint8_t *out, int in_bits, const uint8_t *rx, int rx_len, const uint8_t *P, int pl)
+// Viterbi, punctured positions as erasures; out: in_bits bits (packed). EA7JRS: soft decision: a bit that disagrees
+// with a path costs how sure the demodulator was of it (w, 1..16; without weights every bit costs 1, as before), so a
+// doubtful bit is the first the code corrects. Returns the path's count of hard bits that disagree (as before)
+static int viterbi(uint8_t *out, int in_bits, const uint8_t *rx, const uint8_t *w, int rx_len, const uint8_t *P, int pl)
 {
 	static int8_t c[2 * 248];
+	static uint8_t cw[2 * 248];
 	static uint16_t surv[248];
 	int steps = in_bits + 4, p = 0, k = 0;
-	for (int i = 0; i < 2 * steps; i++) { c[i] = P[p] && k < rx_len ? (int8_t)rx[k++] : -1; if (++p == pl) p = 0; }
-	uint16_t m[16], nm[16];
-	for (int s = 0; s < 16; s++) m[s] = s ? 0x3FFF : 0;
+	for (int i = 0; i < 2 * steps; i++) { if (P[p] && k < rx_len) { cw[i] = w ? w[k] : 1; c[i] = (int8_t)rx[k++]; } else { c[i] = -1; cw[i] = 0; } if (++p == pl) p = 0; }
+	uint32_t m[16], nm[16];
+	for (int s = 0; s < 16; s++) m[s] = s ? 0x3FFFFFFF : 0;
 	for (int i = 0; i < steps; i++) {
 		uint16_t sv = 0;
 		for (int s = 0; s < 16; s++) {			// state: the last four inputs, the newest in bit 0
-			int b = s & 1; uint16_t best = 0xFFFF; int pick = 0;
+			int b = s & 1; uint32_t best = 0xFFFFFFFF; int pick = 0;
 			for (int h = 0; h < 2; h++) {
 				int ps = (s >> 1) | (h << 3);	// sr before this bit: bit 0 newest
 				int g1 = b ^ ((ps >> 2) & 1) ^ ((ps >> 3) & 1), g2 = b ^ (ps & 1) ^ ((ps >> 1) & 1) ^ ((ps >> 3) & 1);
-				uint16_t d = (uint16_t)(m[ps] + (c[2 * i] >= 0 && c[2 * i] != g1) + (c[2 * i + 1] >= 0 && c[2 * i + 1] != g2));
+				uint32_t d = m[ps] + (c[2 * i] >= 0 && c[2 * i] != g1 ? cw[2 * i] : 0) + (c[2 * i + 1] >= 0 && c[2 * i + 1] != g2 ? cw[2 * i + 1] : 0);
 				if (d < best) { best = d; pick = h; }
 			}
 			nm[s] = best; if (pick) sv |= (uint16_t)(1u << s);
@@ -103,7 +106,11 @@ static int viterbi(uint8_t *out, int in_bits, const uint8_t *rx, int rx_len, con
 	}
 	int s = 0;
 	for (int i = steps - 1; i >= 0; i--) { if (i < in_bits) pb(out, i, s & 1); int h = (surv[i] >> s) & 1; s = (s >> 1) | (h << 3); }
-	return m[0];
+	// the hard bits the decoded path disagrees with (the frame's quality, as the hard decoder's metric was)
+	uint8_t *re = cw;		// (1.7: cw is free once the forward pass is done; RAM)
+	int n = conv(re, rx_len, out, in_bits, P, pl), bad = 0;
+	for (int i = 0; i < n && i < rx_len; i++) bad += re[i] != rx[i];
+	return bad;
 }
 static uint32_t golay(uint16_t d) { uint16_t c = 0; for (int i = 0; i < 12; i++) if (d & (1u << i)) c ^= GM[i]; return (uint32_t)d << 12 | c; }
 static int popc(uint32_t v) { int n = 0; while (v) { v &= v - 1; n++; } return n; }
@@ -151,29 +158,35 @@ void m17_frame_stream(uint8_t sym[192], const uint8_t lsf[30], int cnt, uint16_t
 	conv(t3 + 96, 272, d, 144, P2, 12);
 	sync_syms(sym, SYNC_STR); to_air(sym, t3);
 }
-static void from_air(const int8_t *pld, uint8_t *t3)
+// EA7JRS: how sure each symbol is (fsk4.c), set by the receiver for the frame it hands over; 0: hard decision (tests)
+static const uint8_t *soft_rel;
+static void from_air(const int8_t *pld, uint8_t *t3, uint8_t *w3)	// w3: each type-3 bit's weight for the Viterbi (1..5; 1.7: the caller's, on the stack for one frame)
 {
 	for (int k = 0; k < 184; k++) {
 		int s = pld[k], b1 = s < 0, b0 = s == 3 || s == -3;	// +3 01, +1 00, -1 10, -3 11
-		int i = 2 * k;
+		int i = 2 * k, r = soft_rel ? soft_rel[k] : 0x55;
 		t3[qpp(i)] = (uint8_t)(b1 ^ gb(RAND, i));
 		t3[qpp(i + 1)] = (uint8_t)(b0 ^ gb(RAND, i + 1));
+		w3[qpp(i)] = (uint8_t)(((r >> 4) > 4 ? 4 : (r >> 4)) + 1);	// the sign bit: the symbol's distance from the centre
+		w3[qpp(i + 1)] = (uint8_t)(((r & 15) > 4 ? 4 : (r & 15)) + 1);	// the size bit: its distance from +-2 levels (1..5: a sure
+		// symbol weighs no more than five doubtful ones; past that the clicks of an FM discriminator near threshold, sure
+		// and wrong, cost more than they give)
 	}
 }
 int m17_decode_lsf(const int8_t *pld, uint8_t lsf[30])
 {
-	uint8_t t3[368];
-	from_air(pld, t3);
+	uint8_t t3[368], w3[368];
+	from_air(pld, t3, w3);
 	memset(lsf, 0, 30);
-	viterbi(lsf, 240, t3, 368, P1, 61);
+	viterbi(lsf, 240, t3, w3, 368, P1, 61);
 	uint16_t c = m17_crc(lsf, 28);
 	return lsf[28] == (uint8_t)(c >> 8) && lsf[29] == (uint8_t)c;
 }
 int m17_decode_stream(const int8_t *pld, uint8_t lich[6], uint16_t *fn, uint8_t data[16])
 {
-	uint8_t t3[368], d[18];
+	uint8_t t3[368], w3[368], d[18];
 	int r = 0, lok = 1;
-	from_air(pld, t3);
+	from_air(pld, t3, w3);
 	memset(lich, 0, 6);
 	for (int w = 0; w < 4; w++) {
 		uint32_t g = 0; for (int i = 0; i < 24; i++) g = g << 1 | t3[24 * w + i];
@@ -181,7 +194,7 @@ int m17_decode_stream(const int8_t *pld, uint8_t lich[6], uint16_t *fn, uint8_t 
 		for (int i = 0; i < 12; i++) pb(lich, 12 * w + i, (v >> (11 - i)) & 1);
 	}
 	memset(d, 0, sizeof d);
-	int metric = viterbi(d, 144, t3 + 96, 272, P2, 12);
+	int metric = viterbi(d, 144, t3 + 96, w3 + 96, 272, P2, 12);
 	*fn = (uint16_t)(d[0] << 8 | d[1]); memcpy(data, d + 2, 16);
 	if (metric < 40) r |= 1;			// about 15 % of the coded bits wrong at most
 	if (lok) r |= 2;
@@ -203,7 +216,12 @@ static void frame(const int8_t *s, int n)
 {
 	uint8_t lich[6], data[16]; uint16_t fn;
 	m17.frames++;
+	soft_rel = fsk4_rel_of(s + 8);		// (EA7JRS: soft decision)
 	int r = m17_decode_stream(s + 8, lich, &fn, data);
+#ifdef M17_TEST
+	{ extern void m17_test_data(int r, const uint8_t *d); m17_test_data(r, data); }	// (tests/dig_air_test.c)
+#endif
+	soft_rel = 0;
 	if (r & 2) {
 		int cnt = lich[5] >> 5;
 		if (cnt < 6) { memcpy(lsf_rx + 5 * cnt, lich, 5); lich_have |= (uint8_t)(1 << cnt); m17.lich_ok++; }
@@ -227,12 +245,35 @@ static void frame(const int8_t *s, int n)
 	if (fn & 0x8000) m17.active = 0;			// the last frame of the stream
 	(void)n;
 }
+// EA7JRS (Copyright (C) 2026 Manuel - EA7JRS): the LSF frame sent before the first stream frame (its sync 55F7, then
+// the whole LSF): read when the first stream sync is found, the callsigns show at once (from the LICH they take six
+// frames, 240 ms), and a good one proves the stream, so the voice plays from frame 0 (not from the third). The
+// stream's sync is short (8 symbols), the LSF's is its upside down, and the hunt takes either polarity, so before the
+// first stream frame a "sync" turns up now and then in the LSF frame or at its sync: one with the preamble
+// (+3 -3 ...) anywhere in the 192 symbols before it is too early, and is passed over; the stream's comes later, with
+// the LSF frame (and no preamble) before it
+static int pre(const int8_t *s, int n)
+{
+	static const int8_t lsf_sync[8] = { 3, 3, 3, 3, -3, -3, 3, -3 };	// 55F7: dibits 01 01 01 01 11 11 01 11
+	if (n != 192) return 0;
+	int run = 0; for (int i = 0; i < 191; i++) { run = s[i] * s[i + 1] == -9 ? run + 1 : 0; if (run >= 32) return 1; }	// (the preamble)
+	int bad = 0; for (int i = 0; i < 8; i++) bad += s[i] * lsf_sync[i] != 9;
+	if (bad > 2) return 0;
+	uint8_t l[30];
+	if (!m17_decode_lsf(s + 8, l)) return 0;
+	m17_call_decode(l, m17.dst); m17_call_decode(l + 6, m17.src);
+	m17.can = (uint8_t)((l[12] << 8 | l[13]) >> 7 & 15); m17.lsf_ok++;
+	m17.lsf_frames++;
+	fn_prev = 0x7FFF; fn_run = 2;		// (the next frame, number 0, then plays)
+	return 0;
+}
 static fsk4_cfg_t cfg = { 5, str_sync, 8, 192, frame, 0, 0, 1, 0, 0 };
 void m17_start(void)
 {
 	memset(&m17, 0, sizeof m17); lich_have = 0; vq_h = vq_t = 0; fn_prev = 0x7FFF; fn_run = 0;
 	dec_take();
 	fsk4_start(&cfg);
+	fsk4_pre = pre; fsk4_pre_syms = 192;	// (EA7JRS: the LSF frame before the first stream frame)
 }
 void m17_samples(const int16_t *x, int n) { fsk4_samples(x, n); }
 static int codec_ms10;
