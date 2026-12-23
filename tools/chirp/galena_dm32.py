@@ -104,7 +104,9 @@ def _ctcss_word(hz):
 def _dcs_word(code, inverted):
     if not code:
         return 0
-    digits = int("%03X" % int(code), 16)
+    # CHIRP's DCS number is the three octal digits written in decimal
+    # (237 means 2, 3, 7); the firmware packs them as hex nibbles.
+    digits = int("%03d" % int(code), 16)
     word = 0x8000 | digits
     # polarity is passed either as a bool or as the polarity character.
     if inverted is True or inverted == 1 or inverted == "R":
@@ -160,7 +162,6 @@ class GalenaDM32BankModel(chirp_common.BankModel):
                 if memory.number in self._radio._zones[bank.get_index()]["members"]]
 
     def add_memory_to_mapping(self, memory, bank, index=None):
-        _check_record(memory.number)
         members = self._radio._zones[bank.get_index()]["members"]
         if memory.number in members:
             return
@@ -168,6 +169,7 @@ class GalenaDM32BankModel(chirp_common.BankModel):
         if total >= MEMBER_COUNT:
             raise errors.RadioError(
                 "the channel-area image holds %d zone memberships at most" % MEMBER_COUNT)
+        _check_record(memory.number)
         if index is None:
             members.append(memory.number)
         else:
@@ -427,6 +429,10 @@ class GalenaDM32Radio(chirp_common.FileBackedRadio):
             mem.offset = abs(d["tx"] - d["freq"])
 
         mem.mode, mem.immutable = self._mode_and_lock(number, d)
+        if mem.immutable:
+            # A read-only record shows what the file says; CHIRP's own
+            # immutability rules would reject setting power and tones.
+            return mem
         mem.power = self._power_label(d["power"])
         mem.skip = "S" if d["skip"] else ""
         # A WaveX 1.7 record keeps its digital settings in bytes 22-25; they

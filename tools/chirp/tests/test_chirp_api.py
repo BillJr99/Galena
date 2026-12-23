@@ -33,14 +33,36 @@ class ChirpApi(AreaTestCase):
     def test_a_membership_beyond_the_table_is_refused(self):
         r = self.radio()
         model = r.get_mapping_models()[0]
-        bank = model.get_mappings()[0]
+        banks = model.get_mappings()
+        with self.assertRaises(errors.InvalidMemoryLocation):
+            model.add_memory_to_mapping(chirp_common.Memory(9999), banks[0])
         have = sum(len(z["members"]) for z in r._zones)
-        for i in range(have, galena_dm32.MEMBER_COUNT):
-            model.add_memory_to_mapping(chirp_common.Memory(1000 + i), bank)
+        used = {m for z in r._zones for m in z["members"]}
+        n = 0
+        while sum(len(z["members"]) for z in r._zones) < galena_dm32.MEMBER_COUNT:
+            while n in used:
+                n += 1
+            bank = banks[n % len(banks)]
+            model.add_memory_to_mapping(
+                chirp_common.Memory(n % galena_dm32.RECORD_COUNT), bank)
+            used.add(n % galena_dm32.RECORD_COUNT)
+            n += 1
         total = sum(len(z["members"]) for z in r._zones)
         self.assertEqual(total, galena_dm32.MEMBER_COUNT)
         with self.assertRaises(errors.RadioError):
-            model.add_memory_to_mapping(chirp_common.Memory(9999), bank)
+            model.add_memory_to_mapping(chirp_common.Memory(n), banks[0])
+
+    def test_an_out_of_range_record_is_refused_everywhere(self):
+        r = self.radio()
+        m = chirp_common.Memory(galena_dm32.RECORD_COUNT)
+        m.freq = 146_520_000
+        with self.assertRaises(errors.InvalidMemoryLocation):
+            r.set_memory(m)
+        with self.assertRaises(errors.InvalidMemoryLocation):
+            r.erase_memory(galena_dm32.RECORD_COUNT)
+        model = r.get_mapping_models()[0]
+        with self.assertRaises(errors.InvalidMemoryLocation):
+            model.add_memory_to_mapping(m, model.get_mappings()[0])
 
     def test_a_new_channel_is_editable_and_not_marked_wavex(self):
         r = self.radio()
@@ -80,7 +102,8 @@ class ChirpApi(AreaTestCase):
         mem.rx_dtcs = 23            # receive DCS
         r.set_memory(mem)
         rx, tx = self.raw_tones(self.saved(r), 10)
-        self.assertEqual(rx, str(0x8000 | 23))
+        # DCS 23 packs as the digits 0, 2, 3: 0x8000 | 0x023.
+        self.assertEqual(rx, str(0x8023))
         self.assertEqual(tx, "1000")
 
     def test_a_staged_create_reads_back_and_erases_before_save(self):
