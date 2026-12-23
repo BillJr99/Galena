@@ -35,6 +35,16 @@ ZONE_ENTRY = 24
 ZONE_TABLE = 16
 MEMBER_COUNT = 4096
 RECORD_COUNT = 4000
+
+
+def _check_record(number):
+    """Refuse a memory number outside the 4,000-record area."""
+    try:
+        n = int(number)
+    except (TypeError, ValueError):
+        raise errors.InvalidMemoryLocation(number)
+    if n < 0 or n >= RECORD_COUNT:
+        raise errors.InvalidMemoryLocation(number)
 RECORD_SIZE = 40
 RECORDS_BASE = 3 * 4096
 FREE_RX = 0xFFFFFFFF
@@ -62,13 +72,26 @@ def _encode_text(text, length):
     return data.encode("ascii") + b"\x00" * (length - len(data))
 
 
+def _packed_dcs(value):
+    """The packed three octal digits (src/chans.h: 0x8000 | octal).
+
+    ``0x8237`` is DCS 237: the low bits hold the digits 2, 3, 7, not the
+    binary value 0x237.
+    """
+    digits = "%03X" % (value & 0x0FFF)
+    if any(c > "7" for c in digits):
+        return None
+    return int(digits)
+
+
 def _tone_value(value):
     """A record tone word as (kind, payload, inverted) or None."""
     if value in (0, 0xFFFF):
         return None
     if value & 0x8000:
-        # DCS is 0x8000 | octal code; inversion is 0x4000 on top of that.
-        return ("dtcs", value & 0x3FFF, bool(value & 0x4000))
+        # DCS is 0x8000 | octal digits; inversion is 0x4000 on top.
+        code = _packed_dcs(value)
+        return ("dtcs", code, bool(value & 0x4000)) if code else None
     return ("tone", value / 10.0, False)
 
 
@@ -81,7 +104,8 @@ def _ctcss_word(hz):
 def _dcs_word(code, inverted):
     if not code:
         return 0
-    word = 0x8000 | int(code)
+    digits = int("%03X" % int(code), 16)
+    word = 0x8000 | digits
     # polarity is passed either as a bool or as the polarity character.
     if inverted is True or inverted == 1 or inverted == "R":
         word |= 0x4000
@@ -136,6 +160,7 @@ class GalenaDM32BankModel(chirp_common.BankModel):
                 if memory.number in self._radio._zones[bank.get_index()]["members"]]
 
     def add_memory_to_mapping(self, memory, bank, index=None):
+        _check_record(memory.number)
         members = self._radio._zones[bank.get_index()]["members"]
         if memory.number in members:
             return
@@ -200,6 +225,7 @@ class GalenaDM32Radio(chirp_common.FileBackedRadio):
         rf.has_mode = True
         rf.valid_modes = EDITABLE_MODES + sorted(set(SHOWN_MODES.values()))
         rf.has_offset = True
+        rf.valid_duplexes = ["", "+", "-", "split", "off"]
         rf.has_cross = True
         rf.has_ctone = True
         rf.has_rx_dtcs = True
@@ -258,7 +284,12 @@ class GalenaDM32Radio(chirp_common.FileBackedRadio):
 
     def _write(self, target, data):
         if hasattr(target, "write"):
-            target.write(data)
+            view = memoryview(data)
+            while view:
+                written = target.write(view)
+                if not written:
+                    raise OSError("the target accepted 0 of %d bytes" % len(view))
+                view = view[written:]
             return
         with open(target, "wb") as f:
             f.write(data)
@@ -398,7 +429,11 @@ class GalenaDM32Radio(chirp_common.FileBackedRadio):
         mem.mode, mem.immutable = self._mode_and_lock(number, d)
         mem.power = self._power_label(d["power"])
         mem.skip = "S" if d["skip"] else ""
-        _apply_tones(mem, _tone_value(d["tone_rx"]), _tone_value(d["tone_tx"]))
+        # A WaveX 1.7 record keeps its digital settings in bytes 22-25; they
+        # are not analog tones and the screen leaves them alone.
+        if not (raw[28] & 0x80):
+            _apply_tones(mem, _tone_value(d["tone_rx"]),
+                         _tone_value(d["tone_tx"]))
         return mem
 
     def _mode_and_lock(self, rec, d):
@@ -458,6 +493,7 @@ class GalenaDM32Radio(chirp_common.FileBackedRadio):
 
     def set_memory(self, mem):
         number = int(mem.number)
+        _check_record(number)
         raw = self._record_raw(number)
         exists = self._record_in_use(raw) or self._pending(number)
         guard = self._records[number]["raw"] if self._pending(number) else raw
@@ -495,7 +531,18 @@ class GalenaDM32Radio(chirp_common.FileBackedRadio):
         d["freq"] = int(mem.freq)
         d["tx"] = _tx_hz(mem)
         d["tone_rx"], d["tone_tx"] = _tone_words_from_memory(mem)
-        d["wide"] = 1 if mem.mode == "FM" else 0
+        # Keep the bandwidth bit of an AM/DMR record that stays in its mode;
+        # apply a default only for a new record or a mode change.
+        prev_mode = None
+        if exists:
+            try:
+                prev_mode, _ = self._mode_and_lock(number, d)
+            except Exception:
+                prev_mode = None
+        if prev_mode != mem.mode:
+            d["wide"] = 1 if mem.mode == "FM" else 0
+        elif "wide" not in d:
+            d["wide"] = 1 if mem.mode == "FM" else 0
         d["am"] = 1 if mem.mode == "AM" else 0
         d["digital"] = 1 if mem.mode == "DMR" else 0
         d["power"] = self._power_index(mem.power)
@@ -504,6 +551,7 @@ class GalenaDM32Radio(chirp_common.FileBackedRadio):
 
     def erase_memory(self, number):
         rec = int(number)
+        _check_record(rec)
         if self._pending(rec):
             del self._records[rec]
             self._remove_from_zones(rec)
