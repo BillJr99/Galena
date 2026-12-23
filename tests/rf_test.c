@@ -240,6 +240,25 @@ int main(void)
 			rf_dmr_b_set(1, 1); n0 = nlog; rf_dmr(0, 0); rf_tune_tone(146550000, 1, 0, 0);
 			check(N("classic back to FM: 73=4692 (AFC off); audio the classic way"), last(n0, 0x73) == 0x4692 && rf_dmr_b_af() == 1, logstr(n0));
 		}
+
+		// ---- rf.c:730: entering DMR clears a preceding AM receive and takes the new frequency. An AM tune leaves
+		// cur_am and an AM gain step behind; the DMR set-up writes its own audio words but not 0x4A, so the level
+		// would keep the AM bias and the quiet reading would come from the old band
+		floor_settled();
+		quiet_db[quiet_slot(125000000)] = -100;
+		quiet_db[quiet_slot(441000000)] = -110;
+		n0 = nlog; rf_am(1); rf_tune_tone(125000000, 1, 0, 0);
+		int am4a = last(n0, 0x4A);
+		carrier(); polls(6);
+		int bias = cur_am ? -am_gain[am_i].db : 0;
+		int lvl_am = rf_level();
+		snprintf(d, sizeof d, "AM 4A=%04x bias %d level %d", am4a, bias, lvl_am);
+		check(N("AM tuned: a strong carrier pulled the gain down and wrote the AM 0x4A"), am4a == 0x5450 && bias > 0, d);
+		rf_dmr(1, 441000000);
+		snprintf(d, sizeof d, "4A=%04x level %d (was %d) quiet %d hz %u/%u", last(n0, 0x4A), rf_level(), lvl_am, rf_quiet_dbm(), cur_hz, rf.hz);
+		check(N("DMR entry: no AM bias, no AM 0x4A, the quiet reading and frequency follow the new band"),
+		      last(n0, 0x4A) != 0x5450 && rf_level() == lvl_am - bias && rf_quiet_dbm() == -110 && cur_hz == 441000000u && rf.hz == 441000000u, d);
+		rf_dmr(0, 0); rf_am(0);
 		quiet(); flags(0); polls(40);
 
 		// ---- transmit
