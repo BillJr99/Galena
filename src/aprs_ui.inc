@@ -555,7 +555,7 @@ static void aprs_group_key(int k)
 // of every 60; and your callsign in Morse at the start and every 10 minutes. Man down: no key for the time set starts
 // the emergency for "Emerg. lasts", with a warning 30 s before; any key cancels the warning.
 static int cwb_wait(uint32_t ms); static int cwb_key(const char *s); static void cwb_expand(char *out, int max, const char *in);	// (cwb.inc)
-static uint32_t eai_ms, eai_id_ms, eai_beep_ms; static uint8_t eai_was, eai_mic, md_warned, md_fired, eai_beep;
+static uint32_t eai_ms, eai_id_ms; static uint8_t eai_was, eai_mic, md_warned, md_fired;
 static void aprs_note_banner(const char *head, const char *text, color_t bg, int chimes)
 {
 	gfx_round(2, 2, SAFE_W - 4, 76, 16, bg, C_BG);
@@ -588,17 +588,9 @@ static void eai_tick(void)		// every 100 ms
 		return;
 	}
 	if (aprs_cfg.eai_local == 1) {			// beeps
-		// sweep item 14: the 680 ms beep is split across ticks, not one delay_ms run
-		if (eai_beep) {
-			eai_beep_ms += 100;
-			if (eai_beep == 1) { if (eai_beep_ms < 120) return; c7_tone(1000); eai_beep = 2; eai_beep_ms = 0; }
-			else if (eai_beep == 2) { if (eai_beep_ms < 500) return; c7_tone(0); eai_beep = 3; eai_beep_ms = 0; }
-			else { if (eai_beep_ms < 60) return; radio_ptt(0); eai_beep = 0; eai_ms = 0; }
-			return;
-		}
 		if (eai_ms < 2500) return;
 		eai_ms = 0;
-		if (radio_ptt(1)) { eai_beep = 1; eai_beep_ms = 0; }
+		if (radio_ptt(1)) { delay_ms(120); c7_tone(1000); delay_ms(500); c7_tone(0); delay_ms(60); radio_ptt(0); }
 	} else {					// the microphone open: 50 s on, 10 s to listen (and for the APRS beacon)
 		if (eai_ms >= 60000) eai_ms = 0;
 		if (eai_ms < 50000 && !eai_mic) eai_mic = (uint8_t)(radio_ptt(1) != 0);
