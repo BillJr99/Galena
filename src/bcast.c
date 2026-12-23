@@ -113,7 +113,7 @@ int bcast_on(uint32_t khz)
 	if (!wr_all()) { r02 &= ~0x0002; return 0; }	// soft reset
 	delay_ms(5);
 	r02 &= ~0x0002;
-	if (!wr_all()) return 0;				// sweep item 11: an unacknowledged write fails the call
+	if (!wr_all()) { r02 |= 0x0002; wr_all(); return 0; }	// review item 2: put the disable value back before failing
 	delay_ms(60);
 	on = 1;
 	bcast_tune(khz);

@@ -226,6 +226,7 @@ int aprs_emergency_on(void) { return emerg_on; }
 
 // ---- the position beacon ----
 static int beacons_sent, status_due, beacon_due;
+static uint32_t beacon_wait_start;	// review item 2: a busy query answers within 60 s
 static uint8_t txf[160];		// the frame being sent (beacons, status, messages, acks: one at a time)
 static uint32_t since_beacon = 0xFFFFFFF;	// the SmartBeaconing clock: any beacon restarts it (P2 too)
 static uint16_t last_course;
@@ -708,7 +709,11 @@ void aprs_tick(uint32_t ms)
 	if (beacon_due < 0) {
 		if (!gps.fix) { beacon_due = 0; return; }
 		const char *w = radio_beacon();
-		if (!strcmp(w, "Channel busy") || !strcmp(w, "Transmitting")) beacon_due = 5000;	// the answer again in 5 s
+		if (!strcmp(w, "Channel busy") || !strcmp(w, "Transmitting")) {
+			if (!beacon_wait_start) beacon_wait_start = now_ms;
+			if (now_ms - beacon_wait_start >= 60000) { beacon_due = 0; beacon_wait_start = 0; return; }	// review item 2: 60 s
+			beacon_due = 5000;	// the answer again in 5 s
+		}
 		else beacon_due = 0;
 		return;
 	}

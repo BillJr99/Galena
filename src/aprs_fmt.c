@@ -567,7 +567,7 @@ static char *addressee(char *p, const char *to, char *end)
 }
 int aprs_info_msg(const char *to, const char *text, const char *id, char *info, int max)
 {
-	if (max < 12) return 0;
+	if (max < 20) return 0;	// review item 3: the 11-byte address block needs a payload byte
 	char *p = addressee(info, to, info + max - 8), *end = info + max - 8;
 	for (int i = 0; text[i] && i < 67 && p < end; i++) { char c = text[i]; if (c == '|' || c == '~' || c == '{') c = ' '; *p++ = c; }
 	if (id && id[0]) { *p++ = '{'; p = put_s(p, id, info + max - 1); }
@@ -576,7 +576,7 @@ int aprs_info_msg(const char *to, const char *text, const char *id, char *info, 
 }
 int aprs_info_ack(const char *to, const char *id, int reject, char *info, int max)
 {
-	if (max < 12) return 0;
+	if (max < 20) return 0;	// review item 3: the 11-byte address block needs a payload byte
 	char *p = addressee(info, to, info + max - 8);
 	p = put_s(p, reject ? "rej" : "ack", info + max - 1);
 	p = put_s(p, id, info + max - 1);

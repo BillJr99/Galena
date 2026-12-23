@@ -136,10 +136,42 @@ static void qsy(void)	// APRS QSY (FREQSPEC), with the APRS LoRa+ tracker's case
 	CHECK(aprs_qsy(0, "145.600MHz T099", &q) && !q.tone, "not a CTCSS tone: stops there");
 }
 
+static void bounds(void)
+{
+	char info[64];
+	// review item 3: a max that cannot hold the 11-byte address block plus a
+	// payload byte writes nothing past it.
+	memset(info, 0xAA, sizeof info);
+	CHECK(aprs_info_msg("EA7JRS-7", "hi", "A1", info, 11) == 0, "msg max 11 -> 0");
+	CHECK((unsigned char)info[0] == 0xAA, "msg max 11 wrote nothing");
+	memset(info, 0xAA, sizeof info);
+	CHECK(aprs_info_msg("EA7JRS-7", "hi", "A1", info, 12) == 0, "msg max 12 -> 0");
+	CHECK((unsigned char)info[0] == 0xAA, "msg max 12 wrote nothing");
+	memset(info, 0xAA, sizeof info);
+	CHECK(aprs_info_msg("EA7JRS-7", "hi", "A1", info, 19) == 0, "msg max 19 -> 0");
+	CHECK((unsigned char)info[0] == 0xAA, "msg max 19 wrote nothing");
+	memset(info, 0xAA, sizeof info);
+	CHECK(aprs_info_msg("EA7JRS-7", "hi", "A1", info, 20) > 0, "msg max 20 ok");
+	CHECK(!strncmp(info, ":EA7JRS-7 :", 11), "msg max 20 address block '%s'", info);
+	memset(info, 0xAA, sizeof info);
+	CHECK(aprs_info_ack("EA7JRS-7", "A1", 0, info, 12) == 0, "ack max 12 -> 0");
+	CHECK((unsigned char)info[0] == 0xAA, "ack max 12 wrote nothing");
+	memset(info, 0xAA, sizeof info);
+	CHECK(aprs_info_ack("EA7JRS-7", "A1", 0, info, 20) > 0, "ack max 20 ok");
+	memset(info, 0xAA, sizeof info);
+	CHECK(aprs_info_status("hi", info, 7) == 0, "status max 7 -> 0");
+	CHECK((unsigned char)info[0] == 0xAA, "status max 7 wrote nothing");
+	CHECK(aprs_info_status("hi", info, 8) > 0, "status max 8 ok");
+	memset(info, 0xAA, sizeof info);
+	CHECK(aprs_info_pos(&(aprs_pos_t){ 3663412, -616045, 90, 50, APRS_NOALT, '/', '>', 1, 1, 0, "x" }, FMT_PLAIN, info, 63, 0) == 0, "pos max 63 -> 0");
+	CHECK((unsigned char)info[0] == 0xAA, "pos max 63 wrote nothing");
+}
+
 void aprs_fmt_tests(int *checks, int *fails)
 {
 	C = checks; F = fails;
 	reading();
 	writing();
 	qsy();
+	bounds();
 }

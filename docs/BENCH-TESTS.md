@@ -76,3 +76,15 @@ Use a receive-only bench setup with a synthetic P25 control signal. Leave PTT al
 2. Supply system and site information and a voice grant. Check the displayed identifiers and counts. The receiver should remain on the original frequency.
 3. Remove the signal for six seconds with a second system in the list. Check that the display reports loss and that the receiver stays put. Restore the signal and check that the counters advance again.
 4. Press 6 to exit, then 0 to follow calls. Check that the receiver waits for a new grant before changing frequency.
+
+## Beacon retry on a busy channel (galena-sweep-fixes-1222)
+
+The APRS query answer retries while the channel is busy, and gives up after 60 s (review item 2). Unverified on hardware.
+
+1. Key the radio on the APRS frequency so another station holds the channel.
+2. Send a `?APRS?` query from another radio.
+3. Watch the answer: it waits and retries about every 5 s while the channel stays busy.
+4. Key off; the answer should go out within about 5 s.
+5. Hold the channel busy for more than 60 s: the answer gives up and no retry goes out.
+
+Pass: the answer retries while busy, goes out when the channel clears, and stops after 60 s.
