@@ -19,7 +19,7 @@
 #include "mini.h"
 // EA7JRS: the MESSAGES inbox (inbox.c), weak: host tests link without it
 #include "inbox.h"
-#include "digivoice_gain.h"
+#include "mbe/miclimit.h"
 extern void inbox_add(int type, const char *from, const char *text) __attribute__((weak));
 
 #define C7(o)	REG(0x11000000u + (o))
@@ -687,6 +687,8 @@ static void ts_isr(void)
 // ---- the mic, 80 samples every 10 ms ----
 #define MQ 1024
 static int16_t micq[MQ];
+static miclimit_t tx_mic_lim;
+#define DIG_MIC_GAIN_Q8 1019u	/* +12 dB, as the P25 chain */
 static volatile uint32_t mic_head, mic_tail;
 static void pcm_wr_isr(void)
 {
@@ -818,6 +820,7 @@ int dmr_tx(int on, uint32_t tx_hz, int power, uint32_t dst, int group, uint32_t 
 		// (through a heard repeater no LAYER2 write: in 0xC4 the TX slots already follow it)
 		C7(0x408) = 0;
 		txing = 1; txk_t = board_ticks(); txk_try = 0;
+	miclimit_reset(&tx_mic_lim, DIG_MIC_GAIN_Q8);
 		irq_restore(p);
 		return 1;
 	}
@@ -1148,7 +1151,9 @@ void dmr_poll(void)
 		while (mic_head - mic_tail >= CODEC_FRAME && tq_head - tq_tail < TQ) {
 			static int16_t pcm[CODEC_FRAME];
 			static uint8_t bits[49];
-			for (int i = 0; i < CODEC_FRAME; i++) pcm[i] = dig_voice_gain(micq[(mic_tail + (uint32_t)i) & (MQ - 1)]);
+			static int16_t raw[CODEC_FRAME];
+			for (int i = 0; i < CODEC_FRAME; i++) raw[i] = micq[(mic_tail + (uint32_t)i) & (MQ - 1)];
+			miclimit_block(&tx_mic_lim, DIG_MIC_GAIN_Q8, raw, pcm, CODEC_FRAME);
 			WX_SYNC(); mic_tail += CODEC_FRAME;
 			codec_encode(pcm, bits);
 			uint8_t *q = tq[tq_head % TQ]; memset(q, 0, 9);

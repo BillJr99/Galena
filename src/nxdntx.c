@@ -14,7 +14,7 @@ static uint8_t vcall[10], rel[10];
 
 // ---- symbols for the physical layer (4800/s) ----
 #include "txq.h"
-#include "digivoice_gain.h"
+#include "mbe/miclimit.h"
 #define QN TXQ_N
 #define q txq		// shared with the other digital transmitters (txq.h)
 #define pend txpend
@@ -103,7 +103,7 @@ static void build(void)
 }
 
 void nxdntx_start(const nxdntx_cfg_t *cfg)
-{
+{	miclimit_reset(&tx_mic_lim, DIG_MIC_GAIN_Q8);
 	c = *cfg;
 	q_head = q_tail = q_last = 0; f_head = f_tail = 0; p_head = p_tail = 0;
 	memset(&nxdntx_stats, 0, sizeof nxdntx_stats);
@@ -116,9 +116,11 @@ void nxdntx_stop(void) { want_end = 1; }
 void nxdntx_poll(void)
 {
 	for (int ne = 0; ne < 3 && state != S_DONE && !want_end && p_head - p_tail >= CODEC_FRAME && f_head - f_tail < FQ; ne++) {	// 20 ms blocks, up to three a call when behind (1.4; 1.1.3: none after PTT up, as ysftx.c)
-		static int16_t pcm[CODEC_FRAME];
+		static miclimit_t tx_mic_lim;
+#define DIG_MIC_GAIN_Q8 1019u	/* +12 dB, as the P25 chain */
+static int16_t pcm[CODEC_FRAME];
 		static uint8_t bits[49];
-		for (int i = 0; i < CODEC_FRAME; i++) pcm[i] = dig_voice_gain(pend[(p_tail + (uint32_t)i) & 1023]);
+		static int16_t raw[CODEC_FRAME]; for (int i = 0; i < CODEC_FRAME; i++) raw[i] = pend[(p_tail + (uint32_t)i) & 1023]; miclimit_block(&tx_mic_lim, DIG_MIC_GAIN_Q8, raw, pcm, CODEC_FRAME);
 		WX_SYNC(); p_tail += CODEC_FRAME;
 		codec_encode(pcm, bits);
 		ambe_encode(bits, fq[f_head % FQ]);

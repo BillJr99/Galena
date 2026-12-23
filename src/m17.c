@@ -241,7 +241,9 @@ void m17_poll(void)
 {
 	if (vq_h != vq_t && dvmem_owner != DV_M17) dec_take();	// (EA7JRS: another receiver had the RAM)
 	while (vq_h != vq_t && voice_room()) {
-		static int16_t pcm[160];
+		static miclimit_t tx_mic_lim;
+#define DIG_MIC_GAIN_Q8 1019u	/* +12 dB, as the P25 chain */
+static int16_t pcm[160];
 		for (int h = 0; h < 2; h++) {
 			uint32_t t0 = board_ticks();
 			codec2_hifi_3200_decode(&dec, pcm, vq[vq_t % VQ2] + 8 * h);
@@ -258,7 +260,7 @@ void m17_poll(void)
 static struct CODEC2 enc;
 static uint8_t lsf_tx[30];
 #include "txq.h"
-#include "digivoice_gain.h"
+#include "mbe/miclimit.h"
 #define QN TXQ_N
 #define q txq		// shared with the other digital transmitters (txq.h)
 #define pend txpend
@@ -269,7 +271,7 @@ static int tfn, tcnt, tstate, twant_end;
 static uint8_t sil[8];			// Codec 2 of silence, for a late microphone
 static void push(const uint8_t *sym, int n) { for (int k = 0; k < n; k++) q[(q_head + (uint32_t)k) % QN] = sym[k]; WX_SYNC(); q_head += (uint32_t)n; }
 void m17tx_start(const char *src, const char *dst, uint8_t can)
-{
+{	miclimit_reset(&tx_mic_lim, DIG_MIC_GAIN_Q8);
 	m17_lsf(lsf_tx, src, dst, can);
 	q_head = q_tail = q_last = 0; p_head = p_tail = 0; c_head = c_tail = 0;
 	tfn = 0; tcnt = 0; tstate = 0; twant_end = 0;
@@ -291,7 +293,7 @@ void m17tx_poll(void)
 {
 	for (int ne = 0; ne < 2 && tstate == 0 && !twant_end && p_head - p_tail >= 160 && c_head - c_tail < 8; ne++) {	// 1.1.3: none after PTT up (as ysftx.c); 1.4: two a call when behind (Codec 2 is the slowest)
 		static int16_t pcm[160];
-		for (int i = 0; i < 160; i++) pcm[i] = dig_voice_gain(pend[(p_tail + (uint32_t)i) & 1023]);
+		static int16_t raw[160]; for (int i = 0; i < 160; i++) raw[i] = pend[(p_tail + (uint32_t)i) & 1023]; miclimit_block(&tx_mic_lim, DIG_MIC_GAIN_Q8, raw, pcm, 160);
 		WX_SYNC(); p_tail += 160;
 		uint32_t t0 = board_ticks();
 		codec2_fixed_3200_encode(&enc, c2q[c_head % 8], pcm);

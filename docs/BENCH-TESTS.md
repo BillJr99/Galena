@@ -13,11 +13,11 @@ flasher page carry it, so a radio with Galena on it gives no sign of its own.
 
 ## galena-louder-voice: louder digital voice transmit
 
-One shared input gain (`src/digivoice_gain.h`, about +15 dB) is applied where every
-digital encoder takes PCM for transmit (DMR, D-STAR, M17, NXDN, YSF). P25 keeps its own
-limiter.
+Every digital encoder now takes the same mic chain as P25 (`src/mbe/miclimit.h`): +12 dB
+with a peak limiter, one state per call, reset at key-up (DMR, D-STAR, M17, NXDN, YSF).
+No mode amplifies before this point, so there is no double gain; P25 was already on it.
 
-- `make test` builds and runs `tests/dig_gain_test.c`, which prints the deviation of the
+- `make test` builds and runs `tests/dig_miclimit_test.c`, which prints the deviation of the
   gain from unity and checks the clamp.
 - **Not measured on a radio**: no step here measures loudness, deviation against a real
   transmitter, or audio quality on air. To measure, put a known tone into a dummy load,

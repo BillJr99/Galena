@@ -142,8 +142,8 @@ endif
 	./build/rf_afc_test
 	gcc -O1 -Wall -Wextra -o build/cps_import_test tests/cps_import_test.c cps/stock_import.c
 	./build/cps_import_test
-	gcc -O2 -Wall -Wextra -Isrc -o build/dig_gain_test tests/dig_gain_test.c
-	./build/dig_gain_test
+	gcc -O2 -Wall -Wextra -Isrc -o build/dig_miclimit_test tests/dig_miclimit_test.c
+	./build/dig_miclimit_test
 	gcc -O1 -w -Isrc -o build/m17_loop tests/m17_loop.c src/m17.c src/fsk4.c src/c2/codec2_fixed_3200.c src/c2/codec2_hifi_3200_dec.c src/c2/pack.c src/mini.c -lm
 	./build/m17_loop
 	gcc -O1 -w -Isrc -o build/chans_test tests/chans_test.c src/chans.c src/mini.c
