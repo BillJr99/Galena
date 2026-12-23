@@ -1,12 +1,18 @@
 #!/bin/bash
-# Screenshots for the Galena README, taken from the firmware simulator.
+# Galena screenshots from the firmware simulator, one command for every screen.
 # Usage: mkshots.sh [SIMBIN] [OUTDIR]
 # Defaults: ./build/sim and ./docs/screenshots (run from the repo root).
 # Needs build/sim first (make sim). Needs only python3, no extra packages.
+#
+# Every picture here comes from the repository's own simulator: no photos, no
+# hand edits, no other project's images. The radio state is invented: made-up
+# callsigns and round coordinates far from any home.
 set -e
 SIMBIN="${1:-build/sim}"
 OUTDIR="${2:-docs/screenshots}"
 HERE="$(dirname "$0")"
+TOP="$(cd "$HERE/../../.." && pwd)"
+SRC="$TOP/src/ui.c"
 mkdir -p "$OUTDIR"
 SHOT_TMP="$(mktemp -d "${TMPDIR:-/tmp}/galena-shots-XXXXXX")" || exit 1
 trap 'rm -rf "$SHOT_TMP"' EXIT
@@ -17,42 +23,84 @@ VFO_POKE="v1=4,f=1,m0=146520000"
 
 shot() { # name, poke, script...
     name="$1"; poke="$2"; script="$3"
-    SIM_FLASH=/nonexistent SIM_POKE="$poke" "$SIMBIN" "$script" "$SHOT_TMP/$name.rgb565" >/dev/null
+    SIM_FLASH=/nonexistent SIM_POKE="$poke" SIM_DMRID=1234567 "$SIMBIN" "$script" "$SHOT_TMP/$name.rgb565" >/dev/null
     python3 "$HERE/rgb2png.py" "$SHOT_TMP/$name.rgb565" "$OUTDIR/$name.png"
-    # distinctness check: size plus a pixel checksum printed for the log
     sum=$(python3 -c "import zlib,sys; print(zlib.crc32(open('$OUTDIR/$name.png','rb').read()))")
     echo "$name $(stat -c %s "$OUTDIR/$name.png") crc=$sum"
 }
 
+# The app enum and the tile/dock tables in src/ui.c, so the pictures always follow the code.
+ENUM_BLOCK=$(sed -n '/^enum { A_P25/,/A_NONE };/p' "$SRC")
+enum_index() { echo "$ENUM_BLOCK" | tr -d '\n' | sed 's/.*enum { //' | tr ',' '\n' | sed 's/^[^A-Za-z0-9_]*//; s/[^A-Za-z0-9_].*$//' | grep -n "^$1$" | cut -d: -f1 | awk '{print $1 - 1}'; }
+tile_ids() { sed -n '/static const app_t apps\[\]/,/};/p' "$SRC" | grep -o 'A_[A-Z0-9_]*'; }
+dock_ids() { sed -n '/static const app_t dock\[\]/,/};/p' "$SRC" | grep -o 'A_[A-Z0-9_]*'; }
+
+# ---- the main screens -------------------------------------------------------
 shot home "$BASE_POKE" ""
-shot vfo "$VFO_POKE" ""
+shot home_vfo "$VFO_POKE" "vfo:146520000 t:1500"
 shot apps "$BASE_POKE" "ok"
-shot p25 "$BASE_POKE" "open:0"
-shot scope "$BASE_POKE" "open:1"
-shot scan "$BASE_POKE" "open:2"
-shot contacts "$BASE_POKE" "open:3"
-shot zones "$BASE_POKE" "open:4"
-shot channels "$BASE_POKE" "open:5"
-shot recent "$BASE_POKE" "open:6"
-shot aprs "$BASE_POKE" "open:7"
-shot sat "$BASE_POKE" "open:8"
-shot weather "$BASE_POKE" "open:9"
-shot repeat "$BASE_POKE" "open:10"
-shot fm "$BASE_POKE" "open:11"
-shot pager "$BASE_POKE" "open:12"
-shot dual "$BASE_POKE" "open:13"
-shot clock "$BASE_POKE" "open:14"
-shot signals "$BASE_POKE" "open:15"
-shot hunt "$BASE_POKE" "open:16"
-shot games "$BASE_POKE" "open:17"
-shot tools "$BASE_POKE" "open:18"
-shot gps "$BASE_POKE" "open:19"
-shot sstv "$BASE_POKE" "open:21"
-shot settings "$BASE_POKE" "open:25"
-shot call "$BASE_POKE" "open:22"
-shot text "$BASE_POKE" "open:23"
-shot tonescan "$BASE_POKE" "open:101"
-shot smeter "$BASE_POKE" "open:103"
-shot dtmf "$BASE_POKE" "open:105"
-shot morse "$BASE_POKE" "open:102"
-shot waypoints "$BASE_POKE" "open:104"
+shot settings "$BASE_POKE" "open:998 t:800"
+shot about "$BASE_POKE" "open:999 t:800"
+
+# ---- every app in the enum --------------------------------------------------
+for id in $(echo "$ENUM_BLOCK" | sed 's/^enum { //' | tr ',' '\n' | sed 's/^[^A-Za-z0-9_]*//; s/[^A-Za-z0-9_].*$//'); do
+    case "$id" in A_*) ;; *) continue ;; esac	# the enum's first token reads "enum", not an app
+    [ "$id" = A_NONE ] && continue
+    ix=$(enum_index "$id")
+    [ -n "$ix" ] || { echo "no enum index for $id" >&2; continue; }
+    name=$(echo "$id" | tr 'A-Z_' 'a-z-')
+    shot "app-$name" "$BASE_POKE" "open:$((200 + ix)) t:1200"
+done
+
+# ---- the tools --------------------------------------------------------------
+tool_names=(graph tonescan morse smeter waypoints dtmf wiresx network reference radio-check dmr-check)
+for i in $(seq 0 10); do
+    shot "tool-${tool_names[$i]}" "$BASE_POKE" "open:$((100 + i)) t:1200"
+done
+
+# ---- every theme on the home screen ----------------------------------------
+theme_names=(wavex night-red black-orange light deep-sea graphite contrast pink auto green aprs-auto aprs-light aprs-dark aprs-amber aprs-red aprs-green aprs-blue outdoor)
+for i in $(seq 0 17); do
+    shot "theme-${theme_names[$i]}" "$BASE_POKE" "theme:$i t:1200"
+done
+
+# ---- digital modes: receive and transmit views ------------------------------
+# Modes: 0 FM, 1 DMR, 2 P25, 3 NXDN, 4 NXDN96, 5 dPMR, 6 YSF, 7 M17, 8 D-STAR, 9 SSB.
+# The transmit views key up on a signal so the mode shows its TX state; dPMR and SSB are receive only.
+dig_modes=(fm dmr p25 nxdn nxdn96 dpmr ysf m17 dstar ssb)
+for i in $(seq 0 9); do
+    poke="v1=4,m0=146520000"
+    shot "mode-${dig_modes[$i]}-rx" "$poke" "quiet vfo:438800000 vfomode:$i t:1500 rx:9"
+    if [ "$i" != 5 ] && [ "$i" != 9 ]; then
+        shot "mode-${dig_modes[$i]}-tx" "$poke" "quiet vfo:438800000 vfomode:$i t:500 st:0,438800000,-60 t:300 PTT t:600"
+    fi
+done
+
+# ---- states the brief asks for ---------------------------------------------
+shot scan-pill "$BASE_POKE" "quiet sel:0,0 t:300 # t:1500"
+shot dual-on "$BASE_POKE" "open:213 ok t:600 open:-1 t:1500"
+shot gps-fix "$BASE_POKE" "gps t:50 open:19 t:1200"      # A_GPS
+shot aprs-stations "$BASE_POKE" "mycall aprsdemo t:800 open:$((200 + $(enum_index A_APRS))) t:1200"
+shot satellite "$BASE_POKE" "open:$((200 + $(enum_index A_SAT))) gps t:800"
+shot emergency-banner "$BASE_POKE" "aprsemerg t:800"
+shot warning-banner "$BASE_POKE" "banner t:800"
+
+# ---- drop duplicates --------------------------------------------------------
+# An app reached from its tile and from the Tools menu draws the same screen; keep one file.
+python3 - "$OUTDIR" <<'PY'
+import os, sys, zlib
+d = sys.argv[1]
+crc = {}
+for f in sorted(os.listdir(d)):
+    if f.endswith('.png'):
+        crc.setdefault(zlib.crc32(open(os.path.join(d, f), 'rb').read()), []).append(f)
+for fs in crc.values():
+    if len(fs) < 2:
+        continue
+    keep = next((f for f in fs if f.startswith('app-')), fs[0])
+    for f in fs:
+        if f != keep and (f.startswith('tool-') or f == 'app-a-call.png'):
+            os.remove(os.path.join(d, f))
+            print('dropped duplicate', f)
+PY
+echo "catalogue written to $OUTDIR"

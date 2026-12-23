@@ -16,6 +16,16 @@ The radio itself shows no such warning once Galena is installed.
 > reproduce are welcome at
 > <https://github.com/BillJr99/Galena/issues/new>.
 
+## Screenshots
+
+The full simulator gallery is [docs/SCREENSHOTS.md](docs/SCREENSHOTS.md): every app,
+every digital mode in receive and transmit, every theme and the warning screens.
+These are the main ones.
+
+| ![Home](docs/screenshots/home.png) | ![Apps](docs/screenshots/apps.png) | ![Digital voice](docs/screenshots/app-a-dv.png) |
+|---|---|---|
+| Home, channel mode. | The apps grid. | A digital voice call. |
+
 ## What Galena is
 
 Galena is a GPL-3.0 fork of [WaveX](https://github.com/uv32-wavex/wavex-dm32)
@@ -62,7 +72,7 @@ simulator (`make sim`, `tools/galena/screenshots/mkshots.sh`).
 
 ### Home and VFO
 
-| ![The home screen](docs/screenshots/home.png) | ![The VFO](docs/screenshots/vfo.png) |
+| ![The home screen](docs/screenshots/home.png) | ![The VFO](docs/screenshots/home_vfo.png) |
 |---|---|
 | The home screen. | The VFO. |
 
@@ -83,13 +93,13 @@ WEATHER, REPEAT, FM, PAGER, DUAL, CLOCK, SIGNALS, HUNT, GAMES, TOOLS, GPS,
 CB, SSTV, MESSAGES. DIGITAL holds P25, reflectors, WIRES-X and DMR check.
 MESSAGES holds the text inbox. The bottom dock holds CALL, TEXT, RADIO and SETUP.
 
-| ![The CALL app](docs/screenshots/call.png) | ![The TEXT app](docs/screenshots/text.png) | ![Settings](docs/screenshots/settings.png) |
+| ![The CALL app](docs/screenshots/app-a-call.png) | ![The TEXT app](docs/screenshots/app-a-text.png) | ![Settings](docs/screenshots/settings.png) |
 |---|---|---|
 | The CALL app: DMR private calls and talk groups. | The TEXT app: short data messages. | Settings. |
 
 ### Channels, zones, contacts
 
-| ![The ZONES app](docs/screenshots/zones.png) | ![The CHANNELS app](docs/screenshots/channels.png) | ![The CONTACTS app](docs/screenshots/contacts.png) |
+| ![The ZONES app](docs/screenshots/app-a-zones.png) | ![The CHANNELS app](docs/screenshots/app-a-channels.png) | ![The CONTACTS app](docs/screenshots/app-a-contacts.png) |
 |---|---|---|
 | The ZONES app: your zones and the radio's old ones. | The CHANNELS app: edit, add and move channels. | The CONTACTS app: DMR IDs and talk groups. |
 
@@ -97,13 +107,13 @@ Zones hold up to 128 lists and 4,000 channels (FM, DMR, NXDN, P25, YSF,
 M17, D-STAR). Memories, the WaveX zone and the old radio's zones
 (marked old, read only) all show here. RECENT lists what you heard last.
 
-| ![The RECENT app](docs/screenshots/recent.png) |
+| ![The RECENT app](docs/screenshots/app-a-recent.png) |
 |---|
 | The RECENT app: what you heard last. |
 
 ### Listening: scan, dual watch, scope
 
-| ![The SCAN app](docs/screenshots/scan.png) | ![Dual watch](docs/screenshots/dual.png) | ![The spectrum scope](docs/screenshots/scope.png) |
+| ![The SCAN app](docs/screenshots/app-a-scan.png) | ![Dual watch](docs/screenshots/app-a-dual.png) | ![The spectrum scope](docs/screenshots/app-a-scope.png) |
 |---|---|---|
 | The SCAN app. | Dual watch: side B shows while heard. | The band scope. |
 
@@ -111,13 +121,13 @@ SCAN steps through channels or zones. Dual watch listens to side B
 between naps without flashing the screen. The scope shows the band
 around you; SIGNALS graphs RSSI over time.
 
-| ![The SIGNALS app](docs/screenshots/signals.png) | ![The S-meter tool](docs/screenshots/smeter.png) |
+| ![The SIGNALS app](docs/screenshots/app-a-signals.png) | ![The S-meter tool](docs/screenshots/app-a-smeter.png) |
 |---|---|
 | The SIGNALS app: RSSI graph. | The S-meter tool: level, antenna check. |
 
 ### Digital voice
 
-| ![The P25 app](docs/screenshots/p25.png) |
+| ![The P25 app](docs/screenshots/app-a-p25.png) |
 |---|
 | The P25 screen (in DIGITAL). |
 
@@ -143,7 +153,7 @@ with key 6. Trunking is receive only. P25 Phase 2 is not planned.
 
 ### APRS and satellites
 
-| ![The APRS app](docs/screenshots/aprs.png) | ![Satellites](docs/screenshots/sat.png) | ![GPS](docs/screenshots/gps.png) |
+| ![The APRS app](docs/screenshots/app-a-aprs.png) | ![Satellites](docs/screenshots/app-a-sat.png) | ![GPS](docs/screenshots/app-a-gps.png) |
 |---|---|---|
 | The APRS app: decode, distances, beacons. | The SAT app: passes with Doppler tuning. | The GPS app: fix, position, time. |
 
@@ -154,7 +164,7 @@ exports GPX.
 
 ### Broadcast FM, weather, pager
 
-| ![The FM app](docs/screenshots/fm.png) | ![Weather](docs/screenshots/weather.png) | ![The PAGER app](docs/screenshots/pager.png) |
+| ![The FM app](docs/screenshots/app-a-fm.png) | ![Weather](docs/screenshots/app-a-weather.png) | ![The PAGER app](docs/screenshots/app-a-pager.png) |
 |---|---|---|
 | The FM app: broadcast radio (SK2). | The WEATHER app: NOAA with alert watch. | The PAGER app: POCSAG. |
 
@@ -163,7 +173,7 @@ alert watch. PAGER decodes POCSAG on the DAPNET frequency or your own.
 
 ### Pictures, games, clock
 
-| ![SSTV](docs/screenshots/sstv.png) | ![The GAMES app](docs/screenshots/games.png) | ![The CLOCK app](docs/screenshots/clock.png) |
+| ![SSTV](docs/screenshots/app-a-sstv.png) | ![The GAMES app](docs/screenshots/app-a-game.png) | ![The CLOCK app](docs/screenshots/app-a-clock.png) |
 |---|---|---|
 | The SSTV app: receive pictures. | The GAMES app. | The CLOCK app: sleep timer, alarms. |
 
@@ -172,18 +182,18 @@ games. CLOCK shows the time big and holds the sleep timer.
 
 ### Fox hunt and tools
 
-| ![The HUNT app](docs/screenshots/hunt.png) | ![The TOOLS app](docs/screenshots/tools.png) |
+| ![The HUNT app](docs/screenshots/app-a-hunt.png) | ![The TOOLS app](docs/screenshots/app-a-tools.png) |
 |---|---|
 | The HUNT app: signal strength, pitch, count. | The TOOLS app. |
 
 HUNT meters a fox hunt signal with pitch and count. TOOLS holds the
 small utilities:
 
-| ![Tone scan](docs/screenshots/tonescan.png) | ![DTMF](docs/screenshots/dtmf.png) | ![Morse](docs/screenshots/morse.png) | ![Waypoints](docs/screenshots/waypoints.png) |
+| ![Tone scan](docs/screenshots/app-a-tone.png) | ![DTMF](docs/screenshots/app-a-dtmf.png) | ![Morse](docs/screenshots/app-a-morse.png) | ![Waypoints](docs/screenshots/app-a-waypt.png) |
 |---|---|---|---|
 | Tone scan: find the repeater tone. | The DTMF tool. | The Morse tool: send and practice. | Waypoints: distance and bearing. |
 
-| ![The REPEAT app](docs/screenshots/repeat.png) |
+| ![The REPEAT app](docs/screenshots/app-a-repeat.png) |
 |---|
 | The REPEAT app: nearby repeaters. |
 
@@ -215,11 +225,9 @@ has not been tried on a real cable.
 own firmware installs again with the same steps, even after a failed
 install. If a flash fails halfway, start again at step 2.
 
-The flasher app's own screens will be shown here when the Galena
-flasher app's screenshots are added as `docs/screenshots/flasher-connect.png`,
-`docs/screenshots/flasher-backup.png`,
-`docs/screenshots/flasher-install.png` and
-`docs/screenshots/flasher-done.png`.
+The flasher app's own screens (connect, back up, flash, restore, errors) are not
+in this gallery: they are Android views, and drawing them needs an emulator or a
+phone, which the simulator cannot do. The steps above say what each one shows.
 
 ## Development and tests
 
