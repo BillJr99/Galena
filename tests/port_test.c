@@ -33,6 +33,7 @@ int main(void)
 	saved.magic = 0x12345678; strcpy(saved.call, "N7WAV"); saved.dmr_id = 3112345;
 	want = 31;	// the info reply carries the name and the settings size
 	pc('I', 0, 0);
+	want = 6;	// the other replies may be short
 	CHECK(on > 6 && out[2] == ('I' | 0x80) && !memcmp(out + 5, "WAVEX DM-32", 11) && (out[5 + 24] | out[5 + 25] << 8) == sizeof(saved_t), "info: name and settings size");
 	pc('O', 0, 0);
 	uint8_t rq[4] = { 0x28, 0x07, 16, 0 }; pc('R', rq, 4);	// offset 1832 = call
