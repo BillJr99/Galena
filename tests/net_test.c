@@ -140,8 +140,8 @@ int main(void)
 	npages = 6; for (int i = 0; i < 6; i++) { pages[i].ric = 1000 + i; pages[i].func = 3; pages[i].hour = 12; pages[i].minute = 5 * i; pages[i].baud = i ? 12 : 5; strcpy(pages[i].text, "A \"quoted\" page \\ and forty-one characters!"); pages[i].text[40] = 0; }
 	nstations = 2; strcpy(stations[0].call, "N0CALL-9"); stations[0].lat_e5 = -5; stations[0].lon_e5 = -7398400; stations[0].count = 4; strcpy(stations[0].text, "hello");
 	strcpy(stations[1].call, "N0CALL"); stations[1].lat_e5 = 0x7FFFFFFF;
-	static const char *lists[] = { "/pages.json", "/pages.json?i=4", "/pages.json?i=99", "/aprs.json", "/sstv.json", "/audio?on=1" };
-	for (int k = 0; k < 6; k++) {
+	static const char *lists[] = { "/pages.json", "/pages.json?i=4", "/pages.json?i=99", "/pages.json?i=4294967295", "/pages.json?i=-1", "/aprs.json?i=4294967295", "/sstv.json", "/audio?on=1" };
+	for (int k = 0; k < (int)(sizeof lists / sizeof lists[0]); k++) {
 		char q[64]; mport++; mseq = 20000; gn = 0; gfin = 0; tcp(80, 2, 0, 0); collect(80); tcp(80, 0x10, 0, 0);
 		sprintf(q, "GET %s HTTP/1.0\r\n\r\n", lists[k]); tcp(80, 0x18, q, strlen(q));
 		for (int r = 0; r < 5 && !gfin; r++) { collect(80); tcp(80, 0x10, 0, 0); net_poll(10); }
