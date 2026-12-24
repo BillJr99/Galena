@@ -92,7 +92,7 @@ ax25short: | build
 	./build/ax25_short_test
 
 # The tests that run on the PC (the ones that need other projects' reference code are not here)
-test: sim
+test: sim ax25short
 	gcc -O2 -Wall -Wextra -Wno-unused-parameter -Isrc -o build/aprs_test tests/aprs_test.c tests/aprs_fmt_test.c $(APRS_TEST) -lm
 	./build/aprs_test
 	gcc -O2 -Wall -Wextra -Wno-unused-parameter -Isrc -o build/aprs_core_test tests/aprs_core_test.c src/aprs.c src/gps.c src/geo.c src/fmath.c $(APRS_TEST) -lm

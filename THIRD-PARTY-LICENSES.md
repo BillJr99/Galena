@@ -8,7 +8,7 @@ upstream notices.
 | Part | Licence | Licence text |
 |---|---|---|
 | WaveX (`uv32-wavex/wavex-dm32`), the upstream firmware this fork builds on; its AMBE voice source is left out (see NOTICE) | GPL-3.0-or-later | LICENSE |
-| WaveX 1.7 receive work (soft-decision Viterbi for NXDN and M17, the NXDN 9600 RRC filter, the D-STAR and M17 start-of-call reads; `src/nxdnfec.c`, `src/nxdn.c`, `src/m17.c`, `src/dstar.c`, `src/fsk4.c`, `tests/dig_air_test.c`, `local-voice/dstar_air_test.c`, `tests/m17_loop.c`; from WaveX `e57b8ac9239e10d9f5f6cba9d8aaf2173eaf379c` and `7ce3c726a298468fb05dc46bdc5aaa4939e07a28`, tag v1.7, Manuel - EA7JRS, WaveX #94 #113 #117 #118) | GPL-3.0-or-later | LICENSE |
+| WaveX 1.7 receive work (soft-decision Viterbi for NXDN and M17, the NXDN 9600 RRC filter, the D-STAR and M17 start-of-call reads; `src/nxdnfec.c`, `src/nxdn.c`, `src/m17.c`, `src/dstar.c`, `src/fsk4.c`, `tests/dig_air_test.c`, `local-voice/dstar_air_test.c`, `tests/m17_loop.c`; from WaveX `e57b8ac9239e10d9f5f6cba9d8aaf2173eaf379c` and `7ce3c726a298468fb05dc46bdc5aaa4939e07a28`, tag v1.7; and the P25/AX.25/IL2P/RF receive fixes in `src/p25.c`, `src/ax25.c`, `src/il2p.c`, `src/rf.c`, `src/radio.c` with their tests; WaveX #94 #113 #117 #118; Alex Harvey and contributors) | GPL-3.0-or-later | LICENSE |
 | Codec 2 (`src/c2`) | LGPL-2.1 | `src/c2/COPYING` |
 | MBE voice synthesis and IMBE for P25 (`src/mbe`, The RadioFoundry Authors) | MIT | header comments in `src/mbe/`; `src/mbe/THIRD_PARTY` |
 | mbelib part inside `src/mbe` (mbelib Author, 2010) | ISC | `LICENSES/ISC.txt`; noted in `src/mbe/THIRD_PARTY` |
