@@ -183,6 +183,16 @@ static int members_remove(int p)
 	}
 	return 1;
 }
+
+// ---- rollback images: a write that fails after the list moved must put the list and the zone table back
+static uint8_t zl_img[sizeof zl];
+static int zl_img_nz;
+static uint8_t memb_img[2 * 4096];
+static void zones_save(void) { memcpy(zl_img, zl, sizeof zl); zl_img_nz = nz; }
+static void zones_restore(void) { memcpy(zl, zl_img, sizeof zl); nz = zl_img_nz; }
+static int members_save(void) { return flash_read(MEMB, memb_img, 4096) && flash_read(MEMB + 4096u, memb_img + 4096, 4096); }
+static void members_restore(void) { flash_save(MEMB, memb_img, 4096); flash_save(MEMB + 4096u, memb_img + 4096, 4096); }
+
 static int free_record(void)
 {
 	uint8_t f[4];
@@ -197,7 +207,11 @@ static int record_write(int rec, const chan_t *c)
 	uint32_t a = RECS + CH_REC * (uint32_t)rec, b = a + CH_REC - 1;
 	if ((a & ~4095u) == (b & ~4095u)) return sector_edit(a, r, CH_REC);
 	uint32_t first = 4096 - (a & 4095u);		// a record across two sectors
-	return sector_edit(a, r, first) && sector_edit(a + first, r + first, CH_REC - first);
+	uint8_t old[CH_REC];
+	if (!flash_read(a, old, first)) return 0;
+	if (!sector_edit(a, r, first)) return 0;
+	if (!sector_edit(a + first, r + first, CH_REC - first)) { sector_edit(a, old, first); return 0; }	// the first half back
+	return 1;
 }
 int chans_new_zone(const char *name)
 {
@@ -223,12 +237,14 @@ int chans_add(int z, int at, const chan_t *c)
 	if (at < 0 || at > zl[z].n) at = zl[z].n;
 	int p = zl[z].first + at;
 	if (!members_insert(p, (uint16_t)rec)) { record_write(rec, 0); return 0; }
+	zones_save();
 	zl[z].n++;
 	// the zones that start above the new entry move up one. 1.3: an empty zone that starts where this zone does stays
 	// there when the entry goes in at this zone's first place (it moved to inside this zone, and a channel added to it
 	// later landed in this zone's list)
 	for (int k = 0; k < nz; k++) if (k != z && (zl[k].first > p || (zl[k].first == p && (zl[k].n || at)))) zl[k].first++;
-	return header_write();
+	if (!header_write()) { zones_restore(); members_remove(p); record_write(rec, 0); return 0; }
+	return 1;
 }
 // 1.3: many channels onto the end of a zone in a few sector writes (a zone copied, a list brought in): one at a time
 // is three sector writes for each. The zone's members must be the last of the member list (a new zone's are).
@@ -301,9 +317,10 @@ int chans_remove(int z, int i)
 	if (rec < 0) return 0;
 	int p = zl[z].first + i;
 	if (!members_remove(p)) return 0;
+	zones_save();
 	zl[z].n--;
 	for (int k = 0; k < nz; k++) if (k != z && zl[k].first > p) zl[k].first--;
-	if (!header_write()) return 0;
+	if (!header_write()) { zones_restore(); members_insert(p, (uint16_t)rec); return 0; }
 	if (!referenced(rec)) record_write(rec, 0);
 	cache_clear();
 	return 1;
@@ -314,7 +331,7 @@ int chans_move(int z, int i, int to)
 	if (rec < 0 || to < 0 || to >= zl[z].n || to == i) return rec >= 0;
 	int p = zl[z].first + i, q = zl[z].first + to;
 	if (!members_remove(p)) return 0;
-	if (!members_insert(q, (uint16_t)rec)) return 0;
+	if (!members_insert(q, (uint16_t)rec)) { members_insert(p, (uint16_t)rec); return 0; }
 	cache_clear();
 	return 1;
 }
@@ -347,8 +364,10 @@ int chans_delete_zone(int z)
 {
 	if (z < 0 || z >= nz) return 0;
 	int p0 = zl[z].first, n = zl[z].n, used = members_used();
+	zones_save();
 	if (n) {
 		for (int k = p0; k < used; k++) if (k + n < used && member_get(k + n) < 0) return 0;	// a read that would fail: leave the list alone
+		if (!members_save()) return 0;
 		for (int s = 0; s < 2; s++) {
 			int k0 = s * 2048;
 			if (k0 + 2047 < p0 || k0 >= used) continue;
@@ -366,7 +385,7 @@ int chans_delete_zone(int z)
 	for (int k = z; k < nz - 1; k++) zl[k] = zl[k + 1];
 	nz--;
 	for (int k = 0; k < nz; k++) if (zl[k].first > p0) zl[k].first = (uint16_t)(zl[k].first - n);
-	if (!header_write()) return 0;
+	if (!header_write()) { zones_restore(); if (n) members_restore(); return 0; }
 	free_unreferenced();
 	return 1;
 }
@@ -387,7 +406,9 @@ int chans_remove_where(int z, int (*drop)(const chan_t *c))
 		if (drop(&c)) { refmap[i >> 3] |= (uint8_t)(1 << (i & 7)); d++; }
 	}
 	if (!d) return 0;
+	zones_save();
 	for (int k = p0; k < used; k++) if (member_get(k) < 0) return -1;	// the sector loop reads them
+	if (!members_save()) return -1;
 	int src = p0;					// the next old place an entry comes from
 	for (int s = 0; s < 2; s++) {
 		int k0 = s * 2048;
@@ -406,7 +427,7 @@ int chans_remove_where(int z, int (*drop)(const chan_t *c))
 	}
 	zl[z].n = (uint16_t)(n - d);
 	for (int k = 0; k < nz; k++) if (k != z && zl[k].first > p0) zl[k].first = (uint16_t)(zl[k].first - d);
-	if (!header_write()) return -1;
+	if (!header_write()) { zones_restore(); members_restore(); return -1; }
 	free_unreferenced();
 	return d;
 }
