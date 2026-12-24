@@ -94,6 +94,28 @@ int main(void)
 	port_poll();
 	ok("PC page in KISS mode: the answer came", out_n > 6 && out[2] == ('I' | 0x80));
 
+	// an AB held for the next poll must still open the PC page when the CD arrives in that poll
+	uint8_t ab = 0xAB;
+	out_n = 0;
+	feed(&ab, 1);
+	port_poll();
+	feed(q + 1, 5);			// CD 'I' 0 0 sum, the AB already held
+	port_poll();
+	ok("AB held at the end of one poll: the next poll opens the PC page", out_n > 6 && out[2] == ('I' | 0x80));
+
+	// a PC-link mode must never read a KISS frame off the cable: C0 00 ... C0 is not radio data there
+	port_set_mode(PORT_PC);
+	fr_n = -1;
+	feed(kiss, (int)sizeof kiss);
+	port_poll();
+	ok("PC mode: a C0-framed frame does not reach the APRS parser", fr_n == -1);
+
+	port_set_mode(PORT_NMEA);
+	fr_n = -1;
+	feed(kiss, (int)sizeof kiss);
+	port_poll();
+	ok("NMEA mode: a C0-framed frame does not reach the APRS parser", fr_n == -1);
+
 	printf("port_kiss_test: %d of %d checks passed\n", checks - fails, checks);
 	return fails != 0;
 }
