@@ -7,7 +7,8 @@ upstream notices.
 
 | Part | Licence | Licence text |
 |---|---|---|
-| WaveX (`uv32-wavex/wavex-dm32`), the upstream firmware this fork builds on; its AMBE voice source is left out (see NOTICE) | GPL-3.0-or-later | LICENSE |
+| WaveX (`uv32-wavex/wavex-dm32`), the upstream firmware this fork builds on | GPL-3.0-or-later | LICENSE |
+| WaveX 1.7 receive work (soft-decision Viterbi for NXDN and M17, the NXDN 9600 RRC filter, the D-STAR and M17 start-of-call reads; `src/nxdnfec.c`, `src/nxdn.c`, `src/m17.c`, `src/dstar.c`, `src/fsk4.c`, `tests/dig_air_test.c`, `local-voice/dstar_air_test.c`, `tests/m17_loop.c`; from WaveX `e57b8ac9239e10d9f5f6cba9d8aaf2173eaf379c` and `7ce3c726a298468fb05dc46bdc5aaa4939e07a28`, tag v1.7, Manuel - EA7JRS, WaveX #94 #113 #117 #118) | GPL-3.0-or-later | LICENSE |
 | Codec 2 (`src/c2`) | LGPL-2.1 | `src/c2/COPYING` |
 | MBE voice synthesis and IMBE for P25 (`src/mbe`, The RadioFoundry Authors) | MIT | header comments in `src/mbe/`; `src/mbe/THIRD_PARTY` |
 | mbelib part inside `src/mbe` (mbelib Author, 2010) | ISC | `LICENSES/ISC.txt`; noted in `src/mbe/THIRD_PARTY` |
@@ -21,6 +22,7 @@ upstream notices.
 | dm32-web-cps-flasher | MIT | its own repo (not vendored here) |
 | D-STAR reflector list (`src/dstar_refl.h`, from DStarGateway by G4KLX) | per upstream | generator noted in the header |
 | M17 reflector list (`src/m17_refl.h`, from M17-Project hostfiles, DVRef data) | CC BY 4.0 | generator noted in the header |
+| `shared/` (the shared channel file and any other MIT formats: the reader, writer, tests and fixtures) | MIT | `shared/LICENSE` |
 
 Full Galena sources, including the linked-in pieces above, ship with every
 Galena release, as the GPL requires for the combined firmware.

@@ -34,6 +34,9 @@ fi
 echo "[gate] CI python unit tests"
 python3 -m unittest discover -s tools/ci/tests
 
+echo "[gate] shared formats (MIT, Node tests)"
+bash tools/ci/shared-tests.sh
+
 echo "[gate] web app and tool unit tests"
 node --test tools/galena/channels.test.mjs
 
