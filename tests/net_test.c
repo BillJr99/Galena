@@ -51,6 +51,8 @@ static void send(uint16_t proto, const uint8_t *d, int n)
 }
 static int proto(int i) { return fr[i][2] << 8 | fr[i][3]; }
 static uint8_t *body(int i) { return fr[i] + 4; }
+static uint32_t tseq(int i) { uint8_t *t = body(i) + 20; return (uint32_t)t[4] << 24 | (uint32_t)t[5] << 16 | (uint32_t)t[6] << 8 | t[7]; }
+static int tdata(int i) { uint8_t *p = body(i); int tl = p[2] << 8 | p[3], off = (p[20 + 12] >> 4) * 4; return tl - 20 - off; }
 static uint32_t sum(uint32_t s, const uint8_t *p, int n) { for (int i = 0; i + 1 < n; i += 2) s += p[i] << 8 | p[i + 1]; if (n & 1) s += p[n - 1] << 8; return s; }
 static uint16_t fold(uint32_t s) { while (s >> 16) s = (s & 0xFFFF) + (s >> 16); return ~s; }
 static void ip(uint8_t pr, const uint8_t *d, int n)
@@ -58,12 +60,12 @@ static void ip(uint8_t pr, const uint8_t *d, int n)
 	uint8_t b[1600] = { 0x45, 0, (20 + n) >> 8, 20 + n, 0, 1, 0x40, 0, 64, pr, 0, 0, 10, 73, 0, 2, 10, 73, 0, 1 };
 	uint16_t c = fold(sum(0, b, 20)); b[10] = c >> 8; b[11] = c; memcpy(b + 20, d, n); send(0x21, b, 20 + n);
 }
-static uint32_t mseq = 1000, theirs; static uint16_t mport = 50000;
+static uint32_t mseq = 1000, theirs; static uint16_t mport = 50000, mwin = 0x4000;
 static void tcp(int port, uint8_t flags, const char *d, int n)
 {
 	uint8_t t[1500] = { 0 }; t[0] = mport >> 8; t[1] = mport; t[2] = port >> 8; t[3] = port;
 	t[4] = mseq >> 24; t[5] = mseq >> 16; t[6] = mseq >> 8; t[7] = mseq; t[8] = theirs >> 24; t[9] = theirs >> 16; t[10] = theirs >> 8; t[11] = theirs;
-	t[12] = 0x50; t[13] = flags; t[14] = 0x40; t[15] = 0; memcpy(t + 20, d, n);
+	t[12] = 0x50; t[13] = flags; t[14] = (uint8_t)(mwin >> 8); t[15] = (uint8_t)mwin; memcpy(t + 20, d, n);
 	uint8_t ph[12] = { 10, 73, 0, 2, 10, 73, 0, 1, 0, 6, (20 + n) >> 8, 20 + n };
 	uint16_t c = fold(sum(sum(0, ph, 12), t, 20 + n)); t[16] = c >> 8; t[17] = c;
 	ip(6, t, 20 + n); mseq += n + ((flags & 3) ? 1 : 0);
@@ -136,12 +138,27 @@ int main(void)
 	for (int r = 0; r < 10 && !gfin; r++) { collect(80); tcp(80, 0x10, 0, 0); net_poll(1100); }
 	tcp(80, 0x11, 0, 0); collect(80);
 	got[gn] = 0; printf("--- page: %d bytes, fin %d, ends with '%s'\n", gn, gfin, got + gn - 16);
-	// one tcp_output call sends at most one data segment: a page request must not stall the main loop for the whole
-	// response (net_out waits for a quiet serial line and blocks sending every byte)
+	// one tcp_output call sends at most one data segment, and net_poll offers the next one while the line is free:
+	// otherwise a page crawls one MSS per delayed ACK (or per 1 s retransmit) and stalls the main loop
 	mport++; mseq = 5500; gn = 0; gfin = 0; tcp(80, 2, 0, 0); collect(80); tcp(80, 0x10, 0, 0);
 	rq = "GET / HTTP/1.1\r\n\r\n"; tcp(80, 0x18, rq, strlen(rq));
 	printf("page request: %d frames in one tcp_output call\n", nf);
-	if (nf > 1) { printf("FAIL: one tcp_output call sent %d data segments\n", nf); return 1; }
+	if (nf != 1 || proto(0) != 0x21 || body(0)[9] != 6 || tdata(0) <= 0) { printf("FAIL: one tcp_output call sent %d frames\n", nf); return 1; }
+	uint32_t want = tseq(0) + (uint32_t)tdata(0);
+	for (int p = 0; p < 2; p++) {
+		nf = 0; net_poll(10);
+		printf("free poll %d: %d frames\n", p + 1, nf);
+		if (nf != 1 || proto(0) != 0x21 || body(0)[9] != 6) { printf("FAIL: a free poll sent %d frames, wanted 1 data segment at seq %u\n", nf, want); return 1; }
+		if (tseq(0) != want || tdata(0) <= 0) { printf("FAIL: segment %u does not continue at %u\n", tseq(0), want); return 1; }
+		want += (uint32_t)tdata(0);
+	}
+	nf = 0; sv_busy_line = 1; net_poll(10); sv_busy_line = 0;
+	printf("busy poll: %d frames\n", nf);
+	if (nf != 0) { printf("FAIL: a busy line still sent %d frames\n", nf); return 1; }
+	mwin = 0; tcp(80, 0x10, 0, 0); mwin = 0x4000;		// an ack with a zero window: no room to send
+	nf = 0; net_poll(10);
+	printf("zero window poll: %d frames\n", nf);
+	if (nf != 0) { printf("FAIL: a full window still sent %d frames\n", nf); return 1; }
 	collect(80);
 	// the lists: six pages (two replies), one station with a position west of Greenwich, one without
 	npages = 6; for (int i = 0; i < 6; i++) { pages[i].ric = 1000 + i; pages[i].func = 3; pages[i].hour = 12; pages[i].minute = 5 * i; pages[i].baud = i ? 12 : 5; strcpy(pages[i].text, "A \"quoted\" page \\ and forty-one characters!"); pages[i].text[40] = 0; }
