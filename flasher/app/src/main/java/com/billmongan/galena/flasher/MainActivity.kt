@@ -111,7 +111,7 @@ fun FlasherScreen() {
             var reason = "open failed"
             val p = try { connector.open { AndroidUsb.open(usb, dev) } } catch (e: Exception) { reason = e.message ?: "open failed"; null }
             when {
-                p != null -> { controller.noteReconnectedInUpdateMode(); if (updateMode) "Connected in update mode." else "Connected." }
+                p != null -> { controller.noteConnected(updateMode); if (updateMode) "Connected in update mode." else "Connected." }
                 connector.generation != gen -> "Connection cancelled."
                 else -> reason
             }

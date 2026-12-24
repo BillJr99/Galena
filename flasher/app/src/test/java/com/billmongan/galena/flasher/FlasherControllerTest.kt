@@ -73,7 +73,7 @@ class FlasherControllerTest {
 
         // After reconnecting in update mode, flash proceeds.
         currentPort = Dm32SessionTest().loader()
-        c.noteReconnectedInUpdateMode()
+        c.noteConnected(inUpdateMode = true)
         assertEquals("Flash complete. The radio restarts.", c.flash("g.bin"))
         assertEquals(1, flashSessions)
     }
