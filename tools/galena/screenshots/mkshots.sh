@@ -16,6 +16,10 @@ SRC="$TOP/src/ui.c"
 mkdir -p "$OUTDIR"
 SHOT_TMP="$(mktemp -d "${TMPDIR:-/tmp}/galena-shots-XXXXXX")" || exit 1
 trap 'rm -rf "$SHOT_TMP"' EXIT
+STAGE="$SHOT_TMP/stage"
+mkdir -p "$STAGE"
+EXPECTED="$SHOT_TMP/expected.txt"
+: > "$EXPECTED"
 
 # Two memories and squelch 4, so the home and channel screens look alive.
 BASE_POKE="v1=4,m0=146520000,m1=446000000"
@@ -23,10 +27,11 @@ VFO_POKE="v1=4,f=1,m0=146520000"
 
 shot() { # name, poke, script...
     name="$1"; poke="$2"; script="$3"
-    SIM_FLASH=/nonexistent SIM_POKE="$poke" SIM_DMRID=1234567 "$SIMBIN" "$script" "$SHOT_TMP/$name.rgb565" >/dev/null
-    python3 "$HERE/rgb2png.py" "$SHOT_TMP/$name.rgb565" "$OUTDIR/$name.png"
-    sum=$(python3 -c "import zlib,sys; print(zlib.crc32(open('$OUTDIR/$name.png','rb').read()))")
-    echo "$name $(stat -c %s "$OUTDIR/$name.png") crc=$sum"
+    echo "$name" >> "$EXPECTED"
+    SIM_FLASH=/nonexistent SIM_POKE="$poke" SIM_DMRID=1234567 "$SIMBIN" "$script" "$STAGE/$name.rgb565" >/dev/null
+    [ -s "$STAGE/$name.rgb565" ] || { echo "MISSING: sim wrote no framebuffer for $name" >&2; exit 1; }
+    python3 "$HERE/rgb2png.py" "$STAGE/$name.rgb565" "$STAGE/$name.png"
+    [ -s "$STAGE/$name.png" ] || { echo "MISSING: no png written for $name" >&2; exit 1; }
 }
 
 # The app enum and the tile/dock tables in src/ui.c, so the pictures always follow the code.
@@ -46,11 +51,11 @@ shot about "$BASE_POKE" "open:999 t:800"
 for id in $(echo "$ENUM_BLOCK" | sed 's/^enum { //' | tr ',' '\n' | sed 's/^[^A-Za-z0-9_]*//; s/[^A-Za-z0-9_].*$//'); do
     case "$id" in A_*) ;; *) continue ;; esac	# the enum's first token reads "enum", not an app
     [ "$id" = A_NONE ] && continue
+    [ "$id" = A_CHEDIT ] && continue	# the editor needs a channel picked; its tile draws another app's screen
     ix=$(enum_index "$id")
     [ -n "$ix" ] || { echo "no enum index for $id" >&2; continue; }
     name=$(echo "$id" | tr 'A-Z_' 'a-z-')
     poke="$BASE_POKE"; extra=""
-    case "$id" in A_CHEDIT) extra="sel:0,0";; esac	# the editor needs a channel picked first
     shot "app-$name" "$poke" "$extra open:$((200 + ix)) t:1200"
 done
 
@@ -92,13 +97,15 @@ shot warning-banner "$BASE_POKE" "banner t:800"
 
 # ---- drop duplicates --------------------------------------------------------
 # An app reached from its tile and from the Tools menu draws the same screen; keep one file.
-python3 - "$OUTDIR" <<'PY'
+python3 - "$STAGE" "$EXPECTED" <<'PY'
 import os, sys, zlib
 d = sys.argv[1]
+exp = sys.argv[2]
 crc = {}
 for f in sorted(os.listdir(d)):
     if f.endswith('.png'):
         crc.setdefault(zlib.crc32(open(os.path.join(d, f), 'rb').read()), []).append(f)
+expected = set(open(exp).read().split())
 for fs in crc.values():
     if len(fs) < 2:
         continue
@@ -106,6 +113,26 @@ for fs in crc.values():
     for f in fs:
         if f != keep and (f.startswith('tool-') or f == 'app-a-call.png'):
             os.remove(os.path.join(d, f))
+            expected.discard(f[:-4])
             print('dropped duplicate', f)
+with open(exp, 'w') as fh:
+    for nm in sorted(expected):
+        fh.write(nm + '\n')
 PY
-echo "catalogue written to $OUTDIR"
+
+# ---- completeness check: every shot must have produced a file ---------------
+missing=0
+while IFS= read -r nm; do
+    if [ ! -s "$STAGE/$nm.png" ]; then
+        echo "MISSING: $nm.png was not produced" >&2
+        missing=$((missing + 1))
+    fi
+done < "$EXPECTED"
+if [ "$missing" -gt 0 ]; then
+    echo "FAIL: $missing shot(s) produced no file; nothing copied to $OUTDIR" >&2
+    exit 1
+fi
+
+# ---- copy to the output folder ----------------------------------------------
+cp "$STAGE"/*.png "$OUTDIR/"
+echo "catalogue written to $OUTDIR ($(ls "$STAGE"/*.png | wc -l) files)"
