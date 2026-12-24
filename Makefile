@@ -104,6 +104,7 @@ p25trunk: | build
 
 # The tests that run on the PC (the ones that need other projects' reference code are not here)
 test: sim ax25short p25trunk
+	sh tests/sim_tx_key_test.sh
 	gcc -O2 -Wall -Wextra -Wno-unused-parameter -Isrc -o build/aprs_test tests/aprs_test.c tests/aprs_fmt_test.c $(APRS_TEST) -lm
 	./build/aprs_test
 	gcc -O2 -Wall -Wextra -Wno-unused-parameter -Isrc -o build/aprs_core_test tests/aprs_core_test.c src/aprs.c src/gps.c src/geo.c src/fmath.c $(APRS_TEST) -lm
@@ -207,6 +208,9 @@ endif
 	sh tests/dual_test.sh
 	sh tests/flex_test.sh
 	sh tests/flicker_test.sh
+	sh tests/banner_fit_test.sh
+	sh tests/graph_scale_test.sh
+	sh tests/text_fit_test.sh
 	sh tests/roam_test.sh
 	sh tests/novoice_test.sh
 	sh tests/keylock_test.sh
@@ -244,7 +248,14 @@ build:
 
 clean:
 	rm -rf build
-.PHONY: FORCE all sim test demo asan clean tnccd
+.PHONY: FORCE all sim test demo asan clean tnccd p25p2-offline
+p25p2-offline: | build
+	gcc -Os -c tests/p25p2_rx.c -o build/p25p2_rx.o
+	size build/p25p2_rx.o
+	gcc -O2 -Wall -Wextra -Itests -o build/p25p2_offline_test tests/p25p2_offline_test.c tests/p25p2_rx.c
+	./build/p25p2_offline_test
+	g++ -O2 -w -Itests -Itests/op25 -o build/p25p2_offline_cross tests/p25p2_offline_cross.cc tests/p25p2_rx.c tests/op25/p25p2_framer.cc tests/op25/p25p2_isch.cc
+	./build/p25p2_offline_cross
 
 # the whole interface under the sanitizers, in full (a few minutes); "make test" runs the short form
 asan:

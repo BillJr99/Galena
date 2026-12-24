@@ -13,7 +13,6 @@
 #include "board.h"
 
 an_heard_t an_heard;
-void an_clear(void) { memset(&an_heard, 0, sizeof an_heard); }
 
 // ---- Goertzel (Q14 coefficients: 2 cos(2 pi f / 8000)) ----
 static int16_t coef(uint16_t f)
@@ -317,4 +316,18 @@ int vox_keyed(int level, uint32_t ms, int tx)
 	if (!keyed && over_ms >= 20) keyed = 1;
 	if (keyed && under_ms >= 1200) keyed = 0;			// the hang time
 	return keyed;
+}
+
+// Sweep item 10: a clear drops the decoders' state too, so a partial MDC frame or a candidate DTMF
+// digit cannot complete or append after it.
+void an_clear(void)
+{
+	memset(&an_heard, 0, sizeof an_heard);
+	for (int i = 0; i < 8; i++) dt[i].s1 = dt[i].s2 = 0;
+	dt_n = dt_ready = 0; dt_e = 0; dt_last = 0; dt_cand = 0; dt_gap = 0;
+	smi = smq = ssi = ssq = 0; m_k = m_ph = 0; m_clock = m_prev_d = m_acc = 0;
+	m_last = 1; m_shift = 0; m_collect = m_inv = 0; m_nb = 0;
+	for (int i = 0; i < 6; i++) cw_g[i].s1 = cw_g[i].s2 = 0;
+	cw_n = cw_on = cw_len = cw_off = 0; cw_dot = 6; cw_floor = 1; cw_peak = 1; cw_ns = 0;
+	wa_g.s1 = wa_g.s2 = 0; wa_n = 0; wa_e = 0;
 }

@@ -16,13 +16,16 @@ text and position parts were not taken.
 Third-party parts keep their own licences (see THIRD-PARTY-LICENSES.md):
 WaveX code (GPL-3.0-or-later), Codec 2 (LGPL-2.1), the MBE voice pieces
 (RadioFoundry, MIT; mbelib parts, ISC, LICENSES/ISC.txt; IMBE decoder Pavel Yazev,
-GPL), the Inter font behind the bitmap fonts (SIL OFL 1.1, LICENSES/OFL-Inter.txt), PicoSSTV (MIT),
-DM32-nxdn-p25 by Lyra (XE1POC, GPL-3.0), dm32-web-cps-flasher (MIT), the
-DMR link control code in src/rf (RadioFoundry, MIT, The RadioFoundry Authors),
-the FD6818 AFC-off fix from RadioFoundry #1958 (MIT, The RadioFoundry Authors;
-text in LICENSES/MIT.txt), the stock DM-32UV codeplug layout from WaffleCPS
-(compuvin, GPL-3.0), and the
-D-Star, M17 and DVRef data under CC BY 4.0.
+GPL), the Inter font behind the bitmap fonts (SIL OFL 1.1, LICENSES/OFL-Inter.txt),
+PicoSSTV (MIT), the OP25 Phase 2 framing code and ISCH table copied under
+tests/op25 (op25, GPLv-3.0-or-later; Copyright 2010-2014 Max H. Parke KA1RBI, part
+of OP25, see tests/op25 headers), DM32-nxdn-p25 by Lyra (XE1POC, GPL-3.0),
+dm32-web-cps-flasher (MIT), the DMR link control code in src/rf (RadioFoundry,
+MIT, The RadioFoundry Authors), the FD6818 AFC-off fix from RadioFoundry #1958
+(MIT, The RadioFoundry Authors; text in LICENSES/MIT.txt), the stock DM-32UV
+codeplug layout from WaffleCPS (compuvin, GPL-3.0), and the D-Star, M17 and
+DVRef data under CC BY 4.0. US Government work (no copyright under 17 USC 105)
+is used in tests/p25p2_framer.cc, and its source is named in the same file.
 
 What was changed and left out (GPL-3.0 section 5): this repository starts from
 WaveX 1.6 (upstream commit dc3cbfd6aea0165fd82832eecb25aaec95ff37e1), imported

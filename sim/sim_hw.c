@@ -114,7 +114,8 @@ void *sim_load(const char *path, long *n)
 void rf_tune_tone(uint32_t hz, int wide, uint16_t t, uint16_t d) { rf_tune(hz, wide, (uint16_t)(t ? t : d)); }
 static int sim_tx;
 int tx_policy_ok(uint32_t hz, int digital);
-int rf_tx_on(uint32_t hz, int wide, int power, int tone, uint16_t value) { if (tx_policy_ok(hz, 0)) { sim_tx = 1; return 1; } return 0; }
+uint32_t sim_tx_on_n, sim_tx_off_n;	// tests: how many times the transmitter was keyed and released
+int rf_tx_on(uint32_t hz, int wide, int power, int tone, uint16_t value) { if (tx_policy_ok(hz, 0)) { sim_tx = 1; sim_tx_on_n++; return 1; } return 0; }
 int tx_policy(void) { return 0; }
 int tx_policy_ok(uint32_t hz, int digital) { return (hz >= 144000000 && hz <= 148000000) || (hz >= 420000000 && hz <= 450000000); }	// as rf.c: the ham bands only
 const char *rf_tx_why(uint32_t hz, int digital)	// (as rf.c, for the sim)
@@ -127,7 +128,7 @@ const char *rf_tx_why(uint32_t hz, int digital)	// (as rf.c, for the sim)
 	}
 	return "TX synthesizer did not lock\nTry again (Radio check counts it)";
 }
-void rf_tx_off(void) { sim_tx = 0; }
+void rf_tx_off(void) { sim_tx = 0; sim_tx_off_n++; }
 int rf_transmitting(void) { return sim_tx; }
 uint16_t rf_tx_drive(void) { return 0; }
 void c7_init(uint8_t c) {}

@@ -1,0 +1,22 @@
+#!/bin/sh
+# Text that the screen or its panel would cut off is reported by gfx_text when the simulator is built with
+# -DSIM_FITCHECK (fit_report, src/gfx.c), which measures every string with gfx_text_w. Run every app and tool
+# and fail on any report, so a hint or a label cannot grow past the screen again. Needs gcc only.
+sim=build/sim_fit
+if [ ! -x "$sim" ]; then
+	gcc -O1 -w -DSIM_FITCHECK -Isrc -o "$sim" sim/sim.c sim/sim_hw.c src/gfx.c src/ui.c src/gps.c src/geo.c \
+		src/region.c src/tonefind.c src/radio.c src/ssdv.c src/rs8.c src/chans.c src/track.c src/settings.c \
+		src/repeaters.c src/aprs.c src/afsk.c src/ax25.c src/fx25.c src/il2p.c src/aprs_fmt.c src/pocsag.c \
+		src/flex.c src/same.c src/sstv.c src/sstvtx.c src/sats.c src/sgp4.c src/fmath.c src/analog.c \
+		src/wxtext.c src/t3.c src/boot.c src/iddb.c src/pcread.c src/inbox.c || exit 1
+fi
+poke="gps v1=4,m0=146520000,x26=1,x230=64,x231=34,x232=62,x233=0,x234=180,x235=23,x236=143,x237=255"
+fails=0; n=0
+run() { n=$((n + 1)); out=$(SIM_FLASH=/nonexistent SIM_POKE="$poke" $sim "$1" build/text_fit_test.rgb565 2>&1 | grep '^FIT ')
+	[ -n "$out" ] && { echo "FAIL $1"; echo "$out"; fails=$((fails + 1)); }; }
+for i in $(seq 0 49); do run "open:$((200 + i)) t:300"; done
+for i in $(seq 0 10); do run "open:$((100 + i)) t:300"; done
+run "open:998 t:300"
+run "open:999 t:300"
+echo "$n screens, $fails failed"
+[ $fails = 0 ]
