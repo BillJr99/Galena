@@ -586,6 +586,11 @@ void net_poll(uint32_t ms)
 	}
 	for (int i = 0; i < NCONN; i++) {
 		tcb_t *c = &tc[i];
+		if (c->st == 2 && !port_line_busy()) {			// one data segment per poll: tcp_output sends at most
+			int off = c->acked + (int)(c->nxt - c->una);	// one, so the main loop blocks for one segment at most
+			if (total(c) - off > 0 && (int)(c->nxt - c->una) < c->rwin)
+				tcp_output(c, 0);
+		}
 		if (!c->st || c->rtx_ms == 0xFFFF) continue;
 		if ((c->rtx_ms += (uint16_t)ms) < 1000) continue;
 		if (++c->tries > 6) { memset(c, 0, sizeof *c); continue; }
