@@ -51,6 +51,10 @@ test("the page opens a file, edits, adds, removes, saves and reopens", async () 
     const inPath = join(fixture, "page-in.json");
     writeFileSync(inPath, JSON.stringify(file, null, 2));
     await page.locator("#file").setInputFiles(inPath);
+    // setInputFiles resolves when the change event is dispatched, not when the handler's async read has finished.
+    await page.waitForFunction(
+      () => document.getElementById("st").textContent.startsWith("Opened page-in.json"),
+      null, { timeout: 5000 });
 
     // the edit card is shown and both rows are listed
     assert.equal(await page.locator("#edit").isVisible(), true, "the edit card opens");
@@ -77,6 +81,11 @@ test("the page opens a file, edits, adds, removes, saves and reopens", async () 
     assert.equal(out.zones[0].members.length, 2, "the zone survives");
 
     await page.locator("#file").setInputFiles(outPath);
+    // The read is asynchronous: setInputFiles returns once the change event has been dispatched, not when the file
+    // has been read and parsed, so wait for the handler's own message rather than sampling a moment too early.
+    await page.waitForFunction(
+      () => document.getElementById("st").textContent.startsWith("Opened page-out.json"),
+      null, { timeout: 5000 });
     assert.equal(await page.locator("#st").textContent(), "Opened page-out.json: 2 channels.");
     assert.equal(await page.locator("#rows tr").count(), 2, "the saved file reopens");
   } finally {
