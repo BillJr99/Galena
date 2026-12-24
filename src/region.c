@@ -40,7 +40,7 @@ int region_of(int32_t la, int32_t lo)
 }
 int region_ham(int region, uint32_t hz)
 {
-	if (hz >= 144000000u && hz <= (region == 1 ? 146000000u : 148000000u)) return 1;
+	if (hz >= 144000000u && hz <= (region == 2 || region == 3 ? 148000000u : 146000000u)) return 1;
 	if (region == 2) return (hz >= 222000000u && hz <= 225000000u) || (hz >= 420000000u && hz <= 450000000u);
 	return hz >= 430000000u && hz <= 440000000u;
 }

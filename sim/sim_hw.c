@@ -43,6 +43,7 @@ void rf_poll(int sq)
 	rf.rssi_raw = (uint16_t)((rf.dbm + 160) * 2);
 }
 void rf_mute(int m) {}
+void rf_peek_mute(int on) { (void)on; }	// 1.7 (#168): the sim does not model the speaker
 int rf_level(void) { return fake(at); }
 uint32_t sim_tuned_hz(void) { return at; }
 void rf_quick_tune(uint32_t hz) { at = hz; }
@@ -258,6 +259,7 @@ void rf_dmr(int on, uint32_t hz) {}
 #include "../src/p25.h"
 p25_state_t p25;
 void p25_start(void) { p25.alg = 0x80; } void p25_samples(const int16_t *x, int n) {} void p25_poll(void) {} uint32_t p25_t_dem, p25_t_fec, p25_t_voc;
+int p25_encrypted(void) { return p25.prot || (p25.es_ok && p25.alg != 0x80); }	// as src/p25.c, for the sim
 #include "../src/p25tx.h"
 #include "../src/phy.h"
 p25tx_stats_t p25tx_stats; phy_stats_t phy_stats;

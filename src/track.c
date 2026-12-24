@@ -30,8 +30,13 @@ static int slot_free(int i)
 static void find(void)			// the first free slot after a used one (or 0 on an empty ring)
 {
 	bad = 0;
-	for (int i = 0; i < (int)NPT && !bad; i++) slot_free(i);	// left-over bytes (an older ID database was here): wipe the area
-	if (bad) { for (uint32_t a = FLASH_TRACK; a < FLASH_TRACK_END; a += 4096u) flash_erase(a); wr = 0; total = 0; return; }
+	for (int i = 0; i < (int)NPT; i++) {
+		if (slot_free(i)) continue;
+		if (bad) {		// one slot that is no point: clear its sector only, keep the rest of the ring
+			flash_erase(FLASH_TRACK + 4096u * (uint32_t)(i / PER));
+			bad = 0;
+		}
+	}
 	wr = 0; total = 0;
 	int prev = slot_free(NPT - 1);
 	for (int i = 0; i < (int)NPT; i++) {

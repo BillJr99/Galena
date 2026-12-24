@@ -86,8 +86,18 @@ APRS_TEST = src/ax25.c src/fx25.c src/il2p.c src/afsk.c src/aprs_fmt.c
 tnccd: | build
 	gcc -O2 -Wall -Wextra -Isrc -o build/tnc_cd_test tests/tnc_cd_test.c src/afsk.c src/ax25.c src/fx25.c src/il2p.c
 
+# EA7JRS (WaveX 1.7): 15-byte AX.25 S and U frames through AX.25, FX.25 and IL2P
+ax25short: | build
+	gcc -O2 -Wall -Wextra -Isrc -o build/ax25_short_test tests/ax25_short_test.c src/ax25.c src/fx25.c src/il2p.c
+	./build/ax25_short_test
+
+# William Mongan: the P25 control-channel parser (src/p25.c tsbk / p25t_grant), which had no host test
+p25trunk: | build
+	gcc -O1 -w -Isrc -o build/p25_trunk_test tests/p25_trunk_test.c src/p25fec.c src/fsk4.c src/conceal.c src/mini.c
+	./build/p25_trunk_test
+
 # The tests that run on the PC (the ones that need other projects' reference code are not here)
-test: sim
+test: sim ax25short p25trunk
 	gcc -O2 -Wall -Wextra -Wno-unused-parameter -Isrc -o build/aprs_test tests/aprs_test.c tests/aprs_fmt_test.c $(APRS_TEST) -lm
 	./build/aprs_test
 	gcc -O2 -Wall -Wextra -Wno-unused-parameter -Isrc -o build/aprs_core_test tests/aprs_core_test.c src/aprs.c src/gps.c src/geo.c src/fmath.c $(APRS_TEST) -lm
@@ -122,10 +132,20 @@ test: sim
 	./build/same_test
 	gcc -O2 -Wall -Wextra -Isrc -o build/ssdv_test tests/ssdv_test.c src/ssdv.c src/rs8.c -lm
 	./build/ssdv_test
+	gcc -O2 -Wall -Wextra -Isrc -o build/rs8_test tests/rs8_test.c src/rs8.c -lm
+	./build/rs8_test
+	gcc -O1 -g -fsanitize=address -Isrc -o build/ssdv_px_test tests/ssdv_px_test.c
+	./build/ssdv_px_test
+	gcc -O1 -g -fsanitize=address -Isrc -o build/net_test tests/net_test.c src/net.c
+	./build/net_test
 	gcc -O2 -Wall -Wextra -Isrc -o build/sstvtx_test tests/sstvtx_test.c src/sstvtx.c src/sstv.c -lm
 	./build/sstvtx_test
 	gcc -O2 -Wall -Wextra -Isrc -o build/region_test tests/region_test.c src/region.c
 	./build/region_test
+	gcc -O2 -Wall -Wextra -Isrc -o build/track_test tests/track_test.c src/track.c
+	./build/track_test
+	gcc -O2 -Wall -Wextra -Isrc -o build/t3_test tests/t3_test.c src/t3.c
+	./build/t3_test
 	gcc -O2 -w $(VOICEFLAGS) -Isrc -o build/dstar_lock_test tests/dstar_lock_test.c src/dstar.c src/fsk4.c src/mbe/*.c $(V_DSTAR) -lm
 	./build/dstar_lock_test
 	gcc -O2 -w $(VOICEFLAGS) -Isrc -o build/dstar_end_test tests/dstar_end_test.c src/dstar.c src/fsk4.c src/mbe/*.c $(V_DSTAR) -lm
@@ -138,6 +158,8 @@ else
 endif
 	gcc -O1 -w -Isrc -o build/rf_test tests/rf_test.c
 	./build/rf_test
+	gcc -O1 -w -Isrc -o build/phy_refuse_test tests/phy_refuse_test.c
+	./build/phy_refuse_test
 	gcc -O1 -Wall -o build/rf_afc_test tests/rf_afc_test.c
 	./build/rf_afc_test
 	gcc -O1 -Wall -Wextra -o build/cps_import_test tests/cps_import_test.c cps/stock_import.c
@@ -182,6 +204,9 @@ endif
 	sh tests/novoice_test.sh
 	sh tests/keylock_test.sh
 	sh tests/call_test.sh
+	sh tests/hunt_test.sh
+	sh tests/pager_test.sh
+	sh tests/entry_test.sh
 	sh tests/irq_test.sh
 	sh tests/vox_test.sh
 	sh tests/autooffs_test.sh

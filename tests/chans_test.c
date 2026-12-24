@@ -6,8 +6,8 @@
 #include "../src/flash.h"
 static unsigned char fl[0x30000];
 uint8_t port_sect[4096];
-int flash_read(uint32_t a, void *b, uint32_t n) { if (a < FLASH_CH || a + n > FLASH_CH_END) { memset(b, 0xFF, n); return 1; } memcpy(b, fl + a - FLASH_CH, n); return 1; }
-int flash_save(uint32_t a, const void *b, uint32_t n) { if (a < FLASH_CH || a + n > FLASH_CH_END || (a & 4095)) { printf("bad save %x\n", a); exit(1); } memcpy(fl + a - FLASH_CH, b, n); return 1; }
+int flash_read(uint32_t a, void *b, uint32_t n) { if (a < FLASH_CH || n > FLASH_CH_END - a) { memset(b, 0xFF, n); return 1; } memcpy(b, fl + a - FLASH_CH, n); return 1; }
+int flash_save(uint32_t a, const void *b, uint32_t n) { if (a < FLASH_CH || n > FLASH_CH_END - a || (a & 4095)) { printf("bad save %x\n", a); exit(1); } memcpy(fl + a - FLASH_CH, b, n); return 1; }
 #define MZ 6
 static int model[MZ][3000], mn[MZ], nwhere; static unsigned id;
 unsigned drop_k, drop_m = 1;

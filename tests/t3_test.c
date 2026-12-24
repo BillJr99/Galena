@@ -34,6 +34,9 @@ int main(void)
 	// an unmapped LPCN with no plan
 	t3_plan(0, 0, 0, 0); put(g, 16, 12, 300); t3_rx(3, g, 1, 0);
 	CHECK(!t3_poll(30, 0, 0, &hz, &ts) && t3.unmapped == 300, "unmapped LPCN shown, not followed");
+	// a grant and a P_CLEAR in the same batch: the clear cancels the pending grant
+	t3_plan(451000000u, 1, 3, 0); put(g, 16, 12, 9); t3_rx(3, g, 1, 0); t3_rx(3, c, 1, 0);
+	CHECK(!t3_poll(30, 0, 0, &hz, &ts) && t3.state == T3_CAMPED, "P_CLEAR cancels a pending grant");
 	printf(fails ? "%d FAILED\n" : "all passed\n", fails);
 	return fails;
 }
