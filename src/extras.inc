@@ -434,7 +434,9 @@ static void graph_draw(int full)
 	p = put_s(t, d < 0 ? "-" : ""); p = put_u(p, (uint32_t)(d < 0 ? -d : d), 1, ' '); put_s(p, " dBm");
 	gfx_text_box(&f_med, 0, 70, SAFE_W, 24, (SAFE_W - gfx_text_w(&f_med, t)) / 2, 0, t, d > -80 ? C_GREEN : d > -105 ? C_ORANGE : C_TEXT, C_BG);
 	if (full) return;
-	// a sweep: this column drawn, the next few cleared (no full redraw, no flicker)
+	// a sweep: this column drawn, the next few cleared (no full redraw, no flicker). The scale goes on first,
+	// so the column the sweep clears (three ahead) never leaves it missing for more than a tick.
+	graph_labels();
 	gr_v[gr_x] = (int16_t)d;
 	graph_grid_col((gr_x + 3) % GR_W);	// (1.5: the two before it were cleared already, the last times)
 	int prev = gr_v[(gr_x + GR_W - 1) % GR_W], y = gr_y(d), y0 = prev > -200 ? gr_y(prev) : y;
@@ -451,7 +453,7 @@ static void graph_draw(int full)
 		if (top + h > GR_Y + GR_H) gfx_fill(GR_X + gr_x, GR_Y + GR_H, 1, top + h - (GR_Y + GR_H), bar);	// (as before: the trace's last 2 rows)
 	}
 	gr_x = (gr_x + 1) % GR_W;
-	if (gr_x == 36 || gr_x == 0) graph_labels();	// the sweep has passed the scale: put it back on top
+	gr_x = (gr_x + 1) % GR_W;
 	if (gr_scale_auto && gr_x == 0) {	// auto: the next sweep fitted to what this one saw
 		int lo = 0, hi = -200;
 		for (int i = 0; i < GR_W; i++) if (gr_v[i] > -200) { if (gr_v[i] < lo) lo = gr_v[i]; if (gr_v[i] > hi) hi = gr_v[i]; }
