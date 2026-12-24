@@ -4,6 +4,9 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { dirname as _dn } from "node:path";
 import {
   parse,
   serialize,
@@ -319,14 +322,15 @@ test("a frequency string becomes whole hertz, not a float", () => {
 });
 
 test("the fixture file reads and checks", async () => {
-  const { readFileSync } = await import("node:fs");
   const csv = readFileSync(new URL("./fixtures/chirp.csv", import.meta.url), "utf8");
   const f = fromChirpCsv(csv);
   assert.equal(f.channels.length, 5);
   assert.equal(check(f, { ...GALENA, modes: null }).length, 0);
   assert.equal(f.channels[0].txHz, 146_340_000, "-: the receive minus the offset");
-  assert.equal(f.channels[1].txTone, null, "a TSQL row with CHIRP's 88.5 default and no tone of its own");
-  assert.equal(f.channels[1].rxTone, null);
+  // The fixture's TSQL row carries its own tone (77.0 in both columns): a row whose cToneFreq is CHIRP's 88.5
+  // placeholder is refused now, since reading it as "no tone" dropped a value silently.
+  assert.deepEqual(f.channels[1].txTone, { type: "ctcss", tenthsHz: 770 });
+  assert.deepEqual(f.channels[1].rxTone, { type: "ctcss", tenthsHz: 770 });
   assert.deepEqual(f.channels[2].txTone, { type: "dcs", code: "047", inverted: false });
   assert.deepEqual(f.channels[2].rxTone, { type: "dcs", code: "047", inverted: true }, "NR inverts the receive");
   assert.equal(f.channels[3].txHz, null, "Duplex off is receive only");
@@ -357,6 +361,7 @@ test("TSQL writes cToneFreq both ways, as CHIRP's TSQL column means", () => {
   // and the writer puts it back the same way
   const cols = Object.fromEntries(
     toChirpCsv(file([f.channels[0]])).trim().split("\r\n")[1].split(",").map((v, i) => [HEAD[i], v]));
+  assert.ok(HEAD.includes("Tone"), "the writer's header was read");
   assert.equal(cols.Tone, "TSQL");
   assert.equal(cols.cToneFreq, "123.0");
   assert.equal(cols.rToneFreq, "123.0");
@@ -383,7 +388,6 @@ test("a receive tone alone writes Cross with ->Tone; one-sided DCS writes Cross;
   assert.equal(rxDcs.RxDtcsCode, "023", "its code is written to RxDtcsCode");
 });
 
-
 test("every pair of (none, CTCSS, DCS) on tx and rx round-trips to itself, and a null txHz stays null", () => {
   const ctcss = (hz) => ({ type: "ctcss", tenthsHz: hz });
   const dcs = (code, inverted = false) => ({ type: "dcs", code, inverted });
@@ -404,4 +408,33 @@ test("every pair of (none, CTCSS, DCS) on tx and rx round-trips to itself, and a
       assert.equal(r.txHz, txHz, "a receive-only channel stays receive-only");
     }
   }
+});
+
+// ---- reviewed lows (review-pi) ----
+
+test("L1 a TSQL row whose tone column is CHIRP's placeholder says so instead of dropping it silently", () => {
+  // cToneFreq 88.5 with rToneFreq carrying the row's own value: the reader used to return no tones at all.
+  const csv = CSV([row({ Name: "Placeholder", Tone: "TSQL", rToneFreq: "77.0", cToneFreq: "88.5" })]);
+  assert.throws(() => fromChirpCsv(csv), /TSQL|cToneFreq/,
+                "the dropped tone must be reported, not read as a channel with no tone");
+});
+
+test("L3 the digital shape agrees between FORMAT.md and check()", () => {
+  const doc = readFileSync(new URL("./FORMAT.md", import.meta.url), "utf8");
+  assert.match(doc, /unchecked|not checked|as the radio writes it/i,
+               "FORMAT.md must say the digital block's contents are the radio's own and unchecked");
+});
+
+test("L2 shared-tests.sh searches more than one directory level", () => {
+  const sh = readFileSync(new URL("../../tools/ci/shared-tests.sh", import.meta.url), "utf8");
+  assert.match(sh, /shopt -s globstar|find /,
+               "**/*.test.mjs needs globstar, or a test nested deeper is never run");
+});
+
+test("L4 the browser page test runs in CI rather than being skipped silently", () => {
+  const yml = readFileSync(new URL("../../.github/workflows/ci.yml", import.meta.url), "utf8");
+  assert.match(yml, /channels\.page\.test\.mjs/,
+               "the page's wiring test must be part of GitHub Actions");
+  assert.doesNotMatch(yml, /channel page skipped/,
+                      "CI must not carry the gate's local skip line as its route");
 });
