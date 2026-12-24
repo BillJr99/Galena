@@ -16,6 +16,10 @@ python3 tools/ci/check_licenses.py --root .
 echo "[gate] untested warning check"
 python3 tools/ci/check_warning.py --root .
 
+echo "[gate] listen session check (runs the page in node)"
+command -v node >/dev/null 2>&1 || { apt-get update -qq >/dev/null 2>&1; apt-get install -y -qq nodejs >/dev/null 2>&1 || true; }   # a host with no node: the check reports SKIP
+python3 tools/ci/check_page_listen.py --root .
+
 echo "[gate] leak check on CI files"
 python3 tools/ci/check_leaks.py --tracked \
   .github/workflows/galena-ci.yml \
@@ -30,6 +34,7 @@ fi
 
 echo "[gate] CI python unit tests"
 python3 -m unittest discover -s tools/ci/tests
+python3 -m unittest discover -s tools/tests
 
 if [ "$MODE" = "quick" ]; then
   echo "[gate] quick OK"

@@ -71,22 +71,36 @@ class Link:
         with self.wlock:
             self.s.write(out)
 
+    def _stop_on_fault(self, why: str):
+        """A daemon thread that raises ends silently: alive, lcp_up and ip_up keep their old values, so /api/status
+        keeps saying the link is up. Take down() under the lock (it clears both flags and drops the connections), then
+        stop the loops."""
+        try:
+            with lock:
+                self.down(why)
+        finally:
+            self.alive = False
+
     def reader(self):
         buf, esc = bytearray(), False
-        while self.alive:
-            data = self.s.read(512)
-            for c in data:
-                if c == 0x7E:
-                    if len(buf) >= 4:
-                        self.frame(bytes(buf))
-                    buf.clear(); esc = False
-                elif c == 0x7D:
-                    esc = True
-                else:
-                    if esc:
-                        c ^= 0x20; esc = False
-                    if len(buf) < 2000:
-                        buf.append(c)
+        try:
+            while self.alive:
+                data = self.s.read(512)
+                for c in data:
+                    if c == 0x7E:
+                        if len(buf) >= 4:
+                            self.frame(bytes(buf))
+                        buf.clear(); esc = False
+                    elif c == 0x7D:
+                        esc = True
+                    else:
+                        if esc:
+                            c ^= 0x20; esc = False
+                        if len(buf) < 2000:
+                            buf.append(c)
+        except Exception as e:
+            log('link: the radio stopped answering:', e)
+            self._stop_on_fault('the cable was lost')
 
     def frame(self, b):
         if fcs16(b) != 0xF0B8:
@@ -150,17 +164,21 @@ class Link:
         self.conns.clear()
 
     def ticker(self):
-        while self.alive:
-            time.sleep(0.2)
-            with lock:
-                for proto in (0xC021, 0x8021):
-                    if proto == 0x8021 and not self.lcp_up:
-                        break
-                    st = self.cp[proto]
-                    if not st['us'] and time.time() - st['t'] > 1.0:
-                        self.cp_req(proto)
-                for c in list(self.conns.values()):
-                    c.tick()
+        try:
+            while self.alive:
+                time.sleep(0.2)
+                with lock:
+                    for proto in (0xC021, 0x8021):
+                        if proto == 0x8021 and not self.lcp_up:
+                            break
+                        st = self.cp[proto]
+                        if not st['us'] and time.time() - st['t'] > 1.0:
+                            self.cp_req(proto)
+                    for c in list(self.conns.values()):
+                        c.tick()
+        except Exception as e:
+            log('link: the ticker stopped:', e)
+            self._stop_on_fault('the timer thread failed')
 
     # ---- IPv4
     def ip_send(self, proto, payload):
