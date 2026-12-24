@@ -26,14 +26,16 @@ fi
 for d in mpfr mpc; do [ -f $d/configure ] || (cd $d && autoreconf -fi >/dev/null 2>&1 || autoreconf -fi); done
 [ -d gcc ] || git clone -q --depth 1 -b releases/gcc-14.2.0 https://github.com/gcc-mirror/gcc gcc
 rm -f gcc/gmp gcc/mpfr gcc/mpc
-if [ ! -f $H/lib/libmpc.a ]; then
-  for d in GMP mpfr mpc; do
+for d in GMP mpfr mpc; do
+  # each library is built only when its own archive is missing: a host with GMP and MPFR but no MPC used to
+  # configure, build and install all three again
+  if [ ! -f $H/lib/lib${d,,}.a ]; then
     mkdir -p b-$d && cd b-$d
     case $d in GMP) ../$d/configure --prefix=$H --disable-shared --enable-static >/dev/null;;
                *) ../$d/configure --prefix=$H --disable-shared --enable-static --with-gmp=$H --with-mpfr=$H >/dev/null;; esac
     make -j$J MAKEINFO=true >/dev/null && make install MAKEINFO=true >/dev/null; cd $S
-  done
-fi
+  fi
+done
 [ -d binutils ] || git clone -q --depth 1 -b binutils-2_45-branch https://github.com/c-sky/binutils-gdb binutils
 [ -d newlib ] || git clone -q --depth 1 -b newlib-4.4.0 https://github.com/mirror/newlib-cygwin newlib
 # binutils
