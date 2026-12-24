@@ -7,8 +7,8 @@
 # the receiver (name, Hz, mode, squelch) and the other one (name, Hz, mode, receive tone); "rfhz" the receiver's
 # frequency, the mode and transmitting.
 sim=${SIM:-build/sim}; fails=0
-run() { SIM_FLASH=/nonexistent $sim "$1" /tmp/dual_test.rgb565 | tr -d '\n'; }
-runc() { SIM_CODEC=1 SIM_FLASH=/nonexistent $sim "$1" /tmp/dual_test.rgb565 | tr -d '\n'; }	# DMR: no call made up
+run() { SIM_FLASH=/nonexistent $sim "$1" build/dual_test.rgb565 | tr -d '\n'; }
+runc() { SIM_CODEC=1 SIM_FLASH=/nonexistent $sim "$1" build/dual_test.rgb565 | tr -d '\n'; }	# DMR: no call made up
 check() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: got $2, want $3"; fails=$((fails+1)); fi; }
 last() { echo "$1" | awk -F'|' '{ print $(NF-1) "|" }'; }
 DUAL="open:213 ok open:-1"	# the DUAL app, OK: dual watch on, home

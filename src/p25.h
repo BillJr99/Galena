@@ -8,8 +8,10 @@ typedef struct {
 	uint16_t nac, tg, key;			// network access code, talkgroup (group calls), key ID
 	uint32_t src, dst;			// the caller's ID, the called unit (unit-to-unit calls)
 	uint8_t active, duid, group, alg;	// in a call, the last frame type, a group call, algorithm (0x80 clear)
+	uint8_t prot;			// 1.7 (GitHub #178): the call's link control says "protected" (encrypted)
 } p25_state_t;
 extern p25_state_t p25;
+int p25_encrypted(void);		// 1.7 (GitHub #178): this call is encrypted, by its link control or its encryption sync
 void p25_start(void);
 void p25_samples(const int16_t *x, int n);
 void p25_poll(void);

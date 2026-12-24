@@ -46,18 +46,33 @@ LOCAL_ONLY = re.compile(
     re.IGNORECASE)
 
 
+# A renamed voice source file: it includes the voice headers by their path
+VOICE_INCLUDE = re.compile(rb'^\s*#\s*include\s+"[^"]*mbe/(?:golay|mbe2400\w*)\.h"', re.MULTILINE)
+
+
 def tracked_local_files(root: str) -> list[str]:
     """Files in the index (committed or staged) that must stay on the owner's computer."""
     names = subprocess.run(["git", "ls-files", "-z"], cwd=root, capture_output=True, text=True, check=True).stdout
-    return [f"{n}: local signing, voice or install file is tracked or staged" for n in names.split("\0") if LOCAL_ONLY.search(n)]
+    errors = []
+    for n in names.split("\0"):
+        path = os.path.join(root, n)
+        if LOCAL_ONLY.search(n):
+            errors.append(f"{n}: local signing, voice or install file is tracked or staged")
+        elif n.endswith((".c", ".h")) and os.path.isfile(path):
+            with open(path, "rb") as f:
+                if VOICE_INCLUDE.search(f.read()):
+                    errors.append(f"{n}: includes the voice source by path, so it belongs in local-voice")
+    return errors
 
 
 def scan_file(path: str, patterns=PATTERNS) -> list[str]:
     errors: list[str] = []
     try:
         text = open(path, encoding="utf-8").read()
-    except (OSError, UnicodeDecodeError):
-        return errors
+    except UnicodeDecodeError:
+        return errors		# a binary file: not text, nothing to scan
+    except OSError as e:
+        return [f"{path}: cannot read ({e.strerror or e})"]	# sweep app: a missing or unreadable file must not pass
     for lineno, line in enumerate(text.splitlines(), 1):
         for label, rx in patterns:
             if rx.search(line):
@@ -79,7 +94,7 @@ def main() -> int:
     for p in args.paths:
         if os.path.isdir(p):
             for dp, dns, fns in os.walk(p):
-                dns[:] = sorted(d for d in dns if d not in {".git", "build", "dist", "__pycache__"})
+                dns[:] = sorted(d for d in dns if d not in {".git", "build", "dist", "__pycache__", "node_modules", ".venv"})
                 for fn in sorted(fns):
                     errors.extend(scan_file(os.path.join(dp, fn), patterns))
         else:

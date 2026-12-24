@@ -64,6 +64,20 @@ class CheckLeaksTest(unittest.TestCase):
                 self.assertEqual(forced.returncode, 1, "a staged local file must fail")
                 self.assertIn(name, forced.stderr)
 
+    def test_renamed_voice_source_fails_by_its_includes(self):
+        """A new name does not make a voice source file public: what it includes gives it away."""
+        with tempfile.TemporaryDirectory() as d:
+            subprocess.run(["git", "init", "-q", d], check=True)
+            os.makedirs(os.path.join(d, "tests"))
+            for name, line in (("start_read.c", '#include "../src/mbe/golay.h"'), ("fine.c", '#include "../src/fsk4.h"')):
+                with open(os.path.join(d, "tests", name), "w", encoding="utf-8") as f:
+                    f.write(line + "\n")
+            subprocess.run(["git", "add", "."], cwd=d, check=True)
+            r = subprocess.run([sys.executable, SCRIPT, "--tracked"], cwd=d, capture_output=True, text=True)
+            self.assertEqual(r.returncode, 1)
+            self.assertIn("tests/start_read.c", r.stderr)
+            self.assertNotIn("fine.c", r.stderr)
+
     def test_voice_source_fails_anywhere(self):
         for name in ("src/ambe.c", "src/codec.h", "src/mbe/mbe2400_tab.c", "src/mbe/golay.c", "tools/installer_carve.js", "src/dstar_voice.inc"):
             with self.subTest(name=name):
@@ -128,6 +142,21 @@ class CheckLeaksTest(unittest.TestCase):
                 f.write("token=" + "ghp_" + "A" * 36 + "\n")
             res = self._run(p)
             self.assertNotEqual(res.returncode, 0, "expected token shape to fail")
+
+    def test_missing_path_is_reported(self):
+        with tempfile.TemporaryDirectory() as td:
+            res = self._run(os.path.join(td, "nope.txt"))
+            self.assertNotEqual(res.returncode, 0, "a missing path must not pass the scan")
+
+    def test_walk_skips_node_modules_and_venv(self):
+        leak = "host " + ".".join(["192", "168", "1", "42"]) + "\n"
+        with tempfile.TemporaryDirectory() as td:
+            for d in ("node_modules/pkg", ".venv/lib"):
+                os.makedirs(os.path.join(td, d))
+                with open(os.path.join(td, d, "x.txt"), "w", encoding="utf-8") as f:
+                    f.write(leak)
+            res = self._run(td)
+            self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
 
 
 if __name__ == "__main__":

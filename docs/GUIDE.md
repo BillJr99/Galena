@@ -426,6 +426,7 @@ Every signal heard, newest first. <kbd>OK</kbd>: go to that frequency. <kbd>&#35
 Stations heard with their distance, and your own beacons. It transmits on the APRS frequency of Settings \> Zones & region \> APRS.
 
 - <kbd>OK</kbd>: the station's card. <kbd>1</kbd>: messages. <kbd>2</kbd>: My beacon. <kbd>5</kbd>: your group. <kbd>0</kbd>: the map. <kbd>9</kbd>: setup (Packet sound Off keeps packets off the speaker).
+- The map uses the shorter distance east or west across the date line for station placement and automatic range.
 - <kbd>P2</kbd>: send a beacon now. <kbd>&#42;</kbd>: your call sign. <kbd>&#35;</kbd>: how often it beacons.
 
 <table>

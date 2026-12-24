@@ -294,10 +294,10 @@ function findCalibration(img, end) {
   return -1;
 }
 
-async function backup(link, end) {
+async function backup(link, end, simulate) {
   const img = new Uint8Array(end).fill(0xFF);
   let start = 0;
-  if (DB.db) {	// continue a backup that was cut off
+  if (DB.db && !simulate) {	// continue a backup that was cut off (never a practice run's chunks)
     const prog = await dbGet("progress");
     if (prog && prog.end === end && prog.done > 0) {
       for (let a = 0; a < prog.done; a += CHUNK) { const c = await dbGet("c" + a); if (!c) { start = a; break; } img.set(new Uint8Array(c), a); start = a + CHUNK; }
@@ -317,7 +317,7 @@ async function backup(link, end) {
     const r = await readBlock(link, a, n);
     if (!r) throw Object.assign(new Error("LOST"), { at: a });
     img.set(r, a);
-    if (DB.db && (a + n) % CHUNK === 0) {
+    if (DB.db && !simulate && (a + n) % CHUNK === 0) {
       const c0 = a + n - CHUNK;
       await dbPut("c" + c0, img.slice(c0, c0 + CHUNK).buffer);
       await dbPut("progress", { end, done: a + n });
@@ -389,7 +389,7 @@ async function run(simulate) {
     else link = new Link(await navigator.serial.requestPort());
     await link.open();
     log((simulate ? "practice radio" : "port open at " + BAUD) + ", reading 0x0 – 0x" + end.toString(16));
-    const { img, cal } = await backup(link, end);
+    const { img, cal } = await backup(link, end, simulate);
     const sum = await sha256(img), id = radioId(img, cal);
     if (id) { fact("Radio ID", id, "p-ok"); log("radio ID " + id + " (WaveX shows it in Settings > About)"); }
     const stamp = new Date().toISOString().slice(0, 10);
@@ -416,8 +416,10 @@ let rsImg = null;
 const rsSt = (t, cls) => { $("rsSt").textContent = t; $("rsSt").className = "status " + (cls || ""); };
 $("rsFile").onchange = async () => {
   rsImg = null; $("btnRestore").disabled = $("btnRsSim").disabled = true;
+  $("rsCal").checked = false; $("rsCalBox").style.display = "none";	// the consent belongs to the last file
   const f = $("rsFile").files[0]; if (!f) return;
   const b = new Uint8Array(await f.arrayBuffer());
+  if ($("rsFile").files[0] !== f) return;	// a newer selection superseded this read
   if (b.length !== QUICK_END && b.length !== FULL_END) { rsSt("That isn't a backup from this page (it should be 1.25 MB or 16 MB).", "bad"); return; }
   const cal = findCalibration(b, b.length);
   if (cal < 0 || b[cal] !== 0x00 || b[cal + 1] !== 0x40 || b[cal + 2] !== 0x00 || b[cal + 3] !== 0x47) { rsSt("That file has no DM-32 calibration page: it doesn't look like a DM-32 backup.", "bad"); return; }
@@ -438,6 +440,7 @@ async function writePage(link, addr, data) {
 async function restore(simulate) {
   if (busy || !rsImg) return;
   busy = true; stopFlag = false;
+  $("rsFile").disabled = true;	// the file cannot change under the write loop
   $("btnRestore").disabled = $("btnRsSim").disabled = $("btnStart").disabled = $("btnSim").disabled = true; $("btnStop").disabled = false;
   $("rsFill").style.width = "0";
   let link = null;
@@ -488,6 +491,7 @@ async function restore(simulate) {
     if (link) await link.close();
     await stayAwake(false);
     busy = false; $("btnStart").disabled = $("btnSim").disabled = false; $("btnStop").disabled = true;
+    $("rsFile").disabled = false;
     $("btnRestore").disabled = !rsImg || !("serial" in navigator); $("btnRsSim").disabled = !rsImg;
   }
 }

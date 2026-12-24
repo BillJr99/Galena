@@ -1,4 +1,4 @@
-// M17: m17tx -> 8 kHz audio -> the receiver (fsk4): frames, voice, the LSF from the LICH
+// M17: m17tx -> 8 kHz audio -> the receiver (fsk4): frames, voice, the LSF from the LICH (EA7JRS: and the LSF frame read at the start)
 #include <stdio.h>
 #include <string.h>
 #include <math.h>
@@ -28,5 +28,7 @@ int main(void)
 		rnd = rnd * 1103515245u + 12345u; au[n] = (int16_t)(acc * 1800 + ((int)(rnd >> 16) % 600) - 300); }
 	for (int n = 0; n < na; n += 80) { m17_samples(au + n, na - n < 80 ? na - n : 80); tk += 840000; m17_poll(); }
 	printf("M17 loopback: %u frames, %u voice (Codec 2 frames out %d), bad %u, LSF %u lich %u, src '%s' dst '%s'\n", m17.frames, m17.voice, vout, m17.bad, m17.lsf_ok, m17.lich_ok, m17.src, m17.dst);
-	return !(m17.voice >= 50 && !strcmp(m17.src, "N7WAV") && !strcmp(m17.dst, "@ALL"));
+	// EA7JRS: the LSF frame read at the start (1), so the voice plays from frame 0
+	printf("  LSF frame at the start: %u\n", m17.lsf_frames);
+	return !(m17.voice >= 160 && m17.lsf_frames == 1 && !strcmp(m17.src, "N7WAV") && !strcmp(m17.dst, "@ALL"));
 }

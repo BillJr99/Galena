@@ -111,6 +111,7 @@ int decode_rs_8(uint8_t *data, int *eras_pos, int no_eras, int pad)
 	int syn_error, count;
 	
 	if(pad < 0 || pad > 222) return(-1);
+	if(no_eras < 0 || no_eras > NROOTS) return(-1);	// the erasure locator and its arrays hold NROOTS
 	
 	/* form the syndromes; i.e., evaluate data(x) at roots of g(x) */
 	for(i = 0; i < NROOTS; i++) s[i] = data[0];

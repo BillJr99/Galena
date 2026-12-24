@@ -762,7 +762,7 @@ static void trunk_tick(uint32_t ms)
 	}
 	trunk_ms += ms;
 	if (p25.active) { trunk_heard = 1; trunk_ms = 0; }
-	if (trunk_heard && p25.alg != 0x80) trunk_ms = 5000;	// encrypted (no P25 keys here): nothing to hear, back at once
+	if (trunk_heard && p25_encrypted()) trunk_ms = 5000;	// encrypted (no P25 keys here): nothing to hear, back at once
 	if (trunk_ms > (trunk_heard ? 800u : 1500u)) {	// the call ended (or never came): back to the control channel
 		trunk_voice = 0;
 		p25t.g_tail = p25t.g_head;		// grants that came meanwhile are stale
@@ -1333,6 +1333,7 @@ static void scan_peek(void)
 	tap_stop();
 	if (dmr_active()) dmr_stop();
 	rf_tune(hz, 1, 0);
+	rf_peek_mute(digital_now() != 0);	// 1.7: a digital channel's carrier opens the squelch, not the speaker (it popped)
 	rf.hz = hz;
 	view();
 }
@@ -1558,7 +1559,7 @@ static int idle_extra(uint32_t dt)
 	idle_ms += dt;
 	if (look_ms < 1000) look_ms += dt;
 	if (prio_on && !vfo && radio_prio(0, 0) && !(zone == prio_z && idx == prio_i) && (prio_ms += dt) >= 2000) {
-		prio_ms = 0; prio_look = 1; rf_quick_tune(zone_chan(prio_z, prio_i)->rx); return 1;
+		prio_ms = 0; prio_look = 1; rf_quick_tune(zone_chan(prio_z, prio_i)->rx); rf_peek_mute(zone_chan(prio_z, prio_i)->digital != 0); return 1;
 	}
 	if (wxa_on && (wxa_ms += dt) >= 5000) {
 		wxa_ms = 0;
@@ -1812,7 +1813,7 @@ static int scan_digital(uint32_t ms, int call_on)
 	if (!scanning || !scan_heard) return 0;
 	// 1.5 (Discord, Lucas): an encrypted P25 call (no keys here: muted, nothing to hear) doesn't hold the scan. The
 	// channel is looked at again on the next pass (the decoder starts over there): the next call may be in the clear
-	int enc = tap_mode == 3 && p25.alg != 0x80;
+	int enc = tap_mode == 3 && p25_encrypted();
 	if (call_on) scan_ms = 0; else scan_ms += ms;
 	scan_on_ms += ms;
 	if (!enc && scan_ms < 3000 && !(scan_mode == 1 && scan_on_ms >= 5000)) return 0;
@@ -1832,7 +1833,7 @@ static void b_look(void)
 	uint32_t hz = side_rx(&sb);
 	tap_stop(); if (dmr_active()) dmr_stop();
 	rf_ssb(0); rf_am(side_mode(&sb) == 10);
-	if (side_digital(&sb)) rf_tune(hz, 1, 0);
+	if (side_digital(&sb)) { rf_tune(hz, 1, 0); rf_peek_mute(1); }	// 1.7: a digital B is looked at silently (it buzzed as FM)
 	else tune_to(hz, side_ch(&sb) ? side_ch(&sb)->wide : sb.wide, side_rtone(&sb));
 	rf.hz = hz; b_peek = 1; dual_ms = 0;
 }
@@ -2135,7 +2136,7 @@ void radio_tick(uint32_t ms)
 		}
 		scan_ms += dt;
 		if (prio_on && !vfo && !scan_heard && radio_prio(0, 0) && (prio_ms += dt) >= 2000) {	// a look at the priority channel
-			prio_ms = 0; rf_quick_tune(zone_chan(prio_z, prio_i)->rx); delay_ms(25); rf_poll(rv.sq);
+			prio_ms = 0; rf_quick_tune(zone_chan(prio_z, prio_i)->rx); rf_peek_mute(zone_chan(prio_z, prio_i)->digital != 0); delay_ms(25); rf_poll(rv.sq);
 			if (rf.open) { zone = prio_z; idx = prio_i; scan_peek(); scan_heard = 1; scan_on_ms = 0; scan_dbm = rf.dbm - 12; tune(); why = "Priority channel"; changed = 1; return; }
 			scan_peek();
 		}

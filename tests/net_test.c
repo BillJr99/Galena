@@ -17,21 +17,37 @@ int iddb_find(uint32_t id, char *c, char *n) { if (id == 3187654) { strcpy(c, "N
 // the lists for the computer's page
 page_t pages[NPAGERMSG]; int npages; uint32_t pocsag_syncs; station_t stations[NSTATIONS]; int nstations;
 static int sv_busy_line; int port_line_busy(void) { return sv_busy_line; }
+// the CAT lists (rigctld) and the FLEX sync counter: not under test here
+uint32_t cat_get(int which) { return rv.hz; }
+int cat_set_hz(int which, uint32_t hz) { rv.hz = hz; return 1; }
+int cat_split(int on) { return 0; }
+int cat_vfo(int b) { return 0; }
+uint16_t cat_tone(int rx, int set, uint16_t t) { return 0; }
+int cat_md(int set) { return 4; }
+uint32_t flex_syncs;
 const char *sstv_mode(void) { return "Martin M1"; } int sstv_busy(void) { return 1; } int sstv_pct(void) { return 42; } uint32_t sstv_count(void) { return 3; }
 // what the radio sent, deframed
 static uint8_t fr[64][1600]; static int fl[64], nf; static uint8_t cur[1600]; static int cn, esc;
+static int maxout;		// the longest net_out frame: ob is 1300 bytes, so no frame may be longer
 static uint16_t fcs16(uint16_t f, uint8_t c) { f ^= c; for (int i = 0; i < 8; i++) f = (f & 1) ? (f >> 1) ^ 0x8408 : f >> 1; return f; }
 void net_out(const uint8_t *p, int n)
 {
+	if (n > maxout) maxout = n;
 	for (int i = 0; i < n; i++) { uint8_t c = p[i];
-		if (c == 0x7E) { if (cn) { uint16_t f = 0xFFFF; for (int j = 0; j < cn; j++) f = fcs16(f, cur[j]); if (f != 0xF0B8) printf("BAD FCS out\n"); else if (nf < 64) { memcpy(fr[nf], cur, cn - 2); fl[nf++] = cn - 2; } } cn = 0; continue; }
-		if (c == 0x7D) { esc = 1; continue; } if (esc) { c ^= 0x20; esc = 0; } cur[cn++] = c; }
+		if (c == 0x7E) { if (cn) { uint16_t f = 0xFFFF; for (int j = 0; j < cn; j++) f = fcs16(f, cur[j]); if (f != 0xF0B8) printf("BAD FCS out\n"); else if (cn < 2 || cn > (int)sizeof cur) printf("BAD frame length %d\n", cn);	// sweep app: cn-2 and cur were both unbounded
+			else if (nf < 64) { memcpy(fr[nf], cur, cn - 2); fl[nf++] = cn - 2; } } cn = 0; continue; }
+		if (c == 0x7D) { esc = 1; continue; } if (esc) { c ^= 0x20; esc = 0; } if (cn < (int)sizeof cur) cur[cn++] = c; }	// sweep app: a long frame must not overflow cur
+}
+static void send_raw(const uint8_t *b, int n)
+{
+	uint8_t t[1600]; int m = 0; memcpy(t, b, (size_t)n); m = n;
+	uint16_t f = 0xFFFF; for (int i = 0; i < m; i++) f = fcs16(f, t[i]); f = ~f; t[m++] = f; t[m++] = f >> 8;
+	net_byte(0x7E); for (int i = 0; i < m; i++) { if (t[i] == 0x7E || t[i] == 0x7D || t[i] < 0x20) { net_byte(0x7D); net_byte(t[i] ^ 0x20); } else net_byte(t[i]); } net_byte(0x7E);
 }
 static void send(uint16_t proto, const uint8_t *d, int n)
 {
 	uint8_t b[1600]; int m = 0; b[m++] = 0xFF; b[m++] = 3; b[m++] = proto >> 8; b[m++] = proto; memcpy(b + m, d, n); m += n;
-	uint16_t f = 0xFFFF; for (int i = 0; i < m; i++) f = fcs16(f, b[i]); f = ~f; b[m++] = f; b[m++] = f >> 8;
-	net_byte(0x7E); for (int i = 0; i < m; i++) { if (b[i] == 0x7E || b[i] == 0x7D || b[i] < 0x20) { net_byte(0x7D); net_byte(b[i] ^ 0x20); } else net_byte(b[i]); } net_byte(0x7E);
+	send_raw(b, m);
 }
 static int proto(int i) { return fr[i][2] << 8 | fr[i][3]; }
 static uint8_t *body(int i) { return fr[i] + 4; }
@@ -63,29 +79,49 @@ static void collect(int port)
 		uint8_t ph[12] = { 10, 73, 0, 1, 10, 73, 0, 2, 0, 6, (tl - 20) >> 8, tl - 20 }; if (fold(sum(sum(0, ph, 12), t, tl - 20))) printf("BAD TCP SUM\n");
 		uint32_t s = t[4] << 24 | t[5] << 16 | t[6] << 8 | t[7];
 		if (t[13] & 2) theirs = s + 1;
-		if (dn > 0 && s == theirs) { memcpy(got + gn, t + off, dn); gn += dn; theirs += dn; }
+		if (dn > 0 && s == theirs && gn + dn <= (int)sizeof got) { memcpy(got + gn, t + off, dn); gn += dn; theirs += dn; }	// sweep app: bound the collected body
 		if ((t[13] & 1) && s + dn == theirs) { theirs++; gfin = 1; }
 	}
 	nf = 0;
 }
 int main(void)
 {
+	setvbuf(stdout, NULL, _IONBF, 0);	// the abort must not swallow the progress lines
 	rv.hz = 146520000; strcpy(rv.name, "SIMPLEX"); rv.level = 7; rv.src = 3187654; rv.battery_mv = 7900; rv.battery = 80; rf.dbm = -91;
+	// a Configure-Request whose 1090 option bytes fill the 1100 byte input frame: the ack echoes
+	// them, and escaping every byte below 0x20 needs 2180 bytes of the 1300 byte output buffer
+	nf = 0; maxout = 0;
+	uint8_t big[1094]; int bn = 0; big[bn++] = 1; big[bn++] = 7; big[bn++] = 4; big[bn++] = 0x46;	// Configure-Request, len 1094
+	while (bn < (int)sizeof big) { big[bn++] = 1; big[bn++] = 2; }	// 545 accepted two-byte options
+	send(0xC021, big, bn);
+	printf("configure-ack: %d frames out, longest %d bytes (ob is 1300)\n", nf, maxout);
+	if (maxout > 1300) { printf("FAIL: output buffer overflow\n"); return 1; }
+	nf = 0;
 	gps.fix = 1; gps.lat_e5 = 4075500; gps.lon_e5 = -7398400;
-	// LCP: pppd-like request (ACCM 0, magic, PFC, ACFC) + an auth option it must reject
+	net_reset();		// the ack test above left a request outstanding; start the handshake clean
+	// LCP: an auth option is rejected, then a clean request opens the link
 	uint8_t lr[] = { 1, 1, 0, 24, 2, 6, 0, 0, 0, 0, 5, 6, 0x12, 0x34, 0x56, 0x78, 7, 2, 8, 2, 3, 4, 0xC0, 0x23 };
 	send(0xC021, lr, sizeof lr);
 	printf("lcp reply code %d (4 = reject auth), sent %d frames\n", body(0)[0], nf); nf = 0;
-	lr[1] = 2; lr[3] = 20; send(0xC021, lr, 20);
-	int ourid = 0; for (int i = 0; i < nf; i++) { printf(" lcp out code %d\n", body(i)[0]); if (body(i)[0] == 1) ourid = body(i)[1]; } nf = 0;
-	uint8_t ack[] = { 2, ourid, 0, 4 }; send(0xC021, ack, 4);
-	for (int i = 0; i < nf; i++) printf(" after ack: proto %04X code %d\n", proto(i), body(i)[0]);
-	int ipid = body(0)[1]; nf = 0;
-	uint8_t ir[] = { 1, 1, 0, 22, 3, 6, 0, 0, 0, 0, 0x81, 6, 0, 0, 0, 0, 0x83, 6, 0, 0, 0, 0 };
+	uint8_t lc[] = { 1, 2, 0, 10, 5, 6, 0x12, 0x34, 0x56, 0x78 };	// magic number only
+	send(0xC021, lc, sizeof lc);
+	int lcp_id = 0; for (int i = 0; i < nf; i++) if (body(i)[0] == 1) lcp_id = body(i)[1];
+	printf("lcp ack code %d, our request id %d\n", body(0)[0], lcp_id); nf = 0;
+	uint8_t la[] = { 2, (uint8_t)lcp_id, 0, 4 }; send(0xC021, la, 4);	// ack the peer's request: lcp_open
+	int ipid = 0; for (int i = 0; i < nf; i++) if (proto(i) == 0x8021 && body(i)[0] == 1) ipid = body(i)[1];
+	printf("ipcp request id %d\n", ipid); nf = 0;
+	// IPCP: DNS options are rejected, then the peer's address request is acked
+	uint8_t ir[] = { 1, 5, 0, 22, 3, 6, 0, 0, 0, 0, 0x81, 6, 0, 0, 0, 0, 0x83, 6, 0, 0, 0, 0 };
 	send(0x8021, ir, sizeof ir); printf("ipcp: code %d (reject dns)\n", body(0)[0]); nf = 0;
-	uint8_t ir2[] = { 1, 2, 0, 10, 3, 6, 0, 0, 0, 0 }; send(0x8021, ir2, 10); printf("ipcp: code %d (nak) gives %d.%d.%d.%d\n", body(0)[0], body(0)[6], body(0)[7], body(0)[8], body(0)[9]); nf = 0;
-	uint8_t ir3[] = { 1, 3, 0, 10, 3, 6, 10, 73, 0, 2 }; send(0x8021, ir3, 10); printf("ipcp: code %d (ack)\n", body(0)[0]); nf = 0;
-	uint8_t ia[] = { 2, ipid, 0, 10, 3, 6, 10, 73, 0, 1 }; send(0x8021, ia, 10); printf("up: %d\n", net_up());
+	uint8_t inak[] = { 1, 6, 0, 10, 3, 6, 0, 0, 0, 0 }; send(0x8021, inak, 10);
+	printf("ipcp: code %d (nak) gives %d.%d.%d.%d\n", body(0)[0], body(0)[6], body(0)[7], body(0)[8], body(0)[9]); nf = 0;
+	uint8_t ir3[] = { 1, 7, 0, 10, 3, 6, 10, 73, 0, 2 }; send(0x8021, ir3, 10);
+	printf("ipcp: code %d (ack peer)\n", body(0)[0]); nf = 0;
+	uint8_t ia[] = { 2, (uint8_t)ipid, 0, 4 }; send(0x8021, ia, 4); printf("up: %d\n", net_up()); nf = 0;
+	// a three byte payload FF 03 00 leaves n = -1 after the protocol parse: the Protocol-Reject
+	// path must not copy a negative length
+	nf = 0; maxout = 0; uint8_t neg[3] = { 0xFF, 0x03, 0x00 }; send_raw(neg, 3);
+	printf("short reject: %d frames out, longest %d bytes\n", nf, maxout); nf = 0;
 	// ping
 	uint8_t e[40] = { 8, 0, 0, 0, 0x12, 0x34, 0, 1 }; for (int i = 8; i < 40; i++) e[i] = i; uint16_t c = fold(sum(0, e, 40)); e[2] = c >> 8; e[3] = c;
 	ip(1, e, 40); printf("ping reply: %d frames, type %d, sum ok %d, data same %d\n", nf, body(0)[20], fold(sum(0, body(0) + 20, 40)) == 0, !memcmp(body(0) + 28, e + 8, 32)); nf = 0;

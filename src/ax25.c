@@ -265,7 +265,7 @@ static void hdlc_bit(ax25_rx_t *r, ax25_hdlc_t *h, int bit, int from_fx)
 	if (h->ones == 6) {					// a flag: 0111 1110
 		if (h->synced && h->nbits >= 7 && !((h->nbits - 7) & 7)) {
 			int n = (h->nbits - 7) >> 3;
-			if (n >= 18) {
+			if (n >= 17) {		// (EA7JRS: 15 bytes and the FCS: an AX.25 S or U frame, SABM, UA, RR, DISC; was 16)
 				int fl = n - 2;
 				uint16_t fcs = (uint16_t)(h->buf[fl] | h->buf[fl + 1] << 8);
 				if (ax25_fcs(h->buf, fl) == fcs) {
@@ -351,7 +351,7 @@ static void il_bit(ax25_rx_t *r, ax25_fec_t *x, int b)
 		uint8_t *f = fx_hdlc.buf;			// (free between FX.25 blocks: one decode at a time)
 		int fixed = x->il_hfix, n = il2p_decode(x->il_hdr, x->il_pay, x->il_crc, f, sizeof fx_hdlc.buf, &fixed);
 		fx_hdlc.synced = 0;
-		if (n >= 16) { r->frames[RXK_IL2P]++; if (fixed) r->fixed++; if (r->cb) r->cb(f, n, RXK_IL2P, fixed, r->ctx); }
+		if (n >= 15) { r->frames[RXK_IL2P]++; if (fixed) r->fixed++; if (r->cb) r->cb(f, n, RXK_IL2P, fixed, r->ctx); }
 	}
 }
 

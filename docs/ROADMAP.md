@@ -30,7 +30,7 @@ all cited file evidence resolves.
 | G7-4 | excluded | folds into G4-1, not a separate lane |
 | G7-5 | open | no receive-failure capture tool yet |
 | G7-6 | open | file:src/extras.inc on-radio clone present; host settings profile and second settings sector absent |
-| G7-7 | open | no CHIRP driver tree yet |
+| G7-7 | in progress | file-only CHIRP driver `tools/chirp/galena_dm32.py` with tests and README; cable is slice 13 |
 | G7-8 | open | no Morse decode or RSSI graph tests yet |
 | G7-9 | open | no manual grant-channel entry yet |
 

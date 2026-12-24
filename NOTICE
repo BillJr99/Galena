@@ -6,6 +6,13 @@ Baofeng DM-32 and DM-32UV handhelds. WaveX keeps its own copyrights; Galena
 changes are copyright their contributors (see the git history) and stay under
 the same licence as the files they touch (see LICENSE).
 
+WaveX 1.7 receive work (soft-decision Viterbi for NXDN and M17, the NXDN 9600
+RRC filter, and the D-STAR and M17 start-of-call reads) is taken from WaveX
+commits `e57b8ac9239e10d9f5f6cba9d8aaf2173eaf379c` (source) and
+`7ce3c726a298468fb05dc46bdc5aaa4939e07a28` (tests), tag v1.7, by Manuel -
+EA7JRS (WaveX #94, #113, #117, #118), and stays GPL-3.0-or-later. The M17 META
+text and position parts were not taken.
+
 Third-party parts keep their own licences (see THIRD-PARTY-LICENSES.md):
 WaveX code (GPL-3.0-or-later), Codec 2 (LGPL-2.1), the MBE voice pieces
 (RadioFoundry, MIT; mbelib parts, ISC, LICENSES/ISC.txt; IMBE decoder Pavel Yazev,
@@ -24,7 +31,7 @@ What was changed and left out (GPL-3.0 section 5): this repository starts from
 WaveX 1.6 (upstream commit dc3cbfd6aea0165fd82832eecb25aaec95ff37e1), imported
 on 2026-12-22 without its AMBE voice source and without its prebuilt firmware
 files, which contain that code compiled. Left out: src/ambe.*, src/codec.*,
-src/mbe/mbe2400*, src/mbe/golay.*, tests/dstar_air_test.c, the firmware/
+src/mbe/mbe2400*, src/mbe/golay.*, local-voice/dstar_air_test.c, the firmware/
 folder, and the parts of src/conceal.*, src/dstar.c, src/ysf.c, src/ysftx.c,
 src/mbe/mbe_synth.c and tools/flasher-template.html that served only that
 code. src/digivoice.h stands in for it. Galena's own changes follow in the
@@ -35,3 +42,9 @@ disassembled stock code, and the DVSI AMBE codec.
 
 No GMRS, no CB, no encryption: Galena transmits only on the amateur bands
 that README.md lists.
+
+Receive fixes taken from WaveX 1.7 (commit e57b8ac9239e10d9f5f6cba9d8aaf2173eaf379c, source, and
+7ce3c726a298468fb05dc46bdc5aaa4939e07a28, tests), by Alex Harvey and contributors, GPL-3.0-or-later:
+15-byte AX.25 S and U frames no longer dropped, an encrypted P25 call is muted from its first LDU1, a
+strong carrier that ends no longer leaves a quarter second of noise, and a scan or dual watch looking at a
+digital channel opens the squelch without playing the 4FSK as a pop. Upstream text was read as data only.

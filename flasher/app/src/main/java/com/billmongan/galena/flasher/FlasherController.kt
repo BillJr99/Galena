@@ -8,7 +8,6 @@ class FlasherController(
     val workflow: FlashWorkflowState,
     private val newSession: () -> Dm32Session,
     private val saveBackup: (ByteArray) -> Unit,
-    private val loadBackup: () -> ByteArray?,
 ) {
     var status: String = "Preview: connect the radio, then back up its flash first."
         private set
@@ -27,11 +26,20 @@ class FlasherController(
         return status
     }
 
-    fun backUp(): String = run("Backup saved. Now pick a firmware image.") {
-        val s = newSession()
-        s.enterProgram()
-        inProgramMode = true
-        saveBackup(s.backup(BACKUP_END))
+    fun backUp(storage: StorageCheck? = null): String {
+        (storage as? StorageCheck.Refused)?.let { status = "Backup refused: ${it.reason}"; return status }
+        return run("Backup saved. Now pick a firmware image.") {
+            val s = newSession()
+            s.enterProgram()
+            inProgramMode = true
+            val bytes = s.backup(BACKUP_END)
+            try {
+                saveBackup(bytes)
+            } catch (e: RuntimeException) {
+                workflow.reset()
+                throw e
+            }
+        }
     }
 
     fun loadImage(fileBytes: ByteArray, expectedSha256: String): String = run("Image verified.") {
@@ -47,12 +55,28 @@ class FlasherController(
         return run("Flash complete. The radio restarts.") { newSession().flash(name) }
     }
 
-    fun restore(): String = run("Restore complete. Turn the radio off and on.") {
-        val data = loadBackup() ?: error("No saved backup to restore.")
-        val s = newSession()
-        s.enterProgram()
-        inProgramMode = true
-        s.restore(data, FirmwareImage.sha256Hex(data))
+    /**
+     * Restores exactly [data]: the caller loads the backup once, verifies it, and hands those
+     * same bytes here, never a second load hashed against itself.
+     */
+    fun restore(
+        data: ByteArray,
+        eligibility: RestoreCheck,
+        onRestored: () -> Unit = {},
+    ): String {
+        (eligibility as? RestoreCheck.Refused)?.let { status = it.reason; return status }
+        val record = (eligibility as RestoreCheck.Ready).record
+        if (data.size != BACKUP_END || (record != null && checkRestore(record, data, true) !is RestoreCheck.Ready)) {
+            status = "Incomplete or changed backup. Restore refused."
+            return status
+        }
+        return run("Restore complete. Turn the radio off and on.") {
+            val s = newSession()
+            s.enterProgram()
+            inProgramMode = true
+            s.restore(data, record?.sha256 ?: FirmwareImage.sha256Hex(data))
+            onRestored()
+        }
     }
 
     companion object { const val BACKUP_END = 0x140000 }
