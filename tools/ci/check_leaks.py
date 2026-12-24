@@ -69,8 +69,10 @@ def scan_file(path: str, patterns=PATTERNS) -> list[str]:
     errors: list[str] = []
     try:
         text = open(path, encoding="utf-8").read()
-    except (OSError, UnicodeDecodeError):
-        return errors
+    except UnicodeDecodeError:
+        return errors		# a binary file: not text, nothing to scan
+    except OSError as e:
+        return [f"{path}: cannot read ({e.strerror or e})"]	# sweep app: a missing or unreadable file must not pass
     for lineno, line in enumerate(text.splitlines(), 1):
         for label, rx in patterns:
             if rx.search(line):
@@ -92,7 +94,7 @@ def main() -> int:
     for p in args.paths:
         if os.path.isdir(p):
             for dp, dns, fns in os.walk(p):
-                dns[:] = sorted(d for d in dns if d not in {".git", "build", "dist", "__pycache__"})
+                dns[:] = sorted(d for d in dns if d not in {".git", "build", "dist", "__pycache__", "node_modules", ".venv"})
                 for fn in sorted(fns):
                     errors.extend(scan_file(os.path.join(dp, fn), patterns))
         else:

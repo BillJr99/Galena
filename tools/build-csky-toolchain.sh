@@ -26,14 +26,15 @@ fi
 for d in mpfr mpc; do [ -f $d/configure ] || (cd $d && autoreconf -fi >/dev/null 2>&1 || autoreconf -fi); done
 [ -d gcc ] || git clone -q --depth 1 -b releases/gcc-14.2.0 https://github.com/gcc-mirror/gcc gcc
 rm -f gcc/gmp gcc/mpfr gcc/mpc
-if [ ! -f $H/lib/libmpc.a ]; then
-  for d in GMP mpfr mpc; do
-    mkdir -p b-$d && cd b-$d
-    case $d in GMP) ../$d/configure --prefix=$H --disable-shared --enable-static >/dev/null;;
-               *) ../$d/configure --prefix=$H --disable-shared --enable-static --with-gmp=$H --with-mpfr=$H >/dev/null;; esac
-    make -j$J MAKEINFO=true >/dev/null && make install MAKEINFO=true >/dev/null; cd $S
-  done
-fi
+for d in GMP mpfr mpc; do
+  case $d in GMP) lib=libgmp.a;; mpfr) lib=libmpfr.a;; mpc) lib=libmpc.a;; esac
+  # sweep app: guard each library by its own artifact, so one missing file does not rebuild the three
+  [ -f $H/lib/$lib ] && continue
+  mkdir -p b-$d && cd b-$d
+  case $d in GMP) ../$d/configure --prefix=$H --disable-shared --enable-static >/dev/null;;
+             *) ../$d/configure --prefix=$H --disable-shared --enable-static --with-gmp=$H --with-mpfr=$H >/dev/null;; esac
+  make -j$J MAKEINFO=true >/dev/null && make install MAKEINFO=true >/dev/null; cd $S
+done
 [ -d binutils ] || git clone -q --depth 1 -b binutils-2_45-branch https://github.com/c-sky/binutils-gdb binutils
 [ -d newlib ] || git clone -q --depth 1 -b newlib-4.4.0 https://github.com/mirror/newlib-cygwin newlib
 # binutils

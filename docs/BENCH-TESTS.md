@@ -105,3 +105,32 @@ Unverified on hardware. Receive only: no step here keys a transmitter.
    first voice frame to play, not the second superframe. WaveX 1.7 has an open report about D-STAR audio quality
    (#248): compare what you hear against the current image on the same call and note any difference.
 5. Noise alone on each mode: expect no callsign, no voice and no call started.
+
+## FM squelch tail and a digital channel's look (galena-rx-fixes-17)
+
+Receive only. Leave PTT alone. Four checks, two for the squelch tail and two for a look at a digital channel.
+
+1. **A strong station, then gone.** On an FM channel with a strong signal, unkey and let the signal stop. The audio should shut at once, with no quarter second of noise after the carrier goes.
+2. **A weak station, then gone.** On a weak or fading station at the same squelch level, unkey: the audio should hold briefly and then stop, as before.
+3. **Scan over a digital channel.** With a DMR channel in the scan list, start the scan. When it stops on the digital channel, the squelch opens but no 4FSK pop or buzz comes from the speaker.
+4. **Dual watch on a digital B.** With a digital channel on side B in dual watch, the look at B is silent; entering B plays its audio as before.
+
+## A transmission that is refused
+
+Unverified on hardware. The owner does these by hand on a legal frequency into a dummy load; no agent keys the radio.
+
+1. With hands-free (VOX) on, transmit and release five times. After each one, speak: hands-free must still key the radio.
+2. If Radio check ever counts a synthesizer miss, listen on the same channel right after it: the audio should sound as before the miss.
+3. Try to send a text burst on a channel where sending is not allowed, then press PTT on a digital voice channel that is not allowed: the radio must refuse both.
+
+## Beacon retry on a busy channel (galena-sweep-fixes-1222)
+
+The APRS query answer retries while the channel is busy, and gives up after 60 s (review item 2). Unverified on hardware.
+
+1. Key the radio on the APRS frequency so another station holds the channel.
+2. Send a `?APRS?` query from another radio.
+3. Watch the answer: it waits and retries about every 5 s while the channel stays busy.
+4. Key off; the answer should go out within about 5 s.
+5. Hold the channel busy for more than 60 s: the answer gives up and no retry goes out.
+
+Pass: the answer retries while busy, goes out when the channel clears, and stops after 60 s.

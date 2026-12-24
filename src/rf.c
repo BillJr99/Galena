@@ -129,6 +129,14 @@ static uint32_t cur_hz;
 static int cur_am, cur_wide, open_now, forced_mute;
 static uint16_t cur_tone;
 static uint8_t sq_over;	// polls the noise has been over the threshold while open (the squelch tail)
+static int16_t sq_pk;		// 1.7: the level while open, its peak falling 3 dB a poll (the squelch tail: a carrier that went)
+// 1.7 (Discord: popping while scanning DMR; GitHub #168: dual watch played a DMR side B as FM): the scan and dual
+// watch look at a digital channel on plain FM, for its carrier. The squelch still opens there, but the speaker stays
+// off. Every tune ends the look
+static uint8_t peek_mute;
+static int txing, napping;	// defined below, but rf_poll reads them
+static void speaker(int on);
+void rf_peek_mute(int on) { peek_mute = (uint8_t)(on != 0); if (peek_mute && open_now) speaker(0); }
 static int settle;		// readings to skip after a tune: the noise reading needs ~40 ms
 static int am_i = AM_TOP, am_hold;
 static uint16_t am_prev, saved_4a = 0xFFFF;
@@ -298,8 +306,11 @@ static void ssb_set(int on)
 		am_i = AM_TOP; am_hold = 0; am_prev = 0;
 	} else if (cur_ssb) {
 		if (saved_3d != 0xFFFF) fd_wr(0x3D, saved_3d);
-		fd_wr(0x13, section == 'B' ? 0x03DF : 0x037E);
-		fd_wr(0x47, 0x0140);
+		/* AM was set before this SSB off (rf_tune_tone sets AM then clears SSB): leave the AM words alone. */
+		if (!cur_am) {
+			fd_wr(0x13, section == 'B' ? 0x03DF : 0x037E);
+			fd_wr(0x47, 0x0140);
+		}
 		if (!cur_am) fd_wr(0x73, section == 'B' ? B_AFC_OFF : A_AFC_OFF);	// (AM, if that is where it went, keeps it on)
 	}
 	cur_ssb = on;
@@ -391,6 +402,7 @@ int rf_atten_on(void) { return atten; }
 void rf_tune_tone(uint32_t hz, int wide, uint16_t ctcss_x10, uint16_t dcs)
 {
 	int am = rf_is_am(hz) || want_am;
+	peek_mute = 0;
 	if (open_now) { speaker(0); open_now = 0; }
 	pa_safe();
 	pin_out(PIN_UHF_LNA, !atten && hz >= UHF_FROM);
@@ -448,6 +460,7 @@ void rf_poll(int sq)		// sq < 0: Monitor: open, whatever tone or code the channe
 	int monitor = sq < 0;
 	if (monitor) sq = 0;
 	if (section == '-') return;
+	if (txing || napping) return;	// never open the speaker while keyed or asleep (rf.c:447)
 	if (settle) { settle--; return; }
 	uint16_t r67 = fd_rd(0x67), r65 = fd_rd(0x65);
 	int noise = r65 & 0xFF;
@@ -499,8 +512,23 @@ void rf_poll(int sq)		// sq < 0: Monitor: open, whatever tone or code the channe
 	}
 	else if (want || !open_now) sq_over = 0;
 	else if (++sq_over < 12) want = 1;			// 12 polls of 20 ms: about a quarter of a second of tail
+	// 1.7 (GitHub #125, Discord: the squelch tail): the hold above is for a weak or fading station; a carrier that
+	// was well over the empty channel's level and is now down at it, with the noise saying nothing is there, has
+	// gone: the speaker shuts at once instead of playing a quarter of a second of noise. A weak station (never 12 dB
+	// over) keeps the hold; Monitor (sq 0), AM and SSB are left as they were
+	// (the peak falls 3 dB a poll, so a level that takes a few polls to sink still counts as the carrier that went)
+	// 1.7 test2 (the owner's black radio): a strong carrier (24 dB or more over the floor) whose level has
+	// fallen 20 dB or more under its peak to within 16 dB of the floor, with the noise reading well into the empty
+	// channel's, has gone too: there the level sank slowly after a close transmitter let go, so "at the floor" came only
+	// as the quarter second ran out. A strong station's multipath (a noisy reading, its level still high) keeps it open
+	int q0 = quiet_db[qs];
+	if (sq && open_now && !cur_am && !cur_ssb && q0 && noise >= thr &&
+	    ((sq_pk >= q0 + 12 && dbm <= q0 + 4) || (sq_pk >= q0 + 24 && dbm <= sq_pk - 20 && dbm <= q0 + 16 && noise >= thr + 6))) {
+		want = 0; sq_over = 12; rf.ste_n++;
+	}
+	sq_pk = (int16_t)(open_now && dbm < sq_pk - 3 ? sq_pk - 3 : dbm);
 	int open = want && (tone_ok || monitor) && !forced_mute;
-	if (open != open_now) { open_now = open; speaker(open); }
+	if (open != open_now) { open_now = open; speaker(open && !peek_mute); }
 	rf.open = (uint8_t)open;
 	rf.carrier = (uint8_t)(want != 0);
 	if (sub_c >= 0) {			// for Tools > Radio check: what the chip says about the tone or code
@@ -528,7 +556,7 @@ void rf_quick_tune(uint32_t hz)	// retune without touching the audio or the tone
 uint16_t rf_reg(uint8_t r) { return fd_rd(r); }
 
 // ---- transmit (FM) ----
-static int txing, tx_dcs;
+static int tx_dcs;
 static uint32_t tx_since;		// 1.5 (PR #86): when this transmission began (millis), for the duty cycle
 void radio_duty_add(uint32_t ms);
 static uint16_t tx_drive, r24;
@@ -542,7 +570,7 @@ void rf_vox_listen(int on)		// 1.1.3: see vox_route
 int rf_mic_level(void) { return txing && section != '-' ? (int)(fd_rd(0x64) & 0x7FFF) : -1; }	// 1.1.3: the FD6818's mic amplitude in FM TX
 // Battery saver (1.1): the receiver chip naps (register 0x30 off, 0x37 into its sleep setting, as the stock firmware
 // does it) and wakes with its own 0x37 value back; the caller retunes after waking
-static uint16_t r37_awake; static int napping;
+static uint16_t r37_awake;
 void rf_sleep(int on)
 {
 	if (section == '-' || txing || on == napping) return;
@@ -661,7 +689,9 @@ int rf_tx_on(uint32_t hz, int wide, int power, int tone, uint16_t value)
 		fd_wr(0x24, r24);
 		rf.pll_fail++;
 		uint16_t t = cur_tone, d = cur_dcs; cur_tone = 0xFFFF;
+		if (section == 'A') fd_wr(0x37, 0x1F0F);	// the receive word again, as rf_tx_off (B's did not change)
 		rf_tune_tone(cur_hz, cur_wide, t, d);
+		if (!decode_route) pin_out(PIN_AUDIO_SEL, !vox_route);
 		return 0;
 	}
 	DAC_PD &= ~0x02u;			// DAC B powered
@@ -729,9 +759,12 @@ static uint16_t dmr_drive;
 
 void rf_dmr(int on, uint32_t rx_hz)	// DMR receive on rx_hz (on), or back to FM (the caller retunes)
 {
+	peek_mute = 0;
 	if (open_now) { speaker(0); open_now = 0; rf.open = 0; }
 	pa_safe();
 	if (on) {
+		am_set(0);			// an AM or SSB tune before this leaves its gain step and audio words behind
+		ssb_set(0);
 		fd_wr(0x51, 0x0000);		// no FM receive tone: it would ride on the 4FSK
 		// 1.1.2: section B as OpenDMR / RadioFoundry checked it on these radios: the no-tone words, the AFC off
 		// 1.1.2b: section B as RadioFoundry's DM-32 B variant, word for word (the 0x2E / 0x2F / AFC words are gone)
@@ -750,6 +783,7 @@ void rf_dmr(int on, uint32_t rx_hz)	// DMR receive on rx_hz (on), or back to FM 
 		pin_out(PIN_SPK_SRC, 0);	// the FD6818's audio into the HR_C7000 (DMR receive needs it)
 		pin_out(PIN_AUDIO_SEL, 0);	// the mic to the DMR codec
 		dmr_rx_hz = rx_hz;
+		cur_hz = rx_hz; rf.hz = rx_hz;		// the quiet reading and the status follow the DMR frequency
 		cur_tone = 0xFFFF; cur_dcs = 0;
 	} else if (dmr_mode) {
 		if (section == 'B') fd_table(b_fm, N(b_fm)); else fd_table(a_fm, N(a_fm));	// FM as before

@@ -30,11 +30,11 @@ static void sv_px(int x, int y, int w, int h, const color_t *px)	// an MCU to th
 	if (screen != S_APP || app_id != A_SSDV || !sv_scale(&num, &den, &ox, &oy)) return;
 	int x0 = x * num / den, x1 = (x + w) * num / den, y0 = y * num / den, y1 = (y + h) * num / den;
 	if (x1 <= x0 || y1 <= y0) return;
-	static color_t row[32];
+	static color_t row[SV_W];	// the widest scaled MCU (SV_W), not 32: a small image scales a 16-px MCU up to 165
 	disp_window(SAFE_X + ox + x0, SAFE_Y + oy + y0, x1 - x0, y1 - y0);
 	for (int dy = y0; dy < y1; dy++) {
-		int sy = dy * den / num - y; if (sy >= h) sy = h - 1;
-		for (int dx = x0; dx < x1; dx++) { int sx = dx * den / num - x; if (sx >= w) sx = w - 1; row[dx - x0] = px[sy * w + sx]; }
+		int sy = dy * den / num - y; if (sy >= h) sy = h - 1; if (sy < 0) sy = 0;
+		for (int dx = x0; dx < x1; dx++) { int sx = dx * den / num - x; if (sx >= w) sx = w - 1; if (sx < 0) sx = 0; row[dx - x0] = px[sy * w + sx]; }
 		disp_push(row, (uint32_t)(x1 - x0));
 	}
 }

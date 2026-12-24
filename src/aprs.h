@@ -119,6 +119,7 @@ int aprs_beacon_now(void);		// the position frame out (the transmitter is alread
 const char *aprs_beacon_hold(uint32_t *next_s);	// 1.5: what holds the timed beacons (0 nothing) and the seconds to the next (0xFFFFFFFF none)
 int aprs_send_raw(const uint8_t *frame, int len);	// a frame (no FCS) as tones, in the FEC set (its C bits set
 							// in place, the AX.25 2.0 way); the caller keys
+uint32_t aprs_tx_bits_sent(void);	// tests: the bits the last aprs_send_raw put out
 void aprs_set_path(int sel);		// 1.2: 0 WIDE1-1,WIDE2-1  1 WIDE2-1  2 WIDE2-2  3 WIDE1-1  4 none
 void aprs_my_call(char *out);		// "EA7JRS-9" (from Settings)
 const char *aprs_fec_name(int fec);

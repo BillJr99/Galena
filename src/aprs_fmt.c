@@ -366,7 +366,10 @@ static void nmea(aprs_pkt_t *p, const char *s, int n)
 	p->lat = la; p->lon = lo; p->type = AP_POS; p->sym_t = '/'; p->sym_c = '/';
 }
 
-void aprs_parse_info(const char *s, int n, aprs_pkt_t *p)
+#define APRS_THIRD_MAX 3	// sweep item 9: at most this many nested third-party packets
+static void aprs_parse_info_d(const char *s, int n, aprs_pkt_t *p, int depth);
+void aprs_parse_info(const char *s, int n, aprs_pkt_t *p) { aprs_parse_info_d(s, n, p, 0); }
+static void aprs_parse_info_d(const char *s, int n, aprs_pkt_t *p, int depth)
 {
 	if (n < 1) { p->type = AP_OTHER; return; }
 	char dti = s[0];
@@ -441,7 +444,8 @@ void aprs_parse_info(const char *s, int n, aprs_pkt_t *p)
 		const char *de = gt + 1; while (de < co && *de != ',') de++;
 		cpy(p->dst, gt + 1, (int)(de - gt - 1), sizeof p->dst);
 		p->third = 1; p->via[0] = 0;
-		aprs_parse_info(co + 1, (int)(s + n - co - 1), p);
+		if (depth >= APRS_THIRD_MAX) { p->type = AP_OTHER; break; }	// sweep item 9: refuse a deeper nest, and say it
+		aprs_parse_info_d(co + 1, (int)(s + n - co - 1), p, depth + 1);
 		return;
 	}
 	}
@@ -479,6 +483,7 @@ static void b91_put(char *p, int32_t v, int n) { for (int i = n - 1; i >= 0; i--
 
 int aprs_info_pos(const aprs_pos_t *q, int fmt, char *info, int max, char *dest)
 {
+	if (max < 64) return 0;
 	char *p = info, *end = info + max - 1;
 	int32_t la = q->lat < 0 ? -q->lat : q->lat, lo = q->lon < 0 ? -q->lon : q->lon;
 	int moving = q->speed > 0 && q->course >= 0;
@@ -546,6 +551,7 @@ int aprs_info_pos(const aprs_pos_t *q, int fmt, char *info, int max, char *dest)
 
 int aprs_info_status(const char *text, char *info, int max)
 {
+	if (max < 8) return 0;
 	char *p = info, *end = info + max - 1;
 	*p++ = '>';
 	p = put_s(p, text, end);
@@ -553,18 +559,20 @@ int aprs_info_status(const char *text, char *info, int max)
 	return (int)(p - info);
 }
 
-static char *addressee(char *p, const char *to)
+static char *addressee(char *p, const char *to, char *end)
 {
+	if (p >= end) return p;
 	*p++ = ':';
 	int i = 0;
-	for (; i < 9 && to[i]; i++) *p++ = to[i] >= 'a' && to[i] <= 'z' ? (char)(to[i] - 32) : to[i];
-	for (; i < 9; i++) *p++ = ' ';
-	*p++ = ':';
+	for (; i < 9 && to[i] && p < end; i++) *p++ = to[i] >= 'a' && to[i] <= 'z' ? (char)(to[i] - 32) : to[i];
+	for (; i < 9 && p < end; i++) *p++ = ' ';
+	if (p < end) *p++ = ':';
 	return p;
 }
 int aprs_info_msg(const char *to, const char *text, const char *id, char *info, int max)
 {
-	char *p = addressee(info, to), *end = info + max - 8;
+	if (max < 20) return 0;	// review item 3: the 11-byte address block needs a payload byte
+	char *p = addressee(info, to, info + max - 8), *end = info + max - 8;
 	for (int i = 0; text[i] && i < 67 && p < end; i++) { char c = text[i]; if (c == '|' || c == '~' || c == '{') c = ' '; *p++ = c; }
 	if (id && id[0]) { *p++ = '{'; p = put_s(p, id, info + max - 1); }
 	*p = 0;
@@ -572,7 +580,8 @@ int aprs_info_msg(const char *to, const char *text, const char *id, char *info, 
 }
 int aprs_info_ack(const char *to, const char *id, int reject, char *info, int max)
 {
-	char *p = addressee(info, to);
+	if (max < 20) return 0;	// review item 3: the 11-byte address block needs a payload byte
+	char *p = addressee(info, to, info + max - 8);
 	p = put_s(p, reject ? "rej" : "ack", info + max - 1);
 	p = put_s(p, id, info + max - 1);
 	*p = 0;

@@ -19,6 +19,9 @@
 #include "../src/settings.h"
 #include "../src/p25.h"
 #include "../src/dmr.h"
+#include "../src/aprs.h"
+#include "../src/ax25.h"
+extern const uint16_t aprs_txd_ms[];
 void gps_power(int on) { (void)on; }
 void gps_poll(void) {}
 
@@ -280,6 +283,26 @@ int main(int argc, char **argv)
 			if (!strcmp(t, "route")) { extern int sim_route; printf("%d|", sim_route); continue; }	// 1.5: tests: the decoders' route (1) or the mic's (0)
 			if (!strcmp(t, "phyoff")) { extern int sim_phy_off_asks; printf("%d|", sim_phy_off_asks); sim_phy_off_asks = 0; continue; }	// 1.5: phy_busy() asked with it off
 			if (!strcmp(t, "aprshz")) { printf("%u|", (unsigned)radio_aprs_hz()); continue; }	// 1.5.1: tests: the APRS frequency in use
+			if (!strcmp(t, "txbits")) {	// tests: the frame's bits all go out before aprs_send_raw returns
+				uint8_t f[330], g[330], bits[660];
+				int n = ax25_from_tnc2("EA7JRS-9>APZWVX:=3638.04N/00609.62W>090/027", f, sizeof f);
+				int lead = aprs_txd_ms[aprs_cfg.txd < N_TXD ? aprs_cfg.txd : 1] * 3 / 20;
+				memcpy(g, f, (size_t)n);
+				int total = ax25_tx_bits(g, n, aprs_cfg.fec, lead, bits, (int)sizeof bits);
+				aprs_send_raw(f, n);
+				printf("%u/%d|", aprs_tx_bits_sent(), total);
+				continue;
+			}
+			if (!strcmp(t, "eaikey")) {	// tests: the emergency beep runs and leaves the radio unkeyed
+				rv.hz = 146520000; aprs_cfg.eai_local = 1; aprs_emergency(1);
+				extern uint32_t sim_tx_on_n, sim_tx_off_n; sim_tx_on_n = sim_tx_off_n = 0;
+				int keyed = 0;
+				for (int ms = 0; ms < 4000; ms += 100) { radio_tick(100); ui_tick(100); if (rf_transmitting()) keyed++; }
+				printf("%u/%u/%d|", sim_tx_on_n, sim_tx_off_n, rf_transmitting());
+				aprs_emergency(0);
+				for (int ms = 0; ms < 500; ms += 100) { radio_tick(100); ui_tick(100); }
+				continue;
+			}
 			if (!strncmp(t, "myid:", 5)) { saved.dmr_id = (uint32_t)atol(t + 5); continue; }	// 1.6: tests: this radio's DMR ID
 			if (!strncmp(t, "dmrtext:", 8)) { extern dmr_msg_t dmr_msgs[]; extern int dmr_nmsg; extern uint32_t dmr_msg_seq; if (dmr_nmsg < DMR_NMSG) { dmr_msg_t *m = &dmr_msgs[dmr_nmsg++]; memset(m, 0, sizeof *m); m->src = (uint32_t)atol(t + 8); m->dst = saved.dmr_id; strcpy(m->text, "HELLO FROM DMR"); dmr_msg_seq++; } continue; }	// 1.6: tests: a DMR text from that ID (bug 41)
 			if (!strcmp(t, "dmrcap")) { static const uint8_t h[10] = { 0x43, 0x40, 0x30, 0xA3, 0xC6, 0x2F, 0x4D, 0x61, 0x05, 0x50 }; memcpy(dmr_cap.hdr, h, 10); for (int i = 0; i < 48; i++) dmr_cap.pkt[i] = (uint8_t)(0x45 + i * 7); dmr_cap.n = 60; dmr_cap.shown = 0; for (int j = 0; j < 3; j++) for (int i = 0; i < 10; i++) dmr_cap.csbk[j][i] = (uint8_t)(0xA4 + j * 16 + i); dmr_cap.ncsbk = 3; dmr_cap.seq++; continue; }	// 1.6: tests: Tools > DMR check's raw page, filled (GitHub #75)
@@ -302,6 +325,7 @@ int main(int argc, char **argv)
 			if (!strncmp(t, "gpsat:", 6)) {	// EA7JRS: a fix at lat,lon (degrees): gpsat:36.53,-6.29
 				double la = atof(t + 6), lo = atof(strchr(t, ',') ? strchr(t, ',') + 1 : "0"); char g[120], b[130]; unsigned char x = 0;
 				double ala = la < 0 ? -la : la, alo = lo < 0 ? -lo : lo;
+				if (la != la || lo != lo || ala > 90.0 || alo > 180.0) { printf("gpsat: latitude -90..90, longitude -180..180\n"); continue; }
 				sprintf(g, "GNRMC,083016.00,A,%02d%07.4f,%c,%03d%07.4f,%c,0.0,0.0,061226,,,A", (int)ala, (ala - (int)ala) * 60, la < 0 ? 'S' : 'N', (int)alo, (alo - (int)alo) * 60, lo < 0 ? 'W' : 'E');
 				for (char *q = g; *q; q++) x ^= (unsigned char)*q;
 				sprintf(b, "$%s*%02X\r\n", g, x); for (char *q = b; *q; q++) gps_byte(*q);

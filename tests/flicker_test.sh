@@ -4,7 +4,7 @@
 # the panel has no frame buffer, so a cleared part shows as a blink. SIM_FLICKER counts the pixels a redraw sets to a
 # colour they had neither before nor after. Needs build/sim (make sim).
 sim=${SIM:-build/sim}; fails=0; n=0
-check() { n=$((n+1)); got=$(SIM_FLASH=/nonexistent SIM_FLICKER=1 SIM_POKE="${3:-}" $sim "$2" /tmp/flicker_test.rgb565 | tail -1)
+check() { n=$((n+1)); got=$(SIM_FLASH=/nonexistent SIM_FLICKER=1 SIM_POKE="${3:-}" $sim "$2" build/flicker_test.rgb565 | tail -1)
 	case "$got" in "flicker: 0 pixels"*) echo "ok   $1";; *) echo "FAIL $1: $got"; fails=$((fails+1));; esac; }
 check "home, no GPS" "t:4000"
 scroll="watchkeys up down down down down down down up up up up up"

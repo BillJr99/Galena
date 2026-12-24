@@ -6,7 +6,7 @@
 # heard. "dgid" prints the DG-ID sent, where it comes from (0 as heard, 1 Reflectors, 2 the channel, 3 typed here) and the
 # DG-ID of a WIRES-X command: 00 on a channel with its own (DGIdGateway keeps YSFGateway, WIRES-X, on DG-ID 0).
 sim=${SIM:-build/sim}; fails=0
-run() { SIM_FLASH=/nonexistent $sim "$1" /tmp/dgid_test.rgb565 | tr -d '\n'; }
+run() { SIM_FLASH=/nonexistent $sim "$1" build/dgid_test.rgb565 | tr -d '\n'; }
 check() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: got $2, want $3"; fails=$((fails+1)); fi; }
 CH="ysfch:DA-CH,439500000,20 ysfch:Wien,438000000,91 ysfch:Local,438100000,0"
 r=$(run "$CH sel:0,0 dgid"); check "DA-CH selected: its DG-ID 20" "$r" "20 2 0|"

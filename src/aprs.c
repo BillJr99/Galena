@@ -206,6 +206,10 @@ static void tone_bit(int tone, void *ctx)
 		if (++spin > 1000 && board_ticks() == t0) break;	// (the simulator's clock stands still)
 	if (!(++bits_out & 63)) wd_feed();	// FX.25 / IL2P frames can take a few seconds
 }
+uint32_t aprs_tx_bits_sent(void)	// tests: the bits the last aprs_send_raw put out
+{
+	return (uint32_t)bits_out;
+}
 int aprs_send_raw(const uint8_t *f, int len)
 {
 	if (len < 16 || len > AX25_MAX) return 0;
@@ -226,6 +230,7 @@ int aprs_emergency_on(void) { return emerg_on; }
 
 // ---- the position beacon ----
 static int beacons_sent, status_due, beacon_due;
+static uint32_t beacon_wait_start;	// review item 2: a busy query answers within 60 s
 static uint8_t txf[160];		// the frame being sent (beacons, status, messages, acks: one at a time)
 static uint32_t since_beacon = 0xFFFFFFF;	// the SmartBeaconing clock: any beacon restarts it (P2 too)
 static uint16_t last_course;
@@ -705,7 +710,17 @@ void aprs_tick(uint32_t ms)
 		if (n && send(f, n)) reply_to[0] = 0;
 		return;
 	}
-	if (beacon_due < 0) { beacon_due = 0; if (gps.fix) radio_beacon(); return; }
+	if (beacon_due < 0) {
+		if (!gps.fix) { beacon_due = 0; beacon_wait_start = 0; return; }	// review M1: a new query starts its own 60 s
+		const char *w = radio_beacon();
+		if (!strcmp(w, "Channel busy") || !strcmp(w, "Transmitting")) {
+			if (!beacon_wait_start) beacon_wait_start = now_ms;
+			if (now_ms - beacon_wait_start >= 60000) { beacon_due = 0; beacon_wait_start = 0; return; }	// review item 2: 60 s
+			beacon_due = 5000;	// the answer again in 5 s
+		}
+		else { beacon_due = 0; beacon_wait_start = 0; }	// review M1: the answer went out, so the next busy one gets its own 60 s
+		return;
+	}
 	if (status_due) {
 		n = aprs_info_status(aprs_cfg.status[0] ? aprs_cfg.status : "WaveX DM-32 APRS", info, sizeof info);
 		n = frame(f, fmax, APRS_TOCALL, info, n, 1);

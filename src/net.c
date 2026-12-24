@@ -27,11 +27,16 @@ uint32_t net_hits(void) { return hits; }
 
 // ---- PPP framing ----
 static uint16_t fcs16(uint16_t f, uint8_t c) { f ^= c; for (int i = 0; i < 8; i++) f = (f & 1) ? (uint16_t)((f >> 1) ^ 0x8408) : (uint16_t)(f >> 1); return f; }
-static uint8_t ob[1300]; static int on; static uint16_t ofcs;
-static void o_byte(uint8_t c) { ofcs = fcs16(ofcs, c); if (c == 0x7E || c == 0x7D || c < 0x20) { ob[on++] = 0x7D; c ^= 0x20; } ob[on++] = c; }
+static uint8_t ob[1300]; static int on, oerr; static uint16_t ofcs;
+static void o_byte(uint8_t c)
+{
+	if (oerr) return;
+	if (on > (int)sizeof ob - 2) { oerr = 1; return; }		// no room for the escaped pair: drop the frame
+	ofcs = fcs16(ofcs, c); if (c == 0x7E || c == 0x7D || c < 0x20) { ob[on++] = 0x7D; c ^= 0x20; } ob[on++] = c;
+}
 static void o_bytes(const uint8_t *p, int n) { while (n-- > 0) o_byte(*p++); }
-static void o_begin(uint16_t proto) { on = 0; ofcs = 0xFFFF; ob[on++] = 0x7E; o_byte(0xFF); o_byte(0x03); o_byte((uint8_t)(proto >> 8)); o_byte((uint8_t)proto); }
-static void o_end(void) { uint16_t f = (uint16_t)~ofcs; o_byte((uint8_t)f); o_byte((uint8_t)(f >> 8)); ob[on++] = 0x7E; net_out(ob, on); }
+static void o_begin(uint16_t proto) { on = 0; oerr = 0; ofcs = 0xFFFF; ob[on++] = 0x7E; o_byte(0xFF); o_byte(0x03); o_byte((uint8_t)(proto >> 8)); o_byte((uint8_t)proto); }
+static void o_end(void) { uint16_t f = (uint16_t)~ofcs; o_byte((uint8_t)f); o_byte((uint8_t)(f >> 8)); if (!oerr && on < (int)sizeof ob) ob[on++] = 0x7E; if (!oerr) net_out(ob, on); }
 
 // ---- LCP and IPCP ----
 enum { LCP, IPCP };
@@ -285,7 +290,7 @@ static void sv_send(void)
 	static uint8_t d[4 + 12 + 2 * SV_CH];
 	int k = 0, n = SSTV_W - sv_x < SV_CH ? SSTV_W - sv_x : SV_CH;
 	d[k++] = 'S'; d[k++] = sv_y0[0]; d[k++] = sv_y1[0]; d[k++] = sv_x;
-	if (!sv_x) { const char *m = sstv_mode(); int e = 0; for (int i = 0; i < 12; i++) { if (!m[i]) e = 1; d[k++] = e ? 0 : (uint8_t)m[i]; } }
+	if (!sv_x) { const char *m = sstv_mode(); int e = 0; for (int i = 0; i < 12; i++) { if (!e && !m[i]) e = 1; d[k++] = e ? 0 : (uint8_t)m[i]; } }
 	for (int i = 0; i < n; i++) { uint16_t v = sv_px[0][sv_x + i]; d[k++] = (uint8_t)(v >> 8); d[k++] = (uint8_t)v; }
 	udp_out(d, k);
 	sv_x = (uint8_t)(sv_x + n);
@@ -541,6 +546,7 @@ static void frame_in(void)
 	const uint8_t *p = ib; int n = in_n - 2;
 	if (p[0] == 0xFF && p[1] == 0x03) { p += 2; n -= 2; }
 	uint16_t proto; if (p[0] & 1) { proto = p[0]; p++; n--; } else { proto = (uint16_t)(p[0] << 8 | p[1]); p += 2; n -= 2; }
+	if (n < 0) return;		// a short frame (FF 03 plus FCS) leaves nothing to dispatch
 	heard_ms = 1;
 	if (proto == 0xC021) cp_in(LCP, p, n);
 	else if (proto == 0x8021) cp_in(IPCP, p, n);
