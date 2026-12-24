@@ -81,12 +81,15 @@ numbers, so it is exactly 146520000 and never 146519999.9999.
 
 - `Frequency` is the receive in MHz. `Duplex` is blank (simplex: the transmit is the receive and `Offset` is
   ignored), `-` or `+` (the transmit is the receive minus or plus `Offset`), `split` (`Offset` is the absolute
-  transmit frequency) or `off` (transmit inhibited, so `txHz` is null).
-- `Tone` is blank, `Tone` (a CTCSS to send; `rToneFreq`), `TSQL` (one CTCSS both ways; `cToneFreq`), `DTCS` (a DCS
-  code both ways) or `Cross` (the two sides differ, and `CrossMode` says which way). `rToneFreq` is the tone to send
-  and `cToneFreq` the tone to squelch on, in tenths of Hz as a decimal (`123.0` is 1230). CHIRP writes `88.5` in a
-  column the row does not use, so a `TSQL` row whose `cToneFreq` is `88.5` while its `rToneFreq` is another value
-  has no tone of its own.
+  transmit frequency, so a blank there is refused rather than read as simplex) or `off` (transmit inhibited, so `txHz` is null).
+- `Tone` is blank (no tone), `Tone` (a CTCSS to send; `rToneFreq`), `TSQL` (one CTCSS both ways; `cToneFreq`),
+  `DTCS` (a DCS code both ways) or `Cross` (one side only, or the two sides differ, and `CrossMode` says which way).
+  `rToneFreq` is the tone to send and `cToneFreq` the tone to squelch on, in tenths of Hz as a decimal (`123.0` is
+  1230). A one-sided tone is always a `Cross` row: `Tone->` to send it, `->Tone` to receive it, so nothing reads a
+  receive-only channel back as one that transmits. A `TSQL` row carries its tone in `cToneFreq`, and the writer puts
+  that same tone in both columns rather than leaving CHIRP's `88.5` placeholder behind. When reading, CHIRP's `88.5`
+  in a column the row does not use is ignored: a `TSQL` row whose `cToneFreq` is `88.5` while `rToneFreq` is another
+  value has no tone of its own.
 - `DtcsCode` is the three octal digits and `RxDtcsCode` the receive code for a `Cross` row. `DtcsPolarity` is two
   letters, the transmit first: `N` normal, `R` reversed. `CrossMode` is `Tone->Tone`, `Tone->`, `->Tone`, `DTCS->`,
   `->DTCS`, `Tone->DTCS`, `DTCS->Tone` or `DTCS->DTCS`, the left side the transmit and the right the receive.

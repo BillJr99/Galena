@@ -274,13 +274,17 @@ export function fromChirpCsv(text) {
     const offset = hertz(r.Offset);
     if (duplex === "-" || duplex === "+") {
       if (offset === null) bad(at, "Offset", r.Offset, "a frequency for a - or + Duplex");
+    } else if (duplex === "split" && offset === null) {
+      // a split's Offset IS the transmit: blank is not simplex, and reading it as one would silently make the
+      // channel receive-only (reviewed finding, galena-web-reviews-1223)
+      bad(at, "Offset", r.Offset, "the transmit frequency itself for a split Duplex");
     } else if (offset !== null && offset <= 0 && duplex === "split") {
       bad(at, "Offset", r.Offset, "a positive frequency for a split Duplex");
     }
     let txHz = rxHz;
     if (duplex === "-") txHz = rxHz - offset;
     else if (duplex === "+") txHz = rxHz + offset;
-    else if (duplex === "split") txHz = offset;
+    else if (duplex === "split") txHz = offset ?? null;
     else if (duplex === "off") txHz = null;
     if (txHz !== null && txHz <= 0) bad(at, "Offset", r.Offset, `a shift that keeps the transmit positive (receive ${rxHz})`);
     const mode = CHIRP_MODE[String(r.Mode ?? "").trim().toUpperCase()];
@@ -381,7 +385,9 @@ function toneToChirp(tx, rx) {
     if (tx?.type === "dcs" && rx?.type === "dcs" && tx.code === rx.code) {
       return { ...base, Tone: "DTCS", DtcsCode: tx.code, DtcsPolarity: `${tInv ? "R" : "N"}${rInv ? "R" : "N"}` };
     }
-    if (tx?.type === "dcs" && !rx) return { ...base, Tone: "DTCS", DtcsCode: tx.code, DtcsPolarity: `${tInv ? "R" : "N"}N` };
+    // a transmit-only DCS is a Cross row whose mode says the code is sent only: a `DTCS` row would claim the radio
+    // squelches on it too, which it does not (reviewed finding, galena-web-reviews-1223)
+    if (tx?.type === "dcs" && !rx) return { ...base, Tone: "Cross", CrossMode: "DTCS->", DtcsCode: tx.code, DtcsPolarity: `${tInv ? "R" : "N"}N` };
     if (rx?.type === "dcs" && !tx) return { ...base, Tone: "Cross", CrossMode: "->DTCS", RxDtcsCode: rx.code, DtcsPolarity: `N${rInv ? "R" : "N"}` };
     return {
       ...base,
@@ -389,19 +395,20 @@ function toneToChirp(tx, rx) {
       CrossMode: `${tx?.type === "dcs" ? "DTCS" : "Tone"}->${rx?.type === "dcs" ? "DTCS" : "Tone"}`,
       rToneFreq: tx?.type === "ctcss" ? ctcss(tx) : "88.5",
       cToneFreq: rx?.type === "ctcss" ? ctcss(rx) : "88.5",
+      // both codes are written when they differ: RxDtcsCode is the receive side's code, and leaving it blank makes a
+      // reader take the transmit code for the receive too (reviewed finding, galena-web-reviews-1223)
       DtcsCode: tx?.type === "dcs" ? tx.code : "023",
+      RxDtcsCode: rx?.type === "dcs" ? rx.code : "",
       DtcsPolarity: `${tInv ? "R" : "N"}${rInv ? "R" : "N"}`,
     };
   }
   const same = tx && rx && tx.tenthsHz === rx.tenthsHz;
   if (same) return { ...base, Tone: "TSQL", rToneFreq: ctcss(tx), cToneFreq: ctcss(rx) };
-  return {
-    ...base,
-    Tone: tx && rx ? "Cross" : "Tone",
-    CrossMode: tx && rx ? "Tone->Tone" : tx ? "Tone->" : "->Tone",
-    rToneFreq: tx ? ctcss(tx) : "88.5",
-    cToneFreq: rx ? ctcss(rx) : "88.5",
-  };
+  // a tone on one side only is a Cross row whose mode names that side; `Tone` alone would mean transmit only, which
+  // for a receive-only channel would be read back as a transmitted tone (reviewed finding, galena-web-reviews-1223)
+  if (tx && !rx) return { ...base, Tone: "Cross", CrossMode: "Tone->", rToneFreq: ctcss(tx), cToneFreq: "88.5" };
+  if (!tx && rx) return { ...base, Tone: "Cross", CrossMode: "->Tone", rToneFreq: "88.5", cToneFreq: ctcss(rx) };
+  return { ...base, Tone: "Cross", CrossMode: "Tone->Tone", rToneFreq: ctcss(tx), cToneFreq: ctcss(rx) };
 }
 
 const CHIRP_POWER = { radio: "50W", low: "L", mid: "M", high: "H" };
