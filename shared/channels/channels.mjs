@@ -313,9 +313,6 @@ export function fromChirpCsv(text) {
       if (t === null) bad(at, "rToneFreq", r.rToneFreq, "a tone in tenths of Hz");
       txTone = { type: "ctcss", tenthsHz: t };
     } else if (kind === "tsql") {
-      // TSQL is the tone to squelch on, which CHIRP writes as the tone both ways. The column's value is read as
-      // it stands, except CHIRP's own 88.5 default with the transmit column carrying the row's tone: that is a
-      // row with no tone of its own, not a squelch on 88.5 Hz.
       const c = tenths(r.cToneFreq);
       if (c === null) bad(at, "cToneFreq", r.cToneFreq, "a tone in tenths of Hz");
       // CHIRP's TSQL row uses cToneFreq BOTH ways and ignores rToneFreq, so 88.5 here is the row's own tone (a real
@@ -353,6 +350,7 @@ export function fromChirpCsv(text) {
     } else if (kind !== "") {
       bad(at, "Tone", r.Tone, "blank, Tone, TSQL, DTCS or Cross");
     }
+    const power = String(r.Power ?? "").trim();
     const c = {
       id: `c${i + 1}`,
       name: String(r.Name ?? `Channel ${i + 1}`).trim(),
@@ -361,13 +359,13 @@ export function fromChirpCsv(text) {
       mode,
       rxTone,
       txTone,
-      // a power this format does not know is refused rather than guessed into "radio": a wrong power level
-      // on a transmit channel is a safety matter, and the row is named in the error.
-      power: knownPower(at, r.Power, Object.hasOwn(r, "Power")),
+      power: POWER_CHIRP[power.toUpperCase()] ?? "radio",
       scan: skip !== "S",
       squelch: 1,
       digital: null,
-      extra: null,
+      // CHIRP writes watts ("5.0W") for many radios. Which level that is depends on the radio, so the text is
+      // kept instead of guessed, and toChirpCsv writes it back.
+      extra: power === "" || Object.hasOwn(POWER_CHIRP, power.toUpperCase()) ? null : { chirpPower: power },
     };
     const problems = check({ format: FORMAT, version: VERSION, zones: [], channels: [c] });
     if (problems.length) throw new Error(`row ${at}: ${problems.map((p) => `${p.field}: ${p.message}`).join("; ")}`);
@@ -424,16 +422,6 @@ function toneToChirp(tx, rx) {
 /// emits our own name and the reader refuses it, so those modes never round-trip.
 const MODE_TO_CHIRP = { NXDN48: "NXDN4800", NXDN96: "NXDN9600" };
 
-/// A CHIRP Power column value as the file's own name, or a refusal naming the row and column.
-function knownPower(at, value, present) {
-  // A row that does not carry the column at all is the writer's own output with no power written: "radio".
-  if (!present) return "radio";
-  const key = String(value ?? "").trim().toUpperCase();
-  const name = POWER_CHIRP[key];
-  if (name === undefined) bad(at, "Power", value, `one of ${Object.keys(POWER_CHIRP).join(", ")}`);
-  return name;
-}
-
 const CHIRP_POWER = { radio: "50W", low: "L", mid: "M", high: "H" };
 const POWER_CHIRP = { "50W": "radio", L: "low", M: "mid", H: "high", LOW: "low", MID: "mid", HIGH: "high" };
 
@@ -471,7 +459,7 @@ export function toChirpCsv(file) {
       MODE_TO_CHIRP[c.mode] ?? c.mode,
       "5.00",
       c.scan ? "" : "S",
-      CHIRP_POWER[c.power] || "50W",
+      (c.power === "radio" && c.extra?.chirpPower) || CHIRP_POWER[c.power] || "50W",
       "",
       "",
       "",

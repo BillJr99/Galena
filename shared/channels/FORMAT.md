@@ -47,7 +47,7 @@ A JSON object, UTF-8, two-space indent and a trailing newline:
 | `txHz` | Transmit frequency in whole hertz, or `null` for receive only. |
 | `mode` | One of `FM`, `NFM`, `AM`, `WFM`, `USB`, `LSB`, `CW`, `DMR`, `P25`, `NXDN48`, `NXDN96`, `YSF`, `M17`, `DSTAR`. |
 | `rxTone`, `txTone` | `null`, or `{"type":"ctcss","tenthsHz":1230}`, or `{"type":"dcs","code":"047","inverted":false}`. The DCS code is three octal digits kept as text so a leading zero survives. |
-| `power` | `radio`, `low`, `mid` or `high`. A CHIRP CSV row with any other value is refused by its row, never guessed into `radio`; a row that does not carry the column at all reads as `radio`. |
+| `power` | `radio`, `low`, `mid` or `high`. A CHIRP CSV row with another value, such as `5.0W`, reads as `radio` with the text kept in `extra.chirpPower`, because which level it means depends on the radio; it is written back while the power stays `radio`. No value reads as `radio`. |
 | `scan` | `true` or `false`: the channel is in the scan. |
 | `squelch` | A whole number. |
 | `digital` | `null`, or `{colorCode, slot, talkGroup, group}` for a digital mode. Its contents are the radio's own and are **not checked**: each radio fills it differently and `check` only requires the object shape it is given, so treat these fields as carried through untouched. |
@@ -75,7 +75,7 @@ same list without throwing.
 Nothing is rounded, shortened or dropped silently. A frequency from CHIRP's `"146.520000"` is read with whole
 numbers, so it is exactly 146520000 and never 146519999.9999.
 
-<longcat_arg_value>## CHIRP CSV
+## CHIRP CSV
 
 `fromChirpCsv(text)` and `toChirpCsv(file)` read and write CHIRP's columns, as CHIRP defines them:
 

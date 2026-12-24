@@ -464,10 +464,19 @@ test("H2 every mode in MODES round-trips to CHIRP and back", () => {
   }
 });
 
-test("M3 an unknown Power is reported, never guessed into radio", () => {
-  const csv = CSV([row({ Name: "Odd Power", Power: "5.0W" })]);
-  assert.throws(() => fromChirpCsv(csv), /Power/,
-                "an unknown power must name the column, not silently become radio");
+test("M3 a Power in watts is kept, never guessed into a level", () => {
+  const file = fromChirpCsv(CSV([row({ Name: "Watts", Power: "5.0W" })]));
+  assert.equal(file.channels[0].power, "radio");
+  assert.deepEqual(file.channels[0].extra, { chirpPower: "5.0W" });
+  assert.deepEqual(fromChirpCsv(toChirpCsv(file)).channels[0].extra, { chirpPower: "5.0W" }, "the text goes out and back");
+  file.channels[0].power = "low";
+  assert.equal(fromChirpCsv(toChirpCsv(file)).channels[0].power, "low", "a level chosen later wins");
+});
+
+test("M3 an empty Power reads as the radio's own", () => {
+  const c = fromChirpCsv(CSV([row({ Name: "Empty", Power: "" })])).channels[0];
+  assert.equal(c.power, "radio");
+  assert.equal(c.extra, null);
 });
 
 test("H4 the page's module uses the shared format name and re-exports the shared rules", async () => {

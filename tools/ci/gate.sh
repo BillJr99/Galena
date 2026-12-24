@@ -42,9 +42,7 @@ bash tools/ci/shared-tests.sh
 echo "[gate] web app and tool unit tests"
 node --test tools/galena/channels.test.mjs
 
-# The page's own test needs a browser. It runs in Microsoft's Playwright image, which carries both the driver and
-# the browser. A runner without any way to run it fails this step by default: a skipped wiring test would let a
-# broken page through unnoticed. CHANNELS_CI_MISSING=warn keeps the old skip for such a host.
+# The page's own test needs a browser. GitHub Actions runs it on every push; an image named here must exist.
 run_page_test() {
   if [ -z "$CHANNELS_CI_IMAGE" ]; then
     echo "[gate] channel page: runs in Actions (set CHANNELS_CI_IMAGE to run it here)"
