@@ -158,7 +158,7 @@ void wxtext_samples(const int16_t *x, int n)	// 8 kHz, flat discriminator audio
 }
 
 // ---- transmit: bits -> symbols for the physical layer ----
-#define QN 8192
+#define QN 16384			// a two-part message queues 10368 symbols: the ring must hold all of them unread
 static uint8_t q[QN];
 static volatile uint32_t q_head, q_tail, q_last;
 static uint32_t frac;
