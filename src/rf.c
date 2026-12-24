@@ -689,7 +689,9 @@ int rf_tx_on(uint32_t hz, int wide, int power, int tone, uint16_t value)
 		fd_wr(0x24, r24);
 		rf.pll_fail++;
 		uint16_t t = cur_tone, d = cur_dcs; cur_tone = 0xFFFF;
+		if (section == 'A') fd_wr(0x37, 0x1F0F);	// the receive word again, as rf_tx_off (B's did not change)
 		rf_tune_tone(cur_hz, cur_wide, t, d);
+		if (!decode_route) pin_out(PIN_AUDIO_SEL, !vox_route);
 		return 0;
 	}
 	DAC_PD &= ~0x02u;			// DAC B powered

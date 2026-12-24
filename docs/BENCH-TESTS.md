@@ -114,3 +114,11 @@ Receive only. Leave PTT alone. Four checks, two for the squelch tail and two for
 2. **A weak station, then gone.** On a weak or fading station at the same squelch level, unkey: the audio should hold briefly and then stop, as before.
 3. **Scan over a digital channel.** With a DMR channel in the scan list, start the scan. When it stops on the digital channel, the squelch opens but no 4FSK pop or buzz comes from the speaker.
 4. **Dual watch on a digital B.** With a digital channel on side B in dual watch, the look at B is silent; entering B plays its audio as before.
+
+## A transmission that is refused
+
+Unverified on hardware. The owner does these by hand on a legal frequency into a dummy load; no agent keys the radio.
+
+1. With hands-free (VOX) on, transmit and release five times. After each one, speak: hands-free must still key the radio.
+2. If Radio check ever counts a synthesizer miss, listen on the same channel right after it: the audio should sound as before the miss.
+3. Try to send a text burst on a channel where sending is not allowed, then press PTT on a digital voice channel that is not allowed: the radio must refuse both.
