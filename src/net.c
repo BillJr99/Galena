@@ -152,9 +152,11 @@ static int total(const tcb_t *c) { return c->dyn_n + c->body_n; }
 static void tcp_output(tcb_t *c, int force_ack)
 {
 	if (c->st != 2) return;
-	int sent_any = 0;
+	int sent_any = 0, data = 0;
 	for (;;) {
 		if (c->fin_sent) break;
+		if (data >= 1) break;		// one data segment per call: net_out waits for a quiet line and blocks, so the
+									// next ACK or poll sends the rest instead of stalling the main loop for the whole response
 		int off = c->acked + (int)(c->nxt - c->una);
 		int left = total(c) - off, inflight = (int)(c->nxt - c->una);
 		int room = (int)c->rwin - inflight;
@@ -167,7 +169,7 @@ static void tcp_output(tcb_t *c, int force_ack)
 		static uint8_t b[MSS];
 		for (int i = 0; i < n; i++) { int k = off + i; b[i] = k < c->dyn_n ? c->dyn[k] : (uint8_t)c->body[k - c->dyn_n]; }
 		seg(c, c->nxt, (uint8_t)(0x18 | (n == left && c->fin_want ? 0x01 : 0)), b, n, 0);
-		c->nxt += (uint32_t)n; sent_any = 1;
+		c->nxt += (uint32_t)n; sent_any = 1; data++;
 		if (n == left && c->fin_want) { c->nxt++; c->fin_sent = 1; break; }
 	}
 	if (!sent_any && force_ack) seg(c, c->nxt, 0x10, 0, 0, 0);
