@@ -352,6 +352,7 @@ int gfx_text_r(const font_t *f, int rx, int y, const char *s, color_t fg, color_
 void gfx_icon(int x, int y, const uint8_t *mask, int size, color_t fg, color_t bg)
 {
 	color_t lut[16], px[64];
+	if (size > 64) size = 64;			// the row buffer holds 64 pixels, so a bigger icon is drawn at that width
 	for (int a = 0; a < 16; a++) lut[a] = gfx_blend(fg, bg, (unsigned)a);
 	int stride = (size + 1) / 2;
 	for (int row = 0; row < size; row++) {
