@@ -69,8 +69,10 @@ def scan_file(path: str, patterns=PATTERNS) -> list[str]:
     errors: list[str] = []
     try:
         text = open(path, encoding="utf-8").read()
-    except (OSError, UnicodeDecodeError):
-        return errors
+    except (OSError, UnicodeDecodeError) as e:
+        # A target that cannot be read must not pass silently: a missing CI file or a binary blob would otherwise
+        # leave the scan green. The message names the file, never its contents.
+        return [f"{path}: could not be read ({type(e).__name__}): the leak scan did not check it"]
     for lineno, line in enumerate(text.splitlines(), 1):
         for label, rx in patterns:
             if rx.search(line):
@@ -92,7 +94,8 @@ def main() -> int:
     for p in args.paths:
         if os.path.isdir(p):
             for dp, dns, fns in os.walk(p):
-                dns[:] = sorted(d for d in dns if d not in {".git", "build", "dist", "__pycache__"})
+                dns[:] = sorted(d for d in dns if d not in
+                                {".git", "build", "dist", "__pycache__", "node_modules", ".venv", ".tox", ".mypy_cache", ".pytest_cache"})
                 for fn in sorted(fns):
                     errors.extend(scan_file(os.path.join(dp, fn), patterns))
         else:
