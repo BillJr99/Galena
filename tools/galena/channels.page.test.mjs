@@ -5,9 +5,9 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { dirname, join } from "node:path";
+import { dirname, join, extname, sep } from "node:path";
 import { createServer } from "node:http";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -24,11 +24,22 @@ test("the page opens a file, edits, adds, removes, saves and reopens", async () 
   const browser = await chromium.launch({ args: ["--no-sandbox"] });
   // A file:// page cannot import a module (CORS), so the test serves the two files over a local HTTP server.
   const root = join(here, "..", "..");
+  const MIME = { ".html": "text/html", ".mjs": "text/javascript", ".js": "text/javascript", ".json": "application/json" };
   const server = createServer((req, res) => {
-    const isPage = req.url === "/channels.html";
-    const path = isPage ? join(root, "tools", "channels.html") : join(root, "tools", "galena", "channels.mjs");
-    // a module is checked strictly, so its content type must be JavaScript
-    res.writeHead(200, { "content-type": isPage ? "text/html" : "text/javascript" });
+    // The page is requested at /channels.html and imports ./galena/channels.mjs, which imports
+    // ../../shared/channels/channels.mjs: all three are resolved relative to the page, so serve them by path
+    // rather than from a two-file allowlist.
+    const url = req.url.split("?")[0];
+    const rel = url === "/channels.html" ? "tools/channels.html"
+      : url === "/galena/channels.mjs" ? "tools/galena/channels.mjs"
+      : url.replace(/^\/+/, "");
+    const path = join(root, rel);
+    if (!path.startsWith(root + sep) || !existsSync(path)) {
+      res.writeHead(404, { "content-type": "text/plain" });
+      res.end("not found: " + rel);
+      return;
+    }
+    res.writeHead(200, { "content-type": MIME[extname(path)] ?? "application/octet-stream" });
     res.end(readFileSync(path));
   });
   await new Promise(r => server.listen(0, "127.0.0.1", r));
@@ -40,7 +51,7 @@ test("the page opens a file, edits, adds, removes, saves and reopens", async () 
 
     // a file is opened through the input; the browser's picker is driven by setInputFiles
     const file = {
-      format: "galena-channels",
+      format: "radio-channels",
       version: 1,
       channels: [
         { id: "c1", name: "Repeater A", rxHz: 146940000, txHz: 146340000, mode: "NFM", rxTone: null, txTone: null, power: "high", scan: true, squelch: 1, digital: null, extra: null },

@@ -64,10 +64,6 @@ function render() {
   body.textContent = "";
   current.channels.forEach((c, i) => {
     const tr = document.createElement("tr");
-      inp.dataset.k = inp.dataset.k || "";
-      td.appendChild(inp);
-      return td;
-    };
     const name = document.createElement("input"); name.type = "text"; name.value = c.name;
     name.onchange = () => { c.name = name.value; save(); };
     const t1 = document.createElement("td"); t1.appendChild(name); tr.appendChild(t1);

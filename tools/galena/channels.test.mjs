@@ -96,3 +96,11 @@ test("the gate does not depend on an image name for the browser step", () => {
   assert.doesNotMatch(gate, /CHANNELS_CI_IMAGE:-mcr/,
                       "no default image: a misspelled or private name must not break every local gate");
 });
+
+test("the page's file uses the shared format name", () => {
+  // One name: the page imports the shared module (H4), so a second name here would make the two unable to read
+  // each other's files again.
+  const html = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "channels.html"), "utf8");
+  assert.doesNotMatch(html, /"galena-channels"/,
+                      "the page must not carry its own format name; it reads the shared one");
+});
