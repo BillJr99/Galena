@@ -252,6 +252,13 @@ make test                            # host tests plus the simulator
 bash tools/galena/screenshots/mkshots.sh build/sim docs/screenshots
 ```
 
+The Android apps live in `flasher/` (flash and restore) and `companion/`
+(read-only backup). Build and test either in a JDK 17 container with
+`bash tools/galena/flasher-build.sh test debug` or
+`bash tools/galena/companion-build.sh test debug`; see
+[docs/flasher.md](docs/flasher.md) and
+[docs/companion.md](docs/companion.md).
+
 `src/` is the firmware. `sim/` runs the real UI on your computer: every
 README screenshot comes from it, scripted by key name (`sim "ok"`,
 `sim "open:7"` for an app tile; see `tools/galena/screenshots/mkshots.sh`

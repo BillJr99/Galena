@@ -36,6 +36,9 @@ echo "[gate] CI python unit tests"
 python3 -m unittest discover -s tools/ci/tests
 python3 -m unittest discover -s tools/tests
 
+echo "[gate] companion Android app unit tests"
+bash tools/galena/companion-build.sh test debug
+
 if [ "$MODE" = "quick" ]; then
   echo "[gate] quick OK"
   exit 0
