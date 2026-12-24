@@ -36,6 +36,7 @@ int main(void) {
 	if (!chans_remove(1, 0)) { printf("remove: failed\n"); return 1; }	// zone A's place (member 1) goes
 	if (chans_zone_len(1) != 0 || chans_zone_len(0) != 1) { printf("remove: lengths\n"); return 1; }
 	if (!touched) { printf("remove: the failed place was never read\n"); return 1; }
+	fail_n = 0;								// the fault was for the remove; read the place back
 	if (chans_get(0, 0)->rx != 100000000u) { printf("remove: the record another zone holds was blanked\n"); return 1; }
 	printf("ok: a failed member read did not free the record another zone holds\n");
 	// 2. the same in free_unreferenced, when a zone goes
@@ -43,6 +44,7 @@ int main(void) {
 	fail_a = FLASH_CH + 4096; fail_n = 2; touched = 0;		// member place 0 (zone B's place, the shared record)
 	if (!chans_delete_zone(1)) { printf("delete zone: failed\n"); return 1; }	// zone A (member 1) goes; zone B stays at 0
 	if (!touched) { printf("delete zone: the failed place was never read\n"); return 1; }
+	fail_n = 0;								// the fault was for the delete; read the place back
 	if (chans_zone_len(0) != 1 || chans_get(0, 0)->rx != 100000000u) { printf("delete zone: the shared record was blanked\n"); return 1; }
 	printf("ok: a failed member read did not free the shared record of a deleted zone\n");
 	return 0;
