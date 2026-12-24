@@ -6,9 +6,10 @@ const file = process.argv[2], fileB = process.argv[3] || process.argv[2];
 (async () => {
   const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
   const ctx = await browser.newContext();
-  let holder = null;                                     // which page has the cable open, as Windows would know it
-  await ctx.exposeBinding('__osOpen', ({ page }) => { if (holder && holder !== page) return false; holder = page; return true; });
-  await ctx.exposeBinding('__osClose', ({ page }) => { if (holder === page) holder = null; return true; });
+  let holder = null, open = false;                         // which page has the cable open, as Windows would know it
+  // sweep app: 'open' is the cable itself, so a second open on the SAME page loses too
+  await ctx.exposeBinding('__osOpen', ({ page }) => { if (open || (holder && holder !== page)) return false; holder = page; open = true; return true; });
+  await ctx.exposeBinding('__osClose', ({ page }) => { if (holder === page) { holder = null; open = false; } return true; });
   await ctx.addInitScript({ path: __dirname + '/mock.js' });
   const url = 'file://' + file;
   const A = await ctx.newPage(); await A.goto(url);
