@@ -11,21 +11,26 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 
 [ -f "$SCRIPT" ] || fail "missing $SCRIPT"
 
-TMP="$(mktemp -d)"
+# Hermetic: build into a throwaway tree under the repository, where the test owns every file, rather than a shared
+# temporary folder another process could be using. The tree is removed before the test returns either way.
+TMP="$REPO_ROOT/build/offline-test"
+rm -rf "$TMP"
 trap 'rm -rf "$TMP"' EXIT
+mkdir -p "$TMP/tools/galena" "$TMP/tools/ci"
 
-# Hermetic: build into a copy of the repo's page files so the test does not depend on build output being present.
-cp "$SCRIPT" "$TMP/offline-build.sh"
-chmod +x "$TMP/offline-build.sh"
-mkdir -p "$TMP/tools/galena" "$TMP/tools/ci" "$TMP/dist/galena-0.0.1-test"
+# A copy of the tree shape the script expects, with only the inputs it needs: no build output, so a machine that has
+# never run make behaves exactly like one that has.
+cp "$REPO_ROOT"/tools/galena/offline-build.sh "$TMP/tools/galena/"
 cp "$REPO_ROOT"/tools/channels.html "$REPO_ROOT"/tools/dm32-backup.html "$REPO_ROOT"/tools/repeaters.html "$TMP/tools/"
-cp "$REPO_ROOT"/tools/galena/*.mjs "$TMP/tools/galena/"
+for m in channels.mjs backup-manifest.mjs; do
+  cp "$REPO_ROOT/tools/galena/$m" "$TMP/tools/galena/"
+done
 cp "$REPO_ROOT/tools/ci/check_offline_pages.py" "$TMP/tools/ci/"
 
 OUT="$(
   cd "$TMP" && \
   GALENA_VERSION=0.0.1-test \
-  bash offline-build.sh 2>&1
+  bash tools/galena/offline-build.sh 2>&1
 )" || fail "offline-build.sh failed: $OUT"
 printf '%s\n' "$OUT" | grep -q "load nothing from the network" || fail "the no-network check did not report OK: $OUT"
 
