@@ -203,6 +203,7 @@ endif
 	sh tests/flicker_test.sh
 	sh tests/banner_fit_test.sh
 	sh tests/graph_scale_test.sh
+	sh tests/text_fit_test.sh
 	sh tests/roam_test.sh
 	sh tests/novoice_test.sh
 	sh tests/keylock_test.sh
