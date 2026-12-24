@@ -435,10 +435,18 @@ void port_poll(void)
 	// a frame cut short: nothing more of it for 500 ms. 1.1.2: by the main loop's own two times (rx_watch: seen_t was
 	// read before now), with nothing waiting in the ring
 	if (fr_n && rx_t == rx_h && now - seen_t > 500u * TICK_MS) fr_n = 0;
-	for (int c, g = 0; g < 256 && (c = port_getc()) >= 0; g++) {
-		if (m == PORT_CAT && !(fr_n || c == 0xAB)) cat_byte(c);
-		else if (m == PORT_KISS && !(fr_n || c == 0xAB)) kiss_byte(c);
-		else pc_byte(c);			// the PC page works in KISS mode too
+	static int hold = -1;			// an 0xAB held back to see whether 0xCD follows it
+	for (int g = 0; g < 256; g++) {
+		int c = hold >= 0 ? hold : port_getc();
+		hold = -1;
+		if (c < 0) break;
+		if (fr_n) { pc_byte(c); continue; }
+		if (c != 0xAB) { if (m == PORT_CAT) cat_byte(c); else kiss_byte(c); continue; }
+		int d = port_getc();
+		if (d < 0) { hold = c; break; }
+		if (d == 0xCD) { pc_byte(0xAB); pc_byte(0xCD); continue; }	// the PC page frame starts AB CD
+		if (m == PORT_CAT) cat_byte(0xAB); else kiss_byte(0xAB);
+		if (d == 0xAB) hold = d; else if (m == PORT_CAT) cat_byte(d); else kiss_byte(d);
 	}
 	if (m == PORT_KISS && kq_h != kq_t) {
 		static uint8_t o[256]; int n = 0;
