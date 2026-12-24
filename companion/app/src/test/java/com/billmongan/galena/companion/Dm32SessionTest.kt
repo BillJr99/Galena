@@ -124,4 +124,24 @@ class Dm32SessionTest {
         val e = assertThrows(CableUnpluggedException::class.java) { s.backup(Dm32Protocol.BLOCK_SIZE) }
         assertEquals("Cable unplugged", e.message)
     }
+
+    /// M3: the radio answered, but not with its read response.
+    @Test fun aWrongAnswerIsToldFromNoAnswer() {
+        val port = FakeSerialPort { w ->
+            when {
+                w.contentEquals("PSEARCH".toByteArray()) -> byteArrayOf(0x06) + "DP570UV".toByteArray().copyOf(7)
+                w.contentEquals("PASSSTA".toByteArray()) -> byteArrayOf(0x50, 0, 0)
+                w.contentEquals("SYSINFO".toByteArray()) -> ack
+                w[0] == 0x56.toByte() -> ByteArray(11)
+                w.size == 12 && w[4] == 0x0C.toByte() -> ack
+                w.size == 1 && w[0] == 0x02.toByte() -> ByteArray(8) { 0xFF.toByte() }
+                w.contentEquals(ack) -> ack
+                else -> byteArrayOf(0x00) // a byte, not the response
+            }
+        }
+        val s = Dm32Session(port) { }
+        s.enterProgram()
+        val e = assertThrows(UnexpectedAnswerException::class.java) { s.backup(Dm32Protocol.BLOCK_SIZE) }
+        assertEquals("The radio sent an unexpected answer", e.message)
+    }
 }

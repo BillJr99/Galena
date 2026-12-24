@@ -3,6 +3,9 @@ package com.billmongan.galena.companion
 /** The radio stopped answering a flash read: the cable is out or the radio left programming mode. */
 class CableUnpluggedException : IllegalStateException(BackupController.CABLE_UNPLUGGED)
 
+/** The radio answered a flash read with something that is not its response. */
+class UnexpectedAnswerException : IllegalStateException(BackupController.UNEXPECTED_ANSWER)
+
 /**
  * Drives the DM-32 programming mode over a [SerialPort], read only.
  *
@@ -57,28 +60,39 @@ class Dm32Session(
         end: Int,
         readSize: Int = Dm32Protocol.BLOCK_SIZE,
         onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
+    ): ByteArray = backupFrom(0, end, readSize, onProgress)
+
+    /** Reads `len` bytes from `addr`, in blocks, and reports progress as (done, total). */
+    fun backupFrom(
+        addr: Int,
+        len: Int,
+        readSize: Int = Dm32Protocol.BLOCK_SIZE,
+        onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
     ): ByteArray {
-        val out = ByteArray(end)
-        var addr = 0
-        while (addr < end) {
-            val n = minOf(readSize, end - addr)
-            readBlock(addr, n).copyInto(out, addr)
-            addr += n
-            onProgress(addr, end)
+        val out = ByteArray(len)
+        var at = 0
+        while (at < len) {
+            val n = minOf(readSize, len - at)
+            readBlock(addr + at, n).copyInto(out, at)
+            at += n
+            onProgress(at, len)
         }
         return out
     }
 
     private fun readBlock(addr: Int, n: Int): ByteArray {
+        var sawBytes = false
         repeat(3) {
             port.drop()
             port.write(Dm32Protocol.buildReadFrame(addr, n))
             val r = port.read(n + 6, 3000L + n * 3)
+            if (r.isNotEmpty()) sawBytes = true
             if (r.size == n + 6) {
                 runCatching { return Dm32Protocol.parseReadResponse(r, addr, n) }
+                    .onFailure { throw UnexpectedAnswerException() }
             }
             pause(300)
         }
-        throw CableUnpluggedException()
+        throw if (sawBytes) UnexpectedAnswerException() else CableUnpluggedException()
     }
 }
