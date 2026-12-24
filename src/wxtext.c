@@ -46,7 +46,12 @@ static uint8_t sum(const uint8_t *p) { uint32_t a = 0x5A; for (int i = 0; i < 29
 
 static void log_add(const char *t, int n, uint8_t st, uint8_t from)
 {
-	if (wxt.n == WXT_LOG) { memmove(&wxt.log[0], &wxt.log[1], sizeof wxt.log[0] * (WXT_LOG - 1)); wxt.n--; }
+	if (wxt.n == WXT_LOG) {
+		memmove(&wxt.log[0], &wxt.log[1], sizeof wxt.log[0] * (WXT_LOG - 1));
+		wxt.n--;
+		if (wxt.out_slot > 0) wxt.out_slot--;		// the outgoing entry moves down with the rest
+		else if (wxt.sending) { wxt.sending = 0; wxt.seq++; }	// it fell out: nothing left to confirm
+	}
 	wx_msg_t *m = &wxt.log[wxt.n++];
 	int k = n > 50 ? 50 : n;
 	memcpy(m->t, t, (size_t)k); m->t[k] = 0; m->st = st; m->from = from;
@@ -158,7 +163,7 @@ void wxtext_samples(const int16_t *x, int n)	// 8 kHz, flat discriminator audio
 }
 
 // ---- transmit: bits -> symbols for the physical layer ----
-#define QN 8192
+#define QN 16384			// a two-part message queues 10368 symbols: the ring must hold all of them unread
 static uint8_t q[QN];
 static volatile uint32_t q_head, q_tail, q_last;
 static uint32_t frac;

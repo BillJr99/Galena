@@ -99,11 +99,19 @@ static void head_or_term(int fi)
 static uint8_t fq[FQ][49];
 static volatile uint32_t f_head, f_tail;
 static volatile uint32_t p_head, p_tail;
+#ifdef YSFTX_TEST
+// tests: run the producer as the audio interrupt would, from inside the consumer's frame copy, and keep the frames read
+int ysftx_test_preempt_at = -1, ysftx_test_preempt_n;
+const int16_t *ysftx_test_preempt_x;
+int16_t ysftx_test_raw[3][CODEC_FRAME];
+int ysftx_test_nfr;
+#endif
 void ysftx_pcm(const int16_t *x, int n)
 {
+	uint32_t room = 1024u - (p_head - p_tail);		// what the consumer has not read yet: its cursor stays with it
+	if ((uint32_t)n > room) n = (int)room;			// overfull: drop the newest samples, never move p_tail
 	for (int i = 0; i < n; i++) pend[(p_head + (uint32_t)i) & 1023] = x[i];
 	WX_SYNC(); p_head += (uint32_t)n;
-	if (p_head - p_tail > 1024) p_tail = p_head - 1024;
 }
 static int fn, state, want_end;			// state: 0 voice frames, 1 the terminator queued
 static void voice_frame(void)
@@ -144,7 +152,17 @@ void ysftx_poll(void)
 	// (GitHub #13, with this fix)
 	for (int ne = 0; ne < 3 && state == 0 && !want_end && p_head - p_tail >= CODEC_FRAME && f_head - f_tail < FQ; ne++) {	// 1.4: up to three a call when behind
 static int16_t pcm[CODEC_FRAME];
-		static int16_t raw[CODEC_FRAME]; for (int i = 0; i < CODEC_FRAME; i++) raw[i] = pend[(p_tail + (uint32_t)i) & 1023]; miclimit_block(&tx_mic_lim, DIG_MIC_GAIN_Q8, raw, pcm, CODEC_FRAME);
+		static int16_t raw[CODEC_FRAME];
+		for (int i = 0; i < CODEC_FRAME; i++) {
+			raw[i] = pend[(p_tail + (uint32_t)i) & 1023];
+#ifdef YSFTX_TEST
+			if (ysftx_test_preempt_at == i) { ysftx_pcm(ysftx_test_preempt_x, ysftx_test_preempt_n); ysftx_test_preempt_at = -1; }
+#endif
+		}
+#ifdef YSFTX_TEST
+		if (ysftx_test_nfr < 3) { memcpy(ysftx_test_raw[ysftx_test_nfr], raw, sizeof raw); ysftx_test_nfr++; }
+#endif
+		miclimit_block(&tx_mic_lim, DIG_MIC_GAIN_Q8, raw, pcm, CODEC_FRAME);
 		WX_SYNC(); p_tail += CODEC_FRAME;
 		codec_encode(pcm, fq[f_head % FQ]);
 		WX_SYNC(); f_head++;
