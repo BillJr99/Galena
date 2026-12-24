@@ -146,6 +146,26 @@ int main(void)
 		for (int r = 0; r < 5 && !gfin; r++) { collect(80); tcp(80, 0x10, 0, 0); net_poll(10); }
 		tcp(80, 0x11, 0, 0); collect(80); got[gn] = 0; char *j = strstr(got, "\r\n\r\n"); printf("%s (fin %d): %s\n", lists[k], gfin, j ? j + 4 : "NO BODY");
 	}
+	// 2026-12: collect() appends every in-order segment to got[8000]; a peer whose IP total length lies
+	// (tl far beyond the captured frame) must not write past it. The frame is injected into the capture
+	// buffer directly, as a malformed peer would leave it.
+	mport++; mseq = 41000; gn = 0; gfin = 0; tcp(80, 2, 0, 0); collect(80); tcp(80, 0x10, 0, 0);
+	nf = 0;
+	{
+		uint8_t *p = fr[0]; memset(p, 0, 20 + 20);
+		p[0] = 0xFF; p[1] = 3; p[2] = 0; p[3] = 0x21;		// proto IPv4
+		p[4] = 0x45;						// version/IHL
+		p[6] = 0x27; p[7] = 0x10;					// total length 10000: far more than the frame holds
+		p[4 + 9] = 6;						// TCP
+		uint8_t *t = p + 4 + 20;
+		t[0] = mport >> 8; t[1] = mport; t[2] = 80; t[3] = 0;		// ports: peer -> 80
+		uint32_t seq = 0; memcpy(t + 4, &seq, 4);
+		t[12] = 0x50; t[13] = 0x18;				// data offset 5, PSH+ACK
+		theirs = seq; fl[0] = 64; nf = 1;
+		collect(80);
+		printf("lied total length: %d bytes collected (got is %d)\n", gn, (int)sizeof got);
+		if (gn >= (int)sizeof got) { printf("FAIL: collect reached or passed the end of got\n"); return 1; }
+	}
 	// listening: a half of audio, then the status packet, nothing while the computer sends
 	nf = 0; int16_t au[256]; for (int i = 0; i < 256; i++) au[i] = (int16_t)(((i % 32) - 16) * 500);
 	net_audio(au, 256); printf("audio on %d: %d frame, %c, %d bytes to port %d\n", net_audio_on(), nf, body(0)[28], (body(0)[24] << 8 | body(0)[25]) - 8, body(0)[22] << 8 | body(0)[23]);
