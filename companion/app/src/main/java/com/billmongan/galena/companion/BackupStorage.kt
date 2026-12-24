@@ -61,20 +61,25 @@ data class BackupRecord(
     val sha256: String,
     val sizeBytes: Long,
     val savedAtMs: Long,
+    /** The bundle layout: 1 the old whole-record file, 2 named parts. An older record without the line reads 1. */
+    val version: Int = 1,
 )
 
 private const val SIDE_CAR_SHA = "sha256"
 private const val SIDE_CAR_SIZE = "sizeBytes"
 private const val SIDE_CAR_SAVED_AT = "savedAtMs"
+private const val SIDE_CAR_VERSION = "version"
 
-/** Serializes the record as `key=value` lines. */
-fun BackupRecord.toSidecar(): String =
-    "$SIDE_CAR_SHA=$sha256\n$SIDE_CAR_SIZE=$sizeBytes\n$SIDE_CAR_SAVED_AT=$savedAtMs\n"
+/** Serializes the record as `key=value` lines. Version 2 adds its line; version 1 stays byte-for-byte as before. */
+fun BackupRecord.toSidecar(): String {
+    val base = "$SIDE_CAR_SHA=$sha256\n$SIDE_CAR_SIZE=$sizeBytes\n$SIDE_CAR_SAVED_AT=$savedAtMs\n"
+    return if (version >= 2) base + "$SIDE_CAR_VERSION=$version\n" else base
+}
 
 /** Parses a sidecar back, or null when anything is missing, malformed or unexpected. */
 fun parseSidecar(text: String): BackupRecord? {
     val lines = text.split("\n").filter { it.isNotEmpty() }
-    if (lines.size != 3) return null
+    if (lines.size != 3 && lines.size != 4) return null
     fun value(key: String, line: String): String? {
         val parts = line.split("=", limit = 2)
         if (parts.size != 2 || parts[0] != key || parts[1].isEmpty()) return null
@@ -85,19 +90,67 @@ fun parseSidecar(text: String): BackupRecord? {
     val savedAt = value(SIDE_CAR_SAVED_AT, lines[2])?.toLongOrNull() ?: return null
     if (sha.length != 64 || sha.any { it !in '0'..'9' && it !in 'a'..'f' }) return null
     if (size <= 0 || savedAt <= 0) return null
-    return BackupRecord(sha, size, savedAt)
+    if (lines.size == 4) {
+        val version = value(SIDE_CAR_VERSION, lines[3])?.toIntOrNull() ?: return null
+        if (version < 2) return null
+        return BackupRecord(sha, size, savedAt, version)
+    }
+    return BackupRecord(sha, size, savedAt, 1)
 }
 
-data class SavedBackup(val bytes: ByteArray, val record: BackupRecord?)
+/** A saved backup: the first [BackupController.BACKUP_END] bytes and, from version 2, the channel area. */
+data class SavedBackup(
+    val bytes: ByteArray,
+    val channels: ByteArray?,
+    val record: BackupRecord?,
+) {
+    val payload: ByteArray get() = if (channels == null) bytes else bytes + channels
+}
 
-private fun readBundle(file: File): SavedBackup = file.inputStream().buffered().use { stream ->
-    val input = java.io.DataInputStream(stream)
+/** The channel area's flash address and length (src/flash.h FLASH_CH). */
+const val CHANNEL_BASE = 0xF80000
+const val CHANNEL_LEN = 0x30000
+
+private fun readBundle(file: File): SavedBackup = decodeBundle(file.readBytes())
+
+/** A saved bundle from its bytes, or null when it is not one (a raw flash backup). */
+fun parseBundle(bytes: ByteArray): SavedBackup? = runCatching { decodeBundle(bytes) }.getOrNull()
+
+private fun decodeBundle(bytes: ByteArray): SavedBackup {
+    val input = java.io.DataInputStream(java.io.ByteArrayInputStream(bytes))
     val record = checkNotNull(parseSidecar(input.readUTF())) { "Invalid backup record" }
-    check(record.sizeBytes == BackupController.BACKUP_END.toLong()) { "Incomplete backup" }
-    val bytes = ByteArray(BackupController.BACKUP_END)
-    input.readFully(bytes)
-    check(input.read() == -1 && sha256Hex(bytes) == record.sha256) { "Damaged backup" }
-    SavedBackup(bytes, record)
+    if (record.version >= 2) {
+        val parts = input.readInt()
+        require(parts in 1..4) { "Damaged backup" }
+        var base: ByteArray? = null
+        var channels: ByteArray? = null
+        repeat(parts) {
+            val addr = input.readInt()
+            val len = input.readInt()
+            // A negative or huge length must be refused before it becomes an allocation.
+            require(len in 0..input.available()) { "Damaged backup" }
+            val sha = input.readUTF()
+            val data = ByteArray(len)
+            input.readFully(data)
+            check(sha256Hex(data) == sha) { "Damaged backup" }
+            when (addr) {
+                0 -> base = data
+                CHANNEL_BASE -> channels = data
+                else -> {}
+            }
+        }
+        check(input.read() == -1) { "Damaged backup" }
+        val bytes = checkNotNull(base) { "Incomplete backup" }
+        check(record.sizeBytes == bytes.size + (channels?.size ?: 0).toLong()) { "Damaged backup" }
+        check(record.sha256 == sha256Hex(bytes + (channels ?: ByteArray(0)))) { "Damaged backup" }
+        return SavedBackup(bytes, channels, record)
+    } else {
+        check(record.sizeBytes == BackupController.BACKUP_END.toLong()) { "Incomplete backup" }
+        val bytes = ByteArray(BackupController.BACKUP_END)
+        input.readFully(bytes)
+        check(input.read() == -1 && sha256Hex(bytes) == record.sha256) { "Damaged backup" }
+        return SavedBackup(bytes, null, record)
+    }
 }
 
 /** Loads the saved backup bundle, or null when none was ever saved. */
@@ -113,22 +166,34 @@ enum class PersistFailPoint { NONE, AFTER_RECORD_TEMP, AFTER_DATA_TEMP }
 fun persistBackup(
     dir: File,
     bytes: ByteArray,
+    channels: ByteArray,
     failAfter: PersistFailPoint = PersistFailPoint.NONE,
 ): BackupRecord {
     require(bytes.size == BackupController.BACKUP_END) { "Incomplete radio backup" }
-    val record = BackupRecord(sha256Hex(bytes), bytes.size.toLong(), System.currentTimeMillis())
+    require(channels.size == CHANNEL_LEN) { "Incomplete radio channel area" }
+    val payload = bytes + channels
+    val record = BackupRecord(sha256Hex(payload), payload.size.toLong(), System.currentTimeMillis(), version = 2)
     val tmp = File(dir, "$BACKUP_FILE_NAME.tmp")
     try {
         FileOutputStream(tmp).use { file ->
             val out = java.io.DataOutputStream(file)
             out.writeUTF(record.toSidecar())
-            check(failAfter != PersistFailPoint.AFTER_RECORD_TEMP)
+            out.writeInt(2)
+            out.writeInt(0)
+            out.writeInt(bytes.size)
+            out.writeUTF(sha256Hex(bytes))
             out.write(bytes)
+            check(failAfter != PersistFailPoint.AFTER_RECORD_TEMP)
+            out.writeInt(CHANNEL_BASE)
+            out.writeInt(channels.size)
+            out.writeUTF(sha256Hex(channels))
+            out.write(channels)
             file.fd.sync()
             check(failAfter != PersistFailPoint.AFTER_DATA_TEMP)
         }
         val saved = readBundle(tmp)
-        check(saved.record == record && saved.bytes.contentEquals(bytes))
+        check(saved.record == record && saved.bytes.contentEquals(bytes) &&
+            saved.channels?.contentEquals(channels) == true)
         check(tmp.renameTo(File(dir, BACKUP_FILE_NAME)))
         return record
     } catch (e: Exception) {

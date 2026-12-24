@@ -4,17 +4,20 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.hardware.usb.UsbManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.OpenableColumns
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -29,11 +32,89 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
+import java.io.File
 import kotlin.concurrent.thread
 
 /** The warning the flasher README carries too; this app is just as untested. */
 private const val UNTESTED_WARNING =
     "UNTESTED: Galena has never been tested on a real radio. Do not use it on a real radio. If you do, it is at your own risk: there is no warranty, and the author accepts no liability for damage, injury, license violations or legal trouble. Transmit only with a license for the band."
+
+/** The largest raw backup the web page writes (a whole chip) plus its bundle header. */
+private const val MAX_RAW_BACKUP = 0x1000000L + 512L
+
+private const val USB_PERMISSION = "com.billmongan.galena.companion.USB_PERMISSION"
+
+/** One line of the opened backup's list: a zone header or a channel. */
+private data class BackupRow(val text: String, val header: Boolean)
+
+/**
+ * The list's lines, addressed by index so a large backup is never composed all at once. A zone's header takes one
+ * slot and its channels follow it.
+ */
+private class Rows(private val zones: List<BackupZone>, private val hasChannels: Boolean = true) {
+    private val starts: IntArray
+    val total: Int
+
+    init {
+        starts = IntArray(zones.size)
+        var n = 0
+        for (i in zones.indices) {
+            starts[i] = n
+            n += 1 + zones[i].channels.size
+        }
+        total = if (hasChannels) n + 1 else 1 // the contacts note, or the unknown line
+    }
+
+    fun at(i: Int): BackupRow {
+        if (!hasChannels) return BackupRow("Channels and zones: unknown (this file has no Galena channel area).", false)
+        if (i >= total - 1) return BackupRow("Contacts: not read from this backup (the DMR ID database is not copied).", false)
+        var lo = 0
+        var hi = zones.size - 1
+        while (lo <= hi) {
+            val m = (lo + hi) / 2
+            val end = starts[m] + 1 + zones[m].channels.size
+            when {
+                i < starts[m] -> hi = m - 1
+                i >= end -> lo = m + 1
+                i == starts[m] -> return BackupRow(zones[m].name, true)
+                else -> {
+                    val ch = zones[m].channels[i - starts[m] - 1]
+                    val hz = ch.rxHz?.let { mhz(it) } ?: "unknown"
+                    val tone = listOfNotNull(ch.rxTone, ch.txTone).joinToString("/")
+                    return BackupRow(
+                        "%d. %s %s MHz %s %s".format(i - starts[m], ch.name.ifEmpty { "(no name)" }, hz, ch.mode, tone),
+                        false,
+                    )
+                }
+            }
+        }
+        return BackupRow("", false)
+    }
+}
+
+/** The display name of a picked file, not its provider's path segment. */
+private fun displayName(ctx: Context, uri: Uri): String? = runCatching {
+    ctx.contentResolver.query(uri, null, null, null, null)?.use { c ->
+        if (c.moveToFirst()) {
+            val i = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+            if (i >= 0) c.getString(i) else null
+        } else null
+    }
+}.getOrNull() ?: uri.lastPathSegment
+
+/** MHz with five decimals, as the channel page writes them. */
+private fun mhz(hz: Long): String = java.lang.String.format(java.util.Locale.US, "%.5f", hz / 1_000_000.0)
+
+private fun shareFile(ctx: Context, uri: Uri) {
+    val send = Intent(Intent.ACTION_SEND).apply {
+        type = ctx.contentResolver.getType(uri) ?: "application/octet-stream"
+        putExtra(Intent.EXTRA_STREAM, uri)
+        clipData = android.content.ClipData.newRawUri("backup", uri)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    ctx.startActivity(Intent.createChooser(send, "Share backup"))
+}
 
 /**
  * Galena Companion entry point: read-only USB backup of a DM-32 radio.
@@ -45,8 +126,6 @@ class MainActivity : ComponentActivity() {
         setContent { MaterialTheme { CompanionScreen() } }
     }
 }
-
-private const val USB_PERMISSION = "com.billmongan.galena.companion.USB_PERMISSION"
 
 @Composable
 fun CompanionScreen() {
@@ -60,12 +139,17 @@ fun CompanionScreen() {
     val controller = remember {
         BackupController(
             { Dm32Session(port ?: error("Connect the radio first")) },
-            { bytes -> persistBackup(ctx.filesDir, bytes) },
+            { bytes, channels -> persistBackup(ctx.filesDir, bytes, channels) },
         )
     }
     var status by remember { mutableStateOf(controller.status) }
     var record by remember { mutableStateOf(controller.lastRecord) }
     var busy by remember { mutableStateOf(false) }
+    var rows by remember { mutableStateOf<Rows?>(null) }
+    var openedName by remember { mutableStateOf<String?>(null) }
+    var openedOwn by remember { mutableStateOf(false) }
+    var shareUri by remember { mutableStateOf<Uri?>(null) }
+    var confirmShare by remember { mutableStateOf(false) }
 
     fun work(action: () -> String) {
         if (busy) return
@@ -74,6 +158,92 @@ fun CompanionScreen() {
             val r = try { action() } catch (_: Exception) { "Operation failed. Check the cable and saved backup." }
             android.os.Handler(ctx.mainLooper).post {
                 status = r; record = controller.lastRecord; busy = false; connector.end()
+                if (r == BackupController.CABLE_UNPLUGGED || r == BackupController.UNEXPECTED_ANSWER) connector.closePort()
+            }
+        }
+    }
+
+    fun fail(uri: Uri): Nothing {
+        openedName = null; shareUri = null; rows = null
+        status = "That file is not a DM-32 backup."
+        error(status)
+    }
+
+    fun readOpened(uri: Uri, raw: ByteArray) {
+        openedOwn = false
+        // This app's own bundle names its parts; a raw web backup is the whole chip or its first 0x140000 bytes.
+        val bundle = parseBundle(raw)
+        if (bundle != null) {
+            val img = BackupImage.parse(bundle.bytes, bundle.channels)
+            rows = Rows(img.zones, img.hasChannels)
+            openedName = displayName(ctx, uri)
+            shareUri = uri
+            status = "Opened ${openedName ?: "backup"}."
+            return
+        }
+        val base = if (raw.size >= BackupController.BACKUP_END) raw.copyOfRange(0, BackupController.BACKUP_END) else return fail(uri)
+        val channels = if (raw.size >= BackupImage.CH_END) raw.copyOfRange(BackupImage.CH_BASE, BackupImage.CH_END) else null
+        val img = BackupImage.parse(base, channels)
+        rows = Rows(img.zones, img.hasChannels)
+        openedName = displayName(ctx, uri)
+        shareUri = uri
+        status = "Opened ${openedName ?: "backup"}."
+    }
+
+    val openFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        status = "Reading backup."
+        thread {
+            var result: Result<ByteArray> = Result.failure(Exception("could not read"))
+            runCatching {
+                // A provider may not know the length: a negative one is allowed, the read is capped instead.
+                val size = ctx.contentResolver.openAssetFileDescriptor(uri, "r")?.length ?: -1L
+                require(size in 1..MAX_RAW_BACKUP || size < 0) { "That file is not a DM-32 backup." }
+                val raw = ctx.contentResolver.openInputStream(uri)?.use { stream ->
+                    // Read one byte past the limit, so an oversized file is caught by what was read.
+                    val cap = (MAX_RAW_BACKUP + 1L).toInt()
+                    val buf = ByteArray(cap)
+                    var got = 0
+                    while (got < cap) {
+                        val n = stream.read(buf, got, cap - got)
+                        if (n < 0) break
+                        got += n
+                    }
+                    if (got == 0) error("Could not read the file.")
+                    if (got < cap) buf.copyOf(got) else error("That file is not a DM-32 backup.")
+                } ?: error("Could not read the file.")
+                require(raw.size.toLong() == size || size < 0) { "That file changed while it was read." }
+                require(raw.size >= BackupController.BACKUP_END) { "That file is not a DM-32 backup." }
+                result = Result.success(raw)
+            }
+            android.os.Handler(ctx.mainLooper).post {
+                runCatching { readOpened(uri, result.getOrThrow()) }.onFailure {
+                    openedName = null; shareUri = null; rows = null
+                    status = it.message ?: "That file is not a DM-32 backup."
+                }
+            }
+        }
+    }
+
+    fun openLast() {
+        status = "Reading backup."
+        thread {
+            val saved = runCatching { loadBackup(ctx.filesDir) }.getOrNull()
+            android.os.Handler(ctx.mainLooper).post {
+                if (saved == null) {
+                    status = "No saved backup yet."; openedName = null; shareUri = null; rows = null; openedOwn = false
+                } else {
+                    val img = runCatching { BackupImage.parse(saved.bytes, saved.channels) }.getOrNull()
+                    if (img == null) {
+                        openedName = null; shareUri = null; rows = null; openedOwn = false; status = "That backup could not be read."
+                    } else {
+                        rows = Rows(img.zones, img.hasChannels)
+                        openedName = "last backup"
+                        shareUri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", File(ctx.filesDir, BACKUP_FILE_NAME))
+                        openedOwn = true
+                        status = if (img.hasChannels) "Opened last backup: ${img.zones.size} zones." else "Opened last backup: no channel area."
+                    }
+                }
             }
         }
     }
@@ -93,36 +263,86 @@ fun CompanionScreen() {
             when {
                 p != null -> "Connected."
                 connector.generation != gen -> "Connection cancelled."
+                !usb.hasPermission(dev) -> "USB permission refused. Allow access, then tap Connect again."
                 else -> reason
             }
         }
     }
 
     Scaffold { pad ->
-        Column(
-            Modifier.fillMaxSize().padding(pad).padding(20.dp).verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+        // One list for the whole screen: on a small phone every control stays reachable by scrolling.
+        LazyColumn(
+            Modifier.fillMaxSize().padding(pad).padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("Galena Companion", style = MaterialTheme.typography.headlineMedium)
-            Text(UNTESTED_WARNING, color = MaterialTheme.colorScheme.error)
-            Text(status)
-            OutlinedButton(onClick = { connect() }, Modifier.fillMaxWidth()) { Text("Connect radio (USB)") }
+            item { Text("Galena Companion", style = MaterialTheme.typography.headlineMedium) }
+            item { Text(UNTESTED_WARNING, color = MaterialTheme.colorScheme.error) }
+            item { Text(status) }
+            item { OutlinedButton(onClick = { connect() }, Modifier.fillMaxWidth()) { Text("Connect radio (USB)") } }
 
-            Text("Read-only backup", style = MaterialTheme.typography.titleMedium)
-            Button(
-                onClick = { work { controller.backUp(storageCheck(freeBytesOf(ctx.filesDir), defaultSpaceBudget())) } },
-                enabled = !busy && port != null,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text("Back up DM-32 flash")
+            item { Text("Read-only backup", style = MaterialTheme.typography.titleMedium) }
+            item {
+                Button(
+                    onClick = { work { controller.backUp(storageCheck(freeBytesOf(ctx.filesDir), defaultSpaceBudget())) } },
+                    enabled = !busy && port != null,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("Back up DM-32 flash")
+                }
             }
 
             record?.let {
-                Text("Saved backup", style = MaterialTheme.typography.titleMedium)
-                Text("SHA-256: ${it.sha256}")
-                Text("Bytes: ${it.sizeBytes}")
-                Text("Saved: ${it.savedAtMs}")
+                item { Text("Saved backup", style = MaterialTheme.typography.titleMedium) }
+                item { Text("SHA-256: ${it.sha256}") }
+                item { Text("Bytes: ${it.sizeBytes}") }
+                item { Text("Saved: ${it.savedAtMs}") }
+            }
+
+            item { Text("Open a saved backup", style = MaterialTheme.typography.titleMedium) }
+            item {
+                OutlinedButton(
+                    onClick = { openFile.launch(arrayOf("*/*")) },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Open backup file") }
+            }
+            item { OutlinedButton(onClick = { openLast() }, modifier = Modifier.fillMaxWidth()) { Text("Open last backup") } }
+
+            rows?.let { r ->
+                item { Text(openedName ?: "Opened backup", style = MaterialTheme.typography.titleSmall) }
+                item {
+                    Button(
+                        onClick = { confirmShare = true },
+                        enabled = shareUri != null,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("Share backup") }
+                }
+                items(r.total) { i ->
+                    val row = r.at(i)
+                    Text(row.text, style = if (row.header) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodySmall)
+                }
             }
         }
+    }
+
+    if (confirmShare) {
+        AlertDialog(
+            onDismissRequest = { confirmShare = false },
+            title = { Text("Share backup") },
+            text = {
+                Text(
+                    if (openedOwn) "This file holds your radio ID and channels."
+                    else "This file may hold your radio ID, channels and contacts.",
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    shareUri?.let { shareFile(ctx, it) }
+                    confirmShare = false
+                }) { Text("Share") }
+            },
+            dismissButton = {
+                OutlinedButton(onClick = { confirmShare = false }) { Text("Cancel") }
+            },
+        )
     }
 }

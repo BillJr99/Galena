@@ -6,7 +6,7 @@ package com.billmongan.galena.companion
  */
 class BackupController(
     private val newSession: () -> Dm32Session,
-    private val saveBackup: (ByteArray) -> BackupRecord,
+    private val saveBackup: (ByteArray, ByteArray) -> BackupRecord,
 ) {
     var status: String = "Connect the radio, then back up its flash."
         private set
@@ -21,7 +21,8 @@ class BackupController(
             val s = newSession()
             s.enterProgram()
             val bytes = s.backup(BACKUP_END) { done, total -> status = "Reading flash: $done / $total bytes" }
-            lastRecord = saveBackup(bytes)
+            val channels = s.backupFrom(BackupController.CHANNEL_BASE, BackupController.CHANNEL_LEN) { done, total -> status = "Reading channels: $done / $total bytes" }
+            lastRecord = saveBackup(bytes, channels)
             "Backup saved."
         } catch (e: RuntimeException) {
             e.message ?: "failed"
@@ -30,13 +31,23 @@ class BackupController(
     }
 
     companion object {
-        /** End of the DM-32 flash the companion backs up: 0x140000 bytes. */
+        /** End of the DM-32 flash the companion backs up first: 0x140000 bytes. */
         const val BACKUP_END = 0x140000
+
+        /** The Galena channel area (src/flash.h FLASH_CH): its address and length. */
+        const val CHANNEL_BASE = 0xF80000
+        const val CHANNEL_LEN = 0x30000
+
+        /** Status shown when a flash read stops answering: the port is closed by the screen. */
+        const val CABLE_UNPLUGGED = "Cable unplugged"
+
+        /** Status shown when a flash read's answer is not the response. */
+        const val UNEXPECTED_ANSWER = "The radio sent an unexpected answer"
     }
 }
 
 /** App-private budget for one backup plus its package slack. */
 fun defaultSpaceBudget(): SpaceBudget = SpaceBudget(
-    backupBytes = BackupController.BACKUP_END.toLong(),
-    packageBytes = BackupController.BACKUP_END.toLong() + PACKAGE_SLACK_BYTES,
+    backupBytes = BackupController.BACKUP_END.toLong() + BackupController.CHANNEL_LEN.toLong() + 512L,
+    packageBytes = BackupController.BACKUP_END.toLong() + BackupController.CHANNEL_LEN.toLong() + PACKAGE_SLACK_BYTES,
 )
