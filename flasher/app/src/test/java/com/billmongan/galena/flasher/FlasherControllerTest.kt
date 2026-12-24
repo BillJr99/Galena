@@ -77,4 +77,32 @@ class FlasherControllerTest {
         assertEquals("Flash complete. The radio restarts.", c.flash("g.bin"))
         assertEquals(1, flashSessions)
     }
+
+    @Test fun aNormalConnectKeepsTheProgramModeInterlock() {
+        val wf = FlashWorkflowState()
+        val flash = ByteArray(FlasherController.BACKUP_END) { (it % 13).toByte() }
+        var saved: ByteArray? = null
+        val progPort = programmingFake(flash)
+        var currentPort: SerialPort = progPort
+        var flashSessions = 0
+        val c = FlasherController(wf, {
+            if (currentPort !== progPort) flashSessions++
+            Dm32Session(currentPort, wf) { }
+        }, { saved = it })
+        assertEquals("Backup saved. Now pick a firmware image.", c.backUp())
+        val img = imageFile()
+        c.loadImage(img, FirmwareImage.sha256Hex(img))
+
+        // A normal connect is not a radio in update mode, so the interlock a backup raised must survive it.
+        c.noteConnected(inUpdateMode = false)
+        val refused = c.flash("g.bin")
+        assertTrue("a normal connect must keep the interlock: $refused", refused.contains("update mode", ignoreCase = true))
+        assertEquals("must not send loader hello after a normal connect", 0, flashSessions)
+
+        // Only a reconnect in update mode clears it.
+        currentPort = Dm32SessionTest().loader()
+        c.noteConnected(inUpdateMode = true)
+        assertEquals("Flash complete. The radio restarts.", c.flash("g.bin"))
+        assertEquals(1, flashSessions)
+    }
 }
