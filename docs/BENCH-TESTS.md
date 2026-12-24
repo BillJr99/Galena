@@ -122,3 +122,15 @@ Unverified on hardware. The owner does these by hand on a legal frequency into a
 1. With hands-free (VOX) on, transmit and release five times. After each one, speak: hands-free must still key the radio.
 2. If Radio check ever counts a synthesizer miss, listen on the same channel right after it: the audio should sound as before the miss.
 3. Try to send a text burst on a channel where sending is not allowed, then press PTT on a digital voice channel that is not allowed: the radio must refuse both.
+
+## Beacon retry on a busy channel (galena-sweep-fixes-1222)
+
+The APRS query answer retries while the channel is busy, and gives up after 60 s (review item 2). Unverified on hardware.
+
+1. Key the radio on the APRS frequency so another station holds the channel.
+2. Send a `?APRS?` query from another radio.
+3. Watch the answer: it waits and retries about every 5 s while the channel stays busy.
+4. Key off; the answer should go out within about 5 s.
+5. Hold the channel busy for more than 60 s: the answer gives up and no retry goes out.
+
+Pass: the answer retries while busy, goes out when the channel clears, and stops after 60 s.
