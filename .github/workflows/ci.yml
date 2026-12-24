@@ -61,6 +61,9 @@ jobs:
       - name: Untested warning is in the README, flashers, docs and pages
         run: python3 tools/ci/check_warning.py --root .
 
+      - name: The Listen control drops an audio response from a stopped session
+        run: python3 tools/ci/check_page_listen.py --root .
+
       - name: Guard against GMRS and encryption regressions
         run: |
           set -euo pipefail
