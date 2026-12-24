@@ -7,7 +7,9 @@ import android.hardware.usb.UsbManager
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,6 +22,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.AlertDialog
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -66,6 +69,10 @@ fun CompanionScreen() {
     var status by remember { mutableStateOf(controller.status) }
     var record by remember { mutableStateOf(controller.lastRecord) }
     var busy by remember { mutableStateOf(false) }
+    var view by remember { mutableStateOf<BackupImage?>(null) }
+    var openedName by remember { mutableStateOf<String?>(null) }
+    var shareUri by remember { mutableStateOf<android.net.Uri?>(null) }
+    var confirmShare by remember { mutableStateOf(false) }
 
     fun work(action: () -> String) {
         if (busy) return
@@ -74,6 +81,33 @@ fun CompanionScreen() {
             val r = try { action() } catch (_: Exception) { "Operation failed. Check the cable and saved backup." }
             android.os.Handler(ctx.mainLooper).post {
                 status = r; record = controller.lastRecord; busy = false; connector.end()
+                if (r == BackupController.CABLE_UNPLUGGED) connector.closePort()
+            }
+        }
+    }
+
+    val openBackup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        status = "Reading backup."
+        thread {
+            val parsed = try {
+                val bytes = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                    ?: error("Could not read the file.")
+                openedName = uri.lastPathSegment
+                shareUri = uri
+                Result.success(BackupImage.parse(bytes))
+            } catch (e: Exception) {
+                openedName = null
+                Result.failure<BackupImage>(e)
+            }
+            android.os.Handler(ctx.mainLooper).post {
+                val img = parsed.getOrNull()
+                if (img != null) {
+                    view = img
+                    status = "Opened ${openedName ?: "backup"}."
+                } else {
+                    status = parsed.exceptionOrNull()?.message ?: "Could not read the backup."
+                }
             }
         }
     }
@@ -93,6 +127,7 @@ fun CompanionScreen() {
             when {
                 p != null -> "Connected."
                 connector.generation != gen -> "Connection cancelled."
+                !usb.hasPermission(dev) -> "USB permission refused. Allow access, then tap Connect again."
                 else -> reason
             }
         }
@@ -123,6 +158,67 @@ fun CompanionScreen() {
                 Text("Bytes: ${it.sizeBytes}")
                 Text("Saved: ${it.savedAtMs}")
             }
+
+            Text("Open a saved backup", style = MaterialTheme.typography.titleMedium)
+            OutlinedButton(
+                onClick = { openBackup.launch(arrayOf("*/*")) },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("Open backup file") }
+
+            view?.let { img ->
+                Text(openedName ?: "Opened backup", style = MaterialTheme.typography.titleSmall)
+                if (!img.hasChannels) {
+                    Text("Channels and zones: unknown (this file has no Galena channel area).")
+                } else img.zones.forEach { zone ->
+                    Text(zone.name, style = MaterialTheme.typography.titleSmall)
+                    zone.channels.forEachIndexed { i, ch ->
+                        val hz = ch.rxHz?.let { mhz(it) } ?: "unknown"
+                        val tone = listOfNotNull(ch.rxTone, ch.txTone).joinToString("/")
+                        Text("%d. %s %s MHz %s %s".format(i + 1, ch.name.ifEmpty { "(no name)" }, hz, ch.mode, tone))
+                    }
+                }
+                if (!img.hasContacts) {
+                    Text("Contacts: unknown (this file has no DMR ID database).")
+                } else {
+                    Text("Contacts (${img.contacts.size})", style = MaterialTheme.typography.titleSmall)
+                    img.contacts.forEach { Text("${it.id} ${it.call} ${it.name}") }
+                }
+                Button(
+                    onClick = { confirmShare = true },
+                    enabled = shareUri != null,
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Share backup") }
+            }
         }
     }
+
+    if (confirmShare) {
+        AlertDialog(
+            onDismissRequest = { confirmShare = false },
+            title = { Text("Share backup") },
+            text = { Text("This file holds your radio ID and contacts.") },
+            confirmButton = {
+                Button(onClick = {
+                    shareUri?.let { shareFile(ctx, it) }
+                    confirmShare = false
+                }) { Text("Share") }
+            },
+            dismissButton = {
+                OutlinedButton(onClick = { confirmShare = false }) { Text("Cancel") }
+            },
+        )
+    }
+}
+
+/** MHz with five decimals, as the channel page writes them. */
+private fun mhz(hz: Long): String = java.lang.String.format(java.util.Locale.US, "%.5f", hz / 1_000_000.0)
+
+private fun shareFile(ctx: Context, uri: android.net.Uri) {
+    val send = Intent(Intent.ACTION_SEND).apply {
+        type = ctx.contentResolver.getType(uri) ?: "application/octet-stream"
+        putExtra(Intent.EXTRA_STREAM, uri)
+        clipData = android.content.ClipData.newRawUri("backup", uri)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    ctx.startActivity(Intent.createChooser(send, "Share backup"))
 }

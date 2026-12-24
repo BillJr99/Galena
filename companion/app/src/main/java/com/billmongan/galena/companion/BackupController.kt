@@ -32,6 +32,9 @@ class BackupController(
     companion object {
         /** End of the DM-32 flash the companion backs up: 0x140000 bytes. */
         const val BACKUP_END = 0x140000
+
+        /** Status shown when a flash read stops answering: the port is closed by the screen. */
+        const val CABLE_UNPLUGGED = "Cable unplugged"
     }
 }
 

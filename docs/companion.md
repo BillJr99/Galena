@@ -7,7 +7,15 @@ Galena Companion is a minimal Android app under `companion/` for backing up a Ba
 
 ## Status
 
-Slice 1 connects to a USB serial adapter at 115200 8N1, puts the radio into programming mode, reads the first `0x140000` bytes of flash in `1024`-byte blocks and saves them to the app's private storage. The USB open path (`AndroidUsb`, `UsbSerialPort`, `SerialDrivers`, `PortConnector`) and the backup bundle format (`BackupStorage`) are the flasher app's code, reused under the `com.billmongan.galena.companion` package. The protocol object holds only the flash read frame and its response; there is no loader, page-write or restore frame here. The screen has Connect and Back up buttons and shows the saved record's SHA-256, size and timestamp. JVM unit tests with a scripted fake radio cover the read protocol, the session and the bundle round trip, including damaged and wrong-size files and refused storage checks. The app has not been tried on a real radio yet.
+Slice 1 connects to a USB serial adapter at 115200 8N1, puts the radio into programming mode, reads the first `0x140000` bytes of flash in `1024`-byte blocks and saves them to the app's private storage. The USB open path (`AndroidUsb`, `UsbSerialPort`, `SerialDrivers`, `PortConnector`) and the backup bundle format (`BackupStorage`) are the flasher app's code, reused under the `com.billmongan.galena.companion` package. The protocol object holds only the flash read frame and its response; there is no loader, page-write or restore frame here.
+
+Slice 2 closes the review gaps and adds a read-only viewer:
+
+- A lost flash read says **Cable unplugged** and closes the port, so a half-read state cannot be reused. No partial file is kept: the bundle is written only after a whole read.
+- A refused USB permission and a busy device are different messages.
+- `PSEARCH` must answer all eight bytes before the session continues.
+- **Open backup file** picks any saved backup and shows the channels, zones and DMR contacts it holds. Only the two areas this repository documents are parsed: the Galena channel area at `0xF80000` (`src/chans.h`, `tools/chirp/galena_dm32.py`) and the DMR ID database at `0x800000` (`src/iddb.c`). A file without those areas says **unknown**, never a guessed offset. Nothing is sent to the radio.
+- **Share backup** offers the opened file through the Android share sheet, after a line saying that it holds your radio ID and contacts. The screen has Connect and Back up buttons and shows the saved record's SHA-256, size and timestamp. JVM unit tests with a scripted fake radio cover the read protocol, the session and the bundle round trip, including damaged and wrong-size files and refused storage checks. The app has not been tried on a real radio yet.
 
 ## Scope
 

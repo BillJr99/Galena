@@ -1,5 +1,8 @@
 package com.billmongan.galena.companion
 
+/** The radio stopped answering a flash read: the cable is out or the radio left programming mode. */
+class CableUnpluggedException : IllegalStateException(BackupController.CABLE_UNPLUGGED)
+
 /**
  * Drives the DM-32 programming mode over a [SerialPort], read only.
  *
@@ -26,7 +29,7 @@ class Dm32Session(
     fun enterProgram() {
         pause(400); port.drop(); pause(200)
         val search = word("PSEARCH", 8)
-        check(search.isNotEmpty() && search[0] == Dm32Protocol.CMD_ACK) { "no radio answered" }
+        check(search.size == 8 && search[0] == Dm32Protocol.CMD_ACK) { "no radio answered" }
         pause(50)
         val pass = word("PASSSTA", 3)
         check(!(pass.size == 3 && pass[0] == 0x50.toByte() && (pass[1].toInt() != 0 || pass[2].toInt() != 0))) {
@@ -76,6 +79,6 @@ class Dm32Session(
             }
             pause(300)
         }
-        throw IllegalStateException("read failed at 0x${addr.toString(16)}")
+        throw CableUnpluggedException()
     }
 }
