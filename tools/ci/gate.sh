@@ -16,6 +16,9 @@ python3 tools/ci/check_licenses.py --root .
 echo "[gate] untested warning check"
 python3 tools/ci/check_warning.py --root .
 
+echo "[gate] listen session check (runs the page in node)"
+python3 tools/ci/check_page_listen.py --root .
+
 echo "[gate] leak check on CI files"
 python3 tools/ci/check_leaks.py --tracked \
   .github/workflows/galena-ci.yml \
