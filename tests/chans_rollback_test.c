@@ -1,0 +1,101 @@
+// host test: a write that fails halfway must leave no half-written record, no lost channel and no zone table that
+// disagrees with the member list (chans.c record_write, chans_move, chans_add, chans_remove, chans_delete_zone,
+// chans_remove_where).
+#include <stdio.h>
+#include <string.h>
+#include <stdlib.h>
+#include "../src/chans.h"
+#include "../src/flash.h"
+static unsigned char fl[0x30000];
+uint8_t port_sect[4096];
+static uint32_t fail_save_a, fail_read_a;	// the next save/read at this base fails this many times
+static int fail_save_n, fail_read_n;
+int flash_read(uint32_t a, void *b, uint32_t n) {
+	if (a < FLASH_CH || n > FLASH_CH_END - a) { memset(b, 0xFF, n); return 1; }
+	if (fail_read_n && a == fail_read_a) { fail_read_n--; return 0; }
+	memcpy(b, fl + a - FLASH_CH, n); return 1;
+}
+int flash_save(uint32_t a, const void *b, uint32_t n) {
+	if (a < FLASH_CH || n > FLASH_CH_END - a || (a & 4095)) { printf("bad save %x\n", a); exit(1); }
+	if (fail_save_n && a == fail_save_a) { fail_save_n--; return 0; }
+	memcpy(fl + a - FLASH_CH, b, n); return 1;
+}
+static chan_t mk(const char *name, uint32_t rx) { chan_t c; memset(&c, 0, sizeof c); strncpy(c.name, name, 14); c.rx = rx; c.tx = rx; c.cc = 1; c.ts = 1; return c; }
+static int add_ch(int z, const char *nm, uint32_t rx) { chan_t c = mk(nm, rx); return chans_add(z, -1, &c); }
+static uint32_t rx_at(int z, int i) { const chan_t *c = chans_get(z, i); return c ? c->rx : 0xFFFFFFFFu; }
+static const char *name_at(int z, int i) { const chan_t *c = chans_get(z, i); return c ? c->name : ""; }
+static int fails;
+#define CHECK(c, ...) do { if (!(c)) { fails++; printf("FAIL %d: ", __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
+static int drop_x1(const chan_t *c) { return c->rx == 600000001u; }
+int main(void) {
+	memset(fl, 0x5A, sizeof fl); fail_save_n = fail_read_n = 0;
+	chans_load();
+	if (chans_new_zone("Z") != 0) return 1;
+
+	// 1. record_write: record 102 straddles a sector boundary (16 bytes in one, 24 in the next); the second write fails
+	for (int i = 0; i < 103; i++) { char nm[8]; snprintf(nm, sizeof nm, "C%03d", i); if (!add_ch(0, nm, 100000000u + (uint32_t)i)) return 1; }
+	CHECK(chans_rec_of(0, 102) == 102, "record 102 is the 103rd channel");
+	chan_t c2 = mk("NEW", 100000999u);
+	fail_save_a = FLASH_CH + 3u * 4096u + 4096u; fail_save_n = 1;		// the second sector of record 102
+	CHECK(!chans_set(0, 102, &c2), "a set whose second sector write fails is refused");
+	CHECK(rx_at(0, 102) == 100000102u && !strcmp(name_at(0, 102), "C102"), "the record is not half written: %s %u", name_at(0, 102), rx_at(0, 102));
+	fail_save_n = 0;
+
+	// 2. chans_move: the reinsert read fails after the remove shifted the list
+	if (chans_new_zone("M") != 1) return 1;
+	if (!add_ch(1, "M0", 200000000u) || !add_ch(1, "M1", 200000001u) || !add_ch(1, "M2", 200000002u)) return 1;
+	fail_read_a = FLASH_CH + 4096u; fail_read_n = 2;		// the remove's read, then the insert's read
+	CHECK(!chans_move(1, 0, 2), "a move whose reinsert read fails is refused");
+	CHECK(chans_zone_len(1) == 3, "the zone still holds three: %d", chans_zone_len(1));
+	CHECK(rx_at(1, 0) == 200000000u && rx_at(1, 1) == 200000001u && rx_at(1, 2) == 200000002u,
+		"the list is put back: %u %u %u", rx_at(1, 0), rx_at(1, 1), rx_at(1, 2));
+	fail_read_n = 0;
+
+	// 3. chans_add: header_write fails after the member list moved
+	if (chans_new_zone("W") != 2) return 1;
+	if (!add_ch(2, "W0", 300000000u) || !add_ch(2, "W1", 300000001u)) return 1;
+	chan_t wx = mk("WX", 300000002u);
+	fail_save_a = FLASH_CH; fail_save_n = 1;		// the header write
+	CHECK(!chans_add(2, -1, &wx), "an add whose header write fails is refused");
+	CHECK(chans_zone_len(2) == 2, "the zone length is rolled back: %d", chans_zone_len(2));
+	CHECK(rx_at(2, 0) == 300000000u && rx_at(2, 1) == 300000001u, "the member list is rolled back");
+	chans_load();
+	CHECK(chans_zone_len(2) == 2, "after a reload the zone length is still 2: %d", chans_zone_len(2));
+	CHECK(rx_at(2, 0) == 300000000u && rx_at(2, 1) == 300000001u, "after a reload the list is unchanged");
+
+	// 4. chans_remove: header_write fails after the list closed
+	if (chans_new_zone("R") != 3) return 1;
+	if (!add_ch(3, "R0", 400000000u) || !add_ch(3, "R1", 400000001u) || !add_ch(3, "R2", 400000002u)) return 1;
+	fail_save_a = FLASH_CH; fail_save_n = 1;
+	CHECK(!chans_remove(3, 1), "a remove whose header write fails is refused");
+	CHECK(chans_zone_len(3) == 3, "the zone still holds three: %d", chans_zone_len(3));
+	CHECK(rx_at(3, 0) == 400000000u && rx_at(3, 1) == 400000001u && rx_at(3, 2) == 400000002u, "the list is put back");
+	chans_load();
+	CHECK(chans_zone_len(3) == 3 && rx_at(3, 1) == 400000001u, "after a reload the list is unchanged");
+
+	// 5. chans_delete_zone: header_write fails after the zone entry went and the list closed
+	if (chans_new_zone("D") != 4) return 1;
+	if (!add_ch(4, "D0", 500000000u) || !add_ch(4, "D1", 500000001u)) return 1;
+	if (chans_new_zone("X") != 5) return 1;
+	if (!add_ch(5, "X0", 600000000u) || !add_ch(5, "X1", 600000001u) || !add_ch(5, "X2", 600000002u)) return 1;
+	fail_save_a = FLASH_CH; fail_save_n = 1;
+	CHECK(!chans_delete_zone(4), "a delete whose header write fails is refused");
+	CHECK(chans_zones() == 6, "the zone table is put back: %d zones", chans_zones());
+	CHECK(chans_zone_len(4) == 2 && rx_at(4, 0) == 500000000u && rx_at(4, 1) == 500000001u, "the deleted zone is still there");
+	CHECK(chans_zone_len(5) == 3 && rx_at(5, 0) == 600000000u, "the zone after it is still there");
+	CHECK(chans_zone_len(3) == 3 && rx_at(3, 0) == 400000000u, "the zones before it are unchanged");
+	chans_load();
+	CHECK(chans_zones() == 6 && chans_zone_len(4) == 2 && chans_zone_len(5) == 3, "after a reload the zone table is unchanged");
+	CHECK(rx_at(4, 0) == 500000000u && rx_at(5, 0) == 600000000u, "after a reload the member list is unchanged");
+
+	// 6. chans_remove_where: header_write fails after the list closed
+	fail_save_a = FLASH_CH; fail_save_n = 1;
+	CHECK(chans_remove_where(5, drop_x1) == -1, "a remove_where whose header write fails is refused");
+	CHECK(chans_zone_len(5) == 3, "the zone still holds three: %d", chans_zone_len(5));
+	CHECK(rx_at(5, 0) == 600000000u && rx_at(5, 1) == 600000001u && rx_at(5, 2) == 600000002u, "the list is put back");
+	chans_load();
+	CHECK(chans_zone_len(5) == 3 && rx_at(5, 1) == 600000001u, "after a reload the list is unchanged");
+
+	printf("%s\n", fails ? "chans_rollback_test: FAIL" : "chans_rollback_test: ok");
+	return fails != 0;
+}
