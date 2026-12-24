@@ -4,6 +4,9 @@
 export const MODES = ["FM", "NFM", "AM", "WFM", "USB", "LSB", "CW", "DMR", "P25", "NXDN48", "NXDN96", "YSF", "M17", "DSTAR"];
 export const POWER = ["radio", "low", "mid", "high"];
 
+/// A DCS code is three octal digits (a leading zero matters), as CHIRP writes it.
+const TONE = /^[0-7]{3}$/;
+
 export function checkChannels(file) {
   const problems = [];
   if (!file || typeof file !== "object") return [{ channel: "-", field: "file", message: "not a channel file" }];

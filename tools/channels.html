@@ -96,7 +96,13 @@ function render() {
     pw.value = c.power; pw.onchange = () => { c.power = pw.value; save(); };
     const pm = document.createElement("td"); pm.appendChild(pw); tr.appendChild(pm);
     const del = document.createElement("button"); del.textContent = "Remove"; del.className = "alt";
-    del.onclick = () => { current.channels.splice(i, 1); render(); save(); };
+    del.onclick = () => {
+      const gone = current.channels[i].id;
+      current.channels.splice(i, 1);
+      // a member left dangling makes checkChannels report every zone that still names it
+      for (const z of current.zones || []) z.members = (z.members || []).filter((m) => m !== gone);
+      render(); save();
+    };
     const dm = document.createElement("td"); dm.appendChild(del); tr.appendChild(dm);
     body.appendChild(tr);
   });
@@ -108,11 +114,15 @@ function save() {
   say($("st2"), "Checked and ready: " + current.channels.length + " channels.", true);
 }
 
+let loadGen = 0;   // a slower earlier read must not replace a file chosen later
 $("file").onchange = async () => {
+  const gen = ++loadGen;
   const f = $("file").files[0];
   if (!f) return;
   try {
-    current = parseChannels(await f.text());
+    const parsed = parseChannels(await f.text());
+    if (gen !== loadGen) return;   // a newer file was chosen while this one was reading
+    current = parsed;
     $("edit").hidden = false;
     render();
     say($("st"), "Opened " + f.name + ": " + current.channels.length + " channels.", true);
@@ -127,6 +137,8 @@ $("file").onchange = async () => {
 $("add").onclick = () => { current.channels.push(blank()); render(); save(); };
 
 $("save").onclick = () => {
+  const problems = checkChannels(current);
+  if (problems.length) { say($("st2"), "Not saved: " + problems[0].channel + "." + problems[0].field + ": " + problems[0].message, false); return; }
   const blob = new Blob([serializeChannels(current)], { type: "application/json" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
