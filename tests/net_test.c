@@ -78,7 +78,8 @@ static void collect(int port)
 		uint8_t ph[12] = { 10, 73, 0, 1, 10, 73, 0, 2, 0, 6, (tl - 20) >> 8, tl - 20 }; if (fold(sum(sum(0, ph, 12), t, tl - 20))) printf("BAD TCP SUM\n");
 		uint32_t s = t[4] << 24 | t[5] << 16 | t[6] << 8 | t[7];
 		if (t[13] & 2) theirs = s + 1;
-		if (dn > 0 && s == theirs) { memcpy(got + gn, t + off, dn); gn += dn; theirs += dn; }
+		// a peer that lies about its total length must not write past got: drop the segment instead
+		if (dn > 0 && s == theirs && gn + dn < (int)sizeof got) { memcpy(got + gn, t + off, dn); gn += dn; theirs += dn; }
 		if ((t[13] & 1) && s + dn == theirs) { theirs++; gfin = 1; }
 	}
 	nf = 0;
