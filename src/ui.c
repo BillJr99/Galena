@@ -4663,9 +4663,10 @@ void ui_tick(uint32_t ms)
 	static uint8_t last_level = 255, last_rx = 255;
 	live_acc += ms;
 	// 1.3: the meter and its line follow the signal while a message is up too (a message is on the bottom card): a newly
-	// typed frequency showed the last one's signal until its message had gone
+	// typed frequency showed the last one's signal until its message had gone. Not home_name: a text banner covers the
+	// name card, so drawing it would put the channel and its dot over the banner's words (it is redrawn when the banner goes).
 	{ static uint8_t t_lv, t_rx, t_bl;
-	  if (toast_ms && screen == S_HOME && !entry[0] && !chn_entry[0] && (rv.level != t_lv || rv.rx != t_rx || rv.blocked != t_bl)) { home_meter(); home_info(); home_name(); }
+	  if (toast_ms && screen == S_HOME && !entry[0] && !chn_entry[0] && (rv.level != t_lv || rv.rx != t_rx || rv.blocked != t_bl)) { home_meter(); home_info(); }
 	  t_lv = rv.level; t_rx = rv.rx; t_bl = rv.blocked; }
 	if (live_acc >= 100 && !toast_ms) {
 		live_acc = 0;
