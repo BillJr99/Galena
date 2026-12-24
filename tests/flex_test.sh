@@ -5,7 +5,7 @@
 # both. Needs: cc, python3; for the real recording also ffmpeg (or flac and sox) and multimon-ng.
 #   tests/flex_test.sh [path/to/multimon-ng-source]
 set -e
-here=$(cd "$(dirname "$0")" && pwd); src="$here/../src"; out=${TMPDIR:-/tmp}/flex_test.$$; mkdir -p "$out"
+here=$(cd "$(dirname "$0")" && pwd); src="$here/../src"; out="$here/../build/flex_test.$$"; mkdir -p "$out"
 trap 'rm -rf "$out"' EXIT
 python3 -I "$here/flex_gen.py" "$out/cases"
 # pocsag.c with its pager_add renamed: the test collects the pages itself

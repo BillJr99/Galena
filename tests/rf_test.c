@@ -78,6 +78,10 @@ static void quiet(void) { regs[0x65] = 55; regs[0x67] = 96; }		// no signal: noi
 static void carrier(void) { regs[0x65] = 8; regs[0x67] = 200; }	// a strong carrier
 static void flags(uint16_t f) { regs[0x0C] = (uint16_t)(0x0200 | f); }	// the lock bit stays
 static void polls(int n) { for (int i = 0; i < n; i++) rf_poll(3); }
+// 1.7 (#125): settle this slot quiet floor before a carrier, as a real tune does
+static void floor_settled(void) { rf_tune_tone(146550000, 1, 0, 0); quiet(); polls(30); }
+static char tm[160];
+static const char *T(const char *s) { return snprintf(tm, sizeof tm, "A: %s", s), tm; }
 
 static void start(uint16_t id)
 {
@@ -122,6 +126,21 @@ int main(void)
 		check(N("SSB (the AM demodulator): the AFC on, as before"), last(n0, 0x73) == AFC_ON, logstr(n0));
 		rf_ssb(0); n0 = nlog; rf_tune_tone(146550000, 1, 0, 0);
 		check(N("back to FM from SSB: the AFC off again"), last(n0, 0x73) == AFC_OFF, logstr(n0));
+		// ---- rf.c:402: leaving SSB for AM must leave the AM gain and audio words, not the FM ones
+		rf_ssb(1); n0 = nlog; rf_tune_tone(14200000, 1, 0, 0);
+		check(N("SSB set up: 47=6540 (the baseband demodulator)"), last(n0, 0x47) == 0x6540, logstr(n0));
+		rf_ssb(0); n0 = nlog; rf_tune_tone(125000000, 1, 0, 0);
+		snprintf(d, sizeof d, "13=%04x 47=%04x", last(n0, 0x13), last(n0, 0x47));
+		check(N("back to AM from SSB: 13=03FF, 47=6740 (the AM words, not the FM ones)"), last(n0, 0x13) == 0x03FF && last(n0, 0x47) == 0x6740, d);
+
+		// ---- rf.c:447: a poll while TX is keyed or the chip is napping must not open the speaker
+		floor_settled();
+		txing = 1; carrier(); polls(30);
+		check(N("TX keyed: the poll does not open the speaker"), !rf.open && !pins[PIN_AMP & 127], "");
+		txing = 0; quiet(); polls(20);
+		napping = 1; carrier(); polls(30);
+		check(N("napping: the poll does not open the speaker"), !rf.open && !pins[PIN_AMP & 127], "");
+		napping = 0;
 
 		// ---- receive, D023 normal
 		n0 = nlog;
@@ -189,14 +208,16 @@ int main(void)
 			}
 			snprintf(d, sizeof d, "squelch %d: open before %d, dropped in a spike %d", q, !cut, dropped);
 			check(N("FM voice: an isolated noise reading never closes the audio (every squelch level)"), !cut && !dropped && rf.open, d);
-			quiet(); rf_poll(q);			// the signal is gone: noise up and the level down
-			int one = rf.open; rf_poll(q);
-			int two = rf.open;
-			snprintf(d, sizeof d, "squelch %d: open after 1 reading %d, after 2 %d", q, one, two);
-			check(N("FM voice: two noise readings in a row do not close it yet"), one && two, d);
-			int n = 2; while (rf.open && n < 40) { rf_poll(q); n++; }
+			quiet(); rf_poll(q);			// the signal is gone: noise up and the level back at the floor
+			int one = rf.open;
+			snprintf(d, sizeof d, "squelch %d: open after 1 reading %d", q, one);
+			// WaveX 1.7 (#125) replaces the old hold: a carrier that was well over the floor and is now back at it
+			// shuts the speaker at once, so the end of a strong signal makes no quarter second of noise. A weak
+			// station keeps the hold (the 1.7 cases below).
+			check(N("FM voice: a strong signal back at the floor closes the audio at once (1.7 #125, was: held)"), !one, d);
+			int n = 1; while (rf.open && n < 40) { rf_poll(q); n++; }
 			snprintf(d, sizeof d, "squelch %d: closed after %d readings", q, n);
-			check(N("FM voice: the end of the signal closes the audio after a few readings"), !rf.open && n <= 14, d);
+			check(N("FM voice: the end of the signal closes the audio"), !rf.open && n <= 14, d);
 			carrier();
 		}
 		quiet(); polls(40);
@@ -219,6 +240,25 @@ int main(void)
 			rf_dmr_b_set(1, 1); n0 = nlog; rf_dmr(0, 0); rf_tune_tone(146550000, 1, 0, 0);
 			check(N("classic back to FM: 73=4692 (AFC off); audio the classic way"), last(n0, 0x73) == 0x4692 && rf_dmr_b_af() == 1, logstr(n0));
 		}
+
+		// ---- rf.c:730: entering DMR clears a preceding AM receive and takes the new frequency. An AM tune leaves
+		// cur_am and an AM gain step behind; the DMR set-up writes its own audio words but not 0x4A, so the level
+		// would keep the AM bias and the quiet reading would come from the old band
+		floor_settled();
+		quiet_db[quiet_slot(125000000)] = -100;
+		quiet_db[quiet_slot(441000000)] = -110;
+		n0 = nlog; rf_am(1); rf_tune_tone(125000000, 1, 0, 0);
+		int am4a = last(n0, 0x4A);
+		carrier(); polls(6);
+		int bias = cur_am ? -am_gain[am_i].db : 0;
+		int lvl_am = rf_level();
+		snprintf(d, sizeof d, "AM 4A=%04x bias %d level %d", am4a, bias, lvl_am);
+		check(N("AM tuned: a strong carrier pulled the gain down and wrote the AM 0x4A"), am4a == 0x5450 && bias > 0, d);
+		rf_dmr(1, 441000000);
+		snprintf(d, sizeof d, "4A=%04x level %d (was %d) quiet %d hz %u/%u", last(n0, 0x4A), rf_level(), lvl_am, rf_quiet_dbm(), cur_hz, rf.hz);
+		check(N("DMR entry: no AM bias, no AM 0x4A, the quiet reading and frequency follow the new band"),
+		      last(n0, 0x4A) != 0x5450 && rf_level() == lvl_am - bias && rf_quiet_dbm() == -110 && cur_hz == 441000000u && rf.hz == 441000000u, d);
+		rf_dmr(0, 0); rf_am(0);
 		quiet(); flags(0); polls(40);
 
 		// ---- transmit
@@ -246,6 +286,14 @@ int main(void)
 		n0 = nlog; rf_tx_on(146550000, 1, 0, 0, 0);
 		check(N("transmit without a tone: 07=0470, 07=21CE, 51=0000"), wrote(n0, 0x07, 0x0470) >= 0 && last(n0, 0x51) == 0 && wrote(n0, 0x30, 0xC1FE) >= 0, logstr(n0));
 		rf_tx_off();
+		// a transmission the synthesizer refuses: the receiver and the microphone's route as they were
+		quiet(); polls(40); rf_vox_listen(1);	// hands-free: the microphone goes to the codec while receiving
+		int r37 = regs[0x37], sel = pins[PIN_AUDIO_SEL & 127]; regs[0x0C] = 0; n0 = nlog;
+		ok = rf_tx_on(146550000, 1, 0, 0, 0);
+		snprintf(d, sizeof d, "ok %d 37=%04x (was %04x) audio %d (was %d) PA %d", ok, regs[0x37], r37, pins[PIN_AUDIO_SEL & 127], sel, pins[PIN_VHF_PA & 127]);
+		check(N("no lock: no PA, 37 and the microphone's route are back at receive"),
+		      !ok && !pins[PIN_VHF_PA & 127] && regs[0x37] == r37 && pins[PIN_AUDIO_SEL & 127] == sel && last(n0, 0x30) == 0xBFF1, d);
+		flags(0); rf_vox_listen(0);
 	}
 	// ---- every CTCSS tone's word: Hz x 20.64888, rounded
 	static const uint16_t tones[] = { 670, 693, 719, 744, 770, 797, 825, 854, 885, 915, 948, 974, 1000, 1035, 1072, 1109, 1148, 1188, 1230, 1273, 1318, 1365, 1413, 1462, 1514, 1567,
@@ -299,6 +347,31 @@ int main(void)
 		check("2 m and 70 cm still transmit, FM and digital", tx_policy_ok(146520000u, 0) && tx_policy_ok(146520000u, 1) && tx_policy_ok(446000000u, 0) && tx_policy_ok(446000000u, 1), "");
 		check("nothing outside the ham bands transmits in the standard install (MURS, marine, 151 MHz)", !tx_policy_ok(151820000u, 0) && !tx_policy_ok(156800000u, 0) && !tx_policy_ok(151000000u, 0), "");
 	}
+		// ---- WaveX 1.7: the squelch tail (#125) and a digital channel's look (#168)
+		// The floor is settled first, as a real tune does: quiet_db[slot] is this slot's own quiet reading.
+		floor_settled(); carrier(); polls(3); quiet(); polls(1);
+		check(T("1.7: a strong carrier gone, the level back at the floor: shut at the next look (no tail of noise)"), !rf.open && rf.ste_n >= 1, "");
+		floor_settled(); regs[0x65] = 30; regs[0x67] = 98; polls(3);	// a weak station: noise 30, the level 1 dB over the floor
+		int w1 = rf.open; quiet(); polls(1); int w2 = rf.open; polls(12);
+		check(T("1.7: a weak station fading out keeps the hold, then shuts"), w1 && w2 && !rf.open, "");
+		floor_settled(); carrier(); polls(3); regs[0x65] = 55; regs[0x67] = 112; polls(1);
+		check(T("1.7 test2: a strong carrier gone, the level held 8 dB over the floor: shut at the next look"), !rf.open && rf.ste_n >= 1, "");
+		floor_settled(); regs[0x65] = 20; regs[0x67] = 128; polls(3); regs[0x65] = 55; regs[0x67] = 112; polls(1);
+		int m1 = rf.open; polls(12);
+		check(T("1.7 test2: a station 16 dB over the floor fading out keeps the hold, then shuts"), m1 && !rf.open, "");
+		floor_settled(); carrier(); polls(3); regs[0x65] = 40; regs[0x67] = 112; polls(1);
+		check(T("1.7 test2: a level still above the floor with a noisy reading: held"), rf.open, "");
+		floor_settled(); carrier(); polls(3); quiet(); polls(1);
+		check(T("1.7: a second look after the carrier: still shut"), !rf.open, "");
+		floor_settled(); carrier(); for (int i = 0; i < 3; i++) rf_poll(-1); quiet(); rf_poll(-1);
+		check(T("1.7: Monitor: a look at the empty channel after a carrier is open (no tail hold)"), rf.open, "");
+		floor_settled();
+		rf_tune(146550000, 1, 0); rf_peek_mute(1); carrier(); polls(3);
+		int pk = rf.open && !pins[PIN_AMP & 127];
+		rf_tune(146550000, 1, 0); polls(3);
+		check(T("1.7: a scan's look at a digital channel: squelch open, amplifier off; after a tune, on"), pk && rf.open && pins[PIN_AMP & 127], "");
+		floor_settled(); carrier(); polls(3); regs[0x65] = 50; regs[0x67] = 150; polls(1);
+		check(T("1.7: a carrier still well over the floor with a noisy reading: held open"), rf.open, "");
 	printf(fails ? "FAILED: %d\n" : "all %d checks passed\n", fails ? fails : oks);
 	return fails != 0;
 }

@@ -108,10 +108,11 @@ static int data_next;	// the next transmission is a short data burst (WaveX text
 void phy_data_burst(void) { data_next = 1; }
 int phy_tx_begin(uint32_t tx_hz, int power, uint16_t dev_hz, uint8_t idle, phy_source_t src, phy_mic_t m)
 {
+	int data = data_next;
+	data_next = 0;				// for this call only, also when it is refused
 	if (st != P_OFF) return 0;
 	if (rf.section == '-') return 0;
-	if (!tx_policy_ok(tx_hz, !data_next)) { data_next = 0; return 0; }
-	data_next = 0;
+	if (!tx_policy_ok(tx_hz, !data)) return 0;
 	source = src; mic = m; idle_b = idle;
 	memset(&phy_stats, 0, sizeof phy_stats);
 	uint32_t p = irq_off();

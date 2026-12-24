@@ -5,7 +5,7 @@
 sim=${SIM:-build/sim}; fails=0; n=0
 steps() { s=""; i=0; while [ $i -lt $1 ]; do s="$s t:80 who"; i=$((i+1)); done; echo "$s"; }
 P="v0=0,v1=4,x254=3"; M="m0=146520000,m5=446000000,m9=147000000"
-run() { SIM_FLASH=/nonexistent SIM_POKE="$1" $sim "$2" /tmp/scan_test.rgb565; }
+run() { SIM_FLASH=/nonexistent SIM_POKE="$1" $sim "$2" build/scan_test.rgb565; }
 check() { n=$((n+1)); if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1"; echo "  got  $2"; echo "  want $3"; fails=$((fails+1)); fi; }
 W="2M CALL|70CM CALL|APRS|ISS VOICE|MURS 1|MURS 2|MURS 3|MURS 4|MURS 5|MARINE 16|AIR GUARD|"
 check "this zone: the WaveX zone round, its NOAA channels left out" "$(run "$P" "quiet # who $(steps 12)")" "${W}2M CALL|70CM CALL|"

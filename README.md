@@ -150,8 +150,7 @@ fits inside the coverage area. **Up** and **Down** change the range.
 Group radar and wider views keep the station display without roads.
 
 The offline map covers motorways, trunk roads and their ramps. It omits
-local streets. Road data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright),
-[ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
+local streets. Road data © [OpenStreetMap contributors, ODbL 1.0](https://www.openstreetmap.org/copyright).
 See the [source and manual refresh instructions](THIRD-PARTY-LICENSES.md#philadelphia-aprs-highways).
 
 
@@ -208,6 +207,10 @@ log for debugging.
 You need: a DM-32 or DM-32UV, its USB programming cable (two-pin K-plug),
 and the Galena flasher app. Build the firmware first (below), or take a
 release build.
+
+The flasher configures the common USB serial adapter chips: CDC-ACM,
+CH340, CP210x, FTDI and PL2303. The CH340, CP210x, FTDI and PL2303 support
+has not been tried on a real cable.
 
 1. **Back up first.** With the radio still on stock firmware, back up its
    calibration and channels with the flasher. Keep the stock firmware

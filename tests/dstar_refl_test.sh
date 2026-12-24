@@ -6,11 +6,11 @@
 # Rows: 0 Route (OK: Gateway), 4 Link reflector; in the list P2 steps REF > XRF > DCS, digits jump, OK picks, OK links.
 sim=${SIM:-build/sim}; fails=0
 dn() { i=0; s=""; while [ $i -lt $1 ]; do s="$s down"; i=$((i+1)); done; echo "$s"; }
-run() { SIM_FLASH=/nonexistent SIM_POKE="v0=8,f=1" $sim "mycall vfo:438500000 open:245 t:300 ok t:200 $(dn 4) ok t:300 $1 ok t:300 ok t:300 dstartx" /tmp/dstar_refl_test.rgb565 | tail -c 40 | grep -o '|[A-Z0-9 ]*|$' | tr -d '|'; }
+run() { SIM_FLASH=/nonexistent SIM_POKE="v0=8,f=1" $sim "mycall vfo:438500000 open:245 t:300 ok t:200 $(dn 4) ok t:300 $1 ok t:300 ok t:300 dstartx" build/dstar_refl_test.rgb565 | tail -c 40 | grep -o '|[A-Z0-9 ]*|$' | tr -d '|'; }
 check() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: got '$2', want '$3'"; fails=$((fails+1)); fi; }
 if [ -z "$VOICE_DIR" ]; then	# no AMBE voice in this build: the transmission that carries the command is refused
 	echo "     the URCALL sent: not run, it needs the voice source (make VOICE_DIR=... test)"
-	got=$(SIM_FLASH=/nonexistent SIM_POKE="v0=8,f=1" $sim "mycall vfo:438500000 open:245 t:300 ok t:200 $(dn 4) ok t:300 0 3 0 ok t:300 ok t:300 txst dstartx why" /tmp/dstar_refl_test.rgb565 | tr -d '\n')
+	got=$(SIM_FLASH=/nonexistent SIM_POKE="v0=8,f=1" $sim "mycall vfo:438500000 open:245 t:300 ok t:200 $(dn 4) ok t:300 0 3 0 ok t:300 ok t:300 txst dstartx why" build/dstar_refl_test.rgb565 | tr -d '\n')
 	check "REF030 module C: refused, nothing sent" "$got" "0|||No AMBE voice in this build|"
 	[ $fails -eq 0 ] && echo "dstar_refl_test: all passed" || { echo "dstar_refl_test: $fails failed"; exit 1; }
 	exit 0
