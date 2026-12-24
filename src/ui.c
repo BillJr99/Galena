@@ -80,6 +80,7 @@ static int pin_new, pin_n; static char pin_try[5], pin_first[5];
 static void pin_draw(void);
 static void ui_key2(int k);
 static void detect_start(void);
+static void detect_stop(void);
 static uint32_t tm_ms, tm_set, tm_run, tm_mode, tm_alarm;	// the countdown timer (Clock, #)
 static int entry_big;		// * while typing (Wide receive): four MHz digits, 1000.000 and up
 static char entry[8];		// frequency typed on home: up to 7 digits (MHz then kHz), "" when not typing
@@ -2502,6 +2503,7 @@ static void to_channels(void)
 static void mode_button(void)
 {
 	int was = 0, entered = 0;
+	detect_stop();			// a manual mode change: the user picked the mode, not detection
 	if (rv.scan) radio_scan(0);
 	if (!radio_is_vfo()) {				// a channel: the VFO in FM on its frequency, clean (1.3)
 		entered = 1;
@@ -3351,6 +3353,7 @@ static void sk2_action(void)		// Settings > SK2 key
 }
 static void app_leave(void)
 {
+	detect_stop();			// the user left Home: detection's result belongs to the screen it started on
 	radio_decoders(0);
 	if (app_id == A_SSTV) { radio_force_fm(0); sstv_restore(); }	// (EA7JRS)
 	if (app_id == A_APRS) aprs_restore();	// 1.1.3
@@ -4100,7 +4103,7 @@ void ui_init(void)
 
 void ui_refresh(void) { if (screen == S_HOME) home_draw(); else ui_redraw(); }
 // CAT (MD): the VFO's mode as Settings > Mode sets it (0 FM, 9 SSB, 10 AM); 0 if not on the VFO
-int ui_cat_mode(int v) { if (!radio_is_vfo() || v < 0 || v > 10) return 0; if (settings[SET_MODE].v != v) { settings[SET_MODE].v = (uint8_t)v; settings_apply(SET_MODE); } return 1; }
+int ui_cat_mode(int v) { if (!radio_is_vfo() || v < 0 || v > 10) return 0; if (settings[SET_MODE].v != v) { detect_stop(); settings[SET_MODE].v = (uint8_t)v; settings_apply(SET_MODE); } return 1; }
 void ui_redraw(void)
 {
 	switch (screen) {
@@ -4127,6 +4130,7 @@ void ui_ptt(int down)
 	if (down) {
 		if (fm_on) fm_toggle();		// broadcast FM pauses for a transmission
 		scope_off_for_tx();
+		detect_stop();			// a transmission is the user's: detection no longer owns the mode
 		if (!radio_ptt(1)) { toast(radio_tx_why()); return; }
 	} else {
 		if (!rv.tx) return;
@@ -4151,7 +4155,7 @@ static void home_live(void) { home_name(); home_freq(); home_pills(); home_meter
 // ---- which mode a signal is (after Hunt finds it): each digital mode tried for 0.8 s while the signal is on, the
 // first whose frames are found is kept; none: FM ----
 static const uint8_t det_modes[] = { 1, 3, 2, 6, 7, 8, 4 };	// Settings' Mode values: DMR, P25, NXDN, YSF, M17, D-STAR, NXDN96
-static int det_i = -1; static uint32_t det_ms, det_proof0, det_bursts;
+static int det_i = -1; static uint32_t det_ms, det_proof0, det_bursts, det_hz;
 // 1.4 (GitHub uv32 #115): frames that passed their own check (an NID, a CRC, the FEC), not syncs: two syncs in 0.8 s
 // were the test, and noise finds NXDN's short one that often, so Hunt landed on NXDN on an empty frequency
 static uint32_t det_proof(int m)
@@ -4171,10 +4175,14 @@ static void detect_try(void)
 	det_ms = 0; det_proof0 = det_proof(det_modes[det_i]); det_bursts = dmr_stats.bursts;
 	if (screen == S_HOME) home_live();
 }
-static void detect_start(void) { det_i = 0; toast("Finding the mode..."); detect_try(); }
+static void detect_stop(void) { det_i = -1; }
+static void detect_start(void) { det_i = 0; det_hz = rf.hz; toast("Finding the mode..."); detect_try(); }
 static void detect_tick(uint32_t ms)
 {
 	if (det_i < 0) return;
+	// the user took over: a transmission, another frequency or mode, or another screen. Detection owns the mode and the
+	// VFO, so it must stop rather than keep rewriting them under the user's hands (or report its result elsewhere)
+	if (rv.tx || rf.hz != det_hz || screen != S_HOME || settings[SET_MODE].v != det_modes[det_i]) { detect_stop(); return; }
 	uint32_t pr = det_proof(det_modes[det_i]);
 	if (pr < det_proof0) det_proof0 = pr;		// the decoder started over after the mode change: its counts from 0
 	if ((det_ms += ms) < 800) return;
@@ -4183,6 +4191,7 @@ static void detect_tick(uint32_t ms)
 	if (++det_i < (int)sizeof det_modes) { detect_try(); return; }
 	det_i = -1; settings[SET_MODE].v = 0; settings_apply(SET_MODE); if (screen == S_HOME) home_live(); toast("No digital mode found: FM");
 }
+int ui_demo_det(void) { return det_i; }	// tests: mode detection's index (-1 idle)
 
 // 1.3: a frequency typed or jumped to, and the VFO entered from a channel, start clean: no offset, tone or code left
 // over from the last repeater or satellite. They stayed on before: a typed 446.000 was sent 5 MHz up, and a leftover
