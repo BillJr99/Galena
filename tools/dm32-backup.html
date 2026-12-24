@@ -294,8 +294,10 @@ function findCalibration(img, end) {
   return -1;
 }
 
-async function backup(link, end) {
+async function backup(link, end, simulate = false) {
   const img = new Uint8Array(end).fill(0xFF);
+  // a practice run must not leave its chunks and progress behind: the next real backup would resume from them
+  if (simulate) await dbClear();
   let start = 0;
   if (DB.db) {	// continue a backup that was cut off
     const prog = await dbGet("progress");
@@ -389,7 +391,7 @@ async function run(simulate) {
     else link = new Link(await navigator.serial.requestPort());
     await link.open();
     log((simulate ? "practice radio" : "port open at " + BAUD) + ", reading 0x0 – 0x" + end.toString(16));
-    const { img, cal } = await backup(link, end);
+    const { img, cal } = await backup(link, end, simulate);
     const sum = await sha256(img), id = radioId(img, cal);
     if (id) { fact("Radio ID", id, "p-ok"); log("radio ID " + id + " (WaveX shows it in Settings > About)"); }
     const stamp = new Date().toISOString().slice(0, 10);
@@ -422,6 +424,7 @@ $("rsFile").onchange = async () => {
   const cal = findCalibration(b, b.length);
   if (cal < 0 || b[cal] !== 0x00 || b[cal + 1] !== 0x40 || b[cal + 2] !== 0x00 || b[cal + 3] !== 0x47) { rsSt("That file has no DM-32 calibration page: it doesn't look like a DM-32 backup.", "bad"); return; }
   rsImg = b; $("rsContacts").disabled = b.length < FULL_END; if (b.length < FULL_END) $("rsContacts").checked = false;
+  $("rsCal").checked = false;	// a tick made about the last file must not carry into this one
   $("btnRestore").disabled = !("serial" in navigator); $("btnRsSim").disabled = false;
   rsSt(f.name + ": " + (b.length === FULL_END ? "whole chip" : "calibration and channels") + " of the radio with ID " + radioId(b, cal) + " (WaveX shows a radio's ID in Settings > About). It only goes back on that radio. Ready.", "ok");
 };

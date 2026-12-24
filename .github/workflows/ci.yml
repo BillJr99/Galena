@@ -61,6 +61,9 @@ jobs:
       - name: Untested warning is in the README, flashers, docs and pages
         run: python3 tools/ci/check_warning.py --root .
 
+      - name: The backup page clears a practice run and unticks the calibration choice
+        run: python3 tools/ci/check_backup_page.py --root .
+
       - name: Guard against GMRS and encryption regressions
         run: |
           set -euo pipefail
