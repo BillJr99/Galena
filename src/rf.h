@@ -17,8 +17,8 @@ typedef struct {
 	uint32_t pa_keys;	// 1.1.2 diag: DMR / digital bursts the PA was keyed for
 	uint8_t carrier;	// 1.2.1: a signal is there (the squelch's own decision, before the tone or code is asked)
 	uint16_t sub;		// 1.2.1: the chip's status word (0x0C) at the last look, with a receive tone or code set
-	uint16_t sub_n, sub_found, sub_tail;
-	uint32_t ste_n;		// 1.7 (#125): looks that shut the speaker at once, a carrier that went	// looks with a carrier since the tune, and how many had "found" / "tail"
+	uint16_t sub_n, sub_found, sub_tail;	// looks with a carrier since the tune, and how many had "found" / "tail"
+	uint32_t ste_n;		// 1.7 (#125): looks that shut the speaker at once, a carrier that went
 } rf_status_t;
 extern rf_status_t rf;
 
@@ -34,8 +34,8 @@ void rf_quick_tune(uint32_t hz);	// retune for a scope sample
 uint16_t rf_reg(uint8_t r);
 int rf_tx_on(uint32_t hz, int wide, int power, int tone, uint16_t value);	// FM transmit; 0 if refused
 int rf_tx_tail(void);			// 1.2.1: a DCS transmission: the 134.4 Hz turn-off code on (1: the caller keeps the carrier 180 ms)
-void rf_sub_peek(void);
-void rf_peek_mute(int on);		// 1.7 (#168): the scan or dual watch is looking at a digital channel: no speaker			// 1.2.1: a look at the tone / code flags between rf_poll passes
+void rf_sub_peek(void);		// 1.2.1: a look at the tone / code flags between rf_poll passes
+void rf_peek_mute(int on);		// 1.7 (#168): the scan or dual watch is looking at a digital channel: no speaker
 // Transmit range, as the installer set it (WXTXPOL in the image): 0 the ham bands (default), 1 listen only, 2 the
 // radio's full factory range. Galena never transmits on 462.550-462.725 or 467.550-467.725 MHz, in any mode.
 int tx_policy(void);
