@@ -20,9 +20,10 @@ class PageListenTest(unittest.TestCase):
         if mutate.get("no_counter"):
             text = text.replace("var listen_session = 0;", "")
         if mutate.get("no_increment"):
-            text = text.replace("listen_session++;", "")
+            text = text.replace("listen_session++;", "").replace("var s = ++listen_session;", "")
         if mutate.get("no_check"):
-            text = text.replace("if (s !== listen_session) return;", "")
+            text = text.replace("if(s!==listen_session)return;", "")
+            text = text.replace("if(x.done||!ac||s!==listen_session)return;", "if(x.done||!ac)return;")
         return text
 
     def test_a_page_without_a_session_counter_fails(self):

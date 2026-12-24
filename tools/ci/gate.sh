@@ -19,6 +19,9 @@ python3 tools/ci/check_warning.py --root .
 echo "[gate] backup page rules"
 python3 tools/ci/check_backup_page.py --root .
 
+echo "[gate] listen session check"
+python3 tools/ci/check_page_listen.py --root .
+
 echo "[gate] leak check on CI files"
 python3 tools/ci/check_leaks.py --tracked \
   .github/workflows/galena-ci.yml \

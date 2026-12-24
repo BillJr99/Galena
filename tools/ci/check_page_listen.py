@@ -46,9 +46,15 @@ def check(page: str) -> list[str]:
                       f"session that started it")
     if not re.search(r"listen_session\s*\+\+", listen):
         errors.append(f"{PAGE}: listen() does not open a new session before its fetch")
-    if "listen_session" not in listen or "listen_session" not in pull:
-        errors.append(f"{PAGE}: the fetch handler or pull() never checks listen_session, so a response from an "
-                      f"older session still installs its reader")
+    # A mention is not a check: both the response handler and the read loop must compare their captured number.
+    # the page's spelling is `s!==listen_session`; accept spaces on either side of the operator
+    guard = re.compile(r"s\s*!={1,2}\s*listen_session|listen_session\s*!={1,2}\s*s")
+    if not guard.search(listen):
+        errors.append(f"{PAGE}: listen()'s fetch handler never compares its session with listen_session, so a "
+                      f"response from an older session still installs its reader")
+    if not guard.search(pull):
+        errors.append(f"{PAGE}: pull() never compares its session with listen_session, so bytes from a stopped "
+                      f"stream keep playing into the current session")
     if not re.search(r"rd\.cancel\s*\(", listen):
         errors.append(f"{PAGE}: Stop does not cancel the reader it holds, so the old stream stays open")
     return errors
