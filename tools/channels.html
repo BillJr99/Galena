@@ -64,17 +64,6 @@ function render() {
   body.textContent = "";
   current.channels.forEach((c, i) => {
     const tr = document.createElement("tr");
-    const cell = (tag, value, type) => {
-      const td = document.createElement("td");
-      const inp = document.createElement(tag === "button" ? "button" : "input");
-      inp.type = type || "text";
-      inp.value = value;
-      inp.onchange = () => {
-        if (type === "number") c[inp.dataset.k] = Number(inp.value);
-        else if (inp.dataset.k === "txHz" && inp.value === "") c.txHz = null;
-        else c[inp.dataset.k] = inp.value;
-        save();
-      };
       inp.dataset.k = inp.dataset.k || "";
       td.appendChild(inp);
       return td;
@@ -144,7 +133,7 @@ $("save").onclick = () => {
   a.href = URL.createObjectURL(blob);
   a.download = "galena-channels.json";
   a.click();
-  URL.revokeObjectURL(a.href);
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);   // revoking at once can cancel the download
 };
 </script>
 </body>

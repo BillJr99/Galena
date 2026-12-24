@@ -18,7 +18,7 @@ test("the page exports the channel logic", () => {
 
 test("a written file round-trips", () => {
   const file = {
-    format: "galena-channels",
+    format: "radio-channels",
     version: 1,
     channels: [
       { id: "c1", name: "Repeater A", rxHz: 146940000, txHz: 146340000, mode: "NFM", rxTone: null, txTone: null, power: "high", scan: true, squelch: 1, digital: null, extra: null },
@@ -33,7 +33,7 @@ test("a written file round-trips", () => {
 
 test("the page checks a file", () => {
   const problems = mod.checkChannels({
-    format: "galena-channels",
+    format: "radio-channels",
     version: 1,
     channels: [
       { id: "c1", name: "Ok", rxHz: 146940000, txHz: 146340000, mode: "NFM", rxTone: null, txTone: null, power: "high", scan: true, squelch: 1, digital: null, extra: null },
@@ -46,7 +46,7 @@ test("the page checks a file", () => {
 });
 
 test("a bad version and a bad mode are refused", () => {
-  const base = { format: "galena-channels", version: 2, channels: [], zones: [] };
+  const base = { format: "radio-channels", version: 2, channels: [], zones: [] };
   assert.equal(mod.checkChannels(base).length, 1);
   const mode = { ...base, version: 1, channels: [
     { id: "c1", name: "Ok", rxHz: 146940000, txHz: 146340000, mode: "GMRS", rxTone: null, txTone: null, power: "high", scan: true, squelch: 1, digital: null, extra: null },
@@ -60,7 +60,7 @@ test("a channel with a DCS tone checks without throwing", () => {
   // TONE was referenced but never defined here: checkChannels threw ReferenceError on any DCS row,
   // so the page's Save button could never pass and no channel with a DCS code could be opened.
   const file = {
-    format: "galena-channels", version: 1, zones: [],
+    format: "radio-channels", version: 1, zones: [],
     channels: [{ id: "c1", name: "Made Up", rxHz: 146_520_000, txHz: null, mode: "FM", power: "low",
                  rxTone: { type: "dcs", code: "023" }, txTone: null }],
   };
@@ -88,13 +88,11 @@ test("an older file read cannot replace a newer one", () => {
                "the file handler must number its reads, so a slower earlier one is ignored");
 });
 
-test("L5 the gate's browser image exists and a missing one fails rather than skips", () => {
+test("the gate does not depend on an image name for the browser step", () => {
+  // claude's check for 8bc49c0 replaced the earlier version of this: Actions runs the page test, so the local
+  // gate needs no default image and must say where the test runs.
   const gate = readFileSync(new URL("../../tools/ci/gate.sh", import.meta.url), "utf8");
-  // the old default cannot be pulled from Docker Hub; Microsoft's Playwright image at the pinned version is.
-  assert.match(gate, /mcr\.microsoft\.com\/playwright:v\$\{CHANNELS_PLAYWRIGHT_VERSION\}-noble/,
-               "the gate must name an image that exists, at the test's own version");
-  assert.doesNotMatch(gate, /firecrawl-playwright-service/, "the unpullable image must be gone");
-  // a host with no browser fails unless it explicitly opts out with CHANNELS_CI_MISSING=warn
-  assert.match(gate, /CHANNELS_CI_MISSING="\$\{CHANNELS_CI_MISSING:-fail\}"/);
-  assert.match(gate, /exit 1/);
+  assert.match(gate, /runs in Actions/);
+  assert.doesNotMatch(gate, /CHANNELS_CI_IMAGE:-mcr/,
+                      "no default image: a misspelled or private name must not break every local gate");
 });

@@ -3,13 +3,10 @@
 # Galena CI gate runner (checks | quick | full).
 set -euo pipefail
 
-# The browser image the channel page test runs in: Microsoft's own Playwright image, at the same version the test
-# pins, so a pull of the default always succeeds. A private or misspelled image here would fail every gate run.
-CHANNELS_PLAYWRIGHT_VERSION="${CHANNELS_PLAYWRIGHT_VERSION:-1.58.1}"
-CHANNELS_CI_IMAGE="${CHANNELS_CI_IMAGE:-mcr.microsoft.com/playwright:v${CHANNELS_PLAYWRIGHT_VERSION}-noble}"
-# A runner with no browser must say so and FAIL this step (CHANNELS_CI_MISSING=fail, the default) rather than let
-# the page's wiring go unchecked. `warn` keeps the old behaviour for a host that cannot run a browser at all.
-CHANNELS_CI_MISSING="${CHANNELS_CI_MISSING:-fail}"
+# The browser image for the channel page test, when a local runner has one. There is deliberately no default:
+# GitHub Actions runs the page test on every push, so a local gate does not need a browser and must not depend on
+# an image name. Set CHANNELS_CI_IMAGE to run it here too.
+CHANNELS_CI_IMAGE="${CHANNELS_CI_IMAGE:-}"
 
 MODE="${1:-quick}"
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -49,25 +46,16 @@ node --test tools/galena/channels.test.mjs
 # the browser. A runner without any way to run it fails this step by default: a skipped wiring test would let a
 # broken page through unnoticed. CHANNELS_CI_MISSING=warn keeps the old skip for such a host.
 run_page_test() {
+  if [ -z "$CHANNELS_CI_IMAGE" ]; then
+    echo "[gate] channel page: runs in Actions (set CHANNELS_CI_IMAGE to run it here)"
+    return
+  fi
   if docker image inspect "$CHANNELS_CI_IMAGE" >/dev/null 2>&1; then
     echo "[gate] channel page in a browser ($CHANNELS_CI_IMAGE)"
     docker run --rm -v "$PWD":/app -w /app "$CHANNELS_CI_IMAGE"     node --test tools/galena/channels.page.test.mjs
     return
   fi
-  # No image: install the pinned Playwright and its browser on this host, then run here.
-  if command -v node >/dev/null 2>&1 && command -v npm >/dev/null 2>&1; then
-    echo "[gate] no $CHANNELS_CI_IMAGE: installing playwright@$CHANNELS_PLAYWRIGHT_VERSION locally"
-    npm install "playwright@$CHANNELS_PLAYWRIGHT_VERSION" >/dev/null 2>&1 || true
-    npx playwright install --with-deps chromium >/dev/null 2>&1 || true
-    if [ -d node_modules/playwright ]; then
-      echo "[gate] channel page in a browser (local playwright)"
-      CHANNELS_DRIVER="$PWD/node_modules/playwright/index.js" \
-        node --test tools/galena/channels.page.test.mjs
-      return
-    fi
-  fi
-  echo "[gate] channel page NOT RUN: no $CHANNELS_CI_IMAGE and no local playwright (set CHANNELS_CI_IMAGE or CHANNELS_CI_MISSING=warn)" >&2
-  [ "$CHANNELS_CI_MISSING" = warn ] && { echo "[gate] channel page skipped (CHANNELS_CI_MISSING=warn)"; return; }
+  echo "[gate] channel page NOT RUN: $CHANNELS_CI_IMAGE is not present" >&2
   exit 1
 }
 run_page_test

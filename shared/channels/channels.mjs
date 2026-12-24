@@ -159,6 +159,13 @@ export function parse(text) {
   } catch (e) {
     throw new Error(`not JSON: ${e.message}`);
   }
+  if (!isObj(file)) {
+    // JSON `null`, a number or a string parses fine and then means nothing: say so rather than opening an empty page.
+    throw new Error(`not a channel file: the JSON is ${file === null ? "null" : typeof file}`);
+  }
+  if (!Array.isArray(file.channels)) {
+    throw new Error("not a channel file: it has no channels list");
+  }
   const problems = check(file);
   if (problems.length) throw new Error(problems.map((p) => `${p.channel}.${p.field}: ${p.message}`).join("\n"));
   return file;
@@ -311,11 +318,8 @@ export function fromChirpCsv(text) {
       // row with no tone of its own, not a squelch on 88.5 Hz.
       const c = tenths(r.cToneFreq);
       if (c === null) bad(at, "cToneFreq", r.cToneFreq, "a tone in tenths of Hz");
-      if (c === 885 && tenths(r.rToneFreq) !== 885) {
-        // CHIRP's own 88.5 default with the transmit column carrying the row's value: no tone of its own. Said,
-        // because the module promises never to drop a value silently (reviewed finding).
-        bad(at, "TSQL", r.Tone, "a tone in cToneFreq, not the 88.5 column default");
-      }
+      // CHIRP's TSQL row uses cToneFreq BOTH ways and ignores rToneFreq, so 88.5 here is the row's own tone (a real
+      // CTCSS frequency), not an empty column. An empty cToneFreq is caught above.
       rxTone = { type: "ctcss", tenthsHz: c };
       txTone = { type: "ctcss", tenthsHz: c };
     } else if (kind === "dtcs") {
@@ -357,7 +361,9 @@ export function fromChirpCsv(text) {
       mode,
       rxTone,
       txTone,
-      power: POWER_CHIRP[String(r.Power ?? "").trim().toUpperCase()] || "radio",
+      // a power this format does not know is refused rather than guessed into "radio": a wrong power level
+      // on a transmit channel is a safety matter, and the row is named in the error.
+      power: knownPower(at, r.Power, Object.hasOwn(r, "Power")),
       scan: skip !== "S",
       squelch: 1,
       digital: null,
@@ -414,6 +420,20 @@ function toneToChirp(tx, rx) {
   return { ...base, Tone: "Cross", CrossMode: "Tone->Tone", rToneFreq: ctcss(tx), cToneFreq: ctcss(rx) };
 }
 
+/// The file's mode name to CHIRP's column value, for the modes CHIRP spells differently. Without this the writer
+/// emits our own name and the reader refuses it, so those modes never round-trip.
+const MODE_TO_CHIRP = { NXDN48: "NXDN4800", NXDN96: "NXDN9600" };
+
+/// A CHIRP Power column value as the file's own name, or a refusal naming the row and column.
+function knownPower(at, value, present) {
+  // A row that does not carry the column at all is the writer's own output with no power written: "radio".
+  if (!present) return "radio";
+  const key = String(value ?? "").trim().toUpperCase();
+  const name = POWER_CHIRP[key];
+  if (name === undefined) bad(at, "Power", value, `one of ${Object.keys(POWER_CHIRP).join(", ")}`);
+  return name;
+}
+
 const CHIRP_POWER = { radio: "50W", low: "L", mid: "M", high: "H" };
 const POWER_CHIRP = { "50W": "radio", L: "low", M: "mid", H: "high", LOW: "low", MID: "mid", HIGH: "high" };
 
@@ -448,7 +468,7 @@ export function toChirpCsv(file) {
       t.DtcsPolarity,
       t.RxDtcsCode ?? "",
       t.CrossMode,
-      c.mode,
+      MODE_TO_CHIRP[c.mode] ?? c.mode,
       "5.00",
       c.scan ? "" : "S",
       CHIRP_POWER[c.power] || "50W",
