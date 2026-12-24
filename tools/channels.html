@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Galena Channels</title>
+<style>
+  :root { --bg:#000; --card:#1c1c1e; --text:#fff; --dim:#8e8e93; --red:#ff453a; --green:#30d158; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:16px/1.5 -apple-system, "Segoe UI", system-ui, sans-serif; }
+  main { max-width:900px; margin:0 auto; padding:28px 18px 60px; }
+  h1 { font-size:24px; margin:0 0 6px; }
+  .lede { color:var(--dim); margin:0 0 16px; }
+  .card { background:var(--card); border-radius:16px; padding:16px; margin:0 0 14px; }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th, td { text-align:left; padding:6px 8px; border-bottom:1px solid #2c2c2e; }
+  th { color:var(--dim); font-weight:600; }
+  input[type=text], input[type=number], select { background:#000; color:var(--text); border:1px solid #3a3a3c; border-radius:8px; padding:6px 8px; font:inherit; }
+  button { background:#0a84ff; color:#fff; border:0; border-radius:10px; padding:10px 14px; font:inherit; }
+  button.alt { background:#2c2c2e; }
+  .status { min-height:1.4em; margin:8px 0 0; }
+  .bad { color:var(--red); }
+  .good { color:var(--green); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Galena Channels</h1>
+  <p class="lede">Opens a channel file, lists its channels, lets you change them and saves a copy. The file stays on this PC: nothing here writes to a radio.</p>
+  <p role="note" style="border:2px solid #c62828;border-radius:8px;padding:10px;margin:12px"><b>UNTESTED: Galena has never been tested on a real radio. Do not use it on a real radio. If you do, it is at your own risk: there is no warranty, and the author accepts no liability for damage, injury, license violations or legal trouble. Transmit only with a license for the band.</b></p>
+
+  <div class="card">
+    <div class="row">
+      <label>Channel file <input type="file" id="file" accept=".json,application/json"></label>
+    </div>
+    <p class="status" id="st" role="status"></p>
+  </div>
+
+  <div class="card" id="edit" hidden>
+    <h2>Channels</h2>
+    <table>
+      <thead><tr><th>Name</th><th>Receive Hz</th><th>Transmit Hz</th><th>Mode</th><th>Power</th><th></th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <div class="row">
+      <button id="add" class="alt">Add channel</button>
+      <button id="save">Save a copy</button>
+    </div>
+    <p class="status" id="st2" role="status"></p>
+  </div>
+</main>
+
+<script type="module">
+import { MODES, POWER, checkChannels, serializeChannels, parseChannels } from "./galena/channels.mjs";
+// The page: it reads the file, checks it, and writes a copy. The rules live in galena/channels.mjs.
+const $ = id => document.getElementById(id);
+const blank = () => ({ id: "c" + Date.now().toString(36), name: "", rxHz: 146520000, txHz: 146520000, mode: "NFM", rxTone: null, txTone: null, power: "high", scan: true, squelch: 1, digital: null, extra: null });
+let current = null;
+
+function say(el, msg, good) { el.textContent = msg; el.className = "status " + (good ? "good" : "bad"); }
+
+function render() {
+  const body = $("rows");
+  body.textContent = "";
+  current.channels.forEach((c, i) => {
+    const tr = document.createElement("tr");
+    const name = document.createElement("input"); name.type = "text"; name.value = c.name;
+    name.onchange = () => { c.name = name.value; save(); };
+    const t1 = document.createElement("td"); t1.appendChild(name); tr.appendChild(t1);
+    for (const [k, t] of [["rxHz", "number"], ["txHz", "number"]]) {
+      const inp = document.createElement("input"); inp.type = t; inp.value = c[k] === null ? "" : c[k];
+      inp.onchange = () => { c[k] = inp.value === "" && k === "txHz" ? null : Number(inp.value); save(); };
+      const td = document.createElement("td"); td.appendChild(inp); tr.appendChild(td);
+    }
+    const sel = document.createElement("select");
+    for (const m of MODES) { const o = document.createElement("option"); o.textContent = m; sel.appendChild(o); }
+    sel.value = c.mode; sel.onchange = () => { c.mode = sel.value; save(); };
+    const tm = document.createElement("td"); tm.appendChild(sel); tr.appendChild(tm);
+    const pw = document.createElement("select");
+    for (const m of POWER) { const o = document.createElement("option"); o.textContent = m; pw.appendChild(o); }
+    pw.value = c.power; pw.onchange = () => { c.power = pw.value; save(); };
+    const pm = document.createElement("td"); pm.appendChild(pw); tr.appendChild(pm);
+    const del = document.createElement("button"); del.textContent = "Remove"; del.className = "alt";
+    del.onclick = () => {
+      const gone = current.channels[i].id;
+      current.channels.splice(i, 1);
+      // a member left dangling makes checkChannels report every zone that still names it
+      for (const z of current.zones || []) z.members = (z.members || []).filter((m) => m !== gone);
+      render(); save();
+    };
+    const dm = document.createElement("td"); dm.appendChild(del); tr.appendChild(dm);
+    body.appendChild(tr);
+  });
+}
+
+function save() {
+  const problems = checkChannels(current);
+  if (problems.length) { say($("st2"), "Not saved: " + problems[0].channel + "." + problems[0].field + ": " + problems[0].message, false); return; }
+  say($("st2"), "Checked and ready: " + current.channels.length + " channels.", true);
+}
+
+let loadGen = 0;   // a slower earlier read must not replace a file chosen later
+$("file").onchange = async () => {
+  const gen = ++loadGen;
+  const f = $("file").files[0];
+  if (!f) return;
+  try {
+    const parsed = parseChannels(await f.text());
+    if (gen !== loadGen) return;   // a newer file was chosen while this one was reading
+    current = parsed;
+    $("edit").hidden = false;
+    render();
+    say($("st"), "Opened " + f.name + ": " + current.channels.length + " channels.", true);
+    save();
+  } catch (e) {
+    current = null;
+    $("edit").hidden = true;
+    say($("st"), "Not a channel file: " + e.message, false);
+  }
+};
+
+$("add").onclick = () => { current.channels.push(blank()); render(); save(); };
+
+$("save").onclick = () => {
+  const problems = checkChannels(current);
+  if (problems.length) { say($("st2"), "Not saved: " + problems[0].channel + "." + problems[0].field + ": " + problems[0].message, false); return; }
+  const blob = new Blob([serializeChannels(current)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "galena-channels.json";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);   // revoking at once can cancel the download
+};
+</script>
+</body>
+</html>
