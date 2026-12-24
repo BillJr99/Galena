@@ -189,6 +189,9 @@ endif
 	./build/txpace_test
 	gcc -O2 -Wall -Wextra -Isrc -o build/cat_test tests/cat_test.c
 	./build/cat_test
+	python3 tests/port_bench_gen.py src/port.c build/port_host.c
+	gcc -O1 -w -Isrc -o build/port_kiss_test tests/port_kiss_test.c build/port_host.c
+	./build/port_kiss_test
 	gcc -O2 -Wall -Wextra -Isrc -o build/wxtext_tx_test tests/wxtext_tx_test.c
 	./build/wxtext_tx_test
 	gcc -O2 -Wall -Wextra -Isrc -o build/wxtext_log_test tests/wxtext_log_test.c
