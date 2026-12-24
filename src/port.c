@@ -418,6 +418,15 @@ static void pc_byte(int c)
 	}
 }
 
+// where a cable byte goes in each mode: CAT and KISS have their own framing, every other mode is the PC page
+// (NMEA included, as before: its line discipline drops what it does not want)
+static void mode_byte(int m, int c)
+{
+	if (m == PORT_CAT) cat_byte(c);
+	else if (m == PORT_KISS) kiss_byte(c);
+	else pc_byte(c);
+}
+
 void port_poll(void)
 {
 	static uint32_t last;
@@ -435,18 +444,21 @@ void port_poll(void)
 	// a frame cut short: nothing more of it for 500 ms. 1.1.2: by the main loop's own two times (rx_watch: seen_t was
 	// read before now), with nothing waiting in the ring
 	if (fr_n && rx_t == rx_h && now - seen_t > 500u * TICK_MS) fr_n = 0;
-	static int hold = -1;			// an 0xAB held back to see whether 0xCD follows it
+	static int hold = -1, hold_mode = -1;	// an 0xAB held back to see whether 0xCD follows it, and the mode it was held in
+	if (hold_mode != m) hold = -1;			// a mode change drops the held byte: the PC page keeps every byte as before
+	hold_mode = m;
 	for (int g = 0; g < 256; g++) {
 		int c = hold >= 0 ? hold : port_getc();
 		hold = -1;
 		if (c < 0) break;
 		if (fr_n) { pc_byte(c); continue; }
-		if (c != 0xAB) { if (m == PORT_CAT) cat_byte(c); else kiss_byte(c); continue; }
+		if (m != PORT_CAT && m != PORT_KISS) { pc_byte(c); continue; }	// only CAT and KISS hold 0xAB for AB CD
+		if (c != 0xAB) { mode_byte(m, c); continue; }
 		int d = port_getc();
 		if (d < 0) { hold = c; break; }
 		if (d == 0xCD) { pc_byte(0xAB); pc_byte(0xCD); continue; }	// the PC page frame starts AB CD
-		if (m == PORT_CAT) cat_byte(0xAB); else kiss_byte(0xAB);
-		if (d == 0xAB) hold = d; else if (m == PORT_CAT) cat_byte(d); else kiss_byte(d);
+		mode_byte(m, 0xAB);
+		if (d == 0xAB) hold = d; else mode_byte(m, d);
 	}
 	if (m == PORT_KISS && kq_h != kq_t) {
 		static uint8_t o[256]; int n = 0;
