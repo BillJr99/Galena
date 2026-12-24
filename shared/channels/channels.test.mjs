@@ -4,6 +4,9 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { dirname as _dn } from "node:path";
 import {
   parse,
   serialize,
@@ -319,7 +322,6 @@ test("a frequency string becomes whole hertz, not a float", () => {
 });
 
 test("the fixture file reads and checks", async () => {
-  const { readFileSync } = await import("node:fs");
   const csv = readFileSync(new URL("./fixtures/chirp.csv", import.meta.url), "utf8");
   const f = fromChirpCsv(csv);
   assert.equal(f.channels.length, 5);
@@ -404,4 +406,33 @@ test("every pair of (none, CTCSS, DCS) on tx and rx round-trips to itself, and a
       assert.equal(r.txHz, txHz, "a receive-only channel stays receive-only");
     }
   }
+});
+
+// ---- reviewed lows (review-pi) ----
+
+test("L1 a TSQL row whose tone column is CHIRP's placeholder says so instead of dropping it silently", () => {
+  // cToneFreq 88.5 with rToneFreq carrying the row's own value: the reader used to return no tones at all.
+  const csv = CSV([row({ Name: "Placeholder", Tone: "TSQL", rToneFreq: "77.0", cToneFreq: "88.5" })]);
+  assert.throws(() => fromChirpCsv(csv), /TSQL|cToneFreq/,
+                "the dropped tone must be reported, not read as a channel with no tone");
+});
+
+test("L3 the digital shape agrees between FORMAT.md and check()", () => {
+  const doc = readFileSync(new URL("./FORMAT.md", import.meta.url), "utf8");
+  assert.match(doc, /unchecked|not checked|as the radio writes it/i,
+               "FORMAT.md must say the digital block's contents are the radio's own and unchecked");
+});
+
+test("L2 shared-tests.sh searches more than one directory level", () => {
+  const sh = readFileSync(new URL("../ci/shared-tests.sh", import.meta.url), "utf8");
+  assert.match(sh, /shopt -s globstar|find /,
+               "**/*.test.mjs needs globstar, or a test nested deeper is never run");
+});
+
+test("L4 the browser page test runs in CI rather than being skipped silently", () => {
+  const yml = readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8");
+  assert.match(yml, /channels\.page\.test\.mjs/,
+               "the page's wiring test must be part of GitHub Actions");
+  assert.doesNotMatch(yml, /channel page skipped/,
+                      "CI must not carry the gate's local skip line as its route");
 });
