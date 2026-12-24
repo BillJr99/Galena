@@ -438,3 +438,56 @@ test("L4 the browser page test runs in CI rather than being skipped silently", (
   assert.doesNotMatch(yml, /channel page skipped/,
                       "CI must not carry the gate's local skip line as its route");
 });
+
+// ---- claude check for 8bc49c0 ----
+
+test("H1 a TSQL row whose cToneFreq is CHIRP's 88.5 placeholder means that tone both ways", () => {
+  // In CHIRP a TSQL row uses cToneFreq both ways and ignores rToneFreq, so 88.5 there is the row's own tone.
+  const csv = CSV([row({ Name: "Placeholder", Tone: "TSQL", rToneFreq: "77.0", cToneFreq: "88.5" })]);
+  const f = fromChirpCsv(csv);
+  assert.deepEqual(f.channels[0].rxTone, { type: "ctcss", tenthsHz: 885 });
+  assert.deepEqual(f.channels[0].txTone, { type: "ctcss", tenthsHz: 885 });
+});
+
+test("H2 every mode in MODES round-trips to CHIRP and back", () => {
+  for (const mode of MODES) {
+    const c = CH({ mode });
+    const back = fromChirpCsv(toChirpCsv(file([c]))).channels[0];
+    assert.equal(back.mode, mode, `${mode} must come back as itself`);
+  }
+});
+
+test("M3 an unknown Power is reported, never guessed into radio", () => {
+  const csv = CSV([row({ Name: "Odd Power", Power: "5.0W" })]);
+  assert.throws(() => fromChirpCsv(csv), /Power/,
+                "an unknown power must name the column, not silently become radio");
+});
+
+test("H4 the page's module uses the shared format name and re-exports the shared rules", async () => {
+  const mod = await import("../galena/channels.mjs");
+  for (const name of ["checkChannels", "parseChannels", "serializeChannels"]) {
+    assert.equal(typeof mod[name], "function", `${name} is re-exported from shared`);
+  }
+  const text = toChirpCsv(file([CH()]));
+  // CHIRP text -> shared parse -> the page's parse -> the shared reader, all one format name
+  const shared = parse(text);
+  assert.equal(shared.format, "radio-channels");
+  assert.deepEqual(mod.parseChannels(text), shared, "the page parses what the shared writer wrote");
+});
+
+test("L5 the page gives a clear message for a null file or one with no channels", async () => {
+  const mod = await import("../galena/channels.mjs");
+  assert.throws(() => mod.parseChannels("null"), /channels|channel file/,
+                "JSON null must be explained, not opened as an empty page");
+  assert.throws(() => mod.parseChannels(JSON.stringify({ format: "radio-channels", version: 1 })),
+                /channels|channel file/,
+                "a file with no channels list must say so");
+});
+
+test("L6 the gate runs the browser step only when CHANNELS_CI_IMAGE is set", () => {
+  const gate = readFileSync(new URL("../../tools/ci/gate.sh", import.meta.url), "utf8");
+  assert.match(gate, /runs in Actions/,
+               "a host with no image should say the test runs in Actions rather than naming an unpullable default");
+  assert.doesNotMatch(gate, /CHANNELS_CI_IMAGE:-mcr/,
+                      "the image must be opt-in, since Actions is where the page test runs");
+});
