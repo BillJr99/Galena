@@ -24,6 +24,10 @@ class PageListenTest(unittest.TestCase):
         errors = check_page_listen.check(broken, str(ROOT))
         self.assertTrue(errors, "an unpatched Listen control must be refused")
 
+    def test_a_page_whose_listen_block_moved_is_rejected(self):
+        text = PAGE.read_text(encoding="utf-8").replace("// ---- POCSAG", "// ---- pagers")
+        self.assertTrue(check_page_listen.check(text, str(ROOT)), "the check must not pass without running the page")
+
 
 if __name__ == "__main__":
     unittest.main()

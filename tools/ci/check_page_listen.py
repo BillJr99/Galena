@@ -26,7 +26,7 @@ const fs = require('fs');
 const html = fs.readFileSync(process.argv[2], 'utf8');
 const start = html.indexOf('var ac=null,gain=null,rd=null');
 const end = html.indexOf('// ---- POCSAG');
-if (start < 0 || end < start) { console.log('installed=0 played=0'); process.exit(0); }
+if (start < 0 || end < start) { console.log('the Listen block was not found: update the markers in this check'); process.exit(1); }
 const block = html.slice(start, end);
 
 const listeners = [];
@@ -112,7 +112,9 @@ def check(page_text: str, root: str) -> list[str]:
     rc, out = _run(page_text, root)
     if rc != 0:
         return [f"{PAGE}: running its Listen control failed ({out.strip()})"]
-    line = next((l for l in out.splitlines() if l.startswith("installed=")), "installed=0 played=0")
+    line = next((l for l in out.splitlines() if l.startswith("installed=")), None)
+    if line is None:
+        return [f"{PAGE}: running its Listen control printed no result ({out.strip()})"]
     installed = int(line.split()[0].split("=")[1])
     played = int(line.split()[1].split("=")[1])
     errors = []
