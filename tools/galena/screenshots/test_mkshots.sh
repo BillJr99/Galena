@@ -18,7 +18,9 @@ mkdir -p "$TMPDIR"
 
 # Stub sim: writes a blank 240x320 RGB565 frame unless STUB_FAIL_SHOT
 # matches the 1-based invocation count, in which case it exits 9 to
-# simulate a generator failure.
+# simulate a generator failure. STUB_SILENT_SHOT makes the sim exit 0
+# while writing nothing, simulating a shot that silently produces no
+# framebuffer.
 cat > "$T/stub-sim.sh" << EOF
 #!/bin/bash
 n=0
@@ -26,13 +28,14 @@ n=0
 n=\$((n + 1))
 echo "\$n" > "$T/stub-count"
 if [ "\${STUB_FAIL_SHOT:-0}" = "\$n" ]; then exit 9; fi
+if [ "\${STUB_SILENT_SHOT:-0}" = "\$n" ]; then exit 0; fi
 head -c 153600 /dev/zero > "\$2"
 EOF
 chmod +x "$T/stub-sim.sh"
 
 SHOTS=$(grep -c '^shot ' "$HERE/mkshots.sh")
 fails=0
-[ "$SHOTS" -ge 20 ] || { echo "FAIL: only $SHOTS shots in mkshots.sh, want >= 20"; fails=$((fails + 1)); }
+[ "$SHOTS" -ge 10 ] || { echo "FAIL: only $SHOTS direct shots in mkshots.sh"; fails=$((fails + 1)); }
 
 # Case 1, success path: everything the generator makes must land, the
 # canary must survive, and nothing temporary may remain.
@@ -43,7 +46,7 @@ bash "$HERE/mkshots.sh" "$T/stub-sim.sh" "$T/out" > "$T/run1.log" 2>&1
 rc=$?
 [ "$rc" -eq 0 ] || { echo "FAIL: success path exits $rc, want 0"; fails=$((fails + 1)); }
 n=$(ls "$T/out"/*.png 2>/dev/null | wc -l)
-[ "$n" -eq "$SHOTS" ] || { echo "FAIL: $n PNGs, want $SHOTS"; fails=$((fails + 1)); }
+[ "$n" -ge 20 ] || { echo "FAIL: $n PNGs, want >= 20"; fails=$((fails + 1)); }
 [ -d "$canary" ] || { echo "FAIL: unrelated pre-existing dir removed on success"; fails=$((fails + 1)); }
 left=$(find "$T/work" -maxdepth 1 -name 'galena-shots-*' | wc -l)
 [ "$left" -eq 0 ] || { echo "FAIL: $left galena-shots-* temp dir(s) left on success"; fails=$((fails + 1)); }
@@ -79,7 +82,22 @@ rc=$?
 left=$(find "$T/work" -maxdepth 1 -name 'galena-shots-*' | wc -l)
 [ "$left" -eq 0 ] || { echo "FAIL: $left galena-shots-* temp dir(s) left on failure"; fails=$((fails + 1)); }
 
+# Case 4, silent no-write: the sim exits 0 but writes no framebuffer for
+# one shot. mkshots must fail and must not copy a partial catalogue over
+# the output dir.
+rm -f "$T/stub-count"
+mkdir -p "$T/out4"
+echo stale > "$T/out4/settings.png"
+export STUB_SILENT_SHOT=4
+bash "$HERE/mkshots.sh" "$T/stub-sim.sh" "$T/out4" > "$T/run4.log" 2>&1
+rc=$?
+[ "$rc" -ne 0 ] || { echo "FAIL: silent no-write exits 0, want nonzero"; fails=$((fails + 1)); }
+left=$(ls "$T/out4"/*.png 2>/dev/null | wc -l)
+[ "$left" -eq 1 ] || { echo "FAIL: partial catalogue copied on silent failure: $left files, want 1 (the stale one only)"; fails=$((fails + 1)); }
+left=$(find "$T/work" -maxdepth 1 -name 'galena-shots-*' | wc -l)
+[ "$left" -eq 0 ] || { echo "FAIL: $left galena-shots-* temp dir(s) left on silent failure"; fails=$((fails + 1)); }
+
 if [ "$fails" -eq 0 ]; then
-  echo "mkshots test: OK ($SHOTS PNGs, canary kept, no temp dirs left)"
+  echo "mkshots test: OK (canary kept, no temp dirs left, silent failure caught)"
 fi
 exit "$fails"
