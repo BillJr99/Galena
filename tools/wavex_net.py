@@ -71,96 +71,48 @@ class Link:
         with self.wlock:
             self.s.write(out)
 
+    def _stop_on_fault(self):
+        """A daemon thread that raises ends silently: alive and ip_up keep their old values, so the page keeps
+        showing a status nothing refreshes. Stopping here lets the main loop report the link down."""
+        self.alive = False
+
     def reader(self):
         buf, esc = bytearray(), False
-        while self.alive:
-            data = self.s.read(512)
-            for c in data:
-                if c == 0x7E:
-                    if len(buf) >= 4:
-                        self.frame(bytes(buf))
-                    buf.clear(); esc = False
-                elif c == 0x7D:
-                    esc = True
-                else:
-                    if esc:
-                        c ^= 0x20; esc = False
-                    if len(buf) < 2000:
-                        buf.append(c)
-
-    def frame(self, b):
-        if fcs16(b) != 0xF0B8:
-            return
-        b = b[:-2]
-        if b[:2] == b'\xff\x03':
-            b = b[2:]
-        if b[0] & 1:
-            proto, b = b[0], b[1:]
-        else:
-            proto, b = struct.unpack('!H', b[:2])[0], b[2:]
-        with lock:
-            if proto in (0xC021, 0x8021):
-                self.control(proto, b)
-            elif proto == 0x0021 and self.ip_up:
-                self.ip_in(b)
-
-    # ---- LCP / IPCP
-    def cp_req(self, proto):
-        st = self.cp[proto]
-        st['id'] = (st['id'] + 1) & 255; st['t'] = time.time()
-        opts = b'\x03\x06' + MY_IP if proto == 0x8021 else b''
-        self.send(proto, struct.pack('!BBH', 1, st['id'], 4 + len(opts)) + opts)
-
-    def control(self, proto, p):
-        if len(p) < 4:
-            return
-        code, ident, ln = p[0], p[1], struct.unpack('!H', p[2:4])[0]
-        data, st = p[4:ln], self.cp[proto]
-        if proto == 0x8021 and not self.lcp_up:
-            return
-        if code == 1:                                    # Configure-Request: the radio's are minimal, accept them
-            self.send(proto, struct.pack('!BBH', 2, ident, 4 + len(data)) + data)
-            st['them'] = True
-            if not st['id']:
-                self.cp_req(proto)
-        elif code == 2 and ident == st['id']:
-            st['us'] = True
-        elif code in (3, 4):                             # Nak / Reject
-            self.cp_req(proto)
-        elif code == 5:                                  # Terminate-Request
-            self.send(proto, struct.pack('!BBH', 6, ident, 4))
-            self.down('the radio closed the link')
-            return
-        elif code == 9 and proto == 0xC021:              # Echo-Request
-            self.send(proto, struct.pack('!BBH', 10, ident, 4 + len(data)) + b'\0\0\0\0' + data[4:])
-        if st['us'] and st['them']:
-            if proto == 0xC021 and not self.lcp_up:
-                self.lcp_up = True; log('PPP: LCP open'); self.cp_req(0x8021)
-            elif proto == 0x8021 and not self.ip_up:
-                self.ip_up = True; log('PPP: IP up, the radio is 10.73.0.1')
-
-    def down(self, why):
-        if self.lcp_up:
-            log('PPP down:', why)
-        self.lcp_up = self.ip_up = False
-        for st in self.cp.values():
-            st.update(id=0, us=False, them=False)
-        for c in list(self.conns.values()):
-            c.close_local()
-        self.conns.clear()
+        try:
+            while self.alive:
+                data = self.s.read(512)
+                for c in data:
+                    if c == 0x7E:
+                        if len(buf) >= 4:
+                            self.frame(bytes(buf))
+                        buf.clear(); esc = False
+                    elif c == 0x7D:
+                        esc = True
+                    else:
+                        if esc:
+                            c ^= 0x20; esc = False
+                        if len(buf) < 2000:
+                            buf.append(c)
+        except Exception as e:
+            log("link: the radio stopped answering:", e)
+            self._stop_on_fault()
 
     def ticker(self):
-        while self.alive:
-            time.sleep(0.2)
-            with lock:
-                for proto in (0xC021, 0x8021):
-                    if proto == 0x8021 and not self.lcp_up:
-                        break
-                    st = self.cp[proto]
-                    if not st['us'] and time.time() - st['t'] > 1.0:
-                        self.cp_req(proto)
-                for c in list(self.conns.values()):
-                    c.tick()
+        try:
+            while self.alive:
+                time.sleep(0.2)
+                with lock:
+                    for proto in (0xC021, 0x8021):
+                        if proto == 0x8021 and not self.lcp_up:
+                            break
+                        st = self.cp[proto]
+                        if not st['us'] and time.time() - st['t'] > 1.0:
+                            self.cp_req(proto)
+                    for c in list(self.conns.values()):
+                        c.tick()
+        except Exception as e:
+            log("link: the ticker stopped:", e)
+            self._stop_on_fault()
 
     # ---- IPv4
     def ip_send(self, proto, payload):
