@@ -144,5 +144,27 @@ class CheckLeaksTest(unittest.TestCase):
             self.assertNotEqual(res.returncode, 0, "expected token shape to fail")
 
 
+    def test_missing_or_non_utf8_file_fails(self):
+        """A path the scan cannot read must not pass silently."""
+        with tempfile.TemporaryDirectory() as td:
+            missing = os.path.join(td, "gone.txt")
+            res = self._run(missing)
+            self.assertNotEqual(res.returncode, 0, "a missing target must fail")
+            blob = os.path.join(td, "blob.bin")
+            with open(blob, "wb") as f:
+                f.write(b"\xff\xfe\x00not utf-8\n")
+            res = self._run(blob)
+            self.assertNotEqual(res.returncode, 0, "a non-UTF-8 target must fail")
+
+    def test_generated_directories_are_skipped(self):
+        """node_modules and .venv hold third-party code the scan must not read."""
+        with tempfile.TemporaryDirectory() as td:
+            for d in ("node_modules/pkg", ".venv/lib"):
+                os.makedirs(os.path.join(td, d))
+                with open(os.path.join(td, d, "x.txt"), "w", encoding="utf-8") as f:
+                    f.write("host " + ".".join(["192", "168", "1", "42"]) + "\n")
+            res = self._run(td)
+            self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+
 if __name__ == "__main__":
     unittest.main()
