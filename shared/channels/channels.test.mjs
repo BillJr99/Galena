@@ -339,3 +339,47 @@ test("the default limits are exported", () => {
   assert.ok(LIMITS.modes.includes("M17"));
   assert.deepEqual(LIMITS.modes, MODES);
 });
+
+// ---- reviewed fixes (galena-web-reviews-1223, section 2) ----
+
+const HEAD = "Location,Name,Frequency,Duplex,Offset,Tone,rToneFreq,cToneFreq,DtcsCode,DtcsPolarity,RxDtcsCode,CrossMode,Mode,TStep,Skip,Power";
+
+test("a split Duplex with a blank Offset is refused by its row, never a silent receive-only", () => {
+  const csv = CSV([row({ Name: "Blank Split", Frequency: "146.520000", Duplex: "split", Offset: "" })]);
+  assert.throws(() => fromChirpCsv(csv), /Offset/, "the row must be named in the error");
+});
+
+test("TSQL writes cToneFreq both ways, as CHIRP's TSQL column means", () => {
+  // CHIRP's own CSV: a TSQL row carries the squelch tone in cToneFreq and a placeholder in rToneFreq.
+  const f = fromChirpCsv(CSV([row({ Tone: "TSQL", rToneFreq: "88.5", cToneFreq: "123.0" })]));
+  assert.equal(f.channels[0].rxTone.tenthsHz, 1_230);
+  assert.equal(f.channels[0].txTone.tenthsHz, 1_230);
+  // and the writer puts it back the same way
+  const cols = Object.fromEntries(
+    toChirpCsv(file([f.channels[0]])).trim().split("\r\n")[1].split(",").map((v, i) => [HEAD[i], v]));
+  assert.equal(cols.Tone, "TSQL");
+  assert.equal(cols.cToneFreq, "123.0");
+  assert.equal(cols.rToneFreq, "123.0");
+});
+
+test("a receive tone alone writes Cross with ->Tone; one-sided DCS writes Cross; receive DCS writes RxDtcsCode", () => {
+  const head = "Location,Name,Frequency,Duplex,Offset,Tone,rToneFreq,cToneFreq,DtcsCode,DtcsPolarity,RxDtcsCode,CrossMode,Mode,TStep,Skip,Power";
+  const write = (c) => {
+    const line = toChirpCsv(file([CH(c)])).trim().split("\r\n")[1];
+    return Object.fromEntries(line.split(",").map((v, i) => [head.split(",")[i], v]));
+  };
+  const ctcss = { type: "ctcss", tenthsHz: 1_000 };
+  const dcs = { type: "dcs", code: "023", inverted: false };
+
+  const rxOnly = write({ txHz: null, rxTone: ctcss, txTone: null });
+  assert.equal(rxOnly.Tone, "Cross", "a receive tone alone is a Cross row");
+  assert.equal(rxOnly.CrossMode, "->Tone", "and its mode says the tone is received");
+
+  const oneDcs = write({ txHz: 146_340_000, rxTone: null, txTone: dcs });
+  assert.equal(oneDcs.Tone, "Cross", "a transmit-only DCS is a Cross row");
+  assert.equal(oneDcs.CrossMode, "DTCS->", "and its mode says the code is sent only");
+
+  const rxDcs = write({ txHz: 146_340_000, rxTone: dcs, txTone: null });
+  assert.equal(rxDcs.Tone, "Cross", "a receive-only DCS is a Cross row");
+  assert.equal(rxDcs.RxDtcsCode, "023", "its code is written to RxDtcsCode");
+});
