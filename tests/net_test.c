@@ -34,8 +34,11 @@ void net_out(const uint8_t *p, int n)
 {
 	if (n > maxout) maxout = n;
 	for (int i = 0; i < n; i++) { uint8_t c = p[i];
-		if (c == 0x7E) { if (cn) { uint16_t f = 0xFFFF; for (int j = 0; j < cn; j++) f = fcs16(f, cur[j]); if (f != 0xF0B8) printf("BAD FCS out\n"); else if (nf < 64) { memcpy(fr[nf], cur, cn - 2); fl[nf++] = cn - 2; } } cn = 0; continue; }
-		if (c == 0x7D) { esc = 1; continue; } if (esc) { c ^= 0x20; esc = 0; } cur[cn++] = c; }
+		if (c == 0x7E) { if (cn) { uint16_t f = 0xFFFF; for (int j = 0; j < cn; j++) f = fcs16(f, cur[j]);
+			if (cn < 2 || cn > (int)sizeof cur) { printf("BAD frame len %d out\n", cn); }
+			else if (f != 0xF0B8) printf("BAD FCS out\n");
+			else if (nf < 64) { memcpy(fr[nf], cur, cn - 2); fl[nf++] = cn - 2; } } cn = 0; continue; }
+		if (c == 0x7D) { esc = 1; continue; } if (esc) { c ^= 0x20; esc = 0; } if (cn < (int)sizeof cur) cur[cn++] = c; else { printf("frame too long\n"); cn = 0; esc = 0; } }
 }
 static void send_raw(const uint8_t *b, int n)
 {
@@ -90,6 +93,12 @@ int main(void)
 	rv.hz = 146520000; strcpy(rv.name, "SIMPLEX"); rv.level = 7; rv.src = 3187654; rv.battery_mv = 7900; rv.battery = 80; rf.dbm = -91;
 	// a Configure-Request whose 1090 option bytes fill the 1100 byte input frame: the ack echoes
 	// them, and escaping every byte below 0x20 needs 2180 bytes of the 1300 byte output buffer
+	// 2026-12: a one-byte frame whose FCS is good would make cn - 2 == -1 (a huge memcpy); the deframer now rejects
+	// such a frame, and this proves the length is checked rather than the copy running
+	{ uint8_t ob[1] = { 0 }; for (int c = 0; c < 256; c++) { ob[0] = (uint8_t)c; if ((~fcs16(0xFFFF, ob[0]) & 0xFFFF) == 0xF0B8) break; }
+	  nf = 0; net_byte(0x7E); net_byte(ob[0]); net_byte(0x7E);
+	  printf("one-byte good-FCS frame: %d frames captured\n", nf);
+	  if (nf != 0) { printf("FAIL: a one-byte frame was captured (cn - 2 underflow)\n"); return 1; } }
 	nf = 0; maxout = 0;
 	uint8_t big[1094]; int bn = 0; big[bn++] = 1; big[bn++] = 7; big[bn++] = 4; big[bn++] = 0x46;	// Configure-Request, len 1094
 	while (bn < (int)sizeof big) { big[bn++] = 1; big[bn++] = 2; }	// 545 accepted two-byte options
