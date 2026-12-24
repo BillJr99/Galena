@@ -28,6 +28,9 @@ export class Session {
   }
 
   async backup() {
+    // Lock the write before the read, so a backup that fails cannot leave the
+    // previous backup's unlock standing.
+    this.readyToWrite = false;
     const result = await this.adapter.backup(this.link, this.progress);
     this.saved = { description: result.description, parts: result.parts };
     return this.saved;

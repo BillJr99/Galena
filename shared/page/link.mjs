@@ -81,34 +81,67 @@ export class SerialLink {
     if (this.closed || !this.reader) throw new UnplugError();
     const out = new Uint8Array(len);
     let got = 0;
+    // Bytes a read handed back beyond what this call asked for. A serial read can
+    // return more than the caller wants, and those bytes belong to the next read.
+    const tail = this.tail || new Uint8Array(0);
+    let at = 0;
     const deadline = Date.now() + timeoutMs;
     while (got < len) {
-      const left = deadline - Date.now();
-      if (left <= 0) throw new TimeoutError();
-      let chunk;
-      try {
-        chunk = await this.readChunk(left);
-      } catch (err) {
-        if (err instanceof TimeoutError || err instanceof UnplugError) throw err;
-        throw new UnplugError();
+      let value;
+      if (at < tail.length) {
+        value = tail.subarray(at);
+      } else {
+        const left = deadline - Date.now();
+        if (left <= 0) throw new TimeoutError();
+        let chunk;
+        try {
+          chunk = await this.readChunk(left);
+        } catch (err) {
+          if (err instanceof TimeoutError || err instanceof UnplugError) throw err;
+          throw new UnplugError();
+        }
+        if (chunk.done) throw new UnplugError();
+        value = chunk.value || new Uint8Array(0);
       }
-      if (chunk.done) throw new UnplugError();
-      const value = chunk.value || new Uint8Array(0);
       const take = Math.min(value.length, len - got);
       out.set(value.subarray(0, take), got);
       got += take;
+      at += take;
+      if (got === len && take < value.length) {
+        // The caller is satisfied; the rest waits for the next read.
+        this.tail = value.subarray(take);
+        return out;
+      }
+      if (at >= tail.length && value.length === 0) {
+        // A read that answers nothing at all is a cable that stopped talking.
+        throw new UnplugError();
+      }
     }
+    this.tail = new Uint8Array(0);
     return out;
   }
 
   readChunk(ms) {
     let timer = null;
+    let cancel = null;
     const timeout = new Promise((resolve, reject) => {
       timer = setTimeout(() => reject(new TimeoutError()), ms);
     });
-    return Promise.race([this.reader.read(), timeout]).finally(() => {
-      if (timer) clearTimeout(timer);
-    });
+    const reading = this.reader.read();
+    // A read that loses the race is still running. Cancel it, and wait for the
+    // cancel before the next read, so the port is not handed a second request.
+    reading.catch(() => {});
+    return Promise.race([reading, timeout])
+      .catch((err) => {
+        if (err instanceof TimeoutError) {
+          cancel = Promise.resolve(this.reader.cancel()).catch(() => {});
+        }
+        throw err;
+      })
+      .finally(() => {
+        clearTimeout(timer);
+        if (cancel) return cancel;
+      });
   }
 
   async write(data) {

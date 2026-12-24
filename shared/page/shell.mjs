@@ -229,6 +229,9 @@ export function boot(adapter) {
 
   el.connect.addEventListener("click", () => start(false));
   el.practice.addEventListener("click", () => start(true));
+  // The button takes the same path as Connect, so a backup always identifies the
+  // radio and checks the result, never a read on its own.
+  el.backup.addEventListener("click", () => start(false));
   el.save.addEventListener("click", saveBackup);
   el.write.addEventListener("click", writeToRadio);
   refreshButtons();
