@@ -4245,9 +4245,10 @@ static void entry_done(void)
 	uint32_t v = 0; int n = 0;
 	for (; entry[n]; n++) v = v * 10 + (uint32_t)(entry[n] - '0');
 	for (int i = n; i < 7; i++) v *= 10;		// 146 -> 146.0000, 14652 -> 146.5200
-	uint32_t hz = entry_big ? v * 1000 : v * 100;	// (1296 -> 1296.000)
+	uint64_t hz64 = (uint64_t)v * (entry_big ? 1000 : 100);	// (1296 -> 1296.000); 64-bit so a 7-digit entry cannot wrap
 	entry[0] = 0; entry_big = 0;
-	if (hz >= 16000000 && hz <= rf_rx_max()) {
+	if (hz64 >= 16000000 && hz64 <= rf_rx_max()) {
+		uint32_t hz = (uint32_t)hz64;
 		int was = vfo_clean(), o = 0;
 		radio_vfo(hz);
 		if (settings[SET_AUTOOFS].v) {		// ARS, the automatic repeater shift: the usual split for where it is (the band plan of its region)
