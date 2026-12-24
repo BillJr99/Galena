@@ -232,7 +232,7 @@ static char *e5(char *p, int32_t v)		// 4912345 -> "49.12345"
 // the lists for the computer's page (tools/wavex_net.py), four at a time from ?i= (a reply has to fit
 // the connection's buffer): /pages.json the pager's pages (newest first), /aprs.json the stations heard, /sstv.json
 static const char *query(const char *path, const char *key);
-static int list_from(const char *path) { int f; const char *v = query(path, "i"); return v ? (int)parse_u(v, &f) : 0; }
+static int list_from(const char *path) { int f; const char *v = query(path, "i"); if (!v) return 0; int i = (int)parse_u(v, &f); return i < 0 ? 0 : i; }	// ?i=4294967295 would wrap to -1 and index pages[-1]
 static void pages_json(char *p, int i0)	// up to four; fewer when the texts are long (FLEX: 200 characters), the buffer is 512
 {
 	char *p0 = p;
