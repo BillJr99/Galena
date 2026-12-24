@@ -37,7 +37,8 @@ class BackupStorageTest {
 
     private fun base(): ByteArray = ByteArray(BackupController.BACKUP_END) { (it % 253).toByte() }
 
-    private fun channels(): ByteArray = ByteArray(CHANNEL_LEN) { (it % 251).toByte() }
+    /** The channel area with its WXC1 magic, so the viewer recognizes it as channels. */
+    private fun channels(): ByteArray = ByteArray(CHANNEL_LEN) { if (it < 4) "WXC1"[it].code.toByte() else ((it - 4) % 251).toByte() }
 
     @Test fun persistThenLoadRoundTripsWithTheChannelArea() {
         val dir = tmp.newFolder()

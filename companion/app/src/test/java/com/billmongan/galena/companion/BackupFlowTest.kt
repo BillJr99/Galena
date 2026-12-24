@@ -37,7 +37,7 @@ class BackupFlowTest {
             }
         }
         private fun lastIs(b: ByteArray) = last.contentEquals(b)
-        private fun lastIs(s: String) = last == s.toByteArray()
+        private fun lastIs(s: String) = last.contentEquals(s.toByteArray())
         private fun lastStarts(b: Byte) = last.firstOrNull() == b
         override fun drop() {}
     }
