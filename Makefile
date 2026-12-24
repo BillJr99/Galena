@@ -145,6 +145,8 @@ test: sim ax25short p25trunk
 	./build/ssdv_px_test
 	gcc -O1 -g -fsanitize=address -Isrc -o build/net_test tests/net_test.c src/net.c
 	./build/net_test
+	gcc -O1 -g -fsanitize=address -Isrc -o build/gfx_px_test tests/gfx_px_test.c src/gfx.c
+	./build/gfx_px_test
 	gcc -O2 -Wall -Wextra -Isrc -o build/sstvtx_test tests/sstvtx_test.c src/sstvtx.c src/sstv.c -lm
 	./build/sstvtx_test
 	gcc -O2 -Wall -Wextra -Isrc -o build/region_test tests/region_test.c src/region.c
