@@ -71,6 +71,7 @@ int main(void)
 	}
 	// src/wxtext.c:243: a reply must not reset the queue while a message is still queued for transmission
 	inject(7, 9);
+	wxtext_refused();			// the first message is no longer in flight, so a new one can be queued
 	ck("send accepted", wxtext_send("SECOND") == 1);
 	ck("queued for transmission", wxtext_poll(200, 0) == 1);
 	uint32_t held = q_head - q_tail;
