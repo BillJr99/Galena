@@ -19,3 +19,4 @@ __pycache__/
 
 # Build output (make, make sim, make test): never committed
 build/
+tools/galena/fixtures/*.json

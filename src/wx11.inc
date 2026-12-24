@@ -383,11 +383,19 @@ static void wxalert_draw(void)
 	gfx_text_c(&f_small, SAFE_W / 2, 204, "1050 Hz alert tone heard", C_WHITE, C_ORANGE);
 	gfx_text_c(&f_tiny, SAFE_W / 2, 270, "Listening now. Any key: back", C_DIM, C_BG);
 }
+static void wxalert_enter(void)		// an alert begins, or a new one arrives while one plays: the screen and its chime
+{
+	backlight(1);
+	screen = S_APP;
+	app_id = A_WXALERT;
+	wxalert_draw();
+	wxa_chime = 3000;
+}
 static void wxalert_tick(uint32_t ms)
 {
 	static int was;
 	int on = radio_wx_alert();
-	if (on && !was) { backlight(1); screen = S_APP; app_id = A_WXALERT; wxalert_draw(); wxa_chime = 3000; }
+	if (on && !was) wxalert_enter();
 	was = on;
 	if (on && (wxa_chime += ms) >= 3000) { wxa_chime = 0; beep_tone(1050, 300); beep_tone(0, 100); beep_tone(1050, 300); beep_done(); }
 }

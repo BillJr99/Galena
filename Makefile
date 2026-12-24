@@ -185,6 +185,12 @@ endif
 	./build/txpace_test
 	gcc -O2 -Wall -Wextra -Isrc -o build/cat_test tests/cat_test.c
 	./build/cat_test
+	gcc -O2 -Wall -Wextra -Isrc -o build/wxtext_tx_test tests/wxtext_tx_test.c
+	./build/wxtext_tx_test
+	gcc -O2 -Wall -Wextra -Isrc -o build/wxtext_log_test tests/wxtext_log_test.c
+	./build/wxtext_log_test
+	gcc -O2 -w -Isrc -o build/ysftx_pcm_test tests/ysftx_pcm_test.c src/ysf_gps.c src/p25fec.c src/conceal.c -lm
+	./build/ysftx_pcm_test
 	gcc -O1 -w $(VOICEFLAGS) -Isrc -o build/nxdn_loop tests/nxdn_loop.c src/nxdn.c src/nxdntx.c src/nxdnfec.c src/fsk4.c $(V_FEC) src/conceal.c src/mini.c -lm
 	./build/nxdn_loop
 ifneq ($(VOICE_DIR),)
@@ -216,6 +222,9 @@ endif
 	sh tests/keylock_test.sh
 	sh tests/call_test.sh
 	sh tests/hunt_test.sh
+	sh tests/detect_ctx_test.sh
+	sh tests/trunkrow_test.sh
+	sh tests/wxalert_test.sh
 	sh tests/pager_test.sh
 	sh tests/entry_test.sh
 	sh tests/irq_test.sh
