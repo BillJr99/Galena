@@ -55,7 +55,7 @@ volatile uint32_t *host_reg(uint32_t a)
 	return &spare;
 }
 #define R(o) (settle(), c7[(o) / 4])
-static int wfind(int from, uint16_t off, uint32_t v) { settle(); for (int i = from; i < wn; i++) if (wlog[i].off == off && wlog[i].v == v) return i; return -1; }
+static int wfind(int from, uint16_t off, uint32_t v) { settle(); if (from < 0) from = 0; for (int i = from; i < wn; i++) if (wlog[i].off == off && wlog[i].v == v) return i; return -1; }
 
 // ---- time and interrupts. board_ticks() moves the clock 50 us a call, so loops that wait on it end; while the
 // model's slot clock runs it gives the timeslot interrupt every 30 ms, the RF TX interrupt 2.6 ms before a slot the
