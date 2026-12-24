@@ -179,7 +179,7 @@ endif
 	./build/m17_loop
 	gcc -O1 -w -Isrc -o build/chans_test tests/chans_test.c src/chans.c src/mini.c
 	./build/chans_test
-	gcc -O1 -w $(VOICEFLAGS) -Isrc -o build/dmr_host tests/dmr_host.c tests/dmr_host_c7.c src/rf/dmr_lc.c src/rf/dmrFec.c
+	gcc -O1 -w -fsanitize=address $(VOICEFLAGS) -Isrc -o build/dmr_host tests/dmr_host.c tests/dmr_host_c7.c src/rf/dmr_lc.c src/rf/dmrFec.c
 	./build/dmr_host
 	gcc -O1 -w $(VOICEFLAGS) -Isrc -o build/conceal_test tests/conceal_test.c tests/conceal_stubs.c src/conceal.c src/p25.c src/p25fec.c $(V_FEC) src/mini.c
 	./build/conceal_test

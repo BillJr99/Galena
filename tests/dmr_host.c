@@ -669,6 +669,10 @@ int main(void)
 	// the buffers the driver reaches by address: TX / RX RAM and the voice RAM (0x16000000), the mic's samples (0x18000000)
 	if (mmap((void *)0x16000000u, 0x2000, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0) != (void *)0x16000000u ||
 	    mmap((void *)0x18000000u, 0x2000, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0) != (void *)0x18000000u) { printf("no memory at the modem's addresses\n"); return 2; }
+	// a missing write makes the chain at the restart's order pass -1 into the next search, so the search must not
+	// start before the log: this run is built with -fsanitize=address, which reports the read of wlog[-1]
+	wn = 0;
+	CHECK(wfind(-1, 0x100, 0x80) == -1, "wfind from -1 finds nothing in an empty log");
 	static const uint32_t starts[] = { 1000, 0xFFFFFFFFu - 300u * TICK_MS, 0xFFFFFFFFu - 2500u * TICK_MS, 0x7FFFFFFFu - 400u * TICK_MS };	// (the 51 s count wraps inside the test)
 	test_start();
 	for (unsigned i = 0; i < sizeof starts / sizeof starts[0]; i++) {
