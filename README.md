@@ -153,6 +153,16 @@ with key 6. Trunking is receive only. P25 Phase 2 is not planned.
 
 ### APRS and satellites
 
+Press **0** in the APRS station list to open the map. At 1 km, the map
+shows Philadelphia-area highways behind the stations when the whole view
+fits inside the coverage area. **Up** and **Down** change the range.
+**P1** and **P2** select a station. Press **0** again to return to the list.
+Group radar and wider views keep the station display without roads.
+
+The offline map covers motorways, trunk roads and their ramps. It omits
+local streets. Road data © [OpenStreetMap contributors, ODbL 1.0](https://www.openstreetmap.org/copyright).
+See the [source and manual refresh instructions](THIRD-PARTY-LICENSES.md#philadelphia-aprs-highways).
+
 | ![The APRS app](docs/screenshots/app-a-aprs.png) | ![Satellites](docs/screenshots/app-a-sat.png) | ![GPS](docs/screenshots/app-a-gps.png) |
 |---|---|---|
 | The APRS app: decode, distances, beacons. | The SAT app: passes with Doppler tuning. | The GPS app: fix, position, time. |
