@@ -207,6 +207,7 @@ endif
 	sh tests/call_test.sh
 	sh tests/hunt_test.sh
 	sh tests/detect_ctx_test.sh
+	sh tests/trunkrow_test.sh
 	sh tests/pager_test.sh
 	sh tests/entry_test.sh
 	sh tests/irq_test.sh

@@ -358,6 +358,7 @@ int main(int argc, char **argv)
 			}
 			if (!strcmp(t, "offs")) { int ui_demo_offs(void); printf("%d|", ui_demo_offs()); continue; }	// tests: the Offset row, as its index
 			if (!strcmp(t, "detstate")) { int ui_demo_det(void); printf("%d|", ui_demo_det()); continue; }	// tests: mode detection's index (-1 idle)
+			if (!strcmp(t, "trunk")) { int ui_demo_trunk(void); printf("%d|", ui_demo_trunk()); continue; }	// tests: Trunking row, stored row, filter set
 			if (!strcmp(t, "who")) { printf("%s|", rv.name); continue; }	// tests: the channel the radio is on
 			if (!strcmp(t, "lock")) { int ui_key_locked(void); printf("%d|", ui_key_locked()); continue; }	// tests: the keys locked
 			if (!strcmp(t, "tg")) { printf("%u/%u|", (unsigned)rv.tg, (unsigned)rv.ts); continue; }	// EA7JRS: tests: the talk group and slot in use

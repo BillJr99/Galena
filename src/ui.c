@@ -494,10 +494,14 @@ static void settings_apply(int i)	// a row's value to the radio, and kept for th
 	case SET_TRUNK:
 		if (restoring) { settings[i].v = 0; break; }	// never on by itself at power-on: the channel decides
 		{
-			uint32_t tg = rv.mode == 2 ? radio_p25_tg() : (rv.mode == 3 || rv.mode == 4) ? (saved.nxdn_tg ? saved.nxdn_tg : 1) : rv.tg;
-			radio_trunk_filter(v == 2 ? (uint16_t)tg : 0);
-			if (!radio_trunk(v > 0)) { settings[i].v = 0; toast("Trunking: tune a DMR, NXDN or P25 control channel"); }
-			else toast(v ? "Trunking: following calls from this control channel" : "Trunking off");
+			if (!radio_trunk(v > 0)) {		// not a control channel: the row goes off, and no stale TG filter stays
+				settings[i].v = 0; v = 0; radio_trunk_filter(0);
+				toast("Trunking: tune a DMR, NXDN or P25 control channel");
+			} else {
+				uint32_t tg = rv.mode == 2 ? radio_p25_tg() : (rv.mode == 3 || rv.mode == 4) ? (saved.nxdn_tg ? saved.nxdn_tg : 1) : rv.tg;
+				radio_trunk_filter(v == 2 ? (uint16_t)tg : 0);
+				toast(v ? "Trunking: following calls from this control channel" : "Trunking off");
+			}
 		}
 		break;
 	case SET_PORT: port_set_mode(v); if (!restoring) toast(v == PORT_HOTSPOT ? "Hotspot: start MMDVMHost / Pi-Star on the cable" : v == PORT_KISS ? "KISS TNC: APRS heard goes to the PC" : v == PORT_CAT ? "CAT on: hamlib model 2014" : v == PORT_NMEA ? "GPS sentences out of the cable" : "PC link: the WaveX PC page can connect"); break;
@@ -1267,6 +1271,7 @@ void ui_demo_theme(int v) { settings[SET_THEME].v = (uint8_t)v; *slot(SET_THEME)
 void ui_demo_tz(int v) { settings[SET_TZ].v = (uint8_t)v; *slot(SET_TZ) = (uint8_t)v; }	// the web demo: New York time
 static void about_draw(void);
 int ui_demo_offs(void) { return settings[SET_OFFS].v; }	// tests: the Offset row (the automatic offset)
+int ui_demo_trunk(void) { return settings[SET_TRUNK].v | (*slot(SET_TRUNK) << 8) | ((radio_trunk_filter_tg() ? 1 : 0) << 16); }	// tests: Trunking row, stored row, filter set
 void ui_demo_open(int i)
 {
 	if (i == 999) { screen = S_ABOUT; about_draw(); return; }	// tests: the About screen (EA7JRS)
