@@ -136,6 +136,13 @@ int main(void)
 	for (int r = 0; r < 10 && !gfin; r++) { collect(80); tcp(80, 0x10, 0, 0); net_poll(1100); }
 	tcp(80, 0x11, 0, 0); collect(80);
 	got[gn] = 0; printf("--- page: %d bytes, fin %d, ends with '%s'\n", gn, gfin, got + gn - 16);
+	// one tcp_output call sends at most one data segment: a page request must not stall the main loop for the whole
+	// response (net_out waits for a quiet serial line and blocks sending every byte)
+	mport++; mseq = 5500; gn = 0; gfin = 0; tcp(80, 2, 0, 0); collect(80); tcp(80, 0x10, 0, 0);
+	rq = "GET / HTTP/1.1\r\n\r\n"; tcp(80, 0x18, rq, strlen(rq));
+	printf("page request: %d frames in one tcp_output call\n", nf);
+	if (nf > 1) { printf("FAIL: one tcp_output call sent %d data segments\n", nf); return 1; }
+	collect(80);
 	// the lists: six pages (two replies), one station with a position west of Greenwich, one without
 	npages = 6; for (int i = 0; i < 6; i++) { pages[i].ric = 1000 + i; pages[i].func = 3; pages[i].hour = 12; pages[i].minute = 5 * i; pages[i].baud = i ? 12 : 5; strcpy(pages[i].text, "A \"quoted\" page \\ and forty-one characters!"); pages[i].text[40] = 0; }
 	nstations = 2; strcpy(stations[0].call, "N0CALL-9"); stations[0].lat_e5 = -5; stations[0].lon_e5 = -7398400; stations[0].count = 4; strcpy(stations[0].text, "hello");
