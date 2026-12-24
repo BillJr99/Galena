@@ -3,6 +3,11 @@
 # Galena CI gate runner (checks | quick | full).
 set -euo pipefail
 
+# The browser image for the channel page test, when a local runner has one. There is deliberately no default:
+# GitHub Actions runs the page test on every push, so a local gate does not need a browser and must not depend on
+# an image name. Set CHANNELS_CI_IMAGE to run it here too.
+CHANNELS_CI_IMAGE="${CHANNELS_CI_IMAGE:-}"
+
 MODE="${1:-quick}"
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT"
@@ -15,6 +20,10 @@ python3 tools/ci/check_licenses.py --root .
 
 echo "[gate] untested warning check"
 python3 tools/ci/check_warning.py --root .
+
+echo "[gate] listen session check (runs the page in node)"
+command -v node >/dev/null 2>&1 || { apt-get update -qq >/dev/null 2>&1; apt-get install -y -qq nodejs >/dev/null 2>&1 || true; }   # a host with no node: the check reports SKIP
+python3 tools/ci/check_page_listen.py --root .
 
 echo "[gate] leak check on CI files"
 python3 tools/ci/check_leaks.py --tracked \
@@ -30,6 +39,29 @@ fi
 
 echo "[gate] CI python unit tests"
 python3 -m unittest discover -s tools/ci/tests
+python3 -m unittest discover -s tools/tests
+
+echo "[gate] shared formats (MIT, Node tests)"
+bash tools/ci/shared-tests.sh
+
+echo "[gate] web app and tool unit tests"
+node --test tools/galena/channels.test.mjs
+
+# The page's own test needs a browser. GitHub Actions runs it on every push; an image named here must exist.
+run_page_test() {
+  if [ -z "$CHANNELS_CI_IMAGE" ]; then
+    echo "[gate] channel page: runs in Actions (set CHANNELS_CI_IMAGE to run it here)"
+    return
+  fi
+  if docker image inspect "$CHANNELS_CI_IMAGE" >/dev/null 2>&1; then
+    echo "[gate] channel page in a browser ($CHANNELS_CI_IMAGE)"
+    docker run --rm -v "$PWD":/app -w /app "$CHANNELS_CI_IMAGE"     node --test tools/galena/channels.page.test.mjs
+    return
+  fi
+  echo "[gate] channel page NOT RUN: $CHANNELS_CI_IMAGE is not present" >&2
+  exit 1
+}
+run_page_test
 
 if [ "$MODE" = "quick" ]; then
   echo "[gate] quick OK"

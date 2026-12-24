@@ -183,12 +183,14 @@ function status(){get('/api/status').then(function(s){
 // ---- listening: raw 16-bit PCM at 8 kHz from /api/audio, played with ~0.25 s of margin
 var ac=null,gain=null,rd=null,nt=0,odd=null,heard=0;
 function setVol(){var v=+$('vol').value;$('volv').textContent=v+'%';if(gain)gain.gain.value=v/100}
+var listen_session = 0;   // each start numbers its session, so a late /api/audio response cannot feed the new one
 function listen(){
-  if(ac){try{rd&&rd.cancel()}catch(e){}ac.close();ac=null;rd=null;$('lis').innerHTML='&#128264; Listen';$('lis').className='btn blue';return}
+  if(ac){listen_session++;try{rd&&rd.cancel()}catch(e){}ac.close();ac=null;rd=null;$('lis').innerHTML='&#128264; Listen';$('lis').className='btn blue';return}
   ac=new(window.AudioContext||window.webkitAudioContext)();gain=ac.createGain();setVol();gain.connect(ac.destination);nt=0;odd=null;
   $('lis').innerHTML='&#9632; Stop';$('lis').className='btn red';
-  fetch('/api/audio',{cache:'no-store'}).then(function(r){rd=r.body.getReader();pull()}).catch(function(){if(ac)listen()})}
-function pull(){if(!rd)return;rd.read().then(function(x){if(x.done||!ac)return;play(x.value);pull()}).catch(function(){})}
+  var s = ++listen_session;
+  fetch('/api/audio',{cache:'no-store'}).then(function(r){if(s!==listen_session)return;rd=r.body.getReader();pull()}).catch(function(){if(s===listen_session&&ac)listen()})}
+function pull(){if(!rd)return;var s=listen_session;rd.read().then(function(x){if(x.done||!ac||s!==listen_session)return;play(x.value);pull()}).catch(function(){})}
 function play(u){
   if(odd!==null){var m=new Uint8Array(u.length+1);m[0]=odd;m.set(u,1);u=m;odd=null}
   if(u.length&1){odd=u[u.length-1];u=u.subarray(0,u.length-1)}

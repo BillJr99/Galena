@@ -302,7 +302,10 @@ int main(void)
 	for (unsigned i = 0; i < sizeof tones / sizeof tones[0]; i++) {
 		int n0 = nlog; rf_tune_tone(146550000, 1, tones[i], 0);
 		long want = (long)((double)tones[i] / 10.0 * 20.64888 + 0.5);
-		int got = wlog[wrote(n0, 0x51, 0x9042) - 2].v;
+		// wrote() returns -1 when the tune logged no 51=9042: indexing on that reads before wlog
+		int i51t = wrote(n0, 0x51, 0x9042);
+		if (i51t < 2) { if (!bad) snprintf(first, sizeof first, "%u: no 51=9042 written", tones[i]); bad++; continue; }
+		int got = wlog[i51t - 2].v;
 		if (labs(got - want) > 1) { if (!bad) snprintf(first, sizeof first, "%u: want %ld got %d", tones[i], want, got); bad++; }
 	}
 	check("all 50 tones: the word in 07 is Hz x 20.64888 (the tones from 210.7 Hz up overflowed before)", bad == 0, first);

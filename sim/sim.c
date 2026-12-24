@@ -65,11 +65,14 @@ static int key_of(const char *s)
 	return 0;
 }
 
+int sim_no_roads;
+
 int main(int argc, char **argv)
 {
 	disp_init();
 	settings_load();
 #ifndef WASM
+	sim_no_roads = getenv("SIM_NO_ROADS") && atoi(getenv("SIM_NO_ROADS"));
 	fl_on = getenv("SIM_FLICKER") ? atoi(getenv("SIM_FLICKER")) : 0;
 	if (getenv("SIM_POKE")) {	// tests: saved bytes before the first screen, "v0=0,x254=1,x230=3,f=1"
 		char pk[512]; strncpy(pk, getenv("SIM_POKE"), sizeof pk - 1); pk[sizeof pk - 1] = 0;
@@ -120,6 +123,15 @@ int main(int argc, char **argv)
 	if (argc > 1) {
 		char *buf = strdup(argv[1]);	// (a script of any length: 1023 characters were all that ran before)
 		for (char *t = strtok(buf, " "); t; t = strtok(0, " ")) {
+			if (!strncmp(t, "fix:", 4)) {
+				int lat, lon;
+				if (sscanf(t + 4, "%d,%d", &lat, &lon) != 2 ||
+				    lat < -9000000 || lat > 9000000 || lon < -18000000 || lon > 18000000) return 2;
+				gps.fix = 1;
+				gps.lat_e5 = lat;
+				gps.lon_e5 = lon;
+				continue;
+			}
 			if (!strcmp(t, "gps") || !strcmp(t, "gps2d")) {	// a fix in New York, ten satellites
 				// APRS+: four constellations, GSA with the satellites of the fix (gps2d: a poor 2D fix)
 				int d2 = !strcmp(t, "gps2d");

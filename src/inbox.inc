@@ -85,7 +85,7 @@ static void inbox_draw(int full)
 	if (!ninbox) {
 		app_title("Inbox");
 		gfx_fill(0, 50, SAFE_W, 230, C_BG);
-		empty_card(IC_MAIL, C_BLUE, "No messages yet", "APRS, pager, DMR, WaveX, D-STAR, M17");
+		empty_card_at(LIST_Y, IC_MAIL, C_BLUE, "No messages yet", "APRS, pager, DMR, WaveX,", "D-STAR and M17");
 		return;
 	}
 	inb_list();

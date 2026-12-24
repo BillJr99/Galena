@@ -61,6 +61,9 @@ jobs:
       - name: Untested warning is in the README, flashers, docs and pages
         run: python3 tools/ci/check_warning.py --root .
 
+      - name: The Listen control drops an audio response from a stopped session
+        run: python3 tools/ci/check_page_listen.py --root .
+
       - name: Guard against GMRS and encryption regressions
         run: |
           set -euo pipefail
@@ -122,3 +125,33 @@ jobs:
           limit=$(python3 -c 'import tomllib; print(tomllib.load(open("tools/ci/limits.toml","rb"))["firmware"]["flash_bytes"])')
           printf 'flash_bytes=%s limit=%s headroom=%s\n' "$bytes" "$limit" "$((limit-bytes))"
           [ "$bytes" -le "$limit" ]
+
+  js-tests:
+    # The shared channel format and the web page's own wiring. Run on GitHub, not only in a local gate: the
+    # browser step needs the Playwright image, which a plain runner does not have.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Shared formats and the tool unit tests
+        run: |
+          bash tools/ci/shared-tests.sh
+          node --test tools/galena/channels.test.mjs
+
+      - name: Channel page in a browser
+        # No skip here: a wiring regression must fail CI, so an install that does not produce a driver fails
+        # this step rather than letting the test be quietly dropped.
+        run: |
+          npm install playwright@1.58.1
+          npx playwright install --with-deps chromium
+          test -f "$PWD/node_modules/playwright/index.js"
+          CHANNELS_DRIVER="$PWD/node_modules/playwright/index.js" \
+            node --test tools/galena/channels.page.test.mjs
