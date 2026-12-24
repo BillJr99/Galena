@@ -28,3 +28,36 @@ upstream notices.
 
 Full Galena sources, including the linked-in pieces above, ship with every
 Galena release, as the GPL requires for the combined firmware.
+
+## Philadelphia APRS highways
+
+Road data © [OpenStreetMap contributors, ODbL 1.0](https://www.openstreetmap.org/copyright).
+The [vector tables](src/aprs_roads.inc) are available under the
+[Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
+The tables contain clipped and simplified road geometry. The generator and
+renderer are GPL-3.0-or-later. The map shows the credit below the controls.
+
+### Manual refresh for each firmware release
+
+Save the JSON response from [Overpass](https://overpass-api.de/api/interpreter)
+as `highways.json` outside the checkout. Use this query for Philadelphia
+and nearby counties.
+
+```overpass
+[out:json][timeout:180];
+way["highway"~"^(motorway|trunk|motorway_link|trunk_link)$"](39.68,-75.52,40.23,-74.81);
+out geom;
+```
+
+Run `python3 tools/gen_aprs_roads.py /path/to/highways.json` with Python 3.12
+and Shapely 2.2.0. The script excludes areas, clips ways to the query box,
+joins connected segments, simplifies them at 10 m and rounds to metres.
+Each path stores the first vertex index and vertex count. Each vertex
+stores signed east and north offsets from 39.955 N, 75.165 W.
+
+Check the source timestamp and SHA-256 of the original JSON in the generated
+header. Compare the hash with `sha256sum` on the saved file. Review the diff,
+run `make test` and `make all`, and include the refreshed tables with the
+release source. The firmware build uses the checked-in tables offline.
+It compares the raw image with a build that omits the map and fails if
+the increase exceeds 73,728 bytes. See the [bench checks](docs/BENCH-TESTS.md#aprs-highway-map).
