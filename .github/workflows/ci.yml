@@ -82,6 +82,7 @@ jobs:
       - name: Workflow and release script tests
         run: |
           python3 -I -m unittest discover -s tools/galena/tests -p 'test_*.py'
+          bash tools/galena/tests/test_offline_build.sh
           bash tools/galena/tests/test_release_unsigned_failclosed.sh
 
       - name: Build simulator and run PC tests
@@ -151,6 +152,15 @@ jobs:
           node --test shared/backup/manifest.test.mjs
           node --test tools/galena/flasher-backup.page.test.mjs
           node --test tools/galena/backup-manifest.page.test.mjs
+
+      - name: Offline web app folder and its no-network check
+        run: |
+          mkdir -p build
+          printf 'WXBI' > build/wavex-dm32.bin
+          head -c 4096 /dev/zero >> build/wavex-dm32.bin
+          GALENA_VERSION=ci-test bash tools/galena/offline-build.sh
+          test -f dist/galena-ci-test/web/index.html
+          (cd dist/galena-ci-test/web && sha256sum -c SHA256SUMS)
 
       - name: Channel page in a browser
         # No skip here: a wiring regression must fail CI, so an install that does not produce a driver fails

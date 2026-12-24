@@ -179,9 +179,8 @@
       <div class="row" style="margin-top:8px"><button id="idWrite" class="alt" disabled>Write ID database</button><button id="idClear" class="alt">Remove ID database</button></div>
       <div class="bar"><div id="idFill"></div></div>
 
-      <h2 style="margin-top:18px">iGate (KISS TNC mode)</h2>
-      <p class="small">With Cable port = KISS TNC the radio sends every APRS packet it hears on the APRS frequency (Settings &gt; Zones &amp; region) to the PC. Any iGate program that takes a serial KISS TNC works (APRSIS32, YAAC, Xastir) - that is the dependable way. Or use this page: it lists the packets and can pass them to APRS-IS with your callsign and passcode (HTTP, sent blind: the browser can't read APRS-IS's answer).</p>
-      <div class="grid"><label>Passcode <input id="ig_pass" type="number"></label><label>Upload to APRS-IS <select id="ig_up"><option value="0">No, just list</option><option value="1">Yes</option></select></label></div>
+      <h2 style="margin-top:18px">APRS packets heard (KISS TNC mode)</h2>
+      <p class="small">With Cable port = KISS TNC the radio sends every APRS packet it hears on the APRS frequency (Settings &gt; Zones &amp; region) to the PC. This page lists them. To gate them to APRS-IS, run an iGate program that takes a serial KISS TNC (APRSIS32, YAAC, Xastir): those own the connection and the passcode, and this page stays offline.</p>
       <div class="row" style="margin-top:8px"><button id="igStart" class="alt">Start listening</button></div>
       <pre id="igLog"></pre>
 
@@ -1118,7 +1117,7 @@ $("idWrite").onclick = () => guard(async () => {
   pcSt(n.toLocaleString() + " IDs written. The radio shows callsigns and names now.", "ok");
 });
 $("idClear").onclick = () => guard(async () => { if (!pc) throw new Error("connect first"); const r = await pcCmd("K", [], 4000); pcSt(r[0] ? "ID database removed." : "Couldn't erase it.", r[0] ? "ok" : "bad"); });
-// iGate: KISS frames from the radio, decoded to TNC2 text; optionally posted to APRS-IS (HTTP port 8080)
+// The packets heard: KISS frames from the radio, decoded to TNC2 text and listed. Nothing is sent anywhere.
 function ax25Text(f) {
   const call = o => { let s = ""; for (let i = 0; i < 6; i++) { const c = f[o + i] >> 1; if (c !== 32) s += String.fromCharCode(c); } const ss = (f[o + 6] >> 1) & 15; return s + (ss ? "-" + ss : ""); };
   if (f.length < 16) return null;
@@ -1132,7 +1131,7 @@ function ax25Text(f) {
 $("igStart").onclick = () => guard(async () => {
   if (!pc) throw new Error("connect first (Cable port = KISS TNC)");
   const lg = $("igLog"); lg.textContent = "listening...\n"; let esc = false, fr = null;
-  pcSt("iGate listening. Reload the page to stop.", "ok");
+  pcSt("Listening for packets. Reload the page to stop.", "ok");
   for (;;) {
     await sleep(50);
     while (pc.q.length) {
@@ -1144,14 +1143,8 @@ $("igStart").onclick = () => guard(async () => {
   }
   function gate(f) {
     const p = ax25Text(f); if (!p) return;
-    const me = $("f_call").value.toUpperCase(), pass = $("ig_pass").value;
-    let line = new Date().toLocaleTimeString() + "  " + p.text;
-    if ($("ig_up").value === "1" && p.gate && me && pass) {
-      const i = p.text.indexOf(":"), pkt = p.text.slice(0, i) + ",qAR," + me + p.text.slice(i);
-      fetch("http://rotate.aprs2.net:8080/", { method: "POST", mode: "no-cors", headers: { "Content-Type": "text/plain" }, body: `user ${me} pass ${pass} vers WaveX-DM32 ${WAVEX.version}\n${pkt}\n` }).catch(() => {});
-      line += "  -> APRS-IS";
-    }
-    lg.textContent += line + "\n"; lg.scrollTop = 1e9;
+    // Listed, never uploaded: an iGate program on this computer owns the APRS-IS connection and the passcode.
+    lg.textContent += new Date().toLocaleTimeString() + "  " + p.text + "\n"; lg.scrollTop = 1e9;
   }
 });
 if (!("serial" in navigator)) { $("unsupported").style.display = "block"; }

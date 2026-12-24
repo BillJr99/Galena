@@ -92,6 +92,10 @@ if [ -f build/wavex-dm32-installer.html ]; then
   cp build/wavex-dm32-installer.html "$out/galena-$version-installer.html"
 fi
 
+# The offline web app folder (its own start page and SHA256SUMS). It runs after the installer is built, so a
+# release that has one lists it; without one the folder holds the three plain pages.
+GALENA_VERSION="$version" bash tools/galena/offline-build.sh
+
 if [ ! -d flasher ]; then
   echo "release-build: flasher/ is absent; skipping Android flasher APK build."
 else

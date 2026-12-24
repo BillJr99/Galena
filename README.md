@@ -238,6 +238,16 @@ has not been tried on a real cable.
 own firmware installs again with the same steps, even after a failed
 install. If a flash fails halfway, start again at step 2.
 
+### The offline web folder
+
+Every PC tool also ships as one folder with no network connection at all:
+`dist/galena-<version>/web/` in a release, built by `tools/galena/offline-build.sh`.
+It holds a start page (`index.html`), the channel editor, the backup page, the
+installer (when the release built it) and the repeater list, plus a
+`SHA256SUMS` for the whole folder. Open `index.html` in Google Chrome or
+Microsoft Edge. A check (`tools/ci/check_offline_pages.py`) fails the build if
+any packaged page would load something from the internet.
+
 The flasher app's own screens (connect, back up, flash, restore, errors) are not
 in this gallery: they are Android views, and drawing them needs an emulator or a
 phone, which the simulator cannot do. The steps above say what each one shows.
