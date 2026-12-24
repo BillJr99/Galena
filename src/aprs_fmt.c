@@ -673,7 +673,7 @@ int aprs_qsy(const char *name, const char *comment, aprs_qsy_t *q)
 		uint32_t c = 0;
 		int n = qsy_freq(p, &c);
 		const char *m = p + n;
-		if (n == 6 && *m == ' ') m++;
+		if (*m == ' ') m++;			// "146.52 MHz" and "439.125 MHz": the space is optional at any width
 		if (n && (m[0] | 32) == 'm' && (m[1] | 32) == 'h' && (m[2] | 32) == 'z') { if (!q->hz) q->hz = c; p = m + 3; }
 		else if (!q->hz) return 0;
 	}

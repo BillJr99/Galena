@@ -55,6 +55,7 @@ color_t gfx_out_px(color_t c)
 		{ RGB(0x2D, 0x6D, 0x9A), RGB(0x2D, 0x6D, 0x9A), RGB(0x2B, 0x82, 0x82), RGB(0xD9, 0x12, 0x33) },	// night blue
 	};
 	if (out_ok && c == out_in) return out_out;
+	if (!gfx_out_mode) return c;			// no remap: the same guard the gfx_out wrapper makes, for a direct call
 	color_t o = c;
 	int m = gfx_out_mode - 1, hit = 0;
 	for (int i = 0; i < 9; i++) if (c == from[i]) { o = to[m][kind[i]]; hit = 1; break; }
@@ -351,6 +352,7 @@ int gfx_text_r(const font_t *f, int rx, int y, const char *s, color_t fg, color_
 void gfx_icon(int x, int y, const uint8_t *mask, int size, color_t fg, color_t bg)
 {
 	color_t lut[16], px[64];
+	if (size > 64) size = 64;			// the row buffer holds 64 pixels, so a bigger icon is drawn at that width
 	for (int a = 0; a < 16; a++) lut[a] = gfx_blend(fg, bg, (unsigned)a);
 	int stride = (size + 1) / 2;
 	for (int row = 0; row < size; row++) {
