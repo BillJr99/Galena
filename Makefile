@@ -197,6 +197,7 @@ endif
 	sh tests/novoice_test.sh
 	sh tests/keylock_test.sh
 	sh tests/call_test.sh
+	sh tests/hunt_test.sh
 	sh tests/irq_test.sh
 	sh tests/vox_test.sh
 	sh tests/autooffs_test.sh
