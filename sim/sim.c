@@ -175,6 +175,10 @@ int main(int argc, char **argv)
 				for (int ms = 0; ms < 500; ms += 10) { radio_tick(10); ui_tick(10); }
 				ui_redraw(); continue;
 			}
+			if (!strncmp(t, "samequiet:", 10)) {	// tests: so many seconds of silence on the SAME decoder (its clock runs, nothing is heard)
+				static int16_t z[8000]; memset(z, 0, sizeof z); for (int s = atoi(t + 10); s > 0; s--) same_samples(z, 8000);
+				ui_redraw(); continue;
+			}
 			if (!strncmp(t, "ysfch:", 6)) {	// tests: a YSF channel "name,Hz,talk group (DG-ID)" in a zone of your own, selected
 				char nm[16] = ""; unsigned hz = 0, tg = 0; sscanf(t + 6, "%15[^,],%u,%u", nm, &hz, &tg);
 				int z = chans_zones() ? 0 : chans_new_zone("YSF");
@@ -359,6 +363,7 @@ int main(int argc, char **argv)
 			if (!strcmp(t, "offs")) { int ui_demo_offs(void); printf("%d|", ui_demo_offs()); continue; }	// tests: the Offset row, as its index
 			if (!strcmp(t, "detstate")) { int ui_demo_det(void); printf("%d|", ui_demo_det()); continue; }	// tests: mode detection's index (-1 idle)
 			if (!strcmp(t, "trunk")) { int ui_demo_trunk(void); printf("%d|", ui_demo_trunk()); continue; }	// tests: Trunking row, stored row, filter set
+			if (!strcmp(t, "wxastate")) { int ui_demo_wxa(void); int v = ui_demo_wxa(); printf("%d %d %d|", v & 255, (v >> 8) & 255, (v >> 16) & 1); continue; }	// tests: the screen, the app on it, and whether an alert plays
 			if (!strcmp(t, "who")) { printf("%s|", rv.name); continue; }	// tests: the channel the radio is on
 			if (!strcmp(t, "lock")) { int ui_key_locked(void); printf("%d|", ui_key_locked()); continue; }	// tests: the keys locked
 			if (!strcmp(t, "tg")) { printf("%u/%u|", (unsigned)rv.tg, (unsigned)rv.ts); continue; }	// EA7JRS: tests: the talk group and slot in use

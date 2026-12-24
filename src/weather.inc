@@ -20,6 +20,7 @@ static uint32_t wx_code(int k) { uint32_t v = xbits(178, 20 * k, 20); return v >
 static void wx_set_code(int k, uint32_t v) { xbits_set(178, 20 * k, 20, v > 999999 ? 0 : v); settings_dirty(); }
 static int wx_ncodes(void) { int n = 0; for (int k = 0; k < WX_CODES; k++) n += wx_code(k) != 0; return n; }
 static void wxalert_draw(void);	// (wx11.inc)
+static void wxalert_enter(void);	// (wx11.inc) an alert shows: the screen, its app and its chime
 static int sc_seg_of(int d)	// the home S-meter's segment of a level (S9 = -93 dBm, 6 dB an S point, 10 dB over S9); -1 under S1
 {
 	if (d >= -93) { int s = 8 + (d + 93) / 10; return s > 14 ? 14 : s; }
@@ -294,7 +295,7 @@ static void wx_same_tick(uint32_t ms)
 		for (int i = WX_HIST - 1; i > 0; i--) { wx_hist[i] = wx_hist[i - 1]; wx_hist_mine[i] = wx_hist_mine[i - 1]; }
 		wx_hist[0] = m; wx_hist_mine[0] = (uint8_t)yours; if (wx_hist_n < WX_HIST) wx_hist_n++;
 		if (!yours) radio_wx_quiet(120000);	// not for you: the 1050 Hz tone after it doesn't sound either
-		else if (same_event_level(m.ev) > 0) { wx_cur_age = 0; if (radio_wx_alert()) wxalert_draw(); else radio_wx_alert_start(rf.hz); }
+		else if (same_event_level(m.ev) > 0) { wx_cur_age = 0; if (radio_wx_alert()) wxalert_enter(); else radio_wx_alert_start(rf.hz); }
 		if (screen == S_APP && app_id == A_WEATHER && wx_page == WXP_ALERTS && !wx_detail) wx_alerts_draw(0);
 	}
 	if (!(screen == S_APP && app_id == A_WEATHER)) return;

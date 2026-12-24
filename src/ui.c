@@ -1272,6 +1272,7 @@ void ui_demo_tz(int v) { settings[SET_TZ].v = (uint8_t)v; *slot(SET_TZ) = (uint8
 static void about_draw(void);
 int ui_demo_offs(void) { return settings[SET_OFFS].v; }	// tests: the Offset row (the automatic offset)
 int ui_demo_trunk(void) { return settings[SET_TRUNK].v | (*slot(SET_TRUNK) << 8) | ((radio_trunk_filter_tg() ? 1 : 0) << 16); }	// tests: Trunking row, stored row, filter set
+int ui_demo_wxa(void) { return screen | (app_id << 8) | (radio_wx_alert() ? 1 << 16 : 0); }	// tests: the screen, the app on it, and whether an alert plays
 void ui_demo_open(int i)
 {
 	if (i == 999) { screen = S_ABOUT; about_draw(); return; }	// tests: the About screen (EA7JRS)
