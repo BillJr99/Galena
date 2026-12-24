@@ -18,5 +18,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Set up JDK 17 for the Android companion
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
       - name: Run Galena CI checks
         run: bash tools/ci/gate.sh "${{ inputs.mode || 'quick' }}"
