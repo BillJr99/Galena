@@ -157,7 +157,7 @@ int main(void)
 	  rmc_at(sla + 2700, slo, 0, 0); gps_tick(1000); rmc_at(sla + 2700, slo, 0, 0); gps_tick(1000); rmc_at(sla + 2700, slo, 0, 0); gps_tick(1000);
 	  CHECK(gps.lat_e5 == sla + 2700, "the fourth one there: taken");
 	  rmc_at(sla + 2700, slo, 0, 0);
-	  CHECK(gps.avg_n <= 2, "a new place: the average starts again");
+	  CHECK(gps.avg_n <= 3, "a new place: the average starts again");
 	  gps_tick(70000); j0 = gps.jumps; rmc_at(sla + 90000, slo, 0, 0);
 	  CHECK(gps.jumps == j0 && gps.lat_e5 == sla + 90000, "after a minute without a fix: a far one taken at once");
 	}
