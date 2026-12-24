@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
-    <!-- The one saved backup, in the app's private files directory. -->
-    <files-path name="backups" path="." />
+    <!-- Only the saved backup, never the whole private files directory. -->
+    <files-path name="backup" path="dm32-backup.v1" />
 </paths>

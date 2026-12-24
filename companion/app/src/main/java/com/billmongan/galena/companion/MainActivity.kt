@@ -13,7 +13,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -148,6 +147,7 @@ fun CompanionScreen() {
     var busy by remember { mutableStateOf(false) }
     var rows by remember { mutableStateOf<Rows?>(null) }
     var openedName by remember { mutableStateOf<String?>(null) }
+    var openedOwn by remember { mutableStateOf(false) }
     var shareUri by remember { mutableStateOf<Uri?>(null) }
     var confirmShare by remember { mutableStateOf(false) }
 
@@ -170,6 +170,7 @@ fun CompanionScreen() {
     }
 
     fun readOpened(uri: Uri, raw: ByteArray) {
+        openedOwn = false
         // This app's own bundle names its parts; a raw web backup is the whole chip or its first 0x140000 bytes.
         val bundle = parseBundle(raw)
         if (bundle != null) {
@@ -195,10 +196,22 @@ fun CompanionScreen() {
         thread {
             var result: Result<ByteArray> = Result.failure(Exception("could not read"))
             runCatching {
+                // A provider may not know the length: a negative one is allowed, the read is capped instead.
                 val size = ctx.contentResolver.openAssetFileDescriptor(uri, "r")?.length ?: -1L
-                require(size in 1..MAX_RAW_BACKUP) { "That file is not a DM-32 backup." }
-                val raw = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                    ?: error("Could not read the file.")
+                require(size in 1..MAX_RAW_BACKUP || size < 0) { "That file is not a DM-32 backup." }
+                val raw = ctx.contentResolver.openInputStream(uri)?.use { stream ->
+                    // Read one byte past the limit, so an oversized file is caught by what was read.
+                    val cap = (MAX_RAW_BACKUP + 1L).toInt()
+                    val buf = ByteArray(cap)
+                    var got = 0
+                    while (got < cap) {
+                        val n = stream.read(buf, got, cap - got)
+                        if (n < 0) break
+                        got += n
+                    }
+                    if (got == 0) error("Could not read the file.")
+                    if (got < cap) buf.copyOf(got) else error("That file is not a DM-32 backup.")
+                } ?: error("Could not read the file.")
                 require(raw.size.toLong() == size || size < 0) { "That file changed while it was read." }
                 require(raw.size >= BackupController.BACKUP_END) { "That file is not a DM-32 backup." }
                 result = Result.success(raw)
@@ -213,20 +226,21 @@ fun CompanionScreen() {
     }
 
     fun openLast() {
-        val saved = loadBackup(ctx.filesDir)
-        if (saved == null) {
-            status = "No saved backup yet."; openedName = null; shareUri = null; rows = null
-        } else {
-            status = "Reading backup."
-            thread {
-                val img = runCatching { BackupImage.parse(saved.bytes, saved.channels) }.getOrNull()
-                android.os.Handler(ctx.mainLooper).post {
+        status = "Reading backup."
+        thread {
+            val saved = runCatching { loadBackup(ctx.filesDir) }.getOrNull()
+            android.os.Handler(ctx.mainLooper).post {
+                if (saved == null) {
+                    status = "No saved backup yet."; openedName = null; shareUri = null; rows = null; openedOwn = false
+                } else {
+                    val img = runCatching { BackupImage.parse(saved.bytes, saved.channels) }.getOrNull()
                     if (img == null) {
-                        openedName = null; shareUri = null; rows = null; status = "That backup could not be read."
+                        openedName = null; shareUri = null; rows = null; openedOwn = false; status = "That backup could not be read."
                     } else {
                         rows = Rows(img.zones, img.hasChannels)
                         openedName = "last backup"
                         shareUri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", File(ctx.filesDir, BACKUP_FILE_NAME))
+                        openedOwn = true
                         status = if (img.hasChannels) "Opened last backup: ${img.zones.size} zones." else "Opened last backup: no channel area."
                     }
                 }
@@ -256,51 +270,56 @@ fun CompanionScreen() {
     }
 
     Scaffold { pad ->
-        Column(
+        // One list for the whole screen: on a small phone every control stays reachable by scrolling.
+        LazyColumn(
             Modifier.fillMaxSize().padding(pad).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("Galena Companion", style = MaterialTheme.typography.headlineMedium)
-            Text(UNTESTED_WARNING, color = MaterialTheme.colorScheme.error)
-            Text(status)
-            OutlinedButton(onClick = { connect() }, Modifier.fillMaxWidth()) { Text("Connect radio (USB)") }
+            item { Text("Galena Companion", style = MaterialTheme.typography.headlineMedium) }
+            item { Text(UNTESTED_WARNING, color = MaterialTheme.colorScheme.error) }
+            item { Text(status) }
+            item { OutlinedButton(onClick = { connect() }, Modifier.fillMaxWidth()) { Text("Connect radio (USB)") } }
 
-            Text("Read-only backup", style = MaterialTheme.typography.titleMedium)
-            Button(
-                onClick = { work { controller.backUp(storageCheck(freeBytesOf(ctx.filesDir), defaultSpaceBudget())) } },
-                enabled = !busy && port != null,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text("Back up DM-32 flash")
+            item { Text("Read-only backup", style = MaterialTheme.typography.titleMedium) }
+            item {
+                Button(
+                    onClick = { work { controller.backUp(storageCheck(freeBytesOf(ctx.filesDir), defaultSpaceBudget())) } },
+                    enabled = !busy && port != null,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("Back up DM-32 flash")
+                }
             }
 
             record?.let {
-                Text("Saved backup", style = MaterialTheme.typography.titleMedium)
-                Text("SHA-256: ${it.sha256}")
-                Text("Bytes: ${it.sizeBytes}")
-                Text("Saved: ${it.savedAtMs}")
+                item { Text("Saved backup", style = MaterialTheme.typography.titleMedium) }
+                item { Text("SHA-256: ${it.sha256}") }
+                item { Text("Bytes: ${it.sizeBytes}") }
+                item { Text("Saved: ${it.savedAtMs}") }
             }
 
-            Text("Open a saved backup", style = MaterialTheme.typography.titleMedium)
-            OutlinedButton(
-                onClick = { openFile.launch(arrayOf("*/*")) },
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text("Open backup file") }
-            OutlinedButton(onClick = { openLast() }, modifier = Modifier.fillMaxWidth()) { Text("Open last backup") }
+            item { Text("Open a saved backup", style = MaterialTheme.typography.titleMedium) }
+            item {
+                OutlinedButton(
+                    onClick = { openFile.launch(arrayOf("*/*")) },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Open backup file") }
+            }
+            item { OutlinedButton(onClick = { openLast() }, modifier = Modifier.fillMaxWidth()) { Text("Open last backup") } }
 
             rows?.let { r ->
-                Text(openedName ?: "Opened backup", style = MaterialTheme.typography.titleSmall)
-                LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
-                    items(r.total) { i ->
-                        val row = r.at(i)
-                        Text(row.text, style = if (row.header) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodySmall)
-                    }
+                item { Text(openedName ?: "Opened backup", style = MaterialTheme.typography.titleSmall) }
+                item {
+                    Button(
+                        onClick = { confirmShare = true },
+                        enabled = shareUri != null,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("Share backup") }
                 }
-                Button(
-                    onClick = { confirmShare = true },
-                    enabled = shareUri != null,
-                    modifier = Modifier.fillMaxWidth(),
-                ) { Text("Share backup") }
+                items(r.total) { i ->
+                    val row = r.at(i)
+                    Text(row.text, style = if (row.header) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodySmall)
+                }
             }
         }
     }
@@ -309,7 +328,12 @@ fun CompanionScreen() {
         AlertDialog(
             onDismissRequest = { confirmShare = false },
             title = { Text("Share backup") },
-            text = { Text("This file holds your radio ID and contacts.") },
+            text = {
+                Text(
+                    if (openedOwn) "This file holds your radio ID and channels."
+                    else "This file may hold your radio ID, channels and contacts.",
+                )
+            },
             confirmButton = {
                 Button(onClick = {
                     shareUri?.let { shareFile(ctx, it) }

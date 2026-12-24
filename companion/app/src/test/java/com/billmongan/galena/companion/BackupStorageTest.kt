@@ -100,6 +100,23 @@ class BackupStorageTest {
         assertTrue(ready is StorageCheck.Ready)
     }
 
+    /** A part length that runs past the file, negative or huge, must be refused before allocating. */
+    @Test fun aPartLengthPastTheFileIsRefused() {
+        val bytes = base()
+        val record = BackupRecord(sha256Hex(bytes), bytes.size.toLong(), System.currentTimeMillis(), version = 2)
+        for (len in listOf(-1, Int.MAX_VALUE)) {
+            val out = java.io.ByteArrayOutputStream()
+            java.io.DataOutputStream(out).use { d ->
+                d.writeUTF(record.toSidecar())
+                d.writeInt(1) // one part
+                d.writeInt(0) // the base address
+                d.writeInt(len) // the lie
+                d.writeUTF(sha256Hex(ByteArray(0)))
+            }
+            assertNull(parseBundle(out.toByteArray()))
+        }
+    }
+
     @Test fun aWrongChannelLengthIsRefused() {
         assertThrows(IllegalArgumentException::class.java) {
             persistBackup(tmp.newFolder(), base(), ByteArray(4))

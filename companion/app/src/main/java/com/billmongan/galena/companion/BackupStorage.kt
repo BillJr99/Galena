@@ -127,6 +127,8 @@ private fun decodeBundle(bytes: ByteArray): SavedBackup {
         repeat(parts) {
             val addr = input.readInt()
             val len = input.readInt()
+            // A negative or huge length must be refused before it becomes an allocation.
+            require(len in 0..input.available()) { "Damaged backup" }
             val sha = input.readUTF()
             val data = ByteArray(len)
             input.readFully(data)
