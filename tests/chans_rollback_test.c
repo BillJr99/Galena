@@ -27,6 +27,17 @@ static const char *name_at(int z, int i) { const chan_t *c = chans_get(z, i); re
 static int fails;
 #define CHECK(c, ...) do { if (!(c)) { fails++; printf("FAIL %d: ", __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
 static int drop_x1(const chan_t *c) { return c->rx == 600000001u; }
+// the whole member list as the zone table and the flash hold it: rx of every channel of every zone
+static uint32_t sb[4200], sa[4200];
+static void snap(uint32_t *v, int *n)
+{
+	chans_load();
+	*n = 0;
+	for (int z = 0; z < chans_zones(); z++) {
+		int len = chans_zone_len(z);
+		for (int i = 0; i < len && *n < 4200; i++) { const chan_t *c = chans_get(z, i); v[(*n)++] = c ? c->rx : 0xFFFFFFFFu; }
+	}
+}
 int main(void) {
 	memset(fl, 0x5A, sizeof fl); fail_save_n = fail_read_n = 0;
 	chans_load();
@@ -99,6 +110,27 @@ int main(void) {
 	CHECK(rx_at(6, 0) == 600000000u && rx_at(6, 1) == 600000001u && rx_at(6, 2) == 600000002u, "the list is put back");
 	chans_load();
 	CHECK(chans_zone_len(6) == 3 && rx_at(6, 1) == 600000001u, "after a reload the list is unchanged");
+
+	// 7. members_insert: the list is past the first sector and the entry goes below it, so both sectors are written,
+	// the upper one first. The lower one's save fails: the upper one is already shifted.
+	int sn, sn2;
+	snap(sb, &sn);
+	chan_t ad = mk("AD", 150099999u);
+	fail_save_a = FLASH_CH + 4096u; fail_save_n = 1;		// the insert's lower-sector write (the upper one went first)
+	CHECK(!chans_add(1, 0, &ad), "an add whose lower member write fails is refused");
+	CHECK(chans_zone_len(1) == 2049, "the zone length is unchanged: %d", chans_zone_len(1));
+	snap(sa, &sn2);
+	CHECK(sn == sn2 && !memcmp(sb, sa, (size_t)sn * sizeof *sb), "the member list is unchanged (%d and %d entries)", sn, sn2);
+	fail_save_n = 0;
+
+	// 8. members_remove: the lower sector is written first and the upper one's save fails
+	snap(sb, &sn);
+	fail_save_a = FLASH_CH + 8192u; fail_save_n = 1;		// the remove's upper-sector write (the lower one went first)
+	CHECK(!chans_remove(1, 0), "a remove whose upper member write fails is refused");
+	CHECK(chans_zone_len(1) == 2049, "the zone length is unchanged: %d", chans_zone_len(1));
+	snap(sa, &sn2);
+	CHECK(sn == sn2 && !memcmp(sb, sa, (size_t)sn * sizeof *sb), "the member list is unchanged (%d and %d entries)", sn, sn2);
+	fail_save_n = 0;
 
 	printf("%s\n", fails ? "chans_rollback_test: FAIL" : "chans_rollback_test: ok");
 	return fails != 0;
