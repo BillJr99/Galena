@@ -2789,7 +2789,7 @@ static void pager_draw(void)
 		return;
 	}
 	list_draw("Pager  (receive only)", "");	// (GitHub point 43: what it is, and how pages get to it)
-	if (!npages) empty_card(IC_PAGER, C_PURPLE, "Receives POCSAG and FLEX", "Sent from a paging network (DAPNET)");
+	if (!npages) empty_card_at(LIST_Y, IC_PAGER, C_PURPLE, "Receives POCSAG and FLEX", "Sent from a paging network", "(DAPNET)");
 	gfx_fill(0, 272, SAFE_W, 38, C_BG);	// 1.6: below the list's three tall rows (they end at 271)
 	p = put_freq(t, rv.hz, 4); p = put_s(p, pager_hz[pager_i] == 439987500 ? " DAPNET  syncs " : pager_hz[pager_i] == 169650000 ? " FLEX   syncs " : !pager_hz[pager_i] ? " yours  syncs " : " MHz   syncs "); put_u(p, pager_hz[pager_i] == 169650000 ? flex_syncs : pocsag_syncs, 1, ' ');
 	gfx_text_c(&f_tiny, SAFE_W / 2, 274, t, C_CYAN, C_BG);
@@ -3069,7 +3069,7 @@ static void dmrchk_draw(int full)
 {
 	char t[96], *p;
 	if (full) { app_title("DMR check"); gfx_round(CARD_X, 48, CARD_W, 262, 14, C_CARD, C_BG); }
-	if (dck_page) { dmrcap_draw(); if (full) gfx_text_c(&f_tiny, SAFE_W / 2, 291, "0 back to the counters   OK clear", C_DIM, C_CARD); return; }
+	if (dck_page) { dmrcap_draw(); if (full) gfx_text_c(&f_tiny, SAFE_W / 2, 291, "0 back to counters   OK clear", C_DIM, C_CARD); return; }
 	int y = 52, on = dmr_active();
 	dck_rx_t r; dck_tx_t x; dck_rx_now(&r); dck_tx_now(&x);
 	p = put_s(t, "RF "); *p++ = rf.section; *p = 0;
@@ -3111,7 +3111,10 @@ static void dmrchk_draw(int full)
 	dck_line(&y, t, dmr_diag.stalls || dmr_diag.stuck ? C_ORANGE : C_TEXT, 1);
 	p = put_s(t, "ints "); p = put_u(p, dmr_diag.sys_ints, 1, ' '); p = put_s(p, " slots "); p = put_u(p, dmr_diag.ticks, 1, ' '); p = put_s(p, " m "); put_hex(p, c7_rf_mode(), 8);
 	dck_line(&y, t, C_TEXT, 1);
-	if (full) gfx_text_c(&f_tiny, SAFE_W / 2, 291, "5 CC 1/3 gain 7 pol 9 set OK clr 0 raw", C_DIM, C_CARD);
+	if (full) {
+		gfx_text_c(&f_tiny, SAFE_W / 2, 287, "5 CC 1/3 gain 7 pol 9 set", C_DIM, C_CARD);
+		gfx_text_c(&f_tiny, SAFE_W / 2, 297, "OK clear   0 raw page", C_DIM, C_CARD);
+	}
 }
 static void dmrchk_key(int k)
 {
@@ -4663,9 +4666,10 @@ void ui_tick(uint32_t ms)
 	static uint8_t last_level = 255, last_rx = 255;
 	live_acc += ms;
 	// 1.3: the meter and its line follow the signal while a message is up too (a message is on the bottom card): a newly
-	// typed frequency showed the last one's signal until its message had gone
+	// typed frequency showed the last one's signal until its message had gone. Not home_name: a text banner covers the
+	// name card, so drawing it would put the channel and its dot over the banner's words (it is redrawn when the banner goes).
 	{ static uint8_t t_lv, t_rx, t_bl;
-	  if (toast_ms && screen == S_HOME && !entry[0] && !chn_entry[0] && (rv.level != t_lv || rv.rx != t_rx || rv.blocked != t_bl)) { home_meter(); home_info(); home_name(); }
+	  if (toast_ms && screen == S_HOME && !entry[0] && !chn_entry[0] && (rv.level != t_lv || rv.rx != t_rx || rv.blocked != t_bl)) { home_meter(); home_info(); }
 	  t_lv = rv.level; t_rx = rv.rx; t_bl = rv.blocked; }
 	if (live_acc >= 100 && !toast_ms) {
 		live_acc = 0;

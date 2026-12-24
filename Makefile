@@ -28,7 +28,7 @@ OBJCOPY = $(TC)objcopy
 SIZE    = $(TC)size
 CFLAGS  = $(EXTRA) $(VOICEFLAGS) -mcpu=ck803s -Os -g -ffunction-sections -fdata-sections -Wall -Wextra -Wno-unused-parameter \
           -ffreestanding -fno-builtin -std=gnu11
-LDFLAGS = -nostdlib -nostartfiles -Wl,--gc-sections -Wl,-Map=build/wavex-dm32.map -T src/link.ld
+LDFLAGS = -nostdlib -nostartfiles -Wl,--gc-sections -Wl,-Map=$(@:.elf=.map) -T src/link.ld
 SRC     = src/start.S src/irq.S src/mini.c src/main.c src/led.c src/boot.c src/board.c src/lcd.c src/keys.c src/gfx.c src/ui.c src/gps.c src/geo.c src/region.c src/tonefind.c src/rf.c src/bcast.c src/rds.c src/radio.c src/ssdv.c src/rs8.c src/chans.c src/track.c src/flash.c src/cal.c src/c7000.c src/settings.c src/repeaters.c src/aprs.c src/afsk.c src/ax25.c src/fx25.c src/il2p.c src/aprs_fmt.c src/pocsag.c src/flex.c src/same.c src/sstv.c src/sstvtx.c src/sats.c src/sgp4.c src/fmath.c $(V_CODEC) src/dmr.c src/voice.c src/fsk4.c src/nxdn.c src/p25.c src/p25fec.c src/p25tx.c src/phy.c src/nxdnfec.c src/nxdntx.c src/analog.c src/dpmr.c src/ysf.c src/ysf_gps.c src/ysftx.c src/conceal.c src/wxtext.c src/iddb.c src/net.c src/port.c src/pcread.c src/hotspot.c src/rf/dmrFec.c src/rf/dmr_lc.c src/rf/dmrDataFrame.c src/t3.c src/m17.c src/dstar.c src/c2/codec2_fixed_3200.c src/c2/codec2_hifi_3200_dec.c src/c2/pack.c $(V_TAB) src/mbe/mbe_dsp.c src/mbe/mbe_est.c src/mbe/mbe_q.c src/mbe/mbe_synth.c src/mbe/mbe_tab.c src/mbe/imbe_enc.c src/mbe/imbe_tab.c src/mbe/imbe_dec.c src/inbox.c
 IMBE    = $(wildcard src/imbe/*.c)
 # EA7JRS: the signal path built for speed (-O2) and the rest for size (-Os). The demodulators, the FEC and the
@@ -64,12 +64,18 @@ build/fast/voice/%.o: $(VOICE_DIR)/%.c src/*.h build/voice-dir | build
 	$(CC) $(CFLAGS) -O2 -fno-tree-loop-distribute-patterns -Wno-maybe-uninitialized -c -o $@ $<
 endif
 
-build/wavex-dm32.elf: $(filter-out $(FAST),$(SRC)) $(FASTOBJ) build/imbe.o src/*.h src/*.inc build/voice-dir | build
-	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(filter-out $(FAST),$(SRC)) $(FASTOBJ) build/imbe.o -lgcc
+# Link the same firmware without the roads to measure both the data and the drawing code.
+build/wavex-dm32.elf build/no-roads.elf: Makefile src/link.ld $(filter-out $(FAST),$(SRC)) $(FASTOBJ) build/imbe.o src/*.h src/*.inc build/voice-dir | build
+	$(CC) $(CFLAGS) $(if $(filter build/no-roads.elf,$@),-DNO_APRS_ROADS) $(LDFLAGS) -o $@ $(filter-out $(FAST),$(SRC)) $(FASTOBJ) build/imbe.o -lgcc
 	$(SIZE) $@
 
-build/wavex-dm32.bin: build/wavex-dm32.elf
-	$(OBJCOPY) -O binary $< $@
+build/wavex-dm32.bin: build/wavex-dm32.elf build/no-roads.elf
+	$(OBJCOPY) -O binary build/no-roads.elf build/no-roads.raw
+	$(OBJCOPY) -O binary $< $@.tmp
+	@bytes=$$(( $$(wc -c < $@.tmp) - $$(wc -c < build/no-roads.raw) )); \
+	 echo "APRS highways: $$bytes of 73728 bytes"; \
+	 test "$$bytes" -le 73728 || { echo "APRS highway budget exceeded" >&2; exit 1; }
+	mv $@.tmp $@
 
 # The Baofeng firmware file layout: "BFUV32-V2", 0xFF to 0xFD, "END", then the image at 0x100
 build/wavex-dm32-baofeng.bin: build/wavex-dm32.bin
@@ -79,7 +85,7 @@ build/wavex-dm32-baofeng.bin: build/wavex-dm32.bin
 # The hosted sim uses libc's string/stdio: src/mini.c is the freestanding firmware's own, and its
 # no-op printf would silence every SIM_* test report (rows_test, chmode_test) on a PC build.
 sim: | build
-	gcc $(EXTRA) $(VOICEFLAGS) -O1 -Wall -Wextra -Wno-unused-parameter -o build/sim sim/sim.c sim/sim_hw.c src/gfx.c src/ui.c src/gps.c src/geo.c src/region.c src/tonefind.c src/radio.c src/ssdv.c src/rs8.c src/chans.c src/track.c src/settings.c src/repeaters.c src/aprs.c src/afsk.c src/ax25.c src/fx25.c src/il2p.c src/aprs_fmt.c src/pocsag.c src/flex.c src/same.c src/sstv.c src/sstvtx.c src/sats.c src/sgp4.c src/fmath.c src/analog.c src/wxtext.c src/t3.c src/boot.c src/iddb.c src/pcread.c src/inbox.c
+	gcc $(EXTRA) $(VOICEFLAGS) -DGALENA_SIM -O1 -Wall -Wextra -Wno-unused-parameter -o build/sim sim/sim.c sim/sim_hw.c src/gfx.c src/ui.c src/gps.c src/geo.c src/region.c src/tonefind.c src/radio.c src/ssdv.c src/rs8.c src/chans.c src/track.c src/settings.c src/repeaters.c src/aprs.c src/afsk.c src/ax25.c src/fx25.c src/il2p.c src/aprs_fmt.c src/pocsag.c src/flex.c src/same.c src/sstv.c src/sstvtx.c src/sats.c src/sgp4.c src/fmath.c src/analog.c src/wxtext.c src/t3.c src/boot.c src/iddb.c src/pcread.c src/inbox.c
 
 APRS_TEST = src/ax25.c src/fx25.c src/il2p.c src/afsk.c src/aprs_fmt.c
 # EA7JRS: the WA8LMF TNC Test CD through the APRS receiver (tests/tnc_cd_test.c says how to make its tracks)
@@ -191,6 +197,7 @@ endif
 	sh tests/no_gmrs_test.sh
 	sh tests/rows_test.sh
 	sh tests/aprsf_test.sh
+	python3 tests/aprs_map_test.py
 	sh tests/dmrroute_test.sh
 	sh tests/beeplvl_test.sh
 	sh tests/notes_test.sh
@@ -201,6 +208,9 @@ endif
 	sh tests/dual_test.sh
 	sh tests/flex_test.sh
 	sh tests/flicker_test.sh
+	sh tests/banner_fit_test.sh
+	sh tests/graph_scale_test.sh
+	sh tests/text_fit_test.sh
 	sh tests/roam_test.sh
 	sh tests/novoice_test.sh
 	sh tests/keylock_test.sh

@@ -94,6 +94,9 @@ static const uint16_t map_km[] = { 0, 1, 2, 5, 10, 20, 50, 100, 200, 500 };
 #define MAP_CX (SAFE_W / 2)
 #define MAP_CY 166
 #define MAP_R 96
+#ifndef NO_APRS_ROADS
+#include "aprs_highways.inc"
+#endif
 static void aprs_map_draw(void)
 {
 	char t[80], *p;
@@ -114,6 +117,11 @@ static void aprs_map_draw(void)
 		km = 500;
 		for (int i = 1; i < (int)(sizeof map_km / sizeof map_km[0]); i++) if (map_km[i] >= far) { km = map_km[i]; break; }
 	}
+#ifndef NO_APRS_ROADS
+	int roads = aprs_highways(mla, mlo, km);
+#else
+	int roads = 0;
+#endif
 	for (int r = 1; r <= 2; r++) {		// the rings: full range and half; a cross through you
 		int rad = MAP_R * r / 2, px = MAP_CX + rad, py = MAP_CY;
 		for (int k = 1; k <= 32; k++) {
@@ -154,9 +162,10 @@ static void aprs_map_draw(void)
 		const station_t *st = &stations[lst_i];
 		p = put_s(t, st->call);
 		if (st->lat_e5 != 0x7FFFFFFF && gps.fix) { p = put_s(p, "  "); aprs_put_dist(p, st); }
-		gfx_text_c(&f_small, SAFE_W / 2, 270, t, C_TEXT, C_BG);
-	} else if (!shown) gfx_text_c(&f_small, SAFE_W / 2, 270, "No positions heard yet", C_DIM, C_BG);
-	gfx_text_c(&f_tiny, SAFE_W / 2, 292, aprs_range ? "P1 P2: station  Up Dn: range  0: list" : "P1 P2: station  Up Dn: range (auto)", C_DIM, C_BG);
+		gfx_text_c(roads ? &f_tiny : &f_small, MAP_CX, roads ? 264 : 270, t, C_TEXT, C_BG);
+	} else if (!shown) gfx_text_c(roads ? &f_tiny : &f_small, MAP_CX, roads ? 264 : 270, "No positions heard yet", C_DIM, C_BG);
+	if (roads) gfx_text_c(&f_tiny, MAP_CX, 294, "(c) OpenStreetMap contributors", C_DIM, C_BG);
+	gfx_text_c(&f_tiny, MAP_CX, roads ? 279 : 292, aprs_range ? "P1 P2: station  Up Dn: range  0: list" : "P1 P2: station  Up Dn: range (auto)", C_DIM, C_BG);
 }
 
 // ---- a station's card ----
