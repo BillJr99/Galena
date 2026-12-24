@@ -3304,6 +3304,7 @@ static void open_app(int id)
 	if (screen == S_APP && app_id == A_SSDV && id != A_SSDV) ssdv_leave();
 	if (screen == S_APP && app_id == A_SSTV && id != A_SSTV) { radio_decoders(0); radio_force_fm(0); sstv_restore(); }	// (EA7JRS)
 	if (screen == S_APP && app_id == A_HUNT && id != A_HUNT) { rf_atten(0); scope_stop(); }	// 1.5: the sweep is Hunt's own (app_leave does this, open_app did not)
+	if (screen == S_APP && app_id == A_PAGER && id != A_PAGER) { radio_decoders(0); pager_restore(); }	// 1.2: the pager frequency and the flat audio are the Pager's own (app_leave does this, open_app did not)
 	screen = S_APP;
 	app_id = id;
 	if (id == A_CHANNELS) channels_open(radio_zone());
