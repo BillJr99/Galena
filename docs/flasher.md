@@ -29,6 +29,14 @@ Restore checks that file again and uses the verified bytes. A backup is only res
 
 In Step 4, run the local diagnostics. Use the simulated free byte field to check low storage. Mark P01 through P05 by hand. Use a spare radio for interruption and stock recovery. Share the report explicitly. Unrun checks stay unrun.
 
+## The browser installer's backup check
+
+`tools/dm32-backup.html` writes a small manifest (`.sha256`) beside each backup: the file name, its size, its SHA-256
+and the date. `tools/flasher-template.html` picks that pair before installing and checks the backup's size and digest
+against it (`shared/backup/manifest.mjs`). A pair that does not match stops the install. With no manifest at all the
+page warns plainly under the buttons and asks one separate question before the install runs; it never blocks it.
+The manifest rules, both pages' wiring and the installer gate run as Node tests in CI.
+
 ## Building and testing
 
 Run unit tests and build the debug APK inside a JDK 17 container:

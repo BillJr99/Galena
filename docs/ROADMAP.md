@@ -14,7 +14,7 @@ all cited file evidence resolves.
 | G2-2 | open | no TX-policy host test yet (tests/tx_policy_test.c absent) |
 | G2-3 | open | no backup or deploy scripts yet (tools/galena-backup.py absent) |
 | G3-1 | open | wasm/build.sh, tools/wavex_page.html and tools/dm32-backup.html exist; no CHIRP import or channel editor in an offline app yet |
-| G3-2 | open | no backup-before-flash wiring yet |
+| G3-2 | in progress | file:shared/backup/manifest.mjs manifest written by tools/dm32-backup.html and checked by the installer before its first write; a missing one warns and asks once more |
 | G3-3 | open | no cable monitor view yet |
 | G4-1 | open | file:src/cal.c baseline only; no startup self-calibration |
 | G4-2 | open | file:src/analog.c baseline only; no SSB receive expansion |

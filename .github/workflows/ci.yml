@@ -146,6 +146,12 @@ jobs:
           bash tools/ci/shared-tests.sh
           node --test tools/galena/channels.test.mjs
 
+      - name: Backup manifest rules and both pages' wiring
+        run: |
+          node --test shared/backup/manifest.test.mjs
+          node --test tools/galena/flasher-backup.page.test.mjs
+          node --test tools/galena/backup-manifest.page.test.mjs
+
       - name: Channel page in a browser
         # No skip here: a wiring regression must fail CI, so an install that does not produce a driver fails
         # this step rather than letting the test be quietly dropped.

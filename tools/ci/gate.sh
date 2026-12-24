@@ -50,6 +50,11 @@ bash tools/ci/shared-tests.sh
 echo "[gate] web app and tool unit tests"
 node --test tools/galena/channels.test.mjs
 
+echo "[gate] backup manifest rules and both pages' wiring"
+node --test shared/backup/manifest.test.mjs
+node --test tools/galena/flasher-backup.page.test.mjs
+node --test tools/galena/backup-manifest.page.test.mjs
+
 # The page's own test needs a browser. GitHub Actions runs it on every push; an image named here must exist.
 run_page_test() {
   if [ -z "$CHANNELS_CI_IMAGE" ]; then
