@@ -82,7 +82,7 @@ class BackupImageTest {
         zone(img, 0, "Broken", first = 4095, count = 8)
         val parsed = BackupImage.parse(base(), img)
         val broken = parsed.zones.first { it.name == "Broken" }
-        assertTrue(broken.channels.size <= 2, "got ${broken.channels.size}")
+        assertTrue("got ${broken.channels.size}", broken.channels.size <= 2)
     }
 
     /** The largest area the format allows: 4000 records, every one named. */
