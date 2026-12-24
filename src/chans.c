@@ -142,13 +142,14 @@ static int header_write(void)		// the header from the zone list in memory
 	return flash_save(HDR, sec, 4096);
 }
 static int members_used(void) { int m = 0; for (int z = 0; z < nz; z++) if (zl[z].first + zl[z].n > m) m = zl[z].first + zl[z].n; return m; }
-static int member_get(int k) { uint8_t m[2]; return flash_read(MEMB + 2u * (uint32_t)k, m, 2) ? rd16(m) : 0xFFFF; }
+static int member_get(int k) { uint8_t m[2]; return flash_read(MEMB + 2u * (uint32_t)k, m, 2) ? rd16(m) : -1; }
 // insert value v at list position p (everything from p moves up one); the upper sector first, so its new contents
 // are made from old entries that are still unchanged
 static int members_insert(int p, uint16_t v)
 {
 	int used = members_used();
 	if (used >= CH_MEMBERS || p > used) return 0;
+	if (p <= 2048 && used >= 2048 && member_get(2047) < 0) return 0;	// the cross-sector read, before any write
 	for (int s = 1; s >= 0; s--) {
 		int k0 = s * 2048;
 		if (k0 > used) continue;
@@ -167,6 +168,7 @@ static int members_insert(int p, uint16_t v)
 static int members_remove(int p)
 {
 	int used = members_used();
+	if (p <= 2047 && used > 2048 && member_get(2048) < 0) return 0;	// the cross-sector read, before any write
 	for (int s = 0; s < 2; s++) {
 		int k0 = s * 2048;
 		if (k0 + 2047 < p || k0 >= used) continue;
@@ -290,7 +292,7 @@ int chans_set(int z, int i, const chan_t *c)
 static int referenced(int rec)
 {
 	int used = members_used();
-	for (int k = 0; k < used; k++) if (member_get(k) == rec) return 1;
+	for (int k = 0; k < used; k++) { int r = member_get(k); if (r < 0 || r == rec) return 1; }	// a failed read: assume referenced
 	return 0;
 }
 int chans_remove(int z, int i)
@@ -326,7 +328,7 @@ static void free_unreferenced(void)
 {
 	memset(refmap, 0, sizeof refmap);
 	int left = members_used();
-	for (int k = 0; k < left; k++) { int r = member_get(k); if (r >= 0 && r < CH_RECS) refmap[r >> 3] |= (uint8_t)(1 << (r & 7)); }
+	for (int k = 0; k < left; k++) { int r = member_get(k); if (r < 0) return; if (r < CH_RECS) refmap[r >> 3] |= (uint8_t)(1 << (r & 7)); }	// a failed read: leave every record alone
 	const uint32_t end = RECS + CH_REC * (uint32_t)CH_RECS;
 	for (uint32_t sa = RECS; sa < end; sa += 4096u) {
 		int r0 = (int)((sa - RECS) / CH_REC), r1 = (int)((sa + 4095u - RECS) / CH_REC), dirty = 0;	// the records that touch this sector
@@ -346,6 +348,7 @@ int chans_delete_zone(int z)
 	if (z < 0 || z >= nz) return 0;
 	int p0 = zl[z].first, n = zl[z].n, used = members_used();
 	if (n) {
+		for (int k = p0; k < used; k++) if (k + n < used && member_get(k + n) < 0) return 0;	// a read that would fail: leave the list alone
 		for (int s = 0; s < 2; s++) {
 			int k0 = s * 2048;
 			if (k0 + 2047 < p0 || k0 >= used) continue;
@@ -378,11 +381,13 @@ int chans_remove_where(int z, int (*drop)(const chan_t *c))
 	memset(refmap, 0, sizeof refmap);		// first: which of the zone's places go
 	for (int i = 0; i < n; i++) {
 		uint8_t r[CH_REC]; chan_t c; int rec = member_get(p0 + i);
-		if (rec < 0 || rec >= CH_RECS || !flash_read(RECS + CH_REC * (uint32_t)rec, r, CH_REC)) continue;
+		if (rec < 0) return -1;		// a read that would fail: leave the list alone
+		if (rec >= CH_RECS || !flash_read(RECS + CH_REC * (uint32_t)rec, r, CH_REC)) continue;
 		decode(r, &c);
 		if (drop(&c)) { refmap[i >> 3] |= (uint8_t)(1 << (i & 7)); d++; }
 	}
 	if (!d) return 0;
+	for (int k = p0; k < used; k++) if (member_get(k) < 0) return -1;	// the sector loop reads them
 	int src = p0;					// the next old place an entry comes from
 	for (int s = 0; s < 2; s++) {
 		int k0 = s * 2048;

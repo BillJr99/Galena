@@ -16,15 +16,15 @@ int flash_read(uint32_t a, void *b, uint32_t n) {
 }
 int flash_save(uint32_t a, const void *b, uint32_t n) { if (a < FLASH_CH || n > FLASH_CH_END - a || (a & 4095)) { printf("bad save %x\n", a); exit(1); } memcpy(fl + a - FLASH_CH, b, n); return 1; }
 static int add(int z, uint32_t rx) { chan_t c; memset(&c, 0, sizeof c); strcpy(c.name, "F"); c.rx = rx; c.tx = rx; c.cc = 1; c.ts = 1; return chans_add(z, -1, &c); }
-// zone B (0) holds member 0, zone A (1) holds member 1; zone B's place is then made to point at zone A's record
+// zone B (0) and zone A (1) share one record: B's place is 0, A's place is 1 (A added first, so B's insert pushed A up)
 static int setup(void)
 {
 	memset(fl, 0x5A, sizeof fl); fail_n = 0; touched = 0; chans_load();
 	if (chans_zones()) return -1;
 	if (chans_new_zone("B") != 0 || chans_new_zone("A") != 1) return -1;
-	if (!add(0, 100000000)) return -1;		// member 0: zone B's place
-	if (!add(1, 100000000)) return -1;		// member 1: zone A's place
-	int rec = chans_rec_of(1, 0); if (rec < 0) return -1;
+	if (!add(1, 100000000)) return -1;		// zone A's place: 0
+	if (!add(0, 100000000)) return -1;		// zone B's place: 0, zone A shifts to 1
+	int rec = chans_rec_of(1, 0); if (rec < 0) return -1;		// zone A's record
 	fl[4096 + 2 * 0] = (unsigned char)rec; fl[4096 + 2 * 0 + 1] = (unsigned char)(rec >> 8);		// zone B's place: the same record
 	chans_load();
 	return rec;
