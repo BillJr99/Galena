@@ -19,7 +19,7 @@ The radio itself shows no such warning once Galena is installed.
 ## Screenshots
 
 The full simulator gallery is [docs/SCREENSHOTS.md](docs/SCREENSHOTS.md): every app,
-every digital mode in receive and transmit, every theme and the warning screens.
+every digital mode in receive, and in transmit where this build has a codec, every theme and the warning screens.
 These are the main ones.
 
 | ![Home](docs/screenshots/home.png) | ![Apps](docs/screenshots/apps.png) | ![Digital voice](docs/screenshots/app-a-dv.png) |

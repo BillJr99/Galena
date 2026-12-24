@@ -50,7 +50,6 @@ APPS = {
     'a-dtmf': ('DTMF keypad', 'TOOLS then DTMF'),
     'a-wiresx': ('WIRES-X', 'TOOLS then WIRES-X'),
     'a-net': ('Network settings', 'TOOLS then Network'),
-    'a-chedit': ('Channel editor', 'TOOLS then Channel edit'),
     'a-find': ('Find a station', 'TOOLS then Find'),
     'a-vor': ('VOR navigation', 'TOOLS then VOR'),
     'a-fcount': ('Frequency counter', 'TOOLS then Frequency counter'),
@@ -77,6 +76,8 @@ MODES = {
     'fm': 'FM', 'dmr': 'DMR', 'p25': 'P25', 'nxdn': 'NXDN 4800', 'nxdn96': 'NXDN 9600',
     'dpmr': 'dPMR', 'ysf': 'YSF', 'm17': 'M17', 'dstar': 'D-STAR', 'ssb': 'SSB',
 }
+#: which modes send in this build. The others refuse on the picture, and the caption says so.
+TX_OK = {'fm', 'p25', 'm17'}
 MAIN = {
     'home': ('Home, channel mode', 'the home screen'),
     'home_vfo': ('Home, VFO mode', 'SK1 from home'),
@@ -122,7 +123,7 @@ def main():
              '| What | Covered | Notes |', '|---|---|---|',
              '| Apps in `src/ui.c` | %d of %d | one picture each, named `app-<id>.png` |' % (len(APPS), len(APPS)),
              '| Digital modes, receive | %d of %d | FM, DMR, P25, NXDN, NXDN96, dPMR, YSF, M17, D-STAR, SSB |' % (len(MODES), len(MODES)),
-             '| Digital modes, transmit | %d of %d | dPMR and SSB are receive only |' % (len(MODES) - 2, len(MODES) - 2),
+             '| Digital modes, transmit | %d of %d try | FM, P25 and M17 send; the other five refuse without an AMBE voice; dPMR and SSB are receive only |' % (len(TX_OK), len(MODES) - 2),
              '| Themes | %d of %d | Auto and APRS+ auto follow the daytime, so they match Light and APRS+ light |' % (len(THEMES), len(THEMES)),
              '| States | 7 | scan pill, dual watch, GPS fix, APRS traffic, satellite, emergency banner, warning banner |',
              '', 'The flasher app screens are not here: they are Android views and the',
@@ -141,7 +142,8 @@ def main():
         c = MODES[mode]
         lines.append('| %s | %s receive |' % (img('mode-%s-rx.png' % mode, c + ' receive'), c))
         if mode not in ('dpmr', 'ssb'):
-            lines.append('| %s | %s transmit |' % (img('mode-%s-tx.png' % mode, c + ' transmit'), c))
+            note = 'transmits' if mode in TX_OK else 'transmit refused in this build'
+            lines.append('| %s | %s %s |' % (img('mode-%s-tx.png' % mode, '%s %s' % (c, note)), c, note))
     lines += ['', '## Themes', '', '| Picture | Theme |', '|---|---|']
     for key in THEMES:
         lines.append('| %s | %s |' % (img('theme-%s.png' % key, THEMES[key]), THEMES[key]))

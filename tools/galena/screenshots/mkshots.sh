@@ -49,7 +49,9 @@ for id in $(echo "$ENUM_BLOCK" | sed 's/^enum { //' | tr ',' '\n' | sed 's/^[^A-
     ix=$(enum_index "$id")
     [ -n "$ix" ] || { echo "no enum index for $id" >&2; continue; }
     name=$(echo "$id" | tr 'A-Z_' 'a-z-')
-    shot "app-$name" "$BASE_POKE" "open:$((200 + ix)) t:1200"
+    poke="$BASE_POKE"; extra=""
+    case "$id" in A_CHEDIT) extra="sel:0,0";; esac	# the editor needs a channel picked first
+    shot "app-$name" "$poke" "$extra open:$((200 + ix)) t:1200"
 done
 
 # ---- the tools --------------------------------------------------------------
@@ -67,12 +69,14 @@ done
 # ---- digital modes: receive and transmit views ------------------------------
 # Modes: 0 FM, 1 DMR, 2 P25, 3 NXDN, 4 NXDN96, 5 dPMR, 6 YSF, 7 M17, 8 D-STAR, 9 SSB.
 # The transmit views key up on a signal so the mode shows its TX state; dPMR and SSB are receive only.
-dig_modes=(fm dmr p25 nxdn nxdn96 dpmr ysf m17 dstar ssb)
+# The firmware numbers the VFO modes in src/radio.c (vfo_dmr): 0 FM, 1 DMR, 2 NXDN,
+# 3 P25, 4 NXDN96, 5 dPMR, 6 YSF, 7 M17, 8 D-STAR, 9 SSB. Keep this order with that file.
+dig_modes=(fm dmr nxdn p25 nxdn96 dpmr ysf m17 dstar ssb)
 for i in $(seq 0 9); do
     poke="v1=4,m0=146520000"
     shot "mode-${dig_modes[$i]}-rx" "$poke" "quiet vfo:438800000 vfomode:$i t:1500 rx:9"
     if [ "$i" != 5 ] && [ "$i" != 9 ]; then
-        shot "mode-${dig_modes[$i]}-tx" "$poke" "quiet vfo:438800000 vfomode:$i t:500 st:0,438800000,-60 t:300 PTT t:600"
+        shot "mode-${dig_modes[$i]}-tx" "$poke" "quiet vfo:438800000 vfomode:$i mycall myid:1234567 t:500 st:0,438800000,-60 t:300 PTT t:600"
     fi
 done
 
@@ -80,9 +84,10 @@ done
 shot scan-pill "$BASE_POKE" "quiet sel:0,0 t:300 # t:1500"
 shot dual-on "$BASE_POKE" "open:213 ok t:600 open:-1 t:1500"
 shot gps-fix "$BASE_POKE" "gps t:50 open:19 t:1200"      # A_GPS
-shot aprs-stations "$BASE_POKE" "mycall aprsdemo t:800 open:$((200 + $(enum_index A_APRS))) t:1200"
-shot satellite "$BASE_POKE" "open:$((200 + $(enum_index A_SAT))) gps t:800"
-shot emergency-banner "$BASE_POKE" "aprsemerg t:800"
+SIM_APRS="N0CALL-1>APMI06,WIDE2-1:!4000.00NS07300.00W#PHG5130 Digipeater NT1|N0CALL-9>APDR16,WIDE1-1:=4010.00N/07350.00W>000/000/A=000100 Tracker T1|N0CALL-7>T2SP0W,WIDE1-1:\`c0ol!O[/>Monitoring 145.500=|EOC>APRS:!4000.00N/07300.00W_000/000g000t000r000p000P000h00b00000 Net control" \
+    shot aprs-stations "$BASE_POKE" "aprsenv t:800 open:$((200 + $(enum_index A_APRS))) t:1200"
+shot satellite "$BASE_POKE" "gps utc:261223190000 open:$((200 + $(enum_index A_SAT))) t:800 down ok t:800"
+SIM_APRS="EOC>APZWVX:=4010.00N/07350.00W>EMERGENCY drill" shot emergency-banner "$BASE_POKE" "aprsenv t:800"
 shot warning-banner "$BASE_POKE" "banner t:800"
 
 # ---- drop duplicates --------------------------------------------------------

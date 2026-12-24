@@ -9,9 +9,9 @@ callsigns and round coordinates.
 
 | What | Covered | Notes |
 |---|---|---|
-| Apps in `src/ui.c` | 50 of 50 | one picture each, named `app-<id>.png` |
+| Apps in `src/ui.c` | 49 of 49 | one picture each, named `app-<id>.png` |
 | Digital modes, receive | 10 of 10 | FM, DMR, P25, NXDN, NXDN96, dPMR, YSF, M17, D-STAR, SSB |
-| Digital modes, transmit | 8 of 8 | dPMR and SSB are receive only |
+| Digital modes, transmit | 3 of 8 try | FM, P25 and M17 send; the other five refuse without an AMBE voice; dPMR and SSB are receive only |
 | Themes | 18 of 18 | Auto and APRS+ auto follow the daytime, so they match Light and APRS+ light |
 | States | 7 | scan pill, dual watch, GPS fix, APRS traffic, satellite, emergency banner, warning banner |
 
@@ -36,7 +36,6 @@ simulator cannot draw them (see README).
 | ![Call screen](docs/screenshots/app-a-call.png) | Call screen | the CALL dock tile |
 | ![CB radio](docs/screenshots/app-a-cb.png) | CB radio | OK then CB |
 | ![Channel list](docs/screenshots/app-a-channels.png) | Channel list | OK then CHANNELS |
-| ![Channel editor](docs/screenshots/app-a-chedit.png) | Channel editor | TOOLS then Channel edit |
 | ![Clock and timer](docs/screenshots/app-a-clock.png) | Clock and timer | OK then CLOCK |
 | ![Clone radio](docs/screenshots/app-a-clone.png) | Clone radio | TOOLS then Clone |
 | ![Contacts list](docs/screenshots/app-a-contacts.png) | Contacts list | OK then CONTACTS |
@@ -88,22 +87,22 @@ simulator cannot draw them (see README).
 | Picture | What you see |
 |---|---|
 | ![FM receive](docs/screenshots/mode-fm-rx.png) | FM receive |
-| ![FM transmit](docs/screenshots/mode-fm-tx.png) | FM transmit |
+| ![FM transmits](docs/screenshots/mode-fm-tx.png) | FM transmits |
 | ![DMR receive](docs/screenshots/mode-dmr-rx.png) | DMR receive |
-| ![DMR transmit](docs/screenshots/mode-dmr-tx.png) | DMR transmit |
+| ![DMR transmit refused in this build](docs/screenshots/mode-dmr-tx.png) | DMR transmit refused in this build |
 | ![P25 receive](docs/screenshots/mode-p25-rx.png) | P25 receive |
-| ![P25 transmit](docs/screenshots/mode-p25-tx.png) | P25 transmit |
+| ![P25 transmits](docs/screenshots/mode-p25-tx.png) | P25 transmits |
 | ![NXDN 4800 receive](docs/screenshots/mode-nxdn-rx.png) | NXDN 4800 receive |
-| ![NXDN 4800 transmit](docs/screenshots/mode-nxdn-tx.png) | NXDN 4800 transmit |
+| ![NXDN 4800 transmit refused in this build](docs/screenshots/mode-nxdn-tx.png) | NXDN 4800 transmit refused in this build |
 | ![NXDN 9600 receive](docs/screenshots/mode-nxdn96-rx.png) | NXDN 9600 receive |
-| ![NXDN 9600 transmit](docs/screenshots/mode-nxdn96-tx.png) | NXDN 9600 transmit |
+| ![NXDN 9600 transmit refused in this build](docs/screenshots/mode-nxdn96-tx.png) | NXDN 9600 transmit refused in this build |
 | ![dPMR receive](docs/screenshots/mode-dpmr-rx.png) | dPMR receive |
 | ![YSF receive](docs/screenshots/mode-ysf-rx.png) | YSF receive |
-| ![YSF transmit](docs/screenshots/mode-ysf-tx.png) | YSF transmit |
+| ![YSF transmit refused in this build](docs/screenshots/mode-ysf-tx.png) | YSF transmit refused in this build |
 | ![M17 receive](docs/screenshots/mode-m17-rx.png) | M17 receive |
-| ![M17 transmit](docs/screenshots/mode-m17-tx.png) | M17 transmit |
+| ![M17 transmits](docs/screenshots/mode-m17-tx.png) | M17 transmits |
 | ![D-STAR receive](docs/screenshots/mode-dstar-rx.png) | D-STAR receive |
-| ![D-STAR transmit](docs/screenshots/mode-dstar-tx.png) | D-STAR transmit |
+| ![D-STAR transmit refused in this build](docs/screenshots/mode-dstar-tx.png) | D-STAR transmit refused in this build |
 | ![SSB receive](docs/screenshots/mode-ssb-rx.png) | SSB receive |
 
 ## Themes
