@@ -26,7 +26,7 @@ class BackupFlowTest {
                 lastIs(byteArrayOf(0x02)) -> ByteArray(8) { 0xFF.toByte() }
                 lastIs(ack) -> ack
                 lastStarts(0x52) -> {
-                    val w = last.toByteArray()
+                    val w = last
                     val a = (w[1].toInt() and 0xFF) or ((w[2].toInt() and 0xFF) shl 8) or ((w[3].toInt() and 0xFF) shl 16)
                     val n = (w[4].toInt() and 0xFF) or ((w[5].toInt() and 0xFF) shl 8)
                     val src = if (a < base.size) base else area
@@ -45,7 +45,7 @@ class BackupFlowTest {
     @Test fun saveThenOpenLastBackupShowsTheChannels() {
         val base = ByteArray(BackupController.BACKUP_END)
         val area = ByteArray(CHANNEL_LEN)
-        area[0] = 'W'; area[1] = 'X'; area[2] = 'C'; area[3] = '1'
+        area[0] = 'W'.code.toByte(); area[1] = 'X'.code.toByte(); area[2] = 'C'.code.toByte(); area[3] = '1'.code.toByte()
         le16(area, 4, 1); le16(area, 6, 1)
         "Made Up".forEachIndexed { i, c -> area[16 + i] = c.code.toByte() }
         le16(area, 16 + 16, 0); le16(area, 16 + 18, 1)

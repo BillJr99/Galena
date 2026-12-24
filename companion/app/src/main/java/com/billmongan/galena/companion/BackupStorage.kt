@@ -141,13 +141,13 @@ private fun decodeBundle(bytes: ByteArray): SavedBackup {
         val bytes = checkNotNull(base) { "Incomplete backup" }
         check(record.sizeBytes == bytes.size + (channels?.size ?: 0).toLong()) { "Damaged backup" }
         check(record.sha256 == sha256Hex(bytes + (channels ?: ByteArray(0)))) { "Damaged backup" }
-        SavedBackup(bytes, channels, record)
+        return SavedBackup(bytes, channels, record)
     } else {
         check(record.sizeBytes == BackupController.BACKUP_END.toLong()) { "Incomplete backup" }
         val bytes = ByteArray(BackupController.BACKUP_END)
         input.readFully(bytes)
         check(input.read() == -1 && sha256Hex(bytes) == record.sha256) { "Damaged backup" }
-        SavedBackup(bytes, null, record)
+        return SavedBackup(bytes, null, record)
     }
 }
 

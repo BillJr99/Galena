@@ -163,24 +163,18 @@ fun CompanionScreen() {
         }
     }
 
-    /** Show a parsed backup, or the reason it could not be read. All state moves together. */
-    fun show(name: String?, saved: SavedBackup?) {
-        if (saved == null) {
-            status = "No saved backup yet."
-            return
-        }
-        val img = BackupImage.parse(saved.bytes, saved.channels)
-        rows = if (img.hasChannels) Rows(img.zones) else Rows(emptyList())
-        openedName = name
-        shareUri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", File(ctx.filesDir, BACKUP_FILE_NAME))
-        status = if (img.hasChannels) "Opened ${name ?: "backup"}: ${img.zones.size} zones." else "Opened ${name ?: "backup"}: no channel area."
+    fun fail(uri: Uri): Nothing {
+        openedName = null; shareUri = null; rows = null
+        status = "That file is not a DM-32 backup."
+        error(status)
     }
 
     fun readOpened(uri: Uri, raw: ByteArray) {
         // This app's own bundle names its parts; a raw web backup is the whole chip or its first 0x140000 bytes.
         val bundle = parseBundle(raw)
         if (bundle != null) {
-            rows = Rows(BackupImage.parse(bundle.bytes, bundle.channels).zones)
+            val img = BackupImage.parse(bundle.bytes, bundle.channels)
+            rows = Rows(img.zones, img.hasChannels)
             openedName = displayName(ctx, uri)
             shareUri = uri
             status = "Opened ${openedName ?: "backup"}."
@@ -188,24 +182,18 @@ fun CompanionScreen() {
         }
         val base = if (raw.size >= BackupController.BACKUP_END) raw.copyOfRange(0, BackupController.BACKUP_END) else return fail(uri)
         val channels = if (raw.size >= BackupImage.CH_END) raw.copyOfRange(BackupImage.CH_BASE, BackupImage.CH_END) else null
-        rows = Rows(BackupImage.parse(base, channels).zones)
+        val img = BackupImage.parse(base, channels)
+        rows = Rows(img.zones, img.hasChannels)
         openedName = displayName(ctx, uri)
         shareUri = uri
         status = "Opened ${openedName ?: "backup"}."
-    }
-
-    fun fail(uri: Uri): Nothing {
-        openedName = null; shareUri = null; rows = null
-        status = "That file is not a DM-32 backup."
-        error(status)
     }
 
     val openFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         status = "Reading backup."
         thread {
-            var result: Result<*> = Result.failure(Exception("could not read"))
-            val name = displayName(ctx, uri)
+            var result: Result<ByteArray> = Result.failure(Exception("could not read"))
             runCatching {
                 val size = ctx.contentResolver.openAssetFileDescriptor(uri, "r")?.length ?: -1L
                 require(size in 1..MAX_RAW_BACKUP) { "That file is not a DM-32 backup." }
@@ -216,8 +204,7 @@ fun CompanionScreen() {
                 result = Result.success(raw)
             }
             android.os.Handler(ctx.mainLooper).post {
-                val raw = result.getOrThrow() as ByteArray
-                runCatching { readOpened(uri, raw) }.onFailure {
+                runCatching { readOpened(uri, result.getOrThrow()) }.onFailure {
                     openedName = null; shareUri = null; rows = null
                     status = it.message ?: "That file is not a DM-32 backup."
                 }
@@ -237,7 +224,7 @@ fun CompanionScreen() {
                     if (img == null) {
                         openedName = null; shareUri = null; rows = null; status = "That backup could not be read."
                     } else {
-                        rows = Rows(img.zones)
+                        rows = Rows(img.zones, img.hasChannels)
                         openedName = "last backup"
                         shareUri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", File(ctx.filesDir, BACKUP_FILE_NAME))
                         status = if (img.hasChannels) "Opened last backup: ${img.zones.size} zones." else "Opened last backup: no channel area."
