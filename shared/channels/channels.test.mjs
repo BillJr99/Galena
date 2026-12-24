@@ -342,7 +342,7 @@ test("the default limits are exported", () => {
 
 // ---- reviewed fixes (galena-web-reviews-1223, section 2) ----
 
-const HEAD = "Location,Name,Frequency,Duplex,Offset,Tone,rToneFreq,cToneFreq,DtcsCode,DtcsPolarity,RxDtcsCode,CrossMode,Mode,TStep,Skip,Power";
+const HEAD = toChirpCsv({ format: "radio-channels", version: 1, zones: [], channels: [] }).trim().split("\r\n")[0].split(",");
 
 test("a split Duplex with a blank Offset is refused by its row, never a silent receive-only", () => {
   const csv = CSV([row({ Name: "Blank Split", Frequency: "146.520000", Duplex: "split", Offset: "" })]);
@@ -357,16 +357,16 @@ test("TSQL writes cToneFreq both ways, as CHIRP's TSQL column means", () => {
   // and the writer puts it back the same way
   const cols = Object.fromEntries(
     toChirpCsv(file([f.channels[0]])).trim().split("\r\n")[1].split(",").map((v, i) => [HEAD[i], v]));
+  assert.ok(HEAD.includes("Tone"), "the writer's header was read");
   assert.equal(cols.Tone, "TSQL");
   assert.equal(cols.cToneFreq, "123.0");
   assert.equal(cols.rToneFreq, "123.0");
 });
 
 test("a receive tone alone writes Cross with ->Tone; one-sided DCS writes Cross; receive DCS writes RxDtcsCode", () => {
-  const head = "Location,Name,Frequency,Duplex,Offset,Tone,rToneFreq,cToneFreq,DtcsCode,DtcsPolarity,RxDtcsCode,CrossMode,Mode,TStep,Skip,Power";
   const write = (c) => {
     const line = toChirpCsv(file([CH(c)])).trim().split("\r\n")[1];
-    return Object.fromEntries(line.split(",").map((v, i) => [head.split(",")[i], v]));
+    return Object.fromEntries(line.split(",").map((v, i) => [HEAD[i], v]));
   };
   const ctcss = { type: "ctcss", tenthsHz: 1_000 };
   const dcs = { type: "dcs", code: "023", inverted: false };
@@ -382,4 +382,26 @@ test("a receive tone alone writes Cross with ->Tone; one-sided DCS writes Cross;
   const rxDcs = write({ txHz: 146_340_000, rxTone: dcs, txTone: null });
   assert.equal(rxDcs.Tone, "Cross", "a receive-only DCS is a Cross row");
   assert.equal(rxDcs.RxDtcsCode, "023", "its code is written to RxDtcsCode");
+});
+
+test("every pair of (none, CTCSS, DCS) on tx and rx round-trips to itself, and a null txHz stays null", () => {
+  const ctcss = (hz) => ({ type: "ctcss", tenthsHz: hz });
+  const dcs = (code, inverted = false) => ({ type: "dcs", code, inverted });
+  const pairs = [
+    [null, null],
+    [ctcss(1_000), null], [null, ctcss(1_000)], [ctcss(1_000), ctcss(1_230)],
+    [dcs("023"), null], [null, dcs("023")], [dcs("023"), dcs("047", true)],
+    [ctcss(1_000), dcs("023")], [dcs("023"), ctcss(1_000)],
+  ];
+  for (const [txTone, rxTone] of pairs) {
+    for (const txHz of [null, 146_340_000]) {
+      const c = CH({ rxHz: 146_940_000, txHz, rxTone, txTone });
+      const back = fromChirpCsv(toChirpCsv(file([c])));
+      assert.equal(back.channels.length, 1, `${JSON.stringify(pairs)}/${txHz}: one channel comes back`);
+      const r = back.channels[0];
+      assert.deepEqual(r.rxTone, rxTone, `rxTone ${JSON.stringify(rxTone)} with tx ${JSON.stringify(txTone)}`);
+      assert.deepEqual(r.txTone, txTone, `txTone ${JSON.stringify(txTone)} with rx ${JSON.stringify(rxTone)}`);
+      assert.equal(r.txHz, txHz, "a receive-only channel stays receive-only");
+    }
+  }
 });
