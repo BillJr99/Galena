@@ -104,3 +104,30 @@ jobs:
 
       - name: Build firmware
         run: make all
+
+  js-tests:
+    # The shared channel format and the web page's own wiring. Run on GitHub, not only in a local gate: the
+    # browser step needs the Playwright image, which a plain runner does not have.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Shared formats and the tool unit tests
+        run: |
+          bash tools/ci/shared-tests.sh
+          node --test tools/galena/channels.test.mjs
+
+      - name: Channel page in a browser
+        run: |
+          npm install playwright@1.58.1
+          npx playwright install --with-deps chromium
+          CHANNELS_DRIVER="$PWD/node_modules/playwright/index.js" \
+            node --test tools/galena/channels.page.test.mjs

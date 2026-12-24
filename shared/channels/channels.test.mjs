@@ -327,8 +327,10 @@ test("the fixture file reads and checks", async () => {
   assert.equal(f.channels.length, 5);
   assert.equal(check(f, { ...GALENA, modes: null }).length, 0);
   assert.equal(f.channels[0].txHz, 146_340_000, "-: the receive minus the offset");
-  assert.equal(f.channels[1].txTone, null, "a TSQL row with CHIRP's 88.5 default and no tone of its own");
-  assert.equal(f.channels[1].rxTone, null);
+  // The fixture's TSQL row carries its own tone (77.0 in both columns): a row whose cToneFreq is CHIRP's 88.5
+  // placeholder is refused now, since reading it as "no tone" dropped a value silently.
+  assert.deepEqual(f.channels[1].txTone, { type: "ctcss", tenthsHz: 770 });
+  assert.deepEqual(f.channels[1].rxTone, { type: "ctcss", tenthsHz: 770 });
   assert.deepEqual(f.channels[2].txTone, { type: "dcs", code: "047", inverted: false });
   assert.deepEqual(f.channels[2].rxTone, { type: "dcs", code: "047", inverted: true }, "NR inverts the receive");
   assert.equal(f.channels[3].txHz, null, "Duplex off is receive only");
@@ -424,13 +426,13 @@ test("L3 the digital shape agrees between FORMAT.md and check()", () => {
 });
 
 test("L2 shared-tests.sh searches more than one directory level", () => {
-  const sh = readFileSync(new URL("../ci/shared-tests.sh", import.meta.url), "utf8");
+  const sh = readFileSync(new URL("../../tools/ci/shared-tests.sh", import.meta.url), "utf8");
   assert.match(sh, /shopt -s globstar|find /,
                "**/*.test.mjs needs globstar, or a test nested deeper is never run");
 });
 
 test("L4 the browser page test runs in CI rather than being skipped silently", () => {
-  const yml = readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8");
+  const yml = readFileSync(new URL("../../.github/workflows/ci.yml", import.meta.url), "utf8");
   assert.match(yml, /channels\.page\.test\.mjs/,
                "the page's wiring test must be part of GitHub Actions");
   assert.doesNotMatch(yml, /channel page skipped/,

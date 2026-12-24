@@ -50,7 +50,7 @@ A JSON object, UTF-8, two-space indent and a trailing newline:
 | `power` | `radio`, `low`, `mid` or `high`. |
 | `scan` | `true` or `false`: the channel is in the scan. |
 | `squelch` | A whole number. |
-| `digital` | `null`, or `{colorCode, slot, talkGroup, group}` for a digital mode. |
+| `digital` | `null`, or `{colorCode, slot, talkGroup, group}` for a digital mode. Its contents are the radio's own and are **not checked**: each radio fills it differently and `check` only requires the object shape it is given, so treat these fields as carried through untouched. |
 | `extra` | Kept exactly as read. Each radio's own fields go here and are never rewritten. |
 
 ## Limits

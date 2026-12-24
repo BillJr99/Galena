@@ -311,10 +311,13 @@ export function fromChirpCsv(text) {
       // row with no tone of its own, not a squelch on 88.5 Hz.
       const c = tenths(r.cToneFreq);
       if (c === null) bad(at, "cToneFreq", r.cToneFreq, "a tone in tenths of Hz");
-      if (!(c === 885 && tenths(r.rToneFreq) !== 885)) {
-        rxTone = { type: "ctcss", tenthsHz: c };
-        txTone = { type: "ctcss", tenthsHz: c };
+      if (c === 885 && tenths(r.rToneFreq) !== 885) {
+        // CHIRP's own 88.5 default with the transmit column carrying the row's value: no tone of its own. Said,
+        // because the module promises never to drop a value silently (reviewed finding).
+        bad(at, "TSQL", r.Tone, "a tone in cToneFreq, not the 88.5 column default");
       }
+      rxTone = { type: "ctcss", tenthsHz: c };
+      txTone = { type: "ctcss", tenthsHz: c };
     } else if (kind === "dtcs") {
       const c = code(dcs);
       if (c === null) bad(at, "DtcsCode", r.DtcsCode, "three octal digits");
