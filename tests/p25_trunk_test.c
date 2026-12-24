@@ -3,7 +3,7 @@
 // The P25 control channel (src/p25.c tsbk, p25t_hz, p25t_grant): the channel-identifier opcodes set a base,
 // a spacing and the TDMA flag, a grant is queued when its channel is known, a Phase 2 (TDMA) grant counts
 // phase2 and queues nothing, an encrypted or out-of-band grant is skipped, and the queue holds at most 8.
-// The trunking parser has no host test today; this one drives the real tsbk() with synthetic blocks.
+// This one drives the real tsbk() with synthetic blocks.
 #include <stdio.h>
 #include <string.h>
 #include <stdint.h>
@@ -64,6 +64,17 @@ int main(void)
 	// the argument layout of 0x00: options 0-7, channel 8-23, talk group 24-39, source 40-63
 		check("a grant with a known channel is queued with its talk group and source",
 	      p25t.grants == 1 && p25t.g_head == 1 && p25t.g[0].tg == 4000 && p25t.g[0].hz == 146520000u + (2 << 12 & 0xFFF) * 12500u);
+	// channel number 40 on the same identifier, so base + number * spacing is the value checked, not just the base
+	reset();
+	ident(0x33, 3, 146520000u, 12500u, 0);
+	block(0x00, (uint64_t)4005 << 24 | (uint64_t)((3u << 12) | 40) << 40, 0);
+	check("a grant on channel 40 is queued at base + 40 * spacing",
+	      p25t.grants == 1 && p25t.g[0].tg == 4005 && p25t.g[0].hz == 146520000u + 40 * 12500u);
+	// another spacing: the second identifier's spacing is what its grants use
+	reset();
+	ident(0x3D, 4, 450000000u, 25000u, 0);
+	block(0x00, (uint64_t)4006 << 24 | (uint64_t)((4u << 12) | 7) << 40, 0);
+	check("a grant uses the identifier's own spacing", p25t.grants == 1 && p25t.g[0].tg == 4006 && p25t.g[0].hz == 450000000u + 7 * 25000u);
 
 	// ---- a Phase 2 grant counts phase2 and queues nothing
 	reset();
