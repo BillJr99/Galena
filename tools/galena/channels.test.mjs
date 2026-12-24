@@ -87,3 +87,14 @@ test("an older file read cannot replace a newer one", () => {
   assert.match(html, /loadGen|load_gen|loadGeneration/,
                "the file handler must number its reads, so a slower earlier one is ignored");
 });
+
+test("L5 the gate's browser image exists and a missing one fails rather than skips", () => {
+  const gate = readFileSync(new URL("../../tools/ci/gate.sh", import.meta.url), "utf8");
+  // the old default cannot be pulled from Docker Hub; Microsoft's Playwright image at the pinned version is.
+  assert.match(gate, /mcr\.microsoft\.com\/playwright:v\$\{CHANNELS_PLAYWRIGHT_VERSION\}-noble/,
+               "the gate must name an image that exists, at the test's own version");
+  assert.doesNotMatch(gate, /firecrawl-playwright-service/, "the unpullable image must be gone");
+  // a host with no browser fails unless it explicitly opts out with CHANNELS_CI_MISSING=warn
+  assert.match(gate, /CHANNELS_CI_MISSING="\$\{CHANNELS_CI_MISSING:-fail\}"/);
+  assert.match(gate, /exit 1/);
+});
