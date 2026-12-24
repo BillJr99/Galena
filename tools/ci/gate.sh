@@ -49,6 +49,7 @@ bash tools/ci/shared-tests.sh
 
 echo "[gate] web app and tool unit tests"
 node --test tools/galena/channels.test.mjs
+node --test tools/galena/dm32-backup.test.mjs
 
 # The page's own test needs a browser. GitHub Actions runs it on every push; an image named here must exist.
 run_page_test() {

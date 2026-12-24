@@ -16,9 +16,9 @@ class FlasherController(
 
     val canFlash: Boolean get() = workflow.canFlash
 
-    /** Called after reconnecting USB with the radio powered on in update mode (PTT + SK1). */
-    fun noteReconnectedInUpdateMode() {
-        inProgramMode = false
+    /** Called after a USB connect; only a radio powered on in update mode (PTT + SK1) clears the program-mode interlock. */
+    fun noteConnected(inUpdateMode: Boolean) {
+        if (inUpdateMode) inProgramMode = false
     }
 
     private fun run(done: String, block: () -> Unit): String {

@@ -296,18 +296,27 @@ function findCalibration(img, end) {
 
 async function backup(link, end, simulate) {
   const img = new Uint8Array(end).fill(0xFF);
-  let start = 0;
+  let start = 0, prog = null;
   if (DB.db && !simulate) {	// continue a backup that was cut off (never a practice run's chunks)
-    const prog = await dbGet("progress");
+    prog = await dbGet("progress");
     if (prog && prog.end === end && prog.done > 0) {
       for (let a = 0; a < prog.done; a += CHUNK) { const c = await dbGet("c" + a); if (!c) { start = a; break; } img.set(new Uint8Array(c), a); start = a + CHUNK; }
       start = Math.min(start, prog.done);
-      if (start) log("continuing from 0x" + start.toString(16) + " (" + (start / 1048576).toFixed(2) + " MB already saved)");
     }
   }
   status("Talking to the radio…");
   await enterProgram(link);
   const size = await pickSize(link);
+  // 1.2: a saved backup belongs to one radio; continue only when the connected radio's calibration identity is the saved one
+  if (prog && start) {
+    let same = false;
+    if (prog.id && prog.cal >= 0) {
+      const page = await readBlock(link, prog.cal, 0x1000);
+      same = !!page && radioId(page, 0) === prog.id;
+    }
+    if (same) log("continuing from 0x" + start.toString(16) + " (" + (start / 1048576).toFixed(2) + " MB already saved)");
+    else { log("the saved backup is from another radio (or has no radio ID): starting over"); img.fill(0xFF); start = 0; prog = null; }
+  }
   fact("Read size", size + " bytes");
   status("Reading the memory chip. Don't touch the radio.", "ask");
   const t0 = performance.now();
@@ -320,7 +329,8 @@ async function backup(link, end, simulate) {
     if (DB.db && !simulate && (a + n) % CHUNK === 0) {
       const c0 = a + n - CHUNK;
       await dbPut("c" + c0, img.slice(c0, c0 + CHUNK).buffer);
-      await dbPut("progress", { end, done: a + n });
+      const c = findCalibration(img, a + n);
+      await dbPut("progress", { end, done: a + n, cal: c, id: c >= 0 ? radioId(img, c) : "" });
     }
     await sleep(20);
     const done = a + n, pct = done / end, secs = (performance.now() - t0) / 1000, rate = (done - start) / Math.max(secs, 0.1);
