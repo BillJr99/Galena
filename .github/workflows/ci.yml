@@ -113,3 +113,12 @@ jobs:
 
       - name: Build firmware
         run: make all
+
+      - name: Firmware size against the flash ceiling
+        run: |
+          set -euo pipefail
+          bin=build/wavex-dm32.bin
+          bytes=$(stat -c%s "$bin")
+          limit=$(python3 -c 'import tomllib; print(tomllib.load(open("tools/ci/limits.toml","rb"))["firmware"]["flash_bytes"])')
+          printf 'flash_bytes=%s limit=%s headroom=%s\n' "$bytes" "$limit" "$((limit-bytes))"
+          [ "$bytes" -le "$limit" ]
