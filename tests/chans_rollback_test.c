@@ -27,6 +27,7 @@ static const char *name_at(int z, int i) { const chan_t *c = chans_get(z, i); re
 static int fails;
 #define CHECK(c, ...) do { if (!(c)) { fails++; printf("FAIL %d: ", __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
 static int drop_x1(const chan_t *c) { return c->rx == 600000001u; }
+static int drop_all(const chan_t *c) { (void)c; return 1; }
 // the whole member list as the zone table and the flash hold it: rx of every channel of every zone
 static uint32_t sb[4200], sa[4200];
 static void snap(uint32_t *v, int *n)
@@ -128,6 +129,23 @@ int main(void) {
 	fail_save_a = FLASH_CH + 8192u; fail_save_n = 1;		// the remove's upper-sector write (the lower one went first)
 	CHECK(!chans_remove(1, 0), "a remove whose upper member write fails is refused");
 	CHECK(chans_zone_len(1) == 2049, "the zone length is unchanged: %d", chans_zone_len(1));
+	snap(sa, &sn2);
+	CHECK(sn == sn2 && !memcmp(sb, sa, (size_t)sn * sizeof *sb), "the member list is unchanged (%d and %d entries)", sn, sn2);
+	fail_save_n = 0;
+
+	// 9. the same two-sector write inside chans_delete_zone and chans_remove_where
+	snap(sb, &sn);
+	fail_save_a = FLASH_CH + 8192u; fail_save_n = 1;		// the closing pass's upper sector (the lower one went first)
+	CHECK(!chans_delete_zone(1), "a delete whose upper member write fails is refused");
+	CHECK(chans_zones() == 7 && chans_zone_len(1) == 2049, "the zones are unchanged: %d zones, %d in it", chans_zones(), chans_zone_len(1));
+	snap(sa, &sn2);
+	CHECK(sn == sn2 && !memcmp(sb, sa, (size_t)sn * sizeof *sb), "the member list is unchanged (%d and %d entries)", sn, sn2);
+	fail_save_n = 0;
+
+	snap(sb, &sn);
+	fail_save_a = FLASH_CH + 8192u; fail_save_n = 1;
+	CHECK(chans_remove_where(1, drop_all) == -1, "a remove_where whose upper member write fails is refused");
+	CHECK(chans_zones() == 7 && chans_zone_len(1) == 2049, "the zones are unchanged: %d zones, %d in it", chans_zones(), chans_zone_len(1));
 	snap(sa, &sn2);
 	CHECK(sn == sn2 && !memcmp(sb, sa, (size_t)sn * sizeof *sb), "the member list is unchanged (%d and %d entries)", sn, sn2);
 	fail_save_n = 0;
