@@ -181,6 +181,8 @@ endif
 	./build/cat_test
 	gcc -O2 -Wall -Wextra -Isrc -o build/wxtext_tx_test tests/wxtext_tx_test.c
 	./build/wxtext_tx_test
+	gcc -O2 -Wall -Wextra -Isrc -o build/wxtext_log_test tests/wxtext_log_test.c
+	./build/wxtext_log_test
 	gcc -O1 -w $(VOICEFLAGS) -Isrc -o build/nxdn_loop tests/nxdn_loop.c src/nxdn.c src/nxdntx.c src/nxdnfec.c src/fsk4.c $(V_FEC) src/conceal.c src/mini.c -lm
 	./build/nxdn_loop
 ifneq ($(VOICE_DIR),)
