@@ -91,8 +91,13 @@ ax25short: | build
 	gcc -O2 -Wall -Wextra -Isrc -o build/ax25_short_test tests/ax25_short_test.c src/ax25.c src/fx25.c src/il2p.c
 	./build/ax25_short_test
 
+# William Mongan: the P25 control-channel parser (src/p25.c tsbk / p25t_grant), which had no host test
+p25trunk: | build
+	gcc -O1 -w -Isrc -o build/p25_trunk_test tests/p25_trunk_test.c src/p25fec.c src/fsk4.c src/conceal.c src/mini.c
+	./build/p25_trunk_test
+
 # The tests that run on the PC (the ones that need other projects' reference code are not here)
-test: sim ax25short
+test: sim ax25short p25trunk
 	gcc -O2 -Wall -Wextra -Wno-unused-parameter -Isrc -o build/aprs_test tests/aprs_test.c tests/aprs_fmt_test.c $(APRS_TEST) -lm
 	./build/aprs_test
 	gcc -O2 -Wall -Wextra -Wno-unused-parameter -Isrc -o build/aprs_core_test tests/aprs_core_test.c src/aprs.c src/gps.c src/geo.c src/fmath.c $(APRS_TEST) -lm
@@ -153,6 +158,8 @@ else
 endif
 	gcc -O1 -w -Isrc -o build/rf_test tests/rf_test.c
 	./build/rf_test
+	gcc -O1 -w -Isrc -o build/phy_refuse_test tests/phy_refuse_test.c
+	./build/phy_refuse_test
 	gcc -O1 -Wall -o build/rf_afc_test tests/rf_afc_test.c
 	./build/rf_afc_test
 	gcc -O1 -Wall -Wextra -o build/cps_import_test tests/cps_import_test.c cps/stock_import.c

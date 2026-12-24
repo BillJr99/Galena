@@ -286,6 +286,14 @@ int main(void)
 		n0 = nlog; rf_tx_on(146550000, 1, 0, 0, 0);
 		check(N("transmit without a tone: 07=0470, 07=21CE, 51=0000"), wrote(n0, 0x07, 0x0470) >= 0 && last(n0, 0x51) == 0 && wrote(n0, 0x30, 0xC1FE) >= 0, logstr(n0));
 		rf_tx_off();
+		// a transmission the synthesizer refuses: the receiver and the microphone's route as they were
+		quiet(); polls(40); rf_vox_listen(1);	// hands-free: the microphone goes to the codec while receiving
+		int r37 = regs[0x37], sel = pins[PIN_AUDIO_SEL & 127]; regs[0x0C] = 0; n0 = nlog;
+		ok = rf_tx_on(146550000, 1, 0, 0, 0);
+		snprintf(d, sizeof d, "ok %d 37=%04x (was %04x) audio %d (was %d) PA %d", ok, regs[0x37], r37, pins[PIN_AUDIO_SEL & 127], sel, pins[PIN_VHF_PA & 127]);
+		check(N("no lock: no PA, 37 and the microphone's route are back at receive"),
+		      !ok && !pins[PIN_VHF_PA & 127] && regs[0x37] == r37 && pins[PIN_AUDIO_SEL & 127] == sel && last(n0, 0x30) == 0xBFF1, d);
+		flags(0); rf_vox_listen(0);
 	}
 	// ---- every CTCSS tone's word: Hz x 20.64888, rounded
 	static const uint16_t tones[] = { 670, 693, 719, 744, 770, 797, 825, 854, 885, 915, 948, 974, 1000, 1035, 1072, 1109, 1148, 1188, 1230, 1273, 1318, 1365, 1413, 1462, 1514, 1567,

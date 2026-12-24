@@ -36,6 +36,7 @@
 - [x] Radio check and call alert sent as the standard CSBKs; a request's copies shown once
 - [x] P25 receiver: integrate-and-dump C4FM, soft-decision Golay (Chase), syndrome table, NID flywheel; Radio check shows P25's DSP by part (EA7JRS, #85)
 - [x] P25: the scan passes encrypted calls; encrypted voice muted
+- [x] P25: the control channel's grants are counted, and a Phase 2 (TDMA) grant is counted and never followed
 - [x] DMR roaming from Settings: Roaming On / Keep TG, Roam below, Roam after, Roam now (SK2 key); the card back on the channel's talk group after a call; DTMF lead-in (EA7JRS, #77, #66)
 - [x] dPMR receive: the caller's and the called ID from CCHs with a good CRC (#83)
 - [x] SSTV transmit: Robot 36/72, Martin M1/M2, Scottie S1/S2 with the VIS code, the start-up picture (whole or filling the frame) or a test card, the callsign in a bar and in Morse; FM, ham bands, not the satellite sub-bands; PC loopback test through the receiver
