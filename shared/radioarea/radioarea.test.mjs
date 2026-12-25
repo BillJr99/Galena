@@ -130,14 +130,16 @@ test("rebuilding from what was just built changes nothing", () => {
   assert.deepEqual(second.changed, []);
 });
 
-test("changing one channel reuses its record and touches no other old record", () => {
+test("changing one channel moves it to the next free record, frees the old one, and touches nothing else", () => {
   const [f] = oneZone([ch(), ch({ id: "c2", name: "Simplex" })]);
   const first = buildArea(f, blankArea());
-  const before0 = recordAt(first.sectors, 0), before1 = recordAt(first.sectors, 1);
+  const before1 = recordAt(first.sectors, 1);
   const moved = buildArea(oneZone([ch({ rxHz: 145270000 }), ch({ id: "c2", name: "Simplex" })])[0],
     first.sectors, { duplicate: () => "replace" });
-  assert.deepEqual(recordAt(moved.sectors, 0), before0, "the unchanged channel keeps its record");
-  assert.deepEqual(recordAt(moved.sectors, 1), before1);
+  const freed = recordAt(moved.sectors, 0);
+  assert.equal((freed[14] | freed[15] << 8 | freed[16] << 16 | freed[17] * 2 ** 24) >>> 0, 0xFFFFFFFF,
+    "the replaced zone's old record for the changed channel goes back to free");
+  assert.deepEqual(recordAt(moved.sectors, 1), before1, "the unchanged channel keeps its record");
   const movedRec = recordAt(moved.sectors, 2);
   assert.equal(String.fromCharCode(...movedRec.slice(0, 9)), "Made Up A", "the changed channel went into the next free record");
   assert.equal(movedRec[14] | movedRec[15] << 8 | movedRec[16] << 16 | movedRec[17] * 2 ** 24, 145270000);
@@ -242,4 +244,90 @@ test("4000 records fit and the whole record area is written", () => {
 
 test("sectorCrc agrees with the shared crc32", () => {
   assert.equal(sectorCrc(new TextEncoder().encode("123456789")), 0xCBF43926);
+});
+
+/// A member entry (a record number) at index `i`, across a sector boundary if it has to.
+const memberAt = (sectors, i) => {
+  const at = SECTOR + 2 * i;
+  return sectors[Math.floor(at / SECTOR)][at % SECTOR] | sectors[Math.floor((at + 1) / SECTOR)][(at + 1) % SECTOR] << 8;
+};
+
+const putMember = (area, i, v) => {
+  const at = SECTOR + 2 * i;
+  area[Math.floor(at / SECTOR)][at % SECTOR] = v & 255;
+  area[Math.floor((at + 1) / SECTOR)][(at + 1) % SECTOR] = v >> 8;
+};
+
+/// A made-up radio with three zones, Home holding records 1-3, Travel 4-6 and Club 7-8, as probe-replace.mjs
+/// makes one. Record 0 is free; all nine of 1-9 are in use.
+function threeZones() {
+  const area = blankArea();
+  for (let i = 0; i < 9; i++) putRecord(area, i, encodeRecord(ch({ id: "o" + i, name: "OLD" + i })));
+  const h = area[0];
+  h.set([0x57, 0x58, 0x43, 0x31, 3, 0]);
+  const zone = (e, name, first, count) => {
+    const at = 16 + 24 * e;
+    h.fill(0, at, at + 24);
+    for (let i = 0; i < name.length; i++) h[at + i] = name.charCodeAt(i) & 0x7F;
+    h.set([first & 255, first >> 8, count & 255, count >> 8, 3], at + 16);
+  };
+  zone(0, "Home", 1, 3); zone(1, "Travel", 4, 3); zone(2, "Club", 7, 2);
+  for (let k = 0; k < 9; k++) putMember(area, k, k);
+  return area;
+}
+
+test("replacing a zone that is not the last leaves every later zone's members byte for byte", () => {
+  const area = threeZones();
+  const before = Uint8Array.from(area[1]);
+  const f = file(
+    [ch({ id: "n0", name: "NEW0" }), ch({ id: "n1", name: "NEW1" }), ch({ id: "n2", name: "NEW2" })],
+    [{ name: "Home", members: ["n0", "n1", "n2"] }],
+  );
+  const plan = buildArea(f, area, { duplicate: () => "replace" });
+  assert.equal(memberAt(plan.sectors, 4), 4, "Travel's first member is still record 4");
+  assert.deepEqual(Uint8Array.from(plan.sectors[1].slice(2 * 4)), before.slice(2 * 4), "Travel and Club are untouched");
+});
+
+test("a member list that fills its last entry does not reach into the records", () => {
+  const area = blankArea();
+  for (let i = 0; i < 3999; i++) putRecord(area, i, encodeRecord(ch({ id: "o" + i, name: "OLD" + i })));
+  const h = area[0];
+  h.set([0x57, 0x58, 0x43, 0x31, 1, 0]);
+  for (let i = 0; i < 3; i++) h[16 + i] = "Big".charCodeAt(i);
+  h.set([0, 0, 4095 & 255, 4095 >> 8, 3], 32);
+  for (let k = 0; k < 4095; k++) putMember(area, k, k % 3999);
+  const rec0 = recordAt(area, 0);
+  const plan = buildArea(file([ch({ id: "n", name: "Last" })], [{ name: "Last", members: ["n"] }]), area);
+  assert.deepEqual(recordAt(plan.sectors, 0), rec0, "record 0's name and bytes are untouched");
+  assert.equal(memberAt(plan.sectors, 4095), 3999, "the new entry lands at 4095, beside the full list");
+});
+
+test("replacing a zone frees its old records when no zone holds them any more, and leaves a record another zone holds alone", () => {
+  const area = blankArea();
+  for (let i = 0; i < 3; i++) putRecord(area, i, encodeRecord(ch({ id: "o" + i, name: "OLD" + i })));
+  const h = area[0];
+  h.set([0x57, 0x58, 0x43, 0x31, 2, 0]);
+  const zone = (e, name, first, count) => {
+    const at = 16 + 24 * e;
+    h.fill(0, at, at + 24);
+    for (let i = 0; i < name.length; i++) h[at + i] = name.charCodeAt(i) & 0x7F;
+    h.set([first & 255, first >> 8, count & 255, count >> 8, 3], at + 16);
+  };
+  zone(0, "Home", 0, 2); zone(1, "Travel", 2, 1);
+  for (let k = 0; k < 3; k++) putMember(area, k, k);
+  const travel = recordAt(area, 2);
+  const plan = buildArea(file([ch({ id: "n", name: "New" })], [{ name: "Home", members: ["n"] }]), area, { duplicate: () => "replace" });
+  const rxHz = (i) => {
+    const r = recordAt(plan.sectors, i);
+    return (r[14] | r[15] << 8 | r[16] << 16 | r[17] * 2 ** 24) >>> 0;
+  };
+  assert.equal(rxHz(0), 0xFFFFFFFF, "Home's first old record is free");
+  assert.equal(rxHz(1), 0xFFFFFFFF, "Home's second old record is free");
+  assert.deepEqual(recordAt(plan.sectors, 2), travel, "Travel's record is still held");
+});
+
+test("two zones with one name in the same file are refused as the file's own duplicate", () => {
+  const f = file([ch({ id: "a" }), ch({ id: "b" })],
+    [{ name: "Home", members: ["a"] }, { name: "Home", members: ["b"] }]);
+  assert.throws(() => buildArea(f, blankArea()), /two zones named Home/);
 });

@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
-import { planForRadio, writeToRadio, restoreBackup, unpackBackup, BACKUP_SECTORS } from "./channels-radio.mjs";
+import { planForRadio, writeToRadio, restoreBackup, unpackBackup, checkBackup, planStillHolds, BACKUP_SECTORS } from "./channels-radio.mjs";
 import { SECTOR, RECS, RECORD, MEMB, LAST_RECORD_SECTOR, encodeRecord } from "../../shared/radioarea/radioarea.mjs";
 import { crc32 } from "../../shared/radioarea/crc32.mjs";
 
@@ -146,10 +146,41 @@ test("restoring from a blob of the wrong size is refused", () => {
   assert.throws(() => unpackBackup(new Uint8Array(10)), /backup is 10 bytes/);
 });
 
+test("the plan notices a radio that changed since it was taken, and an unchanged one still holds", async () => {
+  const radio = fakeRadio();
+  const plan = await planForRadio(FILE, radio.cmd);
+  assert.equal(await planStillHolds(plan, radio.cmd), true, "the same bytes are still there");
+  radio.area[RECS] = radio.area[RECS] || new Uint8Array(SECTOR).fill(0xFF);
+  radio.area[RECS][(RECS * SECTOR + RECORD * 2) % SECTOR] = 0x00;   // a record edited on the radio
+  assert.equal(await planStillHolds(plan, radio.cmd), false, "a change in any sector is seen, not only the header");
+});
+
+test("restoring puts the records and the member list back before the header", async () => {
+  const radio = fakeRadio();
+  const plan = await planForRadio(FILE, radio.cmd);
+  const n = await restoreBackup(plan.backup, radio.cmd);
+  assert.equal(n, BACKUP_SECTORS);
+  assert.equal(radio.sent.at(-1), 0, "sector 0 lands last, so the zones reload after the members");
+  assert.ok(radio.sent.indexOf(MEMB) > radio.sent.indexOf(RECS), "the member sectors go after the records");
+});
+
+test("checkBackup accepts a backup and refuses a blob that is not one", async () => {
+  const radio = fakeRadio();
+  const plan = await planForRadio(FILE, radio.cmd);
+  assert.equal(checkBackup(plan.backup), true);
+  const erased = Uint8Array.from(plan.backup);
+  erased.fill(0xFF, 0, SECTOR);                 // an erased header is allowed too
+  assert.equal(checkBackup(erased), true);
+  assert.throws(() => checkBackup(new Uint8Array(10)), /backup is 10 bytes/);
+  const junk = Uint8Array.from(plan.backup);
+  junk[0] = 0x00;                               // neither WXC1 nor erased
+  assert.throws(() => checkBackup(junk), /not a Galena channel backup/);
+});
+
 test("the wrapper exports what the page imports", () => {
   const html = readFileSync(join(here, "..", "..", "tools", "channels.html"), "utf8");
   assert.match(html, /from "\.\/galena\/channels-radio\.mjs"/, "the page imports the radio module");
-  for (const name of ["planForRadio", "writeToRadio", "readHeader", "sameSector"]) {
+  for (const name of ["planForRadio", "writeToRadio", "planStillHolds", "restoreBackup", "checkBackup", "BACKUP_SECTORS"]) {
     assert.match(html, new RegExp(name), "the page uses " + name);
   }
 });
