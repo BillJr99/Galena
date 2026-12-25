@@ -78,10 +78,16 @@ test("bytes that don't hash to the digest say digest", () => {
   assert.equal(verify(new Uint8Array(QUICK), serialize(m), "b".repeat(64)).state, "digest");
 });
 
-test("a manifest for another backup file says wrong-file when the name is known", () => {
-  const m = manifest({ name: "dm32-backup-2026-12-23-ABCD1234-quick.bin" });
-  const r = verify(new Uint8Array(QUICK), serialize(m), SHA, "dm32-backup-2026-12-24-ABCD1234-quick.bin");
-  assert.equal(r.state, "wrong-file");
-  // With no name to compare (the caller only has the bytes) the same pair still hashes out as ok.
-  assert.equal(verify(new Uint8Array(QUICK), serialize(m), SHA).state, "ok");
+test("a backup saved under another name still verifies, and the rename is reported", () => {
+  // A browser saves a second copy as "name (1).bin". The size and digest are the same bytes, so the backup is
+  // accepted; the name difference is a note (`renamed`), never a refusal.
+  const m = manifest({ name: "dm32-backup-2026-12-24-ABCD1234-quick.bin" });
+  const r = verify(new Uint8Array(QUICK), serialize(m), SHA, "dm32-backup-2026-12-24-ABCD1234-quick (1).bin");
+  assert.equal(r.state, "ok");
+  assert.equal(r.renamed, true);
+  const same = verify(new Uint8Array(QUICK), serialize(m), SHA, m.name);
+  assert.equal(same.state, "ok");
+  assert.equal(same.renamed, false);
+  // With no name to compare (the caller only has the bytes) there is nothing to report either way.
+  assert.equal(verify(new Uint8Array(QUICK), serialize(m), SHA).renamed, false);
 });

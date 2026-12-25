@@ -89,7 +89,10 @@ fi
 cp build/wavex-dm32.bin "$out/galena-$version-dm32.bin"
 cp build/wavex-dm32-baofeng.bin "$out/galena-$version-dm32-baofeng.bin"
 if [ -f build/wavex-dm32-installer.html ]; then
+  # The standalone installer ships alone and is opened from disk, where a browser refuses module imports, so it is
+  # flattened by the same step that flattens the folder's pages (make_flasher.py already wrote the flat form).
   cp build/wavex-dm32-installer.html "$out/galena-$version-installer.html"
+  python3 tools/galena/inline-pages.py "$out/galena-$version-installer.html"
 fi
 
 # The offline web app folder (its own start page and SHA256SUMS). It runs after the installer is built, so a

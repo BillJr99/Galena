@@ -1,4 +1,5 @@
-import base64, hashlib, os, subprocess, sys
+import base64, hashlib, importlib.util, os, subprocess, sys
+from pathlib import Path
 b = open('build/wavex-dm32.bin', 'rb').read()
 subprocess.check_call(['gcc', '-Isrc', '-o', 'build/layout', 'tools/layout.c'])	# no pointers or 64-bit fields: the same layout as on the radio
 layout = subprocess.check_output(['build/layout']).decode()
@@ -12,4 +13,13 @@ t = t.replace('__VERSION__', sys.argv[1]).replace('__B64__', base64.b64encode(b)
      .replace('__SHA__', hashlib.sha256(b).hexdigest()).replace('__SIZE__', str(round(len(b) / 1024))) \
      .replace('__LAYOUT__', layout)
 open('build/wavex-dm32-installer.html', 'w').write(t)
+# The release ships this file alone (galena-<v>-installer.html) and users open it from disk, where a browser refuses
+# module imports; flatten its import graph into one plain <script>, as the offline folder does.
+import importlib.util
+_spec = importlib.util.spec_from_file_location(
+    'inline_pages', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'galena', 'inline-pages.py'))
+inline_pages = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(inline_pages)
+flat = inline_pages.inline(t, Path('tools/flasher-template.html').resolve())
+open('build/wavex-dm32-installer.html', 'w').write(flat)
 print('installer', len(t), layout)

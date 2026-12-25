@@ -244,9 +244,13 @@ Every PC tool also ships as one folder with no network connection at all:
 `dist/galena-<version>/web/` in a release, built by `tools/galena/offline-build.sh`.
 It holds a start page (`index.html`), the channel editor, the backup page, the
 installer (when the release built it) and the repeater list, plus a
-`SHA256SUMS` for the whole folder. Open `index.html` in Google Chrome or
-Microsoft Edge. A check (`tools/ci/check_offline_pages.py`) fails the build if
-any packaged page would load something from the internet.
+`SHA256SUMS` for the whole folder. Each page ships as one file with its module
+imports flattened into a plain script, because a browser refuses `import` on a
+`file://` page; the sources in `tools/` keep their imports. Open `index.html` in
+Google Chrome or Microsoft Edge. A check (`tools/ci/check_offline_pages.py`)
+fails the build if any packaged page would load something from the internet, and
+`tools/galena/offline-file.page.test.mjs` opens every packaged page from disk to
+prove no button is dead.
 
 The flasher app's own screens (connect, back up, flash, restore, errors) are not
 in this gallery: they are Android views, and drawing them needs an emulator or a

@@ -409,14 +409,14 @@ async function install(link, img, name) {
 }
 
 // ---- the backup gate: a manifest that verifies, or a plain warning and one more confirmation ----
-let bkImg = null, bkName = "", bkManifestText = "", bkState = "missing";
+let bkName = "", bkState = "missing";
 const bkSt = (t, c) => { $("bkSt").textContent = t; $("bkSt").className = "status " + (c || ""); };
 function bkShowWarn(t) { const e = $("bkWarn"); e.style.display = t ? "" : "none"; e.textContent = t || ""; }
 let bkPick = 0;		// the newest pick wins; an older hash must not overwrite a newer state
 async function bkRead() {
   const f = $("bkFile").files[0], m = $("bkManifest").files[0];
   const pick = ++bkPick;
-  if (!f && !m) { bkImg = null; bkName = ""; bkManifestText = ""; bkState = "missing"; bkSt(""); bkWarn(); return; }
+  if (!f && !m) { bkName = ""; bkState = "missing"; bkSt(""); bkWarn(); return; }
   if (!f) { bkState = "missing"; bkSt("Pick the backup file too (the .bin beside the .sha256)."); bkWarn(); return; }
   if (!m) { bkState = "missing"; bkSt("Pick its .sha256 manifest too (dm32-backup.html writes it next to the backup)."); bkWarn(); return; }
   // Hashing can take a moment: while it runs the old answer must not stand, so the gate closes first.
@@ -426,23 +426,22 @@ async function bkRead() {
   const sum = await sha256(img);
   if (pick !== bkPick) return;		// a newer pick is in flight; this result is stale
   const r = verifyManifest(img, text, sum, f.name);
-  bkImg = img; bkName = f.name; bkManifestText = text; bkState = r.state;
+  bkName = f.name; bkState = r.state;
   bkWarn();
   if (r.state === "ok") {
-    bkSt(f.name + ": " + (img.length === 0x1000000 ? "whole chip" : "calibration and channels") + ", sha256 checked against " + m.name + " (" + r.manifest.date + ")." + bkNameNote(r.manifest, f.name), "ok");
+    // The size and digest decide. A browser saving a second copy as "name (1).bin" still verifies, so a name
+    // difference is reported here as a note rather than refusing the backup.
+    const note = r.renamed ? " Picked as " + f.name + "; the manifest names " + r.manifest.name + "." : "";
+    bkSt(f.name + ": " + (img.length === 0x1000000 ? "whole chip" : "calibration and channels") +
+      ", sha256 checked against " + m.name + " (" + r.manifest.date + ")." + note, "ok");
   } else {
-    const why = { "wrong-file": f.name + " is not the backup " + m.name + " describes (" + r.manifest.name + ").",
-      "size": f.name + " is " + img.length + " bytes; the manifest says " + r.manifest.size + ".",
+    const why = { "size": f.name + " is " + img.length + " bytes; the manifest says " + r.manifest.size + ".",
       "digest": "the SHA-256 of " + f.name + " does not match " + m.name + ".",
-      "bad-manifest": m.name + " isn't a manifest dm32-backup.html wrote. Pick the .sha256 beside your backup." }[r.state] || "the backup couldn't be checked.";
+      "bad-manifest": m.name + " isn't a manifest dm32-backup.html wrote. Pick the .sha256 beside your backup." }[r.state] ||
+      "the backup couldn't be checked.";
     // A failed check never opens the gate (goGate): the button stays shut until a good pair is picked again.
     bkSt("Backup not accepted: " + why + " Fix it and pick the file again before installing.", "bad");
   }
-}
-// A browser saves a second backup as "name (1).bin"; the manifest still names the one it was written for, so the
-// size and digest decide. The name difference is reported as a note, never as a refusal.
-function bkNameNote(m, fname) {
-  return m.name === fname ? "" : " Picked as " + fname + "; the manifest names " + m.name + ".";
 }
 $("bkFile").onchange = bkRead;
 $("bkManifest").onchange = bkRead;

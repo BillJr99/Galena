@@ -174,3 +174,17 @@ jobs:
           test -f "$PWD/node_modules/playwright/index.js"
           CHANNELS_DRIVER="$PWD/node_modules/playwright/index.js" \
             node --test tools/galena/channels.page.test.mjs
+
+      - name: The packaged pages opened from disk
+        # Every shipped page has to work when it is opened straight off disk with nothing beside it, which the
+        # source pages in tools/ cannot do (a browser refuses module imports on file://). This builds the real
+        # folder, copies it away from the repository, and opens each page plus the installer alone.
+        run: |
+          mkdir -p build
+          printf 'WXBI' > build/wavex-dm32.bin
+          head -c 4096 /dev/zero >> build/wavex-dm32.bin
+          npm install playwright@1.58.1
+          npx playwright install --with-deps chromium
+          test -f "$PWD/node_modules/playwright/index.js"
+          CHANNELS_DRIVER="$PWD/node_modules/playwright/index.js" \
+            node --test tools/galena/offline-file.page.test.mjs

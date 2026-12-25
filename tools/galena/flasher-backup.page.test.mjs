@@ -54,7 +54,10 @@ async function loadPage(files) {
   sandbox.window = sandbox; sandbox.globalThis = sandbox;
   // The two file inputs read through these, so a test sets them without a browser.
   sandbox.__files = files;
-  Object.defineProperty(document.getElementById("bkFile"), "files", { get: () => (files.bin ? [{ name: "dm32-backup-2026-12-24-ABCD1234-quick.bin", arrayBuffer: async () => files.bin.buffer.slice(0) }] : []) });
+  // The .bin's own name is settable: a browser saves a second download as "... (1).bin" and the page must still
+  // accept the bytes (the manifest's name becomes a note), which only a different file name can exercise.
+  const binName = files.binName || "dm32-backup-2026-12-24-ABCD1234-quick.bin";
+  Object.defineProperty(document.getElementById("bkFile"), "files", { get: () => (files.bin ? [{ name: binName, arrayBuffer: async () => files.bin.buffer.slice(0) }] : []) });
   Object.defineProperty(document.getElementById("bkManifest"), "files", { get: () => (files.manifest != null ? [{ name: "dm32-backup-2026-12-24-ABCD1234-quick.sha256", text: async () => files.manifest }] : []) });
   // The template's build-time marks (the AMBE voice parts) are replaced by the builder; here they become their
   // no-voice stand-ins so the script parses as it does in a built page.
@@ -119,16 +122,7 @@ test("a backup whose bytes do not match the manifest stops the install", async (
   assert.equal(els.btnGo.disabled, true, "a failed check never opens the gate");
 });
 
-test("a manifest for another backup, or the wrong size, also stops the install", async () => {
-  const other = await loadPage({
-    bin: new Uint8Array(0x140000),
-    manifest: "dm32-backup-manifest-1\ndm32-backup-2026-12-23-ABCD1234-quick.bin  1310720  " + SHA + "  2026-12-23\n",
-  });
-  await other.sandbox.bkRead();
-  assert.match(other.els.bkSt.textContent, /is not the backup/, "a manifest naming another file is refused");
-  other.sandbox.goGate();
-  assert.equal(other.els.btnGo.disabled, true);
-
+test("the wrong size stops the install", async () => {
   const size = await loadPage({
     bin: new Uint8Array(0x140000),
     manifest: "dm32-backup-manifest-1\ndm32-backup-2026-12-24-ABCD1234-quick.bin  16777216  " + SHA + "  2026-12-24\n",
@@ -137,4 +131,20 @@ test("a manifest for another backup, or the wrong size, also stops the install",
   assert.match(size.els.bkSt.textContent, /manifest says/, "the size mismatch is said");
   size.sandbox.goGate();
   assert.equal(size.els.btnGo.disabled, true);
+});
+
+test("a browser's renamed copy of the backup still verifies, and says so", async () => {
+  // The second download lands as "... (1).bin"; the bytes are the ones the manifest describes, so the gate opens
+  // and the status names both files rather than refusing the backup.
+  const { sandbox, els } = await loadPage({
+    bin: new Uint8Array(0x140000),
+    binName: "dm32-backup-2026-12-24-ABCD1234-quick (1).bin",
+    manifest: "dm32-backup-manifest-1\ndm32-backup-2026-12-24-ABCD1234-quick.bin  1310720  " + SHA + "  2026-12-24\n",
+  });
+  els.agree.checked = true; els.betaOk.checked = true;
+  await sandbox.bkRead();
+  assert.match(els.bkSt.textContent, /sha256 checked against/, "the backup is accepted");
+  assert.match(els.bkSt.textContent, /the manifest names dm32-backup-2026-12-24-ABCD1234-quick\.bin/, "and the rename is said");
+  sandbox.goGate();
+  assert.equal(els.btnGo.disabled, false, "a renamed copy of a good backup opens the gate");
 });

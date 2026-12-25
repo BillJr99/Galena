@@ -3,8 +3,14 @@
 """Inline a page's ES module imports into one plain <script>, so it runs from file://.
 
 A browser refuses `import` on a file:// page, and the offline package ships pages alone, so each shipped page has to
-be one file with no `import` and nothing beside it. This walks the static import graph, renames every top-level
-binding to a unique name, and rewrites each module's re-exports as an assignment to the name the page asked for.
+be one file with no `import` and nothing beside it.
+
+Each source module keeps its own top-level names: nothing is renamed, so a default parameter, a shadowing `const`
+and a property access all survive exactly as written. Only the boundaries change. A module's `import` line becomes
+an alias of the name the dependency exported, and its `export` declarations become plain declarations, since a
+`<script>` has no module scope to export from. Modules are emitted once, in dependency order, then the page's own
+script with its imports resolved the same way.
+
 The sources in tools/ and shared/ stay as they are; only the built pages are flattened.
 """
 import re
@@ -15,89 +21,66 @@ ROOT = Path(__file__).resolve().parent.parent.parent
 
 
 def resolve(spec: str, page_dir: Path) -> Path:
-    for cand in ((page_dir / spec), (ROOT / "shared" / spec)):
+    # A page is inlined in place, and the build copies it away from tools/, so its ./galena/*.mjs import no longer
+    # sits beside it. The sources are the ground truth: tools/ holds the wrapper module, shared/ what it reaches.
+    here = ROOT / "tools"
+    for cand in ((page_dir / spec), (here / spec), (ROOT / "shared" / spec)):
         if cand.is_file():
             return cand.resolve()
     raise SystemExit(f"inline_pages: cannot resolve {spec!r} from {page_dir}")
 
 
-DECL = re.compile(r'^(\s*)(export\s+)?(const|let|var|function|class)\s+([A-Za-z_$][\w$]*)')
 IMPORT = re.compile(r'^\s*import\s*\{([^}]*)\}\s*from\s*"([^"]+)"\s*;?')
+EXPORT_LIST = re.compile(r'^\s*export\s*\{([^}]*)\}\s*;?')
+# `export const|let|var|function|class NAME`: drop only the `export ` keyword, keeping the declaration.
+EXPORT_DECL = re.compile(r'^(\s*)export\s+(?=(?:const|let|var|function|class)\s+[A-Za-z_$])')
+EXPORT_NAME = re.compile(r'^export\s+(?:const|let|var|function|class)\s+([A-Za-z_$][\w$]*)', re.M)
 
 
 class Module:
+    """One source module as it appears in the flattened script: imports aliased, exports made plain."""
+
     def __init__(self, path):
         self.path = path
-        self.body = []          # lines, with declarations renamed
-        self.exports = {}       # exported name -> local binding name
-        self.counter = 0
+        self.lines = []
+        self.exported = set()
 
-    def fresh(self, base):
-        self.counter += 1
-        return f"__{base}_{self.counter}"
-
-    def load(self, seen=None):
-        """Walk this module's static imports first, then rewrite this module's own text."""
+    def load(self, order, seen=None):
         seen = set(seen or [])
         key = str(self.path)
         if key in seen:
             return
         seen.add(key)
-        # imported name -> (module, binding that defines it)
-        imported = {}
-        lines = self.path.read_text(encoding="utf-8").split("\n")
-        kept = []
-        for line in lines:
+        text = self.path.read_text(encoding="utf-8")
+        for line in text.split("\n"):
+            if line.strip().startswith("// SPDX"):
+                continue        # the sources keep their licence headers; a shipped page is not a second copy
             m = IMPORT.match(line)
             if m:
                 names = [n.strip() for n in m.group(1).split(",") if n.strip()]
                 dep = Module(resolve(m.group(2), self.path.parent))
-                dep.load(seen)
-                for n in names:
-                    imported[n] = dep.exports.get(n, dep.exports.get(n))
+                dep.load(order, seen)
+                missing = [n for n in names if n not in dep.exported]
+                if missing:
+                    raise SystemExit(f"inline_pages: {dep.path} does not export {missing}")
+                self.lines.append(f"// inlined from {self.path.name}: {', '.join(names)}")
                 continue
-            kept.append(line)
-        local = {}
-        for line in kept:
-            s = line.strip()
-            if s.startswith("// SPDX"):
-                continue        # the sources keep their licence headers; a shipped page is not a second copy
-            m = DECL.match(line)
-            if m and not re.match(r"\s*(if|for|while|switch|catch)\b", line):
-                name = m.group(4)
-                if m.group(2):          # exported declaration
-                    binding = self.fresh(name)
-                    line = f"{m.group(1)}{m.group(3)} {binding}{line[m.end():]}"
-                    self.exports[name] = binding
-                    local[name] = binding
-                else:
-                    local[name] = name
-            elif re.match(r'\s*export\s*\{', line):
-                # re-export list: emitted after the body, once every source binding is known
-                continue
-            self.body.append(self._rewrite(line, local))
-        for line in kept:
-            m = re.match(r'\s*export\s*\{([^}]*)\}\s*;?', line)
+            if EXPORT_LIST.match(line):
+                continue            # an `export { ... }` list is only a boundary; the names are already declared
+            self.lines.append(EXPORT_DECL.sub(r"\1", line))
+        for name in EXPORT_NAME.findall(text):
+            self.exported.add(name)
+        for line in text.split("\n"):
+            m = EXPORT_LIST.match(line)
             if not m:
                 continue
             for part in m.group(1).split(","):
                 part = part.strip()
                 if not part:
                     continue
-                if " as " in part:
-                    src, out = [x.strip() for x in part.split(" as ")]
-                else:
-                    src = out = part
-                target = imported.get(src) or local.get(src)
-                if target:
-                    self.exports[out] = target
-        self.imported = imported
-
-    def _rewrite(self, line, local):
-        """Rename bare references to this module's own bindings; dotted and property uses are left alone."""
-        def sub(m):
-            return local.get(m.group(0), m.group(0))
-        return re.sub(r'(?<![\w$.])([A-Za-z_$][\w$]*)(?![\w$])', sub, line)
+                src, _, out = part.partition(" as ")
+                self.exported.add((out.strip() or src.strip()))
+        order.append(self)
 
 
 def inline(html: str, page_path: Path) -> str:
@@ -111,17 +94,19 @@ def inline(html: str, page_path: Path) -> str:
             pos = m.end()
             continue
         names = [n.strip() for n in imps.group(1).split(",") if n.strip()]
+        order = []
         dep = Module(resolve(imps.group(2), page_dir))
-        dep.load()
-        aliases = []
-        for n in names:
-            binding = dep.exports.get(n)
-            if not binding:
-                raise SystemExit(f"inline_pages: {dep.path} does not export {n}")
-            aliases.append(f"var {n} = {binding};")
+        dep.load(order)
+        missing = [n for n in names if n not in dep.exported]
+        if missing:
+            raise SystemExit(f"inline_pages: {dep.path} does not export {missing}")
+        flat = []
+        for mod in order:
+            flat.extend(mod.lines)
+        # The page's own script: its import line goes away; the names it imported are already declared above.
         rest = IMPORT.sub("", body, count=1)
         out.append(html[pos:m.start()])
-        out.append("<script>\n" + "\n".join(dep.body) + "\n" + "\n".join(aliases) + "\n" + rest + "\n</script>")
+        out.append("<script>\n" + "\n".join(flat) + "\n" + rest + "\n</script>")
         pos = m.end()
     out.append(html[pos:])
     result = "".join(out)
@@ -134,5 +119,8 @@ def inline(html: str, page_path: Path) -> str:
 if __name__ == "__main__":
     for arg in sys.argv[1:]:
         p = Path(arg)
-        fixed = inline(p.read_text(encoding="utf-8"), p.resolve())
-        print(f"{p}: {'inlined' if fixed != p.read_text(encoding='utf-8') else 'unchanged'}")
+        original = p.read_text(encoding="utf-8")
+        fixed = inline(original, p.resolve())
+        if fixed != original:
+            p.write_text(fixed, encoding="utf-8")
+        print(f"{p}: {'inlined' if fixed != original else 'unchanged'}")

@@ -1,8 +1,9 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 // The backup file's manifest, shared by dm32-backup.html (which writes one next to the backup) and
 // flasher-template.html (which checks it before the first byte is written). One shape and one set of rules:
 // a page that hand-reads the manifest here and another that rewrites it there drifted before.
-// No browser objects and no radio calls in this file, so both pages import it as a module.
+// No browser objects and no radio calls in this file, so both pages import it as a module; shared/ is MIT
+// (shared/LICENSE), like shared/channels/.
 
 export const FORMAT = "dm32-backup-manifest";
 export const VERSION = 1;
@@ -13,8 +14,8 @@ export const BACKUP_SIZES = [0x140000, 0x1000000];
 const HEX = /^[0-9a-f]{64}$/;
 const NAME = /^dm32-backup-\d{4}-\d{2}-\d{2}(-[0-9A-F]+)?-(full|quick)(-PRACTICE)?\.bin$/;
 
-/// The .sha256 file's text: `sha256  name` per line, with the fields split on the last two spaces so a name with a
-/// space still reads back whole.
+/// The .sha256 file's text: the format and version on its own line, then `name  size  sha256  date`, the four fields
+/// separated by two spaces.
 
 export function serialize(manifest) {
   const m = { format: FORMAT, version: VERSION, ...(manifest || {}) };
@@ -36,16 +37,15 @@ export function parse(text) {
   return { format: FORMAT, version: VERSION, name, size, sha256, date };
 }
 
-/// A backup's bytes and its computed digest against a manifest, for the flasher's gate. `state` is the whole answer:
-/// "ok" (the backup matches), "missing" (no manifest picked), "wrong-file" (a manifest for another backup),
-/// "size" (the backup isn't the size the manifest names), "digest" (the bytes don't hash to the manifest's digest)
-/// or "bad-manifest" (the .sha256 file isn't one this page wrote).
+/// A backup's bytes and their computed digest against a manifest, for the flasher's gate. Only the size and the
+/// digest decide: a browser saves a second backup as "name (1).bin", so the file's own name is reported as a note
+/// (`renamed`) rather than refusing a backup whose bytes are the ones the manifest describes. `state` is the whole
+/// answer: "ok", "missing" (no manifest picked), "size", "digest" or "bad-manifest" (the .sha256 isn't ours).
 export function verify(backup, manifest, digestHex, fileName = "") {
   if (!manifest) return { state: "missing", manifest: null };
   const m = typeof manifest === "string" ? parse(manifest) : manifest;
   if (!m || m.format !== FORMAT) return { state: "bad-manifest", manifest: null };
-  if (fileName && m.name !== fileName) return { state: "wrong-file", manifest: m };
   if (backup.length !== m.size) return { state: "size", manifest: m };
   if (digestHex !== m.sha256) return { state: "digest", manifest: m };
-  return { state: "ok", manifest: m };
+  return { state: "ok", manifest: m, renamed: Boolean(fileName) && m.name !== fileName };
 }

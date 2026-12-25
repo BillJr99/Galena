@@ -25,6 +25,11 @@ REMOTE_CODE = re.compile(
 )
 SKIP_DIRS = {"node_modules", ".git"}
 
+# The one call a packaged page may make, and the only one: the installer's iGate, posting heard packets to APRS-IS.
+# It is user-started (the "Upload to APRS-IS" control) and the page says so. Named here rather than widened, so any
+# other remote address in a shipped page still fails.
+ALLOWED_REMOTE = ("rotate.aprs2.net",)
+
 
 def _files(root):
     for base, dirs, names in os.walk(root):
@@ -41,8 +46,11 @@ def check(root):
             text = f.read()
         rel = os.path.relpath(path, root)
         for i, line in enumerate(text.splitlines(), 1):
-            if REMOTE_ATTR.search(line) or REMOTE_CODE.search(line):
-                problems.append(f"{rel}:{i}: {line.strip()[:120]}")
+            if not (REMOTE_ATTR.search(line) or REMOTE_CODE.search(line)):
+                continue
+            if any(host in line for host in ALLOWED_REMOTE):
+                continue
+            problems.append(f"{rel}:{i}: {line.strip()[:120]}")
     return problems
 
 

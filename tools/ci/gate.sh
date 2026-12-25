@@ -61,19 +61,21 @@ bash tools/galena/tests/test_offline_build.sh
 
 # The page's own test needs a browser. GitHub Actions runs it on every push; an image named here must exist.
 run_page_test() {
+  local test="$1"
   if [ -z "$CHANNELS_CI_IMAGE" ]; then
-    echo "[gate] channel page: runs in Actions (set CHANNELS_CI_IMAGE to run it here)"
+    echo "[gate] $test: runs in Actions (set CHANNELS_CI_IMAGE to run it here)"
     return
   fi
   if docker image inspect "$CHANNELS_CI_IMAGE" >/dev/null 2>&1; then
-    echo "[gate] channel page in a browser ($CHANNELS_CI_IMAGE)"
-    docker run --rm -v "$PWD":/app -w /app "$CHANNELS_CI_IMAGE"     node --test tools/galena/channels.page.test.mjs
+    echo "[gate] $test in a browser ($CHANNELS_CI_IMAGE)"
+    docker run --rm -v "$PWD":/app -w /app "$CHANNELS_CI_IMAGE"     node --test "tools/galena/$test"
     return
   fi
-  echo "[gate] channel page NOT RUN: $CHANNELS_CI_IMAGE is not present" >&2
+  echo "[gate] $test NOT RUN: $CHANNELS_CI_IMAGE is not present" >&2
   exit 1
 }
-run_page_test
+run_page_test channels.page.test.mjs
+run_page_test offline-file.page.test.mjs
 
 if [ "$MODE" = "quick" ]; then
   echo "[gate] quick OK"

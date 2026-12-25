@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 # Build the offline web app folder under dist/galena-<version>/web/:
 #   index.html            the start page, linking every tool
-#   channels.html, dm32-backup.html, flasher.html, repeaters.html, galena/*.mjs
+#   channels.html, dm32-backup.html, flasher.html, repeaters.html
 #   SHA256SUMS            a digest of every file in the folder
-# The three pages are the files from tools/, unchanged: they load nothing from the network, and this script checks
-# that (tools/ci/check_offline_pages.py) so a page that grows a CDN link fails here rather than shipping broken.
+# Every shipped page is ONE file with no `import`: a browser refuses module imports on a file:// page, so
+# tools/galena/inline-pages.py flattens each page's module graph (the tools/galena wrapper and the shared rules it
+# reaches) into one plain <script>. The sources in tools/ keep their imports. Nothing loads from the network, and
+# this script checks that (tools/ci/check_offline_pages.py) so a page that grows a CDN link fails here.
 # The installer is different: its template carries build-time marks (__VERSION__, __B64__, __SHA__), so it is only
-# packaged when the release script has built it with make_flasher.py.
+# packaged when the release script has built it with make_flasher.py; it goes through the same inliner.
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."
@@ -16,17 +18,21 @@ version="${GALENA_VERSION:-}"
 out="dist/galena-$version/web"
 [ -d "dist/galena-$version" ] || mkdir -p "dist/galena-$version"
 
+inliner="tools/galena/inline-pages.py"
+[ -f "$inliner" ] || { echo "offline-build: missing $inliner" >&2; exit 1; }
+
 rm -rf "$out"
-mkdir -p "$out/galena"
-cp tools/channels.html tools/dm32-backup.html tools/repeaters.html "$out/"
-# Only the modules the pages import: a test file would ship in a user's download folder and serve nothing.
-for m in channels.mjs backup-manifest.mjs; do
-  [ -f "tools/galena/$m" ] || { echo "offline-build: missing tools/galena/$m" >&2; exit 1; }
-  cp "tools/galena/$m" "$out/galena/"
+mkdir -p "$out"
+for page in channels.html dm32-backup.html repeaters.html; do
+  [ -f "tools/$page" ] || { echo "offline-build: missing tools/$page" >&2; exit 1; }
+  # In place, from a copy in the package: the sources in tools/ stay as they are.
+  cp "tools/$page" "$out/$page"
+  python3 "$inliner" "$out/$page"
 done
 with_installer=0
 if [ -f build/wavex-dm32-installer.html ]; then
   cp build/wavex-dm32-installer.html "$out/flasher.html"
+  python3 "$inliner" "$out/flasher.html"
   with_installer=1
 fi
 
