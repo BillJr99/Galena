@@ -228,7 +228,7 @@ class UpdateCheckTest {
         "https://github.com:8443/x",
         "https://evil.example/x",
         "https://api.github.com.evil.example/x",
-        "https://evil.example@github.com/x",
+        "https://user:@github.com/x",
         "not a url",
     )
     no.forEach { assertFalse(it, ReleaseHosts.allows(it)) }
