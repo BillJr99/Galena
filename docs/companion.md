@@ -35,7 +35,7 @@ Slice 3b adds the read-only readouts over the cable. **Read-only readouts** list
 | Area readback | `r` | a 1 KB part of the start-up picture, DMR IDs, repeaters or satellites, as a hex preview |
 | Channel sector CRCs | `h` | one CRC-32 per 4 KB sector of the channel area |
 
-Every group carries the UNTESTED banner. Nothing here writes: the session sends only those nine commands, and a failed read says which screen asked and whether the answer was short, stalled or refused. The settings block masks the ranges that hold the callsign, the APRS SSID, the DMR ID, the NXDN ID and talk group, the privacy keys and the power-on PIN, names the offsets it withheld and never shows or logs the raw bytes.
+Every group carries the UNTESTED banner. Nothing here writes: the session sends only those nine commands, and a failed read says which screen asked and whether the answer was short, stalled or refused. The settings block masks the ranges that hold the callsign, the APRS SSID, the DMR ID, the NXDN ID and talk group, the DMR key bytes and the power-on PIN, names the offsets it withheld and never shows or logs the raw bytes.
 
 ## Scope
 
