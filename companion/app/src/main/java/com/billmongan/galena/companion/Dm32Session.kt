@@ -167,7 +167,9 @@ class Dm32Session(
 
     /** `R`: [len] bytes of the settings block at [offset]. The radio caps one read at 512 bytes. */
     fun settings(offset: Int, len: Int): ByteArray {
-        require(offset >= 0 && len > 0 && len <= SETTINGS_MAX_READ && offset + len <= SETTINGS_BYTES) {
+        // `offset <= SETTINGS_BYTES - len`, not `offset + len <= SETTINGS_BYTES`: the sum overflows for a
+        // huge offset and would pass, sending the truncated low bytes instead of refusing.
+        require(offset >= 0 && len > 0 && len <= SETTINGS_MAX_READ && offset <= SETTINGS_BYTES - len) {
             "that settings range is outside the block"
         }
         val payload = byteArrayOf(
@@ -183,6 +185,8 @@ class Dm32Session(
     /** `k`: the zones from [first] on; the radio decides how many fit one answer (`src/pcread.c`). */
     fun zones(first: Int): ByteArray {
         require(first >= 0) { "the first zone is negative" }
+        // The frame carries the first zone in one byte; 300 would silently read zone 44.
+        require(first <= 255) { "the first zone is outside 0..255" }
         return pcAsk("Zones", 'k', byteArrayOf((first and 0xFF).toByte()), maxLen = ZONES_MAX_BYTES)
     }
 
