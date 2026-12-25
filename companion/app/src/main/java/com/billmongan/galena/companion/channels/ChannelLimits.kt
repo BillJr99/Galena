@@ -16,14 +16,16 @@ val POWER = listOf("radio", "low", "mid", "high")
 data class Band(val lowHz: Long, val highHz: Long)
 
 /**
- * The limits a radio puts on a channel file. A caller supplies its own: name length, channel and zone counts, the
- * modes it has and the bands it may transmit on. [DEFAULT] is the format's own limit set, which allows no transmit
- * band, so a caller must supply one before [ChannelFile.lockTx] means anything.
+ * The limits a radio puts on a channel file. A caller supplies its own: name length in characters and in UTF-8 bytes,
+ * channel and zone counts, the modes it has and the bands it may transmit on. [DEFAULT] is the format's own limit
+ * set, which allows no transmit band and no byte limit, so a caller must supply them before [ChannelFile.lockTx]
+ * or a fixed-width name field means anything.
  */
 data class Limits(
     val format: String = "radio-channels",
     val version: Int = 1,
     val maxName: Int = 20,
+    val maxNameBytes: Int = 0,
     val maxChannels: Int = 2000,
     val maxZones: Int = 256,
     val modes: List<String>? = MODES,
@@ -36,10 +38,17 @@ data class Limits(
         val US_2M_70CM = listOf(Band(144_000_000L, 148_000_000L), Band(420_000_000L, 450_000_000L))
 
         /**
-         * The DM-32's own limits. `src/chans.h` gives 14 name bytes, 4000 records and 128 zones, and `src/rf.c`
-         * allows the ham bands only. `modes = null` means every mode the format has.
+         * The DM-32's own limits. `src/chans.h` gives a 14-byte name field, 4000 records and 128 zones, and
+         * `src/rf.c` allows the ham bands only. `modes = null` means every mode the format has.
          */
-        val DM32 = Limits(maxName = 14, maxChannels = 4000, maxZones = 128, modes = null, bands = US_2M_70CM)
+        val DM32 = Limits(
+            maxName = 14,
+            maxNameBytes = 14,
+            maxChannels = 4000,
+            maxZones = 128,
+            modes = null,
+            bands = US_2M_70CM,
+        )
 
         /** Reads a limits object, filling what it leaves out from [DEFAULT], as `{...LIMITS, ...limits}` does. */
         fun fromJson(obj: JSONObject?): Limits {
@@ -49,6 +58,7 @@ data class Limits(
                 format = obj.optString("format", base.format),
                 version = obj.optInt("version", base.version),
                 maxName = obj.optInt("maxName", base.maxName),
+                maxNameBytes = obj.optInt("maxNameBytes", base.maxNameBytes),
                 maxChannels = obj.optInt("maxChannels", base.maxChannels),
                 maxZones = obj.optInt("maxZones", base.maxZones),
                 modes = if (obj.isNull("modes")) null

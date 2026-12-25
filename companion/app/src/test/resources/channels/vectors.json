@@ -231,7 +231,7 @@
       "kind": "check",
       "args": [
         "\u0000json:{\"format\":\"radio-channels\",\"version\":1,\"zones\":[{\"name\":\"Z\",\"members\":[\"c1\",\"gone\"]}],\"channels\":[{\"id\":\"c1\",\"name\":\"Made Up A\",\"rxHz\":146940000,\"txHz\":146340000,\"mode\":\"NFM\",\"rxTone\":null,\"txTone\":null,\"power\":\"high\",\"scan\":true,\"squelch\":1,\"digital\":null,\"extra\":null},{\"id\":\"c2\",\"name\":\"\",\"rxHz\":0,\"txHz\":146340000,\"mode\":\"XX\",\"rxTone\":null,\"txTone\":null,\"power\":\"max\",\"scan\":\"yes\",\"squelch\":1,\"digital\":null,\"extra\":null}]}",
-        "\u0000json:{\"format\":\"radio-channels\",\"version\":1,\"maxName\":20,\"maxChannels\":2000,\"maxZones\":256,\"modes\":[\"FM\",\"NFM\",\"AM\",\"WFM\",\"USB\",\"LSB\",\"CW\",\"DMR\",\"P25\",\"NXDN48\",\"NXDN96\",\"YSF\",\"M17\",\"DSTAR\"],\"bands\":[]}"
+        "\u0000json:{\"format\":\"radio-channels\",\"version\":1,\"maxName\":20,\"maxNameBytes\":0,\"maxChannels\":2000,\"maxZones\":256,\"modes\":[\"FM\",\"NFM\",\"AM\",\"WFM\",\"USB\",\"LSB\",\"CW\",\"DMR\",\"P25\",\"NXDN48\",\"NXDN96\",\"YSF\",\"M17\",\"DSTAR\"],\"bands\":[]}"
       ],
       "ok": [
         {
@@ -295,6 +295,30 @@
           "message": "mode P25 is not allowed"
         }
       ]
+    },
+    {
+      "name": "check-name-bytes-over",
+      "kind": "check",
+      "args": [
+        "\u0000json:{\"format\":\"radio-channels\",\"version\":1,\"zones\":[],\"channels\":[{\"id\":\"c1\",\"name\":\"Café Zürich 12\",\"rxHz\":146940000,\"txHz\":146340000,\"mode\":\"NFM\",\"rxTone\":null,\"txTone\":null,\"power\":\"high\",\"scan\":true,\"squelch\":1,\"digital\":null,\"extra\":null}]}",
+        "\u0000json:{\"maxName\":20,\"maxNameBytes\":14,\"maxChannels\":2000,\"maxZones\":256,\"modes\":null,\"bands\":[]}"
+      ],
+      "ok": [
+        {
+          "channel": "c1",
+          "field": "name",
+          "message": "name is 16 bytes, the limit is 14"
+        }
+      ]
+    },
+    {
+      "name": "check-name-bytes-edge",
+      "kind": "check",
+      "args": [
+        "\u0000json:{\"format\":\"radio-channels\",\"version\":1,\"zones\":[],\"channels\":[{\"id\":\"c1\",\"name\":\"Café Zürich1\",\"rxHz\":146940000,\"txHz\":146340000,\"mode\":\"NFM\",\"rxTone\":null,\"txTone\":null,\"power\":\"high\",\"scan\":true,\"squelch\":1,\"digital\":null,\"extra\":null}]}",
+        "\u0000json:{\"maxName\":20,\"maxNameBytes\":14,\"maxChannels\":2000,\"maxZones\":256,\"modes\":null,\"bands\":[]}"
+      ],
+      "ok": []
     },
     {
       "name": "tx-inside-2m",

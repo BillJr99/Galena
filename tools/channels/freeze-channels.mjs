@@ -88,6 +88,12 @@ answered("parse-bad-tone", "parse", [j(file({ channels: [chan({ rxTone: { type: 
   const f = file({ channels: [chan({ name: "A very long channel name" }), chan({ id: "c2", mode: "P25" })] });
   answered("check-limits", "check", [j(f), j({ maxName: 10, maxChannels: 1, maxZones: 0, modes: ["FM"], bands: [] })], (x, l) => check(x, l));
 }
+// A fixed-width name field holds bytes, not characters: this name is 14 characters and 16 UTF-8 bytes.
+{
+  const bytes = { maxName: 20, maxNameBytes: 14, maxChannels: 2000, maxZones: 256, modes: null, bands: [] };
+  answered("check-name-bytes-over", "check", [j(file({ channels: [chan({ name: "Café Zürich 12" })] })), j(bytes)], (x, l) => check(x, l));
+  answered("check-name-bytes-edge", "check", [j(file({ channels: [chan({ name: "Café Zürich1" })] })), j(bytes)], (x, l) => check(x, l));
+}
 
 // ---- transmit bands ------------------------------------------------------
 for (const [name, hz, bands] of [

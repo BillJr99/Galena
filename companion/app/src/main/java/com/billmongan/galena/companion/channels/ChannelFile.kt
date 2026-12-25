@@ -198,6 +198,9 @@ object ChannelFile {
             if (name !is String || name.isEmpty()) problems += Problem(at, "name", "name is required")
             else if (l.maxName > 0 && name.length > l.maxName) {
                 problems += Problem(at, "name", "name is ${name.length} characters, the limit is ${l.maxName}")
+            } else if (l.maxNameBytes > 0 && name.toByteArray(Charsets.UTF_8).size > l.maxNameBytes) {
+                val bytes = name.toByteArray(Charsets.UTF_8).size
+                problems += Problem(at, "name", "name is $bytes bytes, the limit is ${l.maxNameBytes}")
             }
             if (!isHz(c.opt("rxHz"))) problems += Problem(at, "rxHz", "rxHz must be whole hertz")
             if (!c.has("txHz")) problems += Problem(at, "txHz", "txHz must be whole hertz or null")
@@ -271,10 +274,46 @@ object ChannelFile {
     /** Writes a channel file: two spaces, a trailing newline, and `extra` untouched. */
     fun serialize(file: JSONObject): String = file.toString(2) + "\n"
 
+    /**
+     * MHz with the exact hertz, trailing zeros off: 145123456 is `145.123456`, 446006250 is `446.00625` and
+     * 146520000 is `146.52`. Five decimals rounds 145123456 to 145123460, which a person who changed only the
+     * name would then save as a changed frequency.
+     */
+    fun mhz(hz: Long): String {
+        val whole = hz / 1_000_000
+        val frac = hz % 1_000_000
+        if (frac == 0L) return "$whole"
+        val digits = frac.toString().padStart(6, '0').trimEnd('0')
+        return "$whole.$digits"
+    }
+
     /** Whether [hz] is inside any band. The edges are included; an empty or missing list allows nothing. */
     fun txAllowed(hz: Long?, bands: List<Band>): Boolean {
         if (hz == null) return false
         return bands.any { hz >= it.lowHz && hz <= it.highHz }
+    }
+
+    /**
+     * The notice for a transmit outside [bands], naming the ranges, or null when the transmit is null or inside.
+     * Shown, never applied: the file is not changed silently.
+     */
+    fun txNotice(hz: Long?, bands: List<Band>): String? {
+        if (hz == null || txAllowed(hz, bands)) return null
+        val ranges = bands.joinToString(" and ") { "${mhz(it.lowHz)}-${mhz(it.highHz)} MHz" }
+        return "transmit is off on this radio outside $ranges"
+    }
+
+    /** What a CHIRP CSV cannot carry from [file]: `zones` and `digital fields`, each only when the file has any. */
+    fun chirpLoss(file: JSONObject): List<String> {
+        val lost = mutableListOf<String>()
+        val zones = if (file.opt("zones") is JSONArray) file.getJSONArray("zones") else JSONArray()
+        if (zones.length() > 0) lost += "zones"
+        val channels = if (file.opt("channels") is JSONArray) file.getJSONArray("channels") else JSONArray()
+        val digital = (0 until channels.length()).any { i ->
+            !isJsonNull(channels.optJSONObject(i)?.opt("digital"))
+        }
+        if (digital) lost += "digital fields"
+        return lost
     }
 
     /**
