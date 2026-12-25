@@ -1,11 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The radio side of the channel page, taken from the shared MIT module rather than copied: which sectors a file
-// changes, and how to talk to the cable. One layout (src/chans.h) means a file written here is read by the radio,
-// and a second hand-kept copy silently broke before.
+// changes, how to read them all, how to write them back, and the backup taken before the first byte goes.
+//
+// One layout (src/chans.h) means a file written here is read by the radio, and a second hand-kept copy silently
+// broke before. The order matters: records first, then the member list, then the header last, because the firmware
+// reloads its zones when sector 0 lands (chans.c).
 
-import { SECTOR, buildArea } from "../../shared/radioarea/radioarea.mjs";
+import { SECTOR, RECS, HDR, MEMB, LAST_RECORD_SECTOR, areaSectors, buildArea, sectorCrc } from "../../shared/radioarea/radioarea.mjs";
 
 export { SECTOR };
+
+/// How many sectors the channel area occupies, for the backup: the header, both member sectors and the records.
+export const BACKUP_SECTORS = LAST_RECORD_SECTOR + 1;
 
 /// Read one 4 KB sector back off the radio ('L': sector 2 bytes, part 0-3). `cmd` is the page's own PC-link call.
 async function readSector(cmd, s) {
@@ -18,34 +24,116 @@ async function readSector(cmd, s) {
   return out;
 }
 
-/// What writing this file needs: the sectors that differ, and their bytes, each starting from what was read so an
-/// untouched record, member entry or header byte is carried through rather than overwritten.
-export async function planForRadio(file, cmd) {
-  const area = buildArea(file, {});
+/// The firmware's 'h' answer: area 0, then one CRC-32 per channel-area sector, the zip one (pcread.c).
+async function readCrcs(cmd) {
+  const r = await cmd("h", [0], 4000, 0, 2 + 4 * 48);
+  if (!r || r.length < 2) throw new Error("the radio did not answer 'h' (its sector checksums)");
+  const n = r[1];
+  const out = [];
+  for (let s = 0; s < n; s++) {
+    const at = 2 + 4 * s;
+    if (at + 4 > r.length) break;
+    out.push((r[at] | r[at + 1] << 8 | r[at + 2] << 16 | r[at + 3] * 2 ** 24) >>> 0);
+  }
+  return out;
+}
+
+/// Read every sector a plan needs, with progress, so a long read can say where it is.
+async function readArea(cmd, progress) {
+  const list = areaSectors();
   const sectors = {};
-  for (const s of area.changed) sectors[s] = await readSector(cmd, s);
-  const planned = buildArea(file, sectors);
+  let done = 0;
+  for (const s of list) {
+    sectors[s] = await readSector(cmd, s);
+    done++;
+    if (progress) progress(done, list.length, `reading sector ${s}`);
+  }
+  return sectors;
+}
+
+/// What writing this file needs. Every sector is read first (there is no erased-sector guess), the backup holds
+/// exactly those bytes, and `options.progress(done, total, label)` reports the read.
+export async function planForRadio(file, cmd, options = {}) {
+  const sectors = await readArea(cmd, options.progress);
+  const area = buildArea(file, sectors, options);
   return {
-    changed: planned.changed,
-    sectors: planned.sectors,
-    records: planned.records,
-    members: planned.members,
-    zone: planned.zone,
+    changed: area.changed,
+    sectors: area.sectors,
+    records: area.records,
+    members: area.members,
+    zone: area.zone,
+    zones: area.zones,
+    backup: packBackup(sectors),
+    headerRead: Uint8Array.from(sectors[HDR]),
   };
 }
 
-/// Write only the sectors that differ, header last (the radio reloads its zone list when sector 0 lands).
+/// The header sector as it is now, so a writer can see whether the radio changed since the plan was taken.
+export async function readHeader(cmd) {
+  return readSector(cmd, HDR);
+}
+
+/// Two sector images, byte for byte.
+export function sameSector(a, b) {
+  if (!a || !b || a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
+/// The sectors as one contiguous run of bytes, sector 0 first: a file the user can keep, and hand back to
+/// [`restoreBackup`]. Only the channel area is in it, so a restore never touches anything else on the radio.
+export function packBackup(sectors) {
+  const out = new Uint8Array(BACKUP_SECTORS * SECTOR);
+  for (let s = 0; s < BACKUP_SECTORS; s++) {
+    const b = sectors ? sectors[s] : null;
+    if (!b || b.length !== SECTOR) throw new Error(`sector ${s} was not read off the radio; no backup to save`);
+    out.set(b, s * SECTOR);
+  }
+  return out;
+}
+
+/// The sectors a [`packBackup`] blob holds, or a thrown error when it is not one.
+export function unpackBackup(bytes) {
+  const b = bytes instanceof Uint8Array ? bytes : Uint8Array.from(bytes || []);
+  if (b.length !== BACKUP_SECTORS * SECTOR) {
+    throw new Error(`the backup is ${b.length} bytes; a channel backup is ${BACKUP_SECTORS * SECTOR}`);
+  }
+  const sectors = {};
+  for (let s = 0; s < BACKUP_SECTORS; s++) sectors[s] = Uint8Array.from(b.slice(s * SECTOR, (s + 1) * SECTOR));
+  return sectors;
+}
+
+/// Put a backup back, sector by sector. Used when a write stopped part way: the radio is returned to exactly what
+/// it held before, byte for byte.
+export async function restoreBackup(backup, cmd) {
+  const sectors = unpackBackup(backup);
+  for (let s = 0; s < BACKUP_SECTORS; s++) await writeSector(cmd, sectors[s], s);
+  return BACKUP_SECTORS;
+}
+
+/// Write one sector, four parts, then check the firmware's own CRC for it. A mismatch throws before the next
+/// sector, so a radio that stored something else stops the run rather than compounding it.
+async function writeSector(cmd, buf, s) {
+  for (let part = 0; part < 4; part++) {
+    const r = await cmd("H", [s & 255, s >> 8, part, ...buf.slice(1024 * part, 1024 * part + 1024)], 4000, 0, 1);
+    if (!r || !r[0]) throw new Error(`the radio refused the write at sector ${s}`);
+  }
+  const crc = await readCrcs(cmd);
+  if (crc[s] !== sectorCrc(buf)) {
+    throw new Error(`the radio's sector ${s} does not match what was sent; nothing more was written. Restore the channel backup saved before this write.`);
+  }
+}
+
+/// Write only the sectors that differ: records first, then the member list, then the header last (the radio reloads
+/// its zone list when sector 0 lands). Each sector is checked against the firmware's CRC as it goes.
 export async function writeToRadio(plan, cmd) {
   const order = [...plan.changed].sort((a, b) => a - b);
-  const headerAt = order.indexOf(0);
-  if (headerAt >= 0) { order.splice(headerAt, 1); order.push(0); }
+  const records = order.filter((s) => s >= RECS);
+  const members = order.filter((s) => s >= MEMB && s < RECS);
+  const header = order.includes(HDR) ? [HDR] : [];
   let done = 0;
-  for (const s of order) {
-    const buf = plan.sectors[s];
-    for (let part = 0; part < 4; part++) {
-      const r = await cmd("H", [s & 255, s >> 8, part, ...buf.slice(1024 * part, 1024 * part + 1024)], 4000, 0, 1);
-      if (!r || !r[0]) throw new Error(`the radio refused the write at sector ${s}`);
-    }
+  for (const s of [...records, ...members, ...header]) {
+    await writeSector(cmd, plan.sectors[s], s);
     done++;
   }
   return done;

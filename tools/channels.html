@@ -51,9 +51,11 @@
 
   <div class="card" id="radio">
     <h2>Send to the radio</h2>
-    <p class="lede">The radio reads its channels from one zone. This writes your file into the first free zone, leaving the
-      channels already on the radio alone, and sends only the sectors whose bytes actually differ.</p>
+    <p class="lede">This writes your file's zones after the ones on the radio, and puts its channels in the first free records,
+      leaving the channels already on the radio alone. Only the sectors whose bytes actually differ are sent, and a copy of
+      what was read is offered as a backup before anything is written.</p>
     <div class="row"><button id="connect">Connect</button><button id="plan" class="alt" disabled>See what would change</button>
+      <button id="backup" class="alt" disabled>Save a backup of the radio</button>
       <button id="write" class="alt" disabled>Write those sectors</button></div>
     <p class="status" id="st3" role="status"></p>
   </div>
@@ -61,15 +63,20 @@
 
 <script type="module">
 import { MODES, POWER, checkChannels, serializeChannels, parseChannels } from "./galena/channels.mjs";
-import { planForRadio, writeToRadio } from "./galena/channels-radio.mjs";
+import { planForRadio, writeToRadio, readHeader, sameSector } from "./galena/channels-radio.mjs";
 // The page: it reads the file, checks it, saves a copy, or sends the file to the radio over the cable. The channel
 // rules live in galena/channels.mjs, the radio layout in galena/channels-radio.mjs.
 const $ = id => document.getElementById(id);
 const blank = () => ({ id: "c" + Date.now().toString(36), name: "", rxHz: 146520000, txHz: 146520000, mode: "NFM", rxTone: null, txTone: null, power: "high", scan: true, squelch: 1, digital: null, extra: null });
 let current = null;
 let radioPlan = null;
+// The choices made when a file's zone name is already on the radio, kept so a later plan asks no twice.
+const zoneChoices = new Map();
 
 function say(el, msg, good) { el.textContent = msg; el.className = "status " + (good ? "good" : "bad"); }
+
+// Any change to the file makes the sectors a plan described stale: the write button waits for a fresh plan.
+function dropPlan() { radioPlan = null; $("write").disabled = true; $("backup").disabled = true; }
 
 function render() {
   const body = $("rows");
@@ -106,6 +113,7 @@ function render() {
 }
 
 function save() {
+  dropPlan();
   const problems = checkChannels(current);
   if (problems.length) { say($("st2"), "Not saved: " + problems[0].channel + "." + problems[0].field + ": " + problems[0].message, false); return; }
   say($("st2"), "Checked and ready: " + current.channels.length + " channels.", true);
@@ -120,6 +128,7 @@ $("file").onchange = async () => {
     const parsed = parseChannels(await f.text());
     if (gen !== loadGen) return;   // a newer file was chosen while this one was reading
     current = parsed;
+    dropPlan();
     $("edit").hidden = false;
     render();
     say($("st"), "Opened " + f.name + ": " + current.channels.length + " channels.", true);
@@ -134,6 +143,7 @@ $("file").onchange = async () => {
 $("add").onclick = () => { current.channels.push(blank()); render(); save(); };
 
 $("save").onclick = () => {
+  dropPlan();
   const problems = checkChannels(current);
   if (problems.length) { say($("st2"), "Not saved: " + problems[0].channel + "." + problems[0].field + ": " + problems[0].message, false); return; }
   const blob = new Blob([serializeChannels(current)], { type: "application/json" });
@@ -201,25 +211,59 @@ $("connect").onclick = async () => {
   catch (e) { say($("st3"), String(e.message || e), false); }
 };
 
-// Editing invalidates the plan: the sectors it describes are no longer the file's.
-for (const id of ["add", "save"]) $(id).addEventListener("click", () => { radioPlan = null; $("write").disabled = true; });
+// A file zone whose name is already on the radio: the person chooses, once per name, and the choice is kept.
+function chooseDuplicate(name) {
+  if (!zoneChoices.has(name)) {
+    const replace = window.confirm(
+      `The radio already has a zone named "${name}".\n\nOK replaces that zone with this file's.\nCancel adds this file's zone beside it.`);
+    zoneChoices.set(name, replace ? "replace" : "add");
+  }
+  return zoneChoices.get(name);
+}
+
+function planProgress(el) {
+  return (done, total, label) => say(el, `${label} (${done}/${total})`, true);
+}
 
 $("plan").onclick = async () => {
   const problems = checkChannels(current);
   if (problems.length) { say($("st3"), "Fix the file first: " + problems[0].channel + "." + problems[0].field + ": " + problems[0].message, false); return; }
   try {
-    radioPlan = await planForRadio(current, radioCmd);
-    const list = radioPlan.changed.join(", ");
-    say($("st3"), `${radioPlan.records} channels into zone ${radioPlan.zone + 1}; ${radioPlan.changed.length} sector(s) differ: ${list}. Nothing written yet.`, true);
+    radioPlan = await planForRadio(current, radioCmd, { duplicate: chooseDuplicate, progress: planProgress($("st3")) });
+    const names = radioPlan.zones.map((z) => z.name).join(", ");
+    say($("st3"), `${radioPlan.records} channel(s) into ${radioPlan.zones.length} zone(s) (${names}); ${radioPlan.members} member(s) go after the ones there; ${radioPlan.changed.length} sector(s) differ: ${radioPlan.changed.join(", ")}. Nothing written yet.`, true);
+    $("backup").disabled = false;
     $("write").disabled = false;
-  } catch (e) { radioPlan = null; $("write").disabled = true; say($("st3"), String(e.message || e), false); }
+  } catch (e) { radioPlan = null; $("write").disabled = true; $("backup").disabled = true; say($("st3"), String(e.message || e), false); }
+};
+
+$("backup").onclick = () => {
+  if (!radioPlan) return;
+  const blob = new Blob([radioPlan.backup], { type: "application/octet-stream" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "galena-channels-backup.bin";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  say($("st3"), `Backup saved: galena-channels-backup.bin (${radioPlan.backup.length} bytes). Keep it: if a write stops part way, it puts the radio back exactly as it was.`, true);
 };
 
 $("write").onclick = async () => {
   if (!radioPlan) return;
   try {
-    const n = await writeToRadio(radioPlan, radioCmd);
-    say($("st3"), `Written: ${n} sector(s). Turn the radio off and on to load the new zone.`, true);
+    // The radio may have been unplugged or changed since the plan: its header says whether the plan still holds.
+    say($("st3"), "Checking the radio before writing...", true);
+    const now = await readHeader(radioCmd);
+    let plan = radioPlan;
+    if (!sameSector(now, radioPlan.headerRead)) {
+      plan = await planForRadio(current, radioCmd, { duplicate: chooseDuplicate, progress: planProgress($("st3")) });
+      radioPlan = plan;
+      say($("st3"), "The radio changed since the plan, so a fresh plan was taken.", true);
+    }
+    const n = await writeToRadio(plan, radioCmd);
+    radioPlan = null;
+    $("write").disabled = true;
+    say($("st3"), `Written: ${n} sector(s). Turn the radio off and on to load the new zones.`, true);
   } catch (e) { say($("st3"), String(e.message || e), false); }
 };
 </script>

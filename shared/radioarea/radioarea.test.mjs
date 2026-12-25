@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: MIT
-// The radio channel area's unit tests: a record's bytes, which sectors a file changes, and that an unchanged
-// sector is never written again.
+// The radio channel area's unit tests: a record's bytes, which sectors a file changes, and that what the radio
+// already holds is never overwritten. Every plan starts from sectors that were "read", because a sector nobody
+// read cannot tell a used record from an erased one.
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { encodeRecord, buildArea, sectorCrc, RECORD, SECTOR } from "./radioarea.mjs";
+import {
+  encodeRecord, buildArea, sectorCrc, areaSectors, RECORD, SECTOR, RECS, MEMBERS, RECORDS,
+} from "./radioarea.mjs";
 import { crc32 } from "./crc32.mjs";
 
 const ch = (over = {}) => ({
@@ -14,6 +17,43 @@ const ch = (over = {}) => ({
 
 const file = (channels, zones) => ({ format: "radio-channels", version: 1, channels, zones });
 const oneZone = (chs) => [file(chs, [{ name: "Home", members: chs.map((c) => c.id) }])];
+
+/// Every sector a plan needs, erased (all FF).
+const blankArea = () => Object.fromEntries(areaSectors().map((s) => [s, new Uint8Array(SECTOR).fill(0xFF)]));
+
+/// Write one record's bytes at record `i`, across a sector boundary if it has to.
+function putRecord(area, i, record) {
+  const at = RECS * SECTOR + RECORD * i;
+  for (let b = 0; b < RECORD; b++) area[Math.floor((at + b) / SECTOR)][(at + b) % SECTOR] = record[b];
+}
+
+const recordAt = (sectors, i) => {
+  const at = RECS * SECTOR + RECORD * i, out = [];
+  for (let b = 0; b < RECORD; b++) out.push(sectors[Math.floor((at + b) / SECTOR)][(at + b) % SECTOR]);
+  return Uint8Array.from(out);
+};
+
+/// A radio with `n` used records and a two-zone member list, as the probes make one.
+function usedRadio(n) {
+  const area = blankArea();
+  for (let i = 0; i < n; i++) putRecord(area, i, encodeRecord(ch({ id: "o" + i, name: "OLD" + i, rxHz: 146000000 + i * 5000 })));
+  const h = area[0];
+  h.set([0x57, 0x58, 0x43, 0x31, 2, 0]);
+  const zone = (e, name, first, count) => {
+    const at = 16 + 24 * e;
+    h.fill(0, at, at + 24);
+    for (let i = 0; i < name.length; i++) h[at + i] = name.charCodeAt(i) & 0x7F;
+    h.set([first & 255, first >> 8, count & 255, count >> 8, 3], at + 16);
+  };
+  zone(0, "Local", 0, Math.min(n, 100));
+  zone(1, "Travel", 100, Math.max(0, n - 100));
+  for (let k = 0; k < n; k++) {
+    const at = SECTOR + 2 * k;
+    area[Math.floor(at / SECTOR)][at % SECTOR] = k & 255;
+    area[Math.floor((at + 1) / SECTOR)][(at + 1) % SECTOR] = k >> 8;
+  }
+  return area;
+}
 
 test("the CRC is the zip one", () => {
   assert.equal(crc32(new TextEncoder().encode("123456789")), 0xCBF43926);
@@ -55,9 +95,16 @@ test("the digital byte follows chans.h and a talk group lands at offset 30", () 
   assert.equal(r[30] | r[31] << 8 | r[32] << 16 | r[33] * 2 ** 24, 9);
 });
 
+test("a sector nobody read is refused, not taken for erased", () => {
+  assert.throws(() => buildArea(oneZone([ch()])[0], {}), /was not read off the radio/);
+  const half = blankArea();
+  delete half[3];
+  assert.throws(() => buildArea(oneZone([ch()])[0], half), /sector 3 was not read/);
+});
+
 test("an erased radio gets the header, member list and record sectors", () => {
   const [f] = oneZone([ch()]);
-  const plan = buildArea(f, {});
+  const plan = buildArea(f, blankArea());
   assert.ok(plan.changed.includes(0), "header");
   assert.ok(plan.changed.includes(1), "member list");
   assert.ok(plan.changed.includes(3), "first record sector");
@@ -67,7 +114,7 @@ test("an erased radio gets the header, member list and record sectors", () => {
 
 test("the header says WXC1, names the zone and counts its members", () => {
   const [f] = oneZone([ch(), ch({ id: "c2", name: "Simplex" })]);
-  const plan = buildArea(f, {});
+  const plan = buildArea(f, blankArea());
   const h = plan.sectors[0];
   assert.equal(String.fromCharCode(h[0], h[1], h[2], h[3]), "WXC1");
   assert.equal(h[4], 1, "one zone");
@@ -76,37 +123,121 @@ test("the header says WXC1, names the zone and counts its members", () => {
 });
 
 test("rebuilding from what was just built changes nothing", () => {
-  // The diff-only property: write once, then plan again from those exact sectors.
   const [f] = oneZone([ch()]);
-  const first = buildArea(f, {});
-  const second = buildArea(f, first.sectors);
+  const first = buildArea(f, blankArea());
+  // The zone name is now on the radio; choosing "replace it" rewrites the same zone in place.
+  const second = buildArea(f, first.sectors, { duplicate: () => "replace" });
   assert.deepEqual(second.changed, []);
 });
 
-test("changing one channel changes only its record's sector, not the whole area", () => {
-  const [f] = oneZone([ch()]);
-  const first = buildArea(f, {});
-  const moved = buildArea(oneZone([ch({ rxHz: 145270000 })])[0], first.sectors);
-  assert.deepEqual(moved.changed, [3], "only the record sector differs");
+test("changing one channel reuses its record and touches no other old record", () => {
+  const [f] = oneZone([ch(), ch({ id: "c2", name: "Simplex" })]);
+  const first = buildArea(f, blankArea());
+  const before0 = recordAt(first.sectors, 0), before1 = recordAt(first.sectors, 1);
+  const moved = buildArea(oneZone([ch({ rxHz: 145270000 }), ch({ id: "c2", name: "Simplex" })])[0],
+    first.sectors, { duplicate: () => "replace" });
+  assert.deepEqual(recordAt(moved.sectors, 0), before0, "the unchanged channel keeps its record");
+  assert.deepEqual(recordAt(moved.sectors, 1), before1);
+  const movedRec = recordAt(moved.sectors, 2);
+  assert.equal(String.fromCharCode(...movedRec.slice(0, 9)), "Made Up A", "the changed channel went into the next free record");
+  assert.equal(movedRec[14] | movedRec[15] << 8 | movedRec[16] << 16 | movedRec[17] * 2 ** 24, 145270000);
 });
 
 test("an existing zone in the radio is kept and this file's zone is appended after it", () => {
-  const header = new Uint8Array(SECTOR).fill(0xFF);
-  header[0] = 0x57; header[1] = 0x58; header[2] = 0x43; header[3] = 0x31;
-  header[4] = 2; header[5] = 0;                    // two zones already there
-  const e = 16;
-  const oldName = "Old Zone";
-  for (let i = 0; i < oldName.length; i++) header[e + i] = oldName.charCodeAt(i) & 0x7F;
-  header[e + 16] = 0; header[e + 17] = 0; header[e + 18] = 1; header[e + 19] = 0;
-  // a second entry, blank: the radio reads it as "Zone" with no members, and this file's zone goes after both
-  const plan = buildArea(oneZone([ch()])[0], { 0: header });
+  const area = usedRadio(1);
+  const plan = buildArea(oneZone([ch()])[0], area);
   assert.equal(plan.zone, 2, "third entry");
   assert.equal(plan.sectors[0][4], 3, "zone count now three");
-  assert.equal(String.fromCharCode(...plan.sectors[0].slice(e, e + 8)), "Old Zone", "the existing zone is untouched");
+  assert.equal(String.fromCharCode(...plan.sectors[0].slice(16, 24)).replace(/\0+$/, ""), "Local", "the existing zone is untouched");
 });
+
+test("a record is free only at its receive frequency, offset 14", () => {
+  const area = blankArea();
+  const r = encodeRecord(ch({ name: "Used" }));
+  r.fill(0xFF, 0, 14);              // the name is gone; the receive frequency still says this record is held
+  putRecord(area, 0, r);
+  const plan = buildArea(file([ch({ id: "c2", name: "Second" })], []), area);
+  assert.equal(plan.records, 1);
+  assert.deepEqual(recordAt(plan.sectors, 0), r, "the held record is left alone");
+  assert.equal(String.fromCharCode(...recordAt(plan.sectors, 1).slice(0, 6)), "Second", "the free record is number 1");
+});
+
+test("a free record in the middle is used, and the ones around it stay", () => {
+  const area = usedRadio(3);
+  // record 1 free: wipe its receive frequency to FFFFFFFF
+  const at = RECS * SECTOR + RECORD * 1 + 14;
+  for (let i = 0; i < 4; i++) area[Math.floor((at + i) / SECTOR)][(at + i) % SECTOR] = 0xFF;
+  const before0 = recordAt(area, 0), before2 = recordAt(area, 2);
+  const plan = buildArea(file([ch({ id: "new", name: "Middle" })], []), area);
+  assert.equal(plan.records, 1);
+  assert.deepEqual(recordAt(plan.sectors, 0), before0);
+  assert.deepEqual(recordAt(plan.sectors, 2), before2);
+  assert.equal(String.fromCharCode(...recordAt(plan.sectors, 1).slice(0, 6)), "Middle", "the hole is filled");
+});
+
+test("a record that straddles two sectors lands whole", () => {
+  // Records are packed, so some start 8 bytes before a sector boundary. 307 is the first of those.
+  const area = blankArea();
+  for (let i = 0; i < 307; i++) putRecord(area, i, encodeRecord(ch({ id: "o" + i, name: "old" + i })));
+  const plan = buildArea(file([ch({ id: "new", name: "Straddle" })], []), area);
+  const want = encodeRecord(ch({ id: "new", name: "Straddle" }));
+  assert.deepEqual(recordAt(plan.sectors, 307), want, "all 40 bytes, across the boundary");
+  assert.equal(plan.changed.includes(6), true, "the next sector was written too");
+});
+
+test("members go after the zones already on the radio, and old members are untouched", () => {
+  const area = usedRadio(150);
+  const before = Uint8Array.from(area[1]);
+  const plan = buildArea(file([ch({ id: "n", name: "New" })], [{ name: "Club", members: ["n"] }]), area);
+  assert.equal(plan.zones[0].first, 150, "after Local and Travel");
+  assert.equal(plan.sectors[1][0], before[0], "the old list starts as it was");
+  assert.equal(plan.sectors[1][2 * 150], 150, "the new member names record 150");
+});
+
+test("each of the file's zones becomes its own entry", () => {
+  const plan = buildArea(file([ch({ id: "a" }), ch({ id: "b" })],
+    [{ name: "Club", members: ["a"] }, { name: "Event", members: ["b"] }]), blankArea());
+  assert.deepEqual(plan.zones.map((z) => z.name), ["Club", "Event"]);
+  assert.deepEqual(plan.zones.map((z) => z.n), [1, 1]);
+  assert.equal(plan.sectors[0][4], 2, "two zones");
+});
+
+test("a zone name the radio already has is replaced only when asked", () => {
+  const area = usedRadio(1);
+  const f = file([ch({ id: "n", name: "New" })], [{ name: "Local", members: ["n"] }]);
+  assert.throws(() => buildArea(f, area), /already has a zone named Local/);
+  const added = buildArea(f, area, { duplicate: () => "add" });
+  assert.equal(added.sectors[0][4], 3, "a copy beside the old one");
+  const replaced = buildArea(f, area, { duplicate: () => "replace" });
+  assert.equal(replaced.sectors[0][4], 2, "still two zones");
+  assert.equal(replaced.zones[0].entry, 0, "the old entry is the one rewritten");
+  assert.equal(String.fromCharCode(...replaced.sectors[0].slice(16, 21)), "Local", "under the same name");
+});
+
 test("more channels than the radio holds is refused, not truncated", () => {
-  const many = Array.from({ length: 4001 }, (_, i) => ch({ id: "c" + i }));
-  assert.throws(() => buildArea(file(many, []), {}), /holds 4000/);
+  const many = Array.from({ length: RECORDS + 1 }, (_, i) => ch({ id: "c" + i }));
+  assert.throws(() => buildArea(file(many, []), blankArea()), /holds 4000/);
+});
+
+test("a file that does not fit in the free records is refused before anything is written", () => {
+  const area = usedRadio(3999);
+  const f = file([ch({ id: "a" }), ch({ id: "b" })], []);
+  assert.throws(() => buildArea(f, area), /did not fit/);
+});
+
+test("a full member list fits, and one more is refused", () => {
+  const fit = file([ch()], [{ name: "All", members: Array(MEMBERS).fill("c1") }]);
+  const plan = buildArea(fit, blankArea());
+  assert.equal(plan.members, MEMBERS);
+  const over = file([ch()], [{ name: "All", members: Array(MEMBERS + 1).fill("c1") }]);
+  assert.throws(() => buildArea(over, blankArea()), /member entries/);
+});
+
+test("4000 records fit and the whole record area is written", () => {
+  const many = Array.from({ length: RECORDS }, (_, i) => ch({ id: "c" + i, name: "Ch" + i }));
+  const plan = buildArea(file(many, [{ name: "Full", members: many.map((c) => c.id) }]), blankArea());
+  assert.equal(plan.records, RECORDS);
+  assert.ok(plan.changed.includes(RECS) && plan.changed.includes(RECS + 39), "first and last record sectors");
 });
 
 test("sectorCrc agrees with the shared crc32", () => {

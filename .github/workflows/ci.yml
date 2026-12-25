@@ -149,6 +149,7 @@ jobs:
         run: |
           bash tools/ci/shared-tests.sh
           node --test tools/galena/channels.test.mjs
+          node --test tools/galena/channels-radio.test.mjs
 
       - name: Frozen channel vectors match the shared module
         run: node tools/channels/freeze-channels.mjs --check
