@@ -810,7 +810,6 @@ const NKM = { "rom-none": "The radio didn't answer. Switch it off, click Connect
   "rom-garbled": "The radio greeted, but the cable read its bytes wrong. Unplug and replug the cable and try again, or use update mode (PTT + SK1). Nothing was written.",
   "rom-block": "The radio didn't take the installer through the cable. Try again, or use update mode (PTT + SK1). Nothing was written.",
   "not-dm32": "This radio's bootloader doesn't say it's a DM-32 (BFUV32-V2), so nothing was written: it restarts into its own firmware. Is it the right radio for this page?" };
-<longcat_arg_value>
 async function run(sim) {
   // The install path checks the gate itself and never changes it: a practice run must not wipe the user's answer,
   // and an install stops here if the gate is shut, whatever called it.
