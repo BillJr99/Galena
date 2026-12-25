@@ -321,11 +321,17 @@ class Dm32SessionTest {
         assertThrows(IllegalArgumentException::class.java) { s.settings(0, 0) }
         assertThrows(IllegalArgumentException::class.java) { s.settings(0, SETTINGS_MAX_READ + 1) }
         assertThrows(IllegalArgumentException::class.java) { s.settings(SETTINGS_BYTES, 1) }
+        // An offset near Int.MAX_VALUE overflows `offset + len` to negative, so the old check passed it.
+        assertThrows(IllegalArgumentException::class.java) { s.settings(Int.MAX_VALUE, 1) }
+        assertThrows(IllegalArgumentException::class.java) { s.settings(SETTINGS_BYTES - 1, 2) }
     }
 
     @Test fun zonesAndChannelsRefuseNegativeIndexes() {
         val s = Dm32Session(FakeSerialPort { ByteArray(0) })
         assertThrows(IllegalArgumentException::class.java) { s.zones(-1) }
+        // The frame carries the first zone in one byte; 300 would silently read zone 44.
+        assertThrows(IllegalArgumentException::class.java) { s.zones(256) }
+        assertThrows(IllegalArgumentException::class.java) { s.zones(Int.MAX_VALUE) }
         assertThrows(IllegalArgumentException::class.java) { s.zoneChannels(-1, 0) }
         assertThrows(IllegalArgumentException::class.java) { s.zoneChannels(0, -1) }
     }
