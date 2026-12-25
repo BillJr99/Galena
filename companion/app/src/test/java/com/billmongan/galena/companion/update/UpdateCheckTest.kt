@@ -67,6 +67,9 @@ private fun cache(): File = Files.createTempDirectory("galena-update").toFile()
 private fun updateCheck(routes: Map<String, ByteArray>, facts: ApkFacts, installed: InstalledApp = FakeInstalled(), dir: File = cache()) =
     UpdateCheck(FakeGet(routes), facts, installed, dir)
 
+/** Every case below, on fakes: no network, no phone. */
+class UpdateCheckTest {
+
 /** A good release is accepted, and only the three expected addresses were asked for. */
 @Test fun aReleaseThatPassesEveryCheckIsReady() {
     val get = FakeGet(goodRoutes())
@@ -273,4 +276,6 @@ private fun updateCheck(routes: Map<String, ByteArray>, facts: ApkFacts, install
 @Test fun versionNamesComeFromTags() {
     assertEquals("1.2.3", ReleaseCheck.versionName("v1.2.3"))
     assertEquals("1.2.3", ReleaseCheck.versionName("1.2.3"))
+}
+
 }
