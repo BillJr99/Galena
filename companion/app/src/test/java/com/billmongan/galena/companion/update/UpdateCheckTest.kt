@@ -131,7 +131,7 @@ private fun updateCheck(routes: Map<String, ByteArray>, facts: ApkFacts, install
 /** A release whose sums file forgets the APK is refused before a byte is downloaded. */
 @Test fun aSumsFileWithoutTheApkIsRefused() {
     val routes = goodRoutes().toMutableMap()
-    routes[SUMS_URL] = "0".repeat(64) + "  something-else.apk\n"
+    routes[SUMS_URL] = ("0".repeat(64) + "  something-else.apk\n").toByteArray()
     val get = FakeGet(routes)
     val c = UpdateCheck(get, FakeFacts(101, SIGNER), FakeInstalled(), cache()).check()
     assertTrue(c is Checked.Refused)
