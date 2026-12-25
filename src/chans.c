@@ -148,11 +148,12 @@ static int members_save(void) { return flash_read(MEMB, memb_img, 4096) && flash
 static void members_restore(void) { flash_save(MEMB, memb_img, 4096); flash_save(MEMB + 4096u, memb_img + 4096, 4096); }
 // insert value v at list position p (everything from p moves up one); the upper sector first, so its new contents
 // are made from old entries that are still unchanged. Both sectors go: on a failed second save the first is put back
-// from the image, so 0 means the list is exactly as it was.
-static int members_insert(int p, uint16_t v)
+// from the image, so 0 means the list is exactly as it was. room: the caller has already taken an entry out (a move),
+// so there is a free place even when the zone lengths already add up to CH_MEMBERS.
+static int members_insert(int p, uint16_t v, int room)
 {
 	int used = members_used();
-	if (used >= CH_MEMBERS || p > used) return 0;
+	if ((used >= CH_MEMBERS && !room) || p > used) return 0;
 	if (p <= 2048 && used >= 2048 && member_get(2047) < 0) return 0;	// the cross-sector read, before any write
 	if (!members_save()) return 0;
 	for (int s = 1; s >= 0; s--) {
@@ -240,14 +241,14 @@ int chans_add(int z, int at, const chan_t *c)
 	if (rec < 0 || !record_write(rec, c)) return 0;
 	if (at < 0 || at > zl[z].n) at = zl[z].n;
 	int p = zl[z].first + at;
-	if (!members_insert(p, (uint16_t)rec)) { record_write(rec, 0); return 0; }
+	if (!members_insert(p, (uint16_t)rec, 0)) { record_write(rec, 0); return 0; }
 	zones_save();
 	zl[z].n++;
 	// the zones that start above the new entry move up one. 1.3: an empty zone that starts where this zone does stays
 	// there when the entry goes in at this zone's first place (it moved to inside this zone, and a channel added to it
 	// later landed in this zone's list)
 	for (int k = 0; k < nz; k++) if (k != z && (zl[k].first > p || (zl[k].first == p && (zl[k].n || at)))) zl[k].first++;
-	if (!header_write()) { zones_restore(); members_remove(p); record_write(rec, 0); return 0; }
+	if (!header_write()) { zones_restore(); members_restore(); record_write(rec, 0); return 0; }
 	return 1;
 }
 // 1.3: many channels onto the end of a zone in a few sector writes (a zone copied, a list brought in): one at a time
@@ -324,7 +325,7 @@ int chans_remove(int z, int i)
 	zones_save();
 	zl[z].n--;
 	for (int k = 0; k < nz; k++) if (k != z && zl[k].first > p) zl[k].first--;
-	if (!header_write()) { zones_restore(); members_insert(p, (uint16_t)rec); return 0; }
+	if (!header_write()) { zones_restore(); members_restore(); return 0; }
 	if (!referenced(rec)) record_write(rec, 0);
 	cache_clear();
 	return 1;
@@ -335,7 +336,7 @@ int chans_move(int z, int i, int to)
 	if (rec < 0 || to < 0 || to >= zl[z].n || to == i) return rec >= 0;
 	int p = zl[z].first + i, q = zl[z].first + to;
 	if (!members_remove(p)) return 0;
-	if (!members_insert(q, (uint16_t)rec)) { members_insert(p, (uint16_t)rec); return 0; }
+	if (!members_insert(q, (uint16_t)rec, 1)) { members_insert(p, (uint16_t)rec, 1); return 0; }	// the remove left a free place
 	cache_clear();
 	return 1;
 }
