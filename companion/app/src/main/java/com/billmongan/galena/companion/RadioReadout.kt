@@ -63,7 +63,7 @@ data class Identity(
 
 /** Parses the 40-byte `I` payload. */
 internal fun parseIdentity(b: ByteArray): Identity {
-    need("Identity", b, 33)
+    need("Identity", b, IDENTITY_BYTES)
     return Identity(
         who = ascii(b, 0, 24),
         settingsBytes = u16(b, 24),

@@ -27,6 +27,9 @@ internal val PC_AREA_SECTORS = mapOf(0 to 40, 1 to 1912, 2 to 48, 3 to 1)
 /** Sectors in the channel area, the only area `h` answers for (`src/flash.h`). */
 internal const val CH_SECTORS = 48
 
+/** The model string a DM-32UV's `PSEARCH` answer carries after its ACK (`tools/dm32-backup.html`). */
+internal const val RADIO_MODEL = "DP570UV"
+
 /** Payloads of the fixed-length PC-link answers (`src/port.c`). */
 internal const val IDENTITY_BYTES = 40
 internal const val STATUS_BYTES = 64
@@ -135,6 +138,8 @@ class Dm32Session(
         pause(400); port.drop(); pause(200)
         val search = word("PSEARCH", 8)
         check(search.size == 8 && search[0] == Dm32Protocol.CMD_ACK) { "no radio answered" }
+        val model = String(search, 1, 7, Charsets.US_ASCII).filter { it in ' '..'~' }.ifEmpty { "unknown" }
+        check(model == RADIO_MODEL) { "the radio is a $model, not a $RADIO_MODEL" }
         pause(50)
         val pass = word("PASSSTA", 3)
         check(!(pass.size == 3 && pass[0] == 0x50.toByte() && (pass[1].toInt() != 0 || pass[2].toInt() != 0))) {

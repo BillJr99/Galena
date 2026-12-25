@@ -13,7 +13,7 @@ The screen has Connect and Back up buttons and shows the saved record's SHA-256,
 
 - A lost flash read says **Cable unplugged** and closes the port, so a half-read state cannot be reused. No partial file is kept: the bundle is written only after a whole read.
 - A refused USB permission and a busy device are different messages.
-- `PSEARCH` must answer all eight bytes before the session continues.
+- `PSEARCH` must answer all eight bytes, and the seven model bytes must read `DP570UV`, before the session continues.
 - **Open backup file** picks a saved backup: this app's bundle, or the web page's raw `0x140000` and `0x1000000` files. **Open last backup** opens the one this app saved, straight from its private storage.
 - A backup shows only what it holds. This app's bundle carries the first `0x140000` bytes and the Galena channel area at `0xF80000`, so it lists channels and zones (`src/chans.h`). A web page quick backup stops at `0x140000`: it has no channel area and says so. A whole-chip web backup reaches the channel area, and still does not carry the DMR ID database at `0x800000`; the contacts line says the IDs are not in the file.
 - **Share backup** offers the opened file through the Android share sheet (this app's own file through a `FileProvider`, limited to that one file), after one line about what it holds: your radio ID and channels for this app's own file, which may hold your radio ID, channels and contacts for a picked one. A picked file is size-checked before it is read, and a provider that does not know the length is capped at the largest backup instead of refused.

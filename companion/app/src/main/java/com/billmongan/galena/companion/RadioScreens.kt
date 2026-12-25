@@ -119,6 +119,16 @@ private fun settingsLines(b: SettingsBlock): List<String> =
         b.lines
 
 /**
+ * The line a failed readout shows. A [RadioReadException] already names its screen; any other failure
+ * (a bad offset/length, say) is prefixed with the screen that asked, so the screen never shows a bare
+ * exception message.
+ */
+internal fun readoutFailure(title: String, t: Throwable): String {
+    val raw = t.message ?: "failed"
+    return if (t is RadioReadException) raw else "$title: $raw"
+}
+
+/**
  * The read-only readouts over the cable: one button per PC-link command the firmware already answers
  * (`src/port.c`). Every group shows the UNTESTED banner, and nothing here writes to the radio: the session
  * only sends `I`, `S`, `R`, `N`, `k`, `c`, `L`, `r` and `h`.
@@ -164,11 +174,12 @@ fun RadioReadoutSection(port: () -> SerialPort?, onDisconnected: () -> Unit = {}
                         status = "Read $title."
                     },
                     onFailure = {
-                        val message = it.message ?: "failed"
+                        val raw = it.message ?: "failed"
+                        val message = readoutFailure(title, it)
                         lines = listOf(message)
                         status = message
-                        if (message == BackupController.CABLE_UNPLUGGED ||
-                            message == BackupController.UNEXPECTED_ANSWER
+                        if (raw == BackupController.CABLE_UNPLUGGED ||
+                            raw == BackupController.UNEXPECTED_ANSWER
                         ) {
                             onDisconnected()
                         }

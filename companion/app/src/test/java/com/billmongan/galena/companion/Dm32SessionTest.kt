@@ -21,10 +21,14 @@ private class FakeSerialPort(private val respond: (ByteArray) -> ByteArray) : Se
 /** Fake radio in programming mode serving [flash] for reads. */
 private val ack = byteArrayOf(0x06)
 
-private fun programmingFake(flash: ByteArray, pc: Map<Char, ByteArray> = emptyMap()): FakeSerialPort {
+private fun programmingFake(
+    flash: ByteArray,
+    pc: Map<Char, ByteArray> = emptyMap(),
+    model: ByteArray = "DP570UV".toByteArray(Charsets.US_ASCII),
+): FakeSerialPort {
     return FakeSerialPort { w ->
         when {
-            w.contentEquals("PSEARCH".toByteArray()) -> byteArrayOf(0x06) + "DP570UV".toByteArray().copyOf(7)
+            w.contentEquals("PSEARCH".toByteArray()) -> byteArrayOf(0x06) + model
             w.contentEquals("PASSSTA".toByteArray()) -> byteArrayOf(0x50, 0, 0)
             w.contentEquals("SYSINFO".toByteArray()) -> ack
             w[0] == 0x56.toByte() -> ByteArray(11)
@@ -55,6 +59,9 @@ private fun pcAnswer(cmd: Char, payload: ByteArray): ByteArray {
     f[5 + payload.size] = (s and 0xFF).toByte()
     return f
 }
+
+/** A fake that answers every write with the same [frame], served chunk by chunk as it is read. */
+private fun fixedAnswerFake(frame: ByteArray): FakeSerialPort = FakeSerialPort { frame }
 
 /** The real-length payload each read command answers with: the lengths `src/port.c` promises. */
 private fun pcPayloads(): Map<Char, ByteArray> = mapOf(
@@ -230,5 +237,179 @@ class Dm32SessionTest {
         val e = assertThrows(RadioReadException::class.java) { s.pcAsk("Readouts", 'Q') }
         assertEquals("Readouts", e.screen)
         assertEquals("Readouts was refused by the radio", e.message)
+    }
+
+    // ---- states the first 72 tests did not reach ----
+
+    /** A PSEARCH answer that is eight bytes and ACK, but a different model, must be refused. */
+    @Test fun aWrongModelIsRefusedBeforeAnythingElse() {
+        val port = FakeSerialPort { w ->
+            if (w.contentEquals("PSEARCH".toByteArray())) {
+                byteArrayOf(0x06) + "DM-32XX".toByteArray(Charsets.US_ASCII)
+            } else ByteArray(0)
+        }
+        val e = assertThrows(IllegalStateException::class.java) { Dm32Session(port) { }.enterProgram() }
+        assertEquals("the radio is a DM-32XX, not a DP570UV", e.message)
+        assertEquals("a refused model must stop before the next command", 1, port.writes.size)
+    }
+
+    @Test fun aBadPcHeaderIsNamed() {
+        val frame = byteArrayOf(0x00, 0x00, ('S'.code or 0x80).toByte(), 64.toByte(), 0x00)
+        val e = assertThrows(RadioReadException::class.java) {
+            Dm32Session(fixedAnswerFake(frame)).pcAsk("Status", 'S', expectLen = 64)
+        }
+        assertEquals("Status", e.screen)
+        assertEquals("Status answer was not a PC-link answer", e.message)
+    }
+
+    @Test fun anAnswerForAnotherCommandIsNamed() {
+        val e = assertThrows(RadioReadException::class.java) {
+            Dm32Session(fixedAnswerFake(pcAnswer('T', byteArrayOf(0x42)))).pcAsk("Status", 'S')
+        }
+        assertEquals("Status answer was for a different command", e.message)
+    }
+
+    @Test fun aVariableAnswerPastTheCapIsRefused() {
+        // A 1031-byte length word, over the 1030-byte reply cap.
+        val frame = byteArrayOf(0xAB.toByte(), 0xCD.toByte(), ('k'.code or 0x80).toByte(), 0x07, 0x04)
+        val e = assertThrows(RadioReadException::class.java) {
+            Dm32Session(fixedAnswerFake(frame)).pcAsk("Zones", 'k')
+        }
+        assertEquals("Zones answer was 1031 bytes, expected at most 1030", e.message)
+    }
+
+    @Test fun aShortHeaderIsNamed() {
+        val frame = byteArrayOf(0xAB.toByte(), 0xCD.toByte(), ('S'.code or 0x80).toByte())
+        val e = assertThrows(RadioReadException::class.java) {
+            Dm32Session(fixedAnswerFake(frame)).pcAsk("Status", 'S', expectLen = 64)
+        }
+        assertEquals("Status answer was 3 bytes, expected 64", e.message)
+    }
+
+    @Test fun aShortBodyIsNamed() {
+        val full = pcAnswer('S', ByteArray(64))
+        val e = assertThrows(RadioReadException::class.java) {
+            Dm32Session(fixedAnswerFake(full.copyOf(15))).pcAsk("Status", 'S', expectLen = 64)
+        }
+        assertEquals("Status", e.screen)
+        assertEquals("Status answer was 64 bytes, expected 64", e.message)
+    }
+
+    @Test fun aMissingChecksumIsNamed() {
+        val full = pcAnswer('S', ByteArray(64))
+        val e = assertThrows(RadioReadException::class.java) {
+            Dm32Session(fixedAnswerFake(full.copyOf(full.size - 1))).pcAsk("Status", 'S', expectLen = 64)
+        }
+        assertEquals("Status answer had no checksum", e.message)
+    }
+
+    @Test fun aWrongChecksumIsNamed() {
+        val full = pcAnswer('S', ByteArray(64))
+        full[full.size - 1] = (full[full.size - 1].toInt() xor 1).toByte()
+        val e = assertThrows(RadioReadException::class.java) {
+            Dm32Session(fixedAnswerFake(full)).pcAsk("Status", 'S', expectLen = 64)
+        }
+        assertEquals("Status answer checksum did not match", e.message)
+    }
+
+    @Test fun settingsRefusesARangeOutsideTheBlock() {
+        val s = Dm32Session(FakeSerialPort { ByteArray(0) })
+        assertEquals(
+            "that settings range is outside the block",
+            assertThrows(IllegalArgumentException::class.java) { s.settings(-1, 16) }.message,
+        )
+        assertThrows(IllegalArgumentException::class.java) { s.settings(0, 0) }
+        assertThrows(IllegalArgumentException::class.java) { s.settings(0, SETTINGS_MAX_READ + 1) }
+        assertThrows(IllegalArgumentException::class.java) { s.settings(SETTINGS_BYTES, 1) }
+    }
+
+    @Test fun zonesAndChannelsRefuseNegativeIndexes() {
+        val s = Dm32Session(FakeSerialPort { ByteArray(0) })
+        assertThrows(IllegalArgumentException::class.java) { s.zones(-1) }
+        assertThrows(IllegalArgumentException::class.java) { s.zoneChannels(-1, 0) }
+        assertThrows(IllegalArgumentException::class.java) { s.zoneChannels(0, -1) }
+    }
+
+    @Test fun channelSectorRefusesASectorOrPartOutsideTheArea() {
+        val s = Dm32Session(FakeSerialPort { ByteArray(0) })
+        assertThrows(IllegalArgumentException::class.java) { s.channelSector(-1, 0) }
+        assertThrows(IllegalArgumentException::class.java) { s.channelSector(CH_SECTORS, 0) }
+        assertThrows(IllegalArgumentException::class.java) { s.channelSector(0, 4) }
+    }
+
+    @Test fun areaReadbackRefusesAnUnknownAreaThenBadParts() {
+        val s = Dm32Session(FakeSerialPort { ByteArray(0) })
+        val unknown = assertThrows(IllegalStateException::class.java) { s.areaReadback(9, 0, 0) }
+        assertEquals("that area is not on the read-back list", unknown.message)
+        assertThrows(IllegalArgumentException::class.java) { s.areaReadback(0, 0, 4) }
+        assertThrows(IllegalArgumentException::class.java) { s.areaReadback(0, PC_AREA_SECTORS.getValue(0), 0) }
+    }
+
+    @Test fun sectorCrcsRefusesAnyOtherArea() {
+        val s = Dm32Session(FakeSerialPort { ByteArray(0) })
+        assertThrows(IllegalArgumentException::class.java) { s.sectorCrcs(1) }
+    }
+
+    @Test fun backupFromReadsTheTailBlockAndAnEmptyRange() {
+        val flash = ByteArray(Dm32Protocol.BLOCK_SIZE + 100) { (it % 251).toByte() }
+        val port = programmingFake(flash)
+        val s = Dm32Session(port) { }
+        s.enterProgram()
+        assertArrayEquals(flash, s.backupFrom(0, flash.size))
+        assertTrue(s.backupFrom(0, 0).isEmpty())
+    }
+
+    @Test fun aZeroLengthAnswerIsRefused() {
+        val frame = byteArrayOf(0xAB.toByte(), 0xCD.toByte(), ('k'.code or 0x80).toByte(), 0, 0)
+        val e = assertThrows(RadioReadException::class.java) {
+            Dm32Session(fixedAnswerFake(frame)).pcAsk("Zones", 'k')
+        }
+        assertEquals("Zones answer was 0 bytes, expected at most 1030", e.message)
+    }
+
+    /** Walks the programming handshake, failing at the one step named by [fail]. */
+    private fun handshakeFake(fail: String): FakeSerialPort = FakeSerialPort { w ->
+        when {
+            w.contentEquals("PSEARCH".toByteArray()) -> byteArrayOf(0x06) + RADIO_MODEL.toByteArray(Charsets.US_ASCII)
+            fail == "password" && w.contentEquals("PASSSTA".toByteArray()) -> byteArrayOf(0x50, 1, 0)
+            w.contentEquals("PASSSTA".toByteArray()) -> byteArrayOf(0x50, 0, 0)
+            fail == "sysinfo" && w.contentEquals("SYSINFO".toByteArray()) -> ByteArray(0)
+            w.contentEquals("SYSINFO".toByteArray()) -> ack
+            w[0] == 0x56.toByte() -> ByteArray(11)
+            fail == "program" && w.size == 12 && w[4] == 0x0C.toByte() -> ByteArray(0)
+            w.size == 12 && w[4] == 0x0C.toByte() -> ack
+            w.size == 1 && w[0] == 0x02.toByte() -> ByteArray(8) { 0xFF.toByte() }
+            fail == "final" && w.contentEquals(ack) -> ByteArray(0)
+            w.contentEquals(ack) -> ack
+            else -> ByteArray(0)
+        }
+    }
+
+    @Test fun enterProgramRefusesARadioWithAProgrammingPassword() {
+        val e = assertThrows(IllegalStateException::class.java) {
+            Dm32Session(handshakeFake("password")) { }.enterProgram()
+        }
+        assertEquals("the radio has a programming password set", e.message)
+    }
+
+    @Test fun enterProgramRefusesWhenSysinfoDoesNotAnswer() {
+        val e = assertThrows(IllegalStateException::class.java) {
+            Dm32Session(handshakeFake("sysinfo")) { }.enterProgram()
+        }
+        assertEquals("no system info answer", e.message)
+    }
+
+    @Test fun enterProgramRefusesWhenTheProgramHandshakeFails() {
+        val e = assertThrows(IllegalStateException::class.java) {
+            Dm32Session(handshakeFake("program")) { }.enterProgram()
+        }
+        assertEquals("the radio did not enter programming mode", e.message)
+    }
+
+    @Test fun enterProgramRefusesWhenTheFinalAckIsMissing() {
+        val e = assertThrows(IllegalStateException::class.java) {
+            Dm32Session(handshakeFake("final")) { }.enterProgram()
+        }
+        assertEquals("programming mode handshake failed", e.message)
     }
 }

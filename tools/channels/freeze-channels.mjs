@@ -160,10 +160,39 @@ answered("chirp-write-nxdn", "chirpTo", [j(file({ channels: [chan({ mode: "NXDN4
 answered("chirp-write-chirppower", "chirpTo", [j(file({ channels: [chan({ power: "radio", extra: { chirpPower: "5.0W" } })] }))], toChirpCsv);
 
 const text = JSON.stringify({ format: "galena-channel-vectors", version: 1, cases }, null, 2) + "\n";
+
+/// Names the drifted cases rather than dumping node's whole-file diff, so one changed case is findable
+/// in a file of over a thousand lines.
+function describeDrift(have, want) {
+  let mine;
+  try { mine = JSON.parse(have); } catch { mine = null; }
+  if (!mine || !Array.isArray(mine.cases)) {
+    return "channel vectors file is not a case list; run: node tools/channels/freeze-channels.mjs";
+  }
+  const wanted = JSON.parse(want).cases;
+  const haveByName = new Map(mine.cases.map((c) => [c.name, c]));
+  const wantNames = new Set(wanted.map((c) => c.name));
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const changed = [], missing = [], extra = [];
+  for (const c of wanted) {
+    if (!haveByName.has(c.name)) missing.push(c.name);
+    else if (!same(haveByName.get(c.name), c)) changed.push(c.name);
+  }
+  for (const c of mine.cases) if (!wantNames.has(c.name)) extra.push(c.name);
+  const counts = [
+    changed.length && `${changed.length} changed`,
+    missing.length && `${missing.length} missing`,
+    extra.length && `${extra.length} extra`,
+  ].filter(Boolean).join(", ") || "same cases";
+  const detail = [...changed, ...missing, ...extra].slice(0, 5).join(", ") || "formatting only";
+  return `channel vectors differ from shared/channels/channels.mjs (${counts}): ${detail};` +
+    " run: node tools/channels/freeze-channels.mjs";
+}
+
 if (process.argv.includes("--check")) {
   const have = readFileSync(outPath, "utf8");
   if (have !== text) {
-    console.error("channel vectors differ from shared/channels/channels.mjs; run: node tools/channels/freeze-channels.mjs");
+    console.error(describeDrift(have, text));
     process.exit(1);
   }
   console.log(`[freeze-channels] ${cases.length} vectors match`);

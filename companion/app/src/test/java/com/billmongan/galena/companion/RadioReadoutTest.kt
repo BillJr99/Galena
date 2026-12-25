@@ -290,4 +290,92 @@ class RadioReadoutTest {
         assertTrue(isSensitiveSetting(2065))
         assertFalse(isSensitiveSetting(2066))
     }
+
+    // ---- states the first 72 tests did not reach ----
+
+    @Test fun aShortIdentityAnswerIsNamed() {
+        val e = assertThrows(RadioReadException::class.java) { parseIdentity(ByteArray(32)) }
+        assertEquals("Identity", e.screen)
+        assertEquals("Identity answer was 32 bytes, expected 40", e.message)
+    }
+
+    /** The parser's minimum is the wire length itself, so a 33-byte `I` answer is refused by name. */
+    @Test fun anIdentityAnswerOneByteShortOfWireLengthIsRefused() {
+        val e = assertThrows(RadioReadException::class.java) { parseIdentity(ByteArray(IDENTITY_BYTES - 1)) }
+        assertEquals("Identity answer was 39 bytes, expected 40", e.message)
+    }
+
+    @Test fun aShortStatusAnswerIsNamed() {
+        val e = assertThrows(RadioReadException::class.java) { parseStatus(ByteArray(63)) }
+        assertEquals("Status", e.screen)
+        assertEquals("Status answer was 63 bytes, expected 64", e.message)
+    }
+
+    @Test fun aShortHoldsAnswerIsNamed() {
+        val e = assertThrows(RadioReadException::class.java) { parseHolds(ByteArray(15)) }
+        assertEquals("What the radio holds", e.screen)
+        assertEquals("What the radio holds answer was 15 bytes, expected 16", e.message)
+    }
+
+    @Test fun aTwoByteZonesAnswerIsNamed() {
+        val e = assertThrows(RadioReadException::class.java) { parseZones(byteArrayOf(5, 0)) }
+        assertEquals("Zones", e.screen)
+        assertEquals("Zones answer was 2 bytes, expected 3", e.message)
+    }
+
+    @Test fun aThreeByteZoneChannelsAnswerIsNamed() {
+        val e = assertThrows(RadioReadException::class.java) { parseChannels(byteArrayOf(1, 0, 0)) }
+        assertEquals("Zone channels", e.screen)
+        assertEquals("Zone channels answer was 3 bytes, expected 4", e.message)
+    }
+
+    /** A `c` answer whose count does not match its bytes is named, not read past the end. */
+    @Test fun aZoneChannelsCountThatDoesNotFitItsBytesIsNamed() {
+        val e = assertThrows(RadioReadException::class.java) {
+            parseChannels(byteArrayOf(1, 0, 0, 2) + ByteArray(40))
+        }
+        assertEquals("Zone channels", e.screen)
+        assertEquals("Zone channels answer was 44 bytes, expected 84", e.message)
+    }
+
+    @Test fun aShortReadPartIsNamed() {
+        val e = assertThrows(RadioReadException::class.java) {
+            parsePart("Area readback", "Area readback", 0, 0, ByteArray(PART_BYTES - 1))
+        }
+        assertEquals("Area readback", e.screen)
+        assertEquals("Area readback answer was 1023 bytes, expected 1024", e.message)
+    }
+
+    @Test fun sectorCrcsRefuseAZeroOrTooLargeCount() {
+        val zero = assertThrows(RadioReadException::class.java) { parseSectorCrcs(0, byteArrayOf(0, 0)) }
+        assertEquals("Sector CRCs said 0 sectors, expected 1..48", zero.message)
+        val tooMany = assertThrows(RadioReadException::class.java) {
+            parseSectorCrcs(0, byteArrayOf(0, 49) + ByteArray(4 * 49))
+        }
+        assertEquals("Sector CRCs said 49 sectors, expected 1..48", tooMany.message)
+    }
+
+    /** A slice that starts inside one range and ends inside another masks only the overlap. */
+    @Test fun aSliceEndingInsideASensitiveRangeMasksOnlyTheOverlap() {
+        val block = SettingsBlock(1838, ByteArray(8) { 0x5A })
+        assertEquals(
+            listOf("1838..1841 (callsign)", "1842..1842 (APRS SSID)", "1844..1845 (DMR ID)"),
+            block.withheld,
+        )
+        assertEquals("072E: -- -- -- -- -- 5A -- --", block.lines.single())
+    }
+
+    /** The privacy-key range crosses three rows, so masking must hold on every one of them. */
+    @Test fun thePrivacyKeysAreMaskedAcrossEveryRowTheyCross() {
+        val block = SettingsBlock(1920, ByteArray(48) { 0x5A })
+        assertEquals(listOf("1925..1962 (privacy keys)"), block.withheld)
+        assertEquals(
+            listOf(
+                "0780: 5A 5A 5A 5A 5A -- -- -- -- -- -- -- -- -- -- --",
+                "0790: -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --",
+                "07A0: -- -- -- -- -- -- -- -- -- -- -- 5A 5A 5A 5A 5A",
+            ),
+            block.lines,
+        )
+    }
 }
