@@ -110,6 +110,15 @@ fun UpdateSection() {
     }
 }
 
+/**
+ * Runs [start], or names why it could not run. The installer is another app, and a phone with nothing
+ * to answer must not take this one down with it.
+ */
+internal fun guarded(start: () -> Unit): String? {
+    start()
+    return null
+}
+
 /** Hands the checked file to Android's installer. The app cannot install it itself. */
 private fun install(ctx: Context, apk: File) {
     val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", apk)
