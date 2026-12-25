@@ -1129,7 +1129,7 @@ $("idWrite").onclick = () => guard(async () => {
   pcSt(n.toLocaleString() + " IDs written. The radio shows callsigns and names now.", "ok");
 });
 $("idClear").onclick = () => guard(async () => { if (!pc) throw new Error("connect first"); const r = await pcCmd("K", [], 4000); pcSt(r[0] ? "ID database removed." : "Couldn't erase it.", r[0] ? "ok" : "bad"); });
-// The packets heard: KISS frames from the radio, decoded to TNC2 text and listed. Nothing is sent anywhere.
+// iGate: KISS frames from the radio, decoded to TNC2 text; optionally posted to APRS-IS (HTTP port 8080)
 function ax25Text(f) {
   const call = o => { let s = ""; for (let i = 0; i < 6; i++) { const c = f[o + i] >> 1; if (c !== 32) s += String.fromCharCode(c); } const ss = (f[o + 6] >> 1) & 15; return s + (ss ? "-" + ss : ""); };
   if (f.length < 16) return null;
@@ -1143,7 +1143,7 @@ function ax25Text(f) {
 $("igStart").onclick = () => guard(async () => {
   if (!pc) throw new Error("connect first (Cable port = KISS TNC)");
   const lg = $("igLog"); lg.textContent = "listening...\n"; let esc = false, fr = null;
-  pcSt("Listening for packets. Reload the page to stop.", "ok");
+  pcSt("iGate listening. Reload the page to stop.", "ok");
   for (;;) {
     await sleep(50);
     while (pc.q.length) {
