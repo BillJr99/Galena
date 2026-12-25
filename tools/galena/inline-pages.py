@@ -30,11 +30,11 @@ def resolve(spec: str, page_dir: Path) -> Path:
     raise SystemExit(f"inline_pages: cannot resolve {spec!r} from {page_dir}")
 
 
-IMPORT = re.compile(r'^\s*import\s*\{([^}]*)\}\s*from\s*"([^"]+)"\s*;?')
+IMPORT = re.compile(r'^[ \t]*import\s*\{([^}]*)\}\s*from\s*"([^"]+)"\s*;?', re.M)
 EXPORT_LIST = re.compile(r'^\s*export\s*\{([^}]*)\}\s*;?')
 # `export const|let|var|function|class NAME`: drop only the `export ` keyword, keeping the declaration.
-EXPORT_DECL = re.compile(r'^(\s*)export\s+(?=(?:const|let|var|function|class)\s+[A-Za-z_$])')
-EXPORT_NAME = re.compile(r'^export\s+(?:const|let|var|function|class)\s+([A-Za-z_$][\w$]*)', re.M)
+EXPORT_DECL = re.compile(r'^(\s*)export\s+(?=(?:async\s+)?(?:const|let|var|function|class)\s+[A-Za-z_$])')
+EXPORT_NAME = re.compile(r'^export\s+(?:async\s+)?(?:const|let|var|function|class)\s+([A-Za-z_$][\w$]*)', re.M)
 
 
 class Module:
@@ -95,19 +95,22 @@ def inline(html: str, page_path: Path) -> str:
             out.append(html[pos:m.end()])
             pos = m.end()
             continue
-        names = [n.strip() for n in imps.group(1).split(",") if n.strip()]
+        # A page may import more than one module. Each pulls in what it reaches; a module is emitted once, because
+        # Module.load walks its own imports first and skips one already seen. Every imported name must exist.
         order = []
-        dep = Module(resolve(imps.group(2), page_dir))
-        dep.load(order)
-        missing = [n for n in names if n not in dep.exported]
-        if missing:
-            raise SystemExit(f"inline_pages: {dep.path} does not export {missing}")
+        for dep_spec in IMPORT.findall(body):
+            names = [n.strip() for n in dep_spec[0].split(",") if n.strip()]
+            dep = Module(resolve(dep_spec[1], page_dir))
+            dep.load(order)
+            missing = [n for n in names if n not in dep.exported]
+            if missing:
+                raise SystemExit(f"inline_pages: {dep.path} does not export {missing}")
         flat = []
         for mod in order:
             flat.extend(mod.notice)
             flat.extend(mod.lines)
-        # The page's own script: its import line goes away; the names it imported are already declared above.
-        rest = IMPORT.sub("", body, count=1)
+        # The page's own script: its import lines go away; the names it imported are already declared above.
+        rest = IMPORT.sub("", body)
         out.append(html[pos:m.start()])
         out.append("<script>\n" + "\n".join(flat) + "\n" + rest + "\n</script>")
         pos = m.end()

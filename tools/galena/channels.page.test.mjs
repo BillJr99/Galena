@@ -21,7 +21,7 @@ const { createRequire } = await import("node:module");
 const chromium = createRequire(import.meta.url)(driver).chromium;
 
 test("the page opens a file, edits, adds, removes, saves and reopens", async () => {
-  const browser = await chromium.launch({ args: ["--no-sandbox"] });
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || "/usr/bin/chromium", args: ["--no-sandbox"] });
   // A file:// page cannot import a module (CORS), so the test serves the two files over a local HTTP server.
   const root = join(here, "..", "..");
   const MIME = { ".html": "text/html", ".mjs": "text/javascript", ".js": "text/javascript", ".json": "application/json" };
@@ -29,11 +29,16 @@ test("the page opens a file, edits, adds, removes, saves and reopens", async () 
     // The page is requested at /channels.html and imports ./galena/channels.mjs, which imports
     // ../../shared/channels/channels.mjs: all three are resolved relative to the page, so serve them by path
     // rather than from a two-file allowlist.
+    // The page is served at /channels.html and imports ./galena/*.mjs, which resolve to /galena/..., while those
+    // modules reach ../../shared/... and arrive as a repository-root path. Try the root first (shared/), then the
+    // page's own directory (tools/), so both resolve.
     const url = req.url.split("?")[0];
-    const rel = url === "/channels.html" ? "tools/channels.html"
-      : url === "/galena/channels.mjs" ? "tools/galena/channels.mjs"
-      : url.replace(/^\/+/, "");
-    const path = join(root, rel);
+    let rel = url === "/channels.html" ? "tools/channels.html" : url.replace(/^\/+/, "");
+    let path = join(root, rel);
+    if (!existsSync(path) && !url.endsWith(".html")) {
+      rel = "tools/" + url.replace(/^\/+/, "");
+      path = join(root, rel);
+    }
     if (!path.startsWith(root + sep) || !existsSync(path)) {
       res.writeHead(404, { "content-type": "text/plain" });
       res.end("not found: " + rel);

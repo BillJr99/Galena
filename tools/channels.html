@@ -26,7 +26,7 @@
 <body>
 <main>
   <h1>Galena Channels</h1>
-  <p class="lede">Opens a channel file, lists its channels, lets you change them and saves a copy. The file stays on this PC: nothing here writes to a radio.</p>
+  <p class="lede">Opens a channel file, lists its channels, lets you change them, saves a copy, or sends the file to the radio over the cable.</p>
   <p role="note" style="border:2px solid #c62828;border-radius:8px;padding:10px;margin:12px"><b>UNTESTED: Galena has never been tested on a real radio. Do not use it on a real radio. If you do, it is at your own risk: there is no warranty, and the author accepts no liability for damage, injury, license violations or legal trouble. Transmit only with a license for the band.</b></p>
 
   <div class="card">
@@ -48,14 +48,26 @@
     </div>
     <p class="status" id="st2" role="status"></p>
   </div>
+
+  <div class="card" id="radio">
+    <h2>Send to the radio</h2>
+    <p class="lede">The radio reads its channels from one zone. This writes your file into the first free zone, leaving the
+      channels already on the radio alone, and sends only the sectors whose bytes actually differ.</p>
+    <div class="row"><button id="connect">Connect</button><button id="plan" class="alt" disabled>See what would change</button>
+      <button id="write" class="alt" disabled>Write those sectors</button></div>
+    <p class="status" id="st3" role="status"></p>
+  </div>
 </main>
 
 <script type="module">
 import { MODES, POWER, checkChannels, serializeChannels, parseChannels } from "./galena/channels.mjs";
-// The page: it reads the file, checks it, and writes a copy. The rules live in galena/channels.mjs.
+import { planForRadio, writeToRadio } from "./galena/channels-radio.mjs";
+// The page: it reads the file, checks it, saves a copy, or sends the file to the radio over the cable. The channel
+// rules live in galena/channels.mjs, the radio layout in galena/channels-radio.mjs.
 const $ = id => document.getElementById(id);
 const blank = () => ({ id: "c" + Date.now().toString(36), name: "", rxHz: 146520000, txHz: 146520000, mode: "NFM", rxTone: null, txTone: null, power: "high", scan: true, squelch: 1, digital: null, extra: null });
 let current = null;
+let radioPlan = null;
 
 function say(el, msg, good) { el.textContent = msg; el.className = "status " + (good ? "good" : "bad"); }
 
@@ -130,6 +142,85 @@ $("save").onclick = () => {
   a.download = "galena-channels.json";
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);   // revoking at once can cancel the download
+};
+
+// ---- the cable: a small version of the installer's link, enough for whole-sector reads and writes ----
+const BAUD = 115200;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+let port = null, reader = null, writer = null, rxQ = [], closed = false;
+
+async function radioCmd(cmd, payload = [], ms = 2500) {
+  if (!port) throw new Error("Connect to the radio first");
+  const p = Uint8Array.from(payload), f = new Uint8Array(6 + p.length);
+  f[0] = 0xAB; f[1] = 0xCD; f[2] = cmd.charCodeAt(0); f[3] = p.length & 255; f[4] = p.length >> 8; f.set(p, 5);
+  let s = 0; for (let i = 2; i < 5 + p.length; i++) s += f[i]; f[5 + p.length] = s & 255;
+  const want = cmd.charCodeAt(0) | 0x80;
+  const take = () => {
+    for (let i = 0; i + 6 <= rxQ.length; i++) {
+      if (rxQ[i] !== 0xAB || rxQ[i + 1] !== 0xCD || rxQ[i + 2] !== want) continue;
+      const n = rxQ[i + 3] | rxQ[i + 4] << 8;
+      if (i + 6 + n > rxQ.length) return null;
+      let sum = 0; for (let k = i + 2; k < i + 5 + n; k++) sum += rxQ[k];
+      if ((sum & 255) !== rxQ[i + 5 + n]) continue;
+      const r = Uint8Array.from(rxQ.slice(i + 5, i + 5 + n)); rxQ.splice(0, i + 6 + n); return r;
+    }
+    return null;
+  };
+  rxQ.length = 0;
+  await writer.write(f);
+  const t0 = performance.now();
+  for (;;) {
+    const r = take();
+    if (r) return r;
+    if (performance.now() - t0 > ms) throw new Error(`the radio didn't answer (${cmd})`);
+    await sleep(10);
+  }
+}
+
+async function connectRadio() {
+  port = await navigator.serial.requestPort();
+  await port.open({ baudRate: BAUD });
+  writer = port.writable.getWriter();
+  closed = false;
+  const pump = (async () => {
+    while (!closed && port.readable) {
+      const r = port.readable.getReader();
+      try { for (;;) { const { value, done } = await r.read(); if (done) break; if (value) for (const b of value) rxQ.push(b); } }
+      catch (e) { break; } finally { try { r.releaseLock(); } catch (e) {} }
+    }
+  })();
+  void pump;
+  const r = await radioCmd("I", [], 3000);
+  let name = ""; for (let i = 0; i < 24 && r[i]; i++) name += String.fromCharCode(r[i]);
+  say($("st3"), "Connected: " + name.trim(), true);
+}
+
+$("connect").onclick = async () => {
+  if (!("serial" in navigator)) { say($("st3"), "This browser has no serial ports. Open this file in Google Chrome or Microsoft Edge.", false); return; }
+  try { await connectRadio(); $("plan").disabled = !current; }
+  catch (e) { say($("st3"), String(e.message || e), false); }
+};
+
+// Editing invalidates the plan: the sectors it describes are no longer the file's.
+for (const id of ["add", "save"]) $(id).addEventListener("click", () => { radioPlan = null; $("write").disabled = true; });
+
+$("plan").onclick = async () => {
+  const problems = checkChannels(current);
+  if (problems.length) { say($("st3"), "Fix the file first: " + problems[0].channel + "." + problems[0].field + ": " + problems[0].message, false); return; }
+  try {
+    radioPlan = await planForRadio(current, radioCmd);
+    const list = radioPlan.changed.join(", ");
+    say($("st3"), `${radioPlan.records} channels into zone ${radioPlan.zone + 1}; ${radioPlan.changed.length} sector(s) differ: ${list}. Nothing written yet.`, true);
+    $("write").disabled = false;
+  } catch (e) { radioPlan = null; $("write").disabled = true; say($("st3"), String(e.message || e), false); }
+};
+
+$("write").onclick = async () => {
+  if (!radioPlan) return;
+  try {
+    const n = await writeToRadio(radioPlan, radioCmd);
+    say($("st3"), `Written: ${n} sector(s). Turn the radio off and on to load the new zone.`, true);
+  } catch (e) { say($("st3"), String(e.message || e), false); }
 };
 </script>
 </body>

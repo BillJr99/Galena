@@ -17,18 +17,19 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 TMP="$REPO_ROOT/build/offline-test"
 rm -rf "$TMP"
 trap 'rm -rf "$TMP"' EXIT
-mkdir -p "$TMP/tools/galena" "$TMP/tools/ci" "$TMP/shared/channels" "$TMP/shared/backup"
+mkdir -p "$TMP/tools/galena" "$TMP/tools/ci" "$TMP/shared/channels" "$TMP/shared/backup" "$TMP/shared/radioarea"
 
 # A copy of the tree shape the script expects, with only the inputs it needs: no build output, so a machine that has
 # never run make behaves exactly like one that has.
 cp "$REPO_ROOT"/tools/galena/offline-build.sh "$TMP/tools/galena/"
 cp "$REPO_ROOT"/tools/galena/inline-pages.py "$TMP/tools/galena/"
 cp "$REPO_ROOT"/tools/channels.html "$REPO_ROOT"/tools/dm32-backup.html "$REPO_ROOT"/tools/repeaters.html "$TMP/tools/"
-for m in channels.mjs backup-manifest.mjs; do
+for m in channels.mjs backup-manifest.mjs channels-radio.mjs; do
   cp "$REPO_ROOT/tools/galena/$m" "$TMP/tools/galena/"
 done
 cp "$REPO_ROOT"/shared/channels/channels.mjs "$TMP/shared/channels/"
 cp "$REPO_ROOT"/shared/backup/manifest.mjs "$TMP/shared/backup/"
+cp "$REPO_ROOT"/shared/radioarea/radioarea.mjs "$REPO_ROOT"/shared/radioarea/crc32.mjs "$TMP/shared/radioarea/"
 cp "$REPO_ROOT/tools/ci/check_offline_pages.py" "$TMP/tools/ci/"
 
 OUT="$(
