@@ -1,0 +1,1158 @@
+{
+  "format": "galena-channel-vectors",
+  "version": 1,
+  "cases": [
+    {
+      "name": "hertz-whole",
+      "kind": "hertz",
+      "args": [
+        "146"
+      ],
+      "ok": 146000000
+    },
+    {
+      "name": "hertz-six-decimals",
+      "kind": "hertz",
+      "args": [
+        "146.520000"
+      ],
+      "ok": 146520000
+    },
+    {
+      "name": "hertz-short-decimals",
+      "kind": "hertz",
+      "args": [
+        "146.52"
+      ],
+      "ok": 146520000
+    },
+    {
+      "name": "hertz-zero",
+      "kind": "hertz",
+      "args": [
+        "0"
+      ],
+      "ok": 0
+    },
+    {
+      "name": "hertz-leading-zeros",
+      "kind": "hertz",
+      "args": [
+        "000146.520000"
+      ],
+      "ok": 146520000
+    },
+    {
+      "name": "hertz-seventh-digit-significant",
+      "kind": "hertz",
+      "args": [
+        "146.1234567"
+      ],
+      "ok": null
+    },
+    {
+      "name": "hertz-seventh-digit-zero",
+      "kind": "hertz",
+      "args": [
+        "146.1234560"
+      ],
+      "ok": 146123456
+    },
+    {
+      "name": "hertz-text",
+      "kind": "hertz",
+      "args": [
+        "abc"
+      ],
+      "ok": null
+    },
+    {
+      "name": "hertz-empty",
+      "kind": "hertz",
+      "args": [
+        ""
+      ],
+      "ok": null
+    },
+    {
+      "name": "hertz-negative",
+      "kind": "hertz",
+      "args": [
+        "-5"
+      ],
+      "ok": null
+    },
+    {
+      "name": "tenths-one-decimal",
+      "kind": "tenths",
+      "args": [
+        "123.0"
+      ],
+      "ok": 1230
+    },
+    {
+      "name": "tenths-half",
+      "kind": "tenths",
+      "args": [
+        "88.5"
+      ],
+      "ok": 885
+    },
+    {
+      "name": "tenths-whole",
+      "kind": "tenths",
+      "args": [
+        "123"
+      ],
+      "ok": 1230
+    },
+    {
+      "name": "tenths-hundredth-significant",
+      "kind": "tenths",
+      "args": [
+        "123.05"
+      ],
+      "ok": null
+    },
+    {
+      "name": "tenths-hundredth-zero",
+      "kind": "tenths",
+      "args": [
+        "123.00"
+      ],
+      "ok": 1230
+    },
+    {
+      "name": "tenths-empty",
+      "kind": "tenths",
+      "args": [
+        ""
+      ],
+      "ok": null
+    },
+    {
+      "name": "tenths-zero",
+      "kind": "tenths",
+      "args": [
+        "0"
+      ],
+      "ok": 0
+    },
+    {
+      "name": "parse-good",
+      "kind": "parse",
+      "args": [
+        "\u0000json:{\"format\":\"radio-channels\",\"version\":1,\"zones\":[{\"name\":\"Home\",\"members\":[\"c1\"]}],\"channels\":[{\"id\":\"c1\",\"name\":\"Made Up A\",\"rxHz\":146940000,\"txHz\":146340000,\"mode\":\"NFM\",\"rxTone\":null,\"txTone\":null,\"power\":\"high\",\"scan\":true,\"squelch\":1,\"digital\":null,\"extra\":null}]}"
+      ],
+      "ok": "{\n  \"format\": \"radio-channels\",\n  \"version\": 1,\n  \"zones\": [\n    {\n      \"name\": \"Home\",\n      \"members\": [\n        \"c1\"\n      ]\n    }\n  ],\n  \"channels\": [\n    {\n      \"id\": \"c1\",\n      \"name\": \"Made Up A\",\n      \"rxHz\": 146940000,\n      \"txHz\": 146340000,\n      \"mode\": \"NFM\",\n      \"rxTone\": null,\n      \"txTone\": null,\n      \"power\": \"high\",\n      \"scan\": true,\n      \"squelch\": 1,\n      \"digital\": null,\n      \"extra\": null\n    }\n  ]\n}\n"
+    },
+    {
+      "name": "parse-not-json",
+      "kind": "parse",
+      "args": [
+        "not json"
+      ],
+      "err": "not JSON: Unexpected token 'o', \"not json\" is not valid JSON"
+    },
+    {
+      "name": "parse-null",
+      "kind": "parse",
+      "args": [
+        "null"
+      ],
+      "err": "not a channel file: the JSON is null"
+    },
+    {
+      "name": "parse-no-channels",
+      "kind": "parse",
+      "args": [
+        "{\"format\":\"radio-channels\",\"version\":1}"
+      ],
+      "err": "not a channel file: it has no channels list"
+    },
+    {
+      "name": "parse-bad-format",
+      "kind": "parse",
+      "args": [
+        "\u0000json:{\"format\":\"other\",\"version\":1,\"zones\":[],\"channels\":[{\"id\":\"c1\",\"name\":\"Made Up A\",\"rxHz\":146940000,\"txHz\":146340000,\"mode\":\"NFM\",\"rxTone\":null,\"txTone\":null,\"power\":\"high\",\"scan\":true,\"squelch\":1,\"digital\":null,\"extra\":null}]}"
+      ],
+      "err": "-.format: format must be radio-channels"
+    },
+    {
+      "name": "parse-bad-version",
+      "kind": "parse",
+      "args": [
+        "\u0000json:{\"format\":\"radio-channels\",\"version\":2,\"zones\":[],\"channels\":[{\"id\":\"c1\",\"name\":\"Made Up A\",\"rxHz\":146940000,\"txHz\":146340000,\"mode\":\"NFM\",\"rxTone\":null,\"txTone\":null,\"power\":\"high\",\"scan\":true,\"squelch\":1,\"digital\":null,\"extra\":null}]}"
+      ],
+      "err": "-.version: version must be 1"
+    },
+    {
+      "name": "parse-duplicate-id",
+      "kind": "parse",
+      "args": [
+        "\u0000json:{\"format\":\"radio-channels\",\"version\":1,\"zones\":[],\"channels\":[{\"id\":\"c1\",\"name\":\"Made Up A\",\"rxHz\":146940000,\"txHz\":146340000,\"mode\":\"NFM\",\"rxTone\":null,\"txTone\":null,\"power\":\"high\",\"scan\":true,\"squelch\":1,\"digital\":null,\"extra\":null},{\"id\":\"c1\",\"name\":\"Made Up A\",\"rxHz\":146940000,\"txHz\":146340000,\"mode\":\"NFM\",\"rxTone\":null,\"txTone\":null,\"power\":\"high\",\"scan\":true,\"squelch\":1,\"digital\":null,\"extra\":null}]}"
+      ],
+      "err": "c1.id: duplicate id c1"
+    },
+    {
+      "name": "parse-missing-name",
+      "kind": "parse",
+      "args": [
+        "\u0000json:{\"format\":\"radio-channels\",\"version\":1,\"zones\":[],\"channels\":[{\"id\":\"c1\",\"name\":\"\",\"rxHz\":146940000,\"txHz\":146340000,\"mode\":\"NFM\",\"rxTone\":null,\"txTone\":null,\"power\":\"high\",\"scan\":true,\"squelch\":1,\"digital\":null,\"extra\":null}]}"
+      ],
+      "err": "c1.name: name is required"
+    },
+    {
+      "name": "parse-float-hz",
+      "kind": "parse",
+      "args": [
+        "\u0000json:{\"format\":\"radio-channels\",\"version\":1,\"zones\":[],\"channels\":[{\"id\":\"c1\",\"name\":\"Made Up A\",\"rxHz\":146.5,\"txHz\":146340000,\"mode\":\"NFM\",\"rxTone\":null,\"txTone\":null,\"power\":\"high\",\"scan\":true,\"squelch\":1,\"digital\":null,\"extra\":null}]}"
+      ],
+      "err": "c1.rxHz: rxHz must be whole hertz"
+    },
+    {
+      "name": "parse-unknown-zone-member",
+      "kind": "parse",
+      "args": [
+        "\u0000json:{\"format\":\"radio-channels\",\"version\":1,\"zones\":[{\"name\":\"Z\",\"members\":[\"nope\"]}],\"channels\":[{\"id\":\"c1\",\"name\":\"Made Up A\",\"rxHz\":146940000,\"txHz\":146340000,\"mode\":\"NFM\",\"rxTone\":null,\"txTone\":null,\"power\":\"high\",\"scan\":true,\"squelch\":1,\"digital\":null,\"extra\":null}]}"
+      ],
+      "err": "Z.member: zone member nope is not a channel"
+    },
+    {
+      "name": "parse-bad-tone",
+      "kind": "parse",
+      "args": [
+        "\u0000json:{\"format\":\"radio-channels\",\"version\":1,\"zones\":[],\"channels\":[{\"id\":\"c1\",\"name\":\"Made Up A\",\"rxHz\":146940000,\"txHz\":146340000,\"mode\":\"NFM\",\"rxTone\":{\"type\":\"dcs\",\"code\":\"999\"},\"txTone\":null,\"power\":\"high\",\"scan\":true,\"squelch\":1,\"digital\":null,\"extra\":null}]}"
+      ],
+      "err": "c1.rxTone: rxTone code must be three octal digits"
+    },
+    {
+      "name": "check-problems",
+      "kind": "check",
+      "args": [
+        "\u0000json:{\"format\":\"radio-channels\",\"version\":1,\"zones\":[{\"name\":\"Z\",\"members\":[\"c1\",\"gone\"]}],\"channels\":[{\"id\":\"c1\",\"name\":\"Made Up A\",\"rxHz\":146940000,\"txHz\":146340000,\"mode\":\"NFM\",\"rxTone\":null,\"txTone\":null,\"power\":\"high\",\"scan\":true,\"squelch\":1,\"digital\":null,\"extra\":null},{\"id\":\"c2\",\"name\":\"\",\"rxHz\":0,\"txHz\":146340000,\"mode\":\"XX\",\"rxTone\":null,\"txTone\":null,\"power\":\"max\",\"scan\":\"yes\",\"squelch\":1,\"digital\":null,\"extra\":null}]}",
+        "\u0000json:{\"format\":\"radio-channels\",\"version\":1,\"maxName\":20,\"maxNameBytes\":0,\"maxChannels\":2000,\"maxZones\":256,\"modes\":[\"FM\",\"NFM\",\"AM\",\"WFM\",\"USB\",\"LSB\",\"CW\",\"DMR\",\"P25\",\"NXDN48\",\"NXDN96\",\"YSF\",\"M17\",\"DSTAR\"],\"bands\":[]}"
+      ],
+      "ok": [
+        {
+          "channel": "c2",
+          "field": "name",
+          "message": "name is required"
+        },
+        {
+          "channel": "c2",
+          "field": "rxHz",
+          "message": "rxHz must be whole hertz"
+        },
+        {
+          "channel": "c2",
+          "field": "mode",
+          "message": "mode XX is not allowed"
+        },
+        {
+          "channel": "c2",
+          "field": "power",
+          "message": "power max must be radio, low, mid or high"
+        },
+        {
+          "channel": "c2",
+          "field": "scan",
+          "message": "scan must be true or false"
+        },
+        {
+          "channel": "Z",
+          "field": "member",
+          "message": "zone member gone is not a channel"
+        }
+      ]
+    },
+    {
+      "name": "check-limits",
+      "kind": "check",
+      "args": [
+        "\u0000json:{\"format\":\"radio-channels\",\"version\":1,\"zones\":[],\"channels\":[{\"id\":\"c1\",\"name\":\"A very long channel name\",\"rxHz\":146940000,\"txHz\":146340000,\"mode\":\"NFM\",\"rxTone\":null,\"txTone\":null,\"power\":\"high\",\"scan\":true,\"squelch\":1,\"digital\":null,\"extra\":null},{\"id\":\"c2\",\"name\":\"Made Up A\",\"rxHz\":146940000,\"txHz\":146340000,\"mode\":\"P25\",\"rxTone\":null,\"txTone\":null,\"power\":\"high\",\"scan\":true,\"squelch\":1,\"digital\":null,\"extra\":null}]}",
+        "\u0000json:{\"maxName\":10,\"maxChannels\":1,\"maxZones\":0,\"modes\":[\"FM\"],\"bands\":[]}"
+      ],
+      "ok": [
+        {
+          "channel": "-",
+          "field": "channels",
+          "message": "2 channels, the limit is 1"
+        },
+        {
+          "channel": "c1",
+          "field": "name",
+          "message": "name is 24 characters, the limit is 10"
+        },
+        {
+          "channel": "c1",
+          "field": "mode",
+          "message": "mode NFM is not allowed"
+        },
+        {
+          "channel": "c2",
+          "field": "mode",
+          "message": "mode P25 is not allowed"
+        }
+      ]
+    },
+    {
+      "name": "check-name-bytes-over",
+      "kind": "check",
+      "args": [
+        "\u0000json:{\"format\":\"radio-channels\",\"version\":1,\"zones\":[],\"channels\":[{\"id\":\"c1\",\"name\":\"Café Zürich 12\",\"rxHz\":146940000,\"txHz\":146340000,\"mode\":\"NFM\",\"rxTone\":null,\"txTone\":null,\"power\":\"high\",\"scan\":true,\"squelch\":1,\"digital\":null,\"extra\":null}]}",
+        "\u0000json:{\"maxName\":20,\"maxNameBytes\":14,\"maxChannels\":2000,\"maxZones\":256,\"modes\":null,\"bands\":[]}"
+      ],
+      "ok": [
+        {
+          "channel": "c1",
+          "field": "name",
+          "message": "name is 16 bytes, the limit is 14"
+        }
+      ]
+    },
+    {
+      "name": "check-name-bytes-edge",
+      "kind": "check",
+      "args": [
+        "\u0000json:{\"format\":\"radio-channels\",\"version\":1,\"zones\":[],\"channels\":[{\"id\":\"c1\",\"name\":\"Café Zürich1\",\"rxHz\":146940000,\"txHz\":146340000,\"mode\":\"NFM\",\"rxTone\":null,\"txTone\":null,\"power\":\"high\",\"scan\":true,\"squelch\":1,\"digital\":null,\"extra\":null}]}",
+        "\u0000json:{\"maxName\":20,\"maxNameBytes\":14,\"maxChannels\":2000,\"maxZones\":256,\"modes\":null,\"bands\":[]}"
+      ],
+      "ok": []
+    },
+    {
+      "name": "tx-inside-2m",
+      "kind": "txAllowed",
+      "args": [
+        146520000,
+        "\u0000json:[{\"lowHz\":144000000,\"highHz\":148000000},{\"lowHz\":420000000,\"highHz\":450000000}]"
+      ],
+      "ok": true
+    },
+    {
+      "name": "tx-edge-144",
+      "kind": "txAllowed",
+      "args": [
+        144000000,
+        "\u0000json:[{\"lowHz\":144000000,\"highHz\":148000000},{\"lowHz\":420000000,\"highHz\":450000000}]"
+      ],
+      "ok": true
+    },
+    {
+      "name": "tx-edge-148",
+      "kind": "txAllowed",
+      "args": [
+        148000000,
+        "\u0000json:[{\"lowHz\":144000000,\"highHz\":148000000},{\"lowHz\":420000000,\"highHz\":450000000}]"
+      ],
+      "ok": true
+    },
+    {
+      "name": "tx-inside-70cm",
+      "kind": "txAllowed",
+      "args": [
+        430000000,
+        "\u0000json:[{\"lowHz\":144000000,\"highHz\":148000000},{\"lowHz\":420000000,\"highHz\":450000000}]"
+      ],
+      "ok": true
+    },
+    {
+      "name": "tx-edge-420",
+      "kind": "txAllowed",
+      "args": [
+        420000000,
+        "\u0000json:[{\"lowHz\":144000000,\"highHz\":148000000},{\"lowHz\":420000000,\"highHz\":450000000}]"
+      ],
+      "ok": true
+    },
+    {
+      "name": "tx-edge-450",
+      "kind": "txAllowed",
+      "args": [
+        450000000,
+        "\u0000json:[{\"lowHz\":144000000,\"highHz\":148000000},{\"lowHz\":420000000,\"highHz\":450000000}]"
+      ],
+      "ok": true
+    },
+    {
+      "name": "tx-outside",
+      "kind": "txAllowed",
+      "args": [
+        150000000,
+        "\u0000json:[{\"lowHz\":144000000,\"highHz\":148000000},{\"lowHz\":420000000,\"highHz\":450000000}]"
+      ],
+      "ok": false
+    },
+    {
+      "name": "tx-empty-bands",
+      "kind": "txAllowed",
+      "args": [
+        146520000,
+        "\u0000json:[]"
+      ],
+      "ok": false
+    },
+    {
+      "name": "lockTx",
+      "kind": "lockTx",
+      "args": [
+        "\u0000json:{\"format\":\"radio-channels\",\"version\":1,\"zones\":[],\"channels\":[{\"id\":\"in\",\"name\":\"Made Up A\",\"rxHz\":146940000,\"txHz\":146340000,\"mode\":\"NFM\",\"rxTone\":null,\"txTone\":null,\"power\":\"high\",\"scan\":true,\"squelch\":1,\"digital\":null,\"extra\":null},{\"id\":\"out\",\"name\":\"Made Up A\",\"rxHz\":146940000,\"txHz\":150000000,\"mode\":\"NFM\",\"rxTone\":null,\"txTone\":null,\"power\":\"high\",\"scan\":true,\"squelch\":1,\"digital\":null,\"extra\":null},{\"id\":\"rx\",\"name\":\"Made Up A\",\"rxHz\":146940000,\"txHz\":null,\"mode\":\"NFM\",\"rxTone\":null,\"txTone\":null,\"power\":\"high\",\"scan\":true,\"squelch\":1,\"digital\":null,\"extra\":null}]}",
+        "\u0000json:[{\"lowHz\":144000000,\"highHz\":148000000},{\"lowHz\":420000000,\"highHz\":450000000}]"
+      ],
+      "ok": {
+        "messages": [
+          {
+            "channel": "out",
+            "field": "txHz",
+            "message": "150000000 is outside the allowed bands; transmit off"
+          }
+        ],
+        "after": {
+          "format": "radio-channels",
+          "version": 1,
+          "zones": [],
+          "channels": [
+            {
+              "id": "in",
+              "name": "Made Up A",
+              "rxHz": 146940000,
+              "txHz": 146340000,
+              "mode": "NFM",
+              "rxTone": null,
+              "txTone": null,
+              "power": "high",
+              "scan": true,
+              "squelch": 1,
+              "digital": null,
+              "extra": null
+            },
+            {
+              "id": "out",
+              "name": "Made Up A",
+              "rxHz": 146940000,
+              "txHz": null,
+              "mode": "NFM",
+              "rxTone": null,
+              "txTone": null,
+              "power": "high",
+              "scan": true,
+              "squelch": 1,
+              "digital": null,
+              "extra": null
+            },
+            {
+              "id": "rx",
+              "name": "Made Up A",
+              "rxHz": 146940000,
+              "txHz": null,
+              "mode": "NFM",
+              "rxTone": null,
+              "txTone": null,
+              "power": "high",
+              "scan": true,
+              "squelch": 1,
+              "digital": null,
+              "extra": null
+            }
+          ]
+        },
+        "before": {
+          "format": "radio-channels",
+          "version": 1,
+          "zones": [],
+          "channels": [
+            {
+              "id": "in",
+              "name": "Made Up A",
+              "rxHz": 146940000,
+              "txHz": 146340000,
+              "mode": "NFM",
+              "rxTone": null,
+              "txTone": null,
+              "power": "high",
+              "scan": true,
+              "squelch": 1,
+              "digital": null,
+              "extra": null
+            },
+            {
+              "id": "out",
+              "name": "Made Up A",
+              "rxHz": 146940000,
+              "txHz": 150000000,
+              "mode": "NFM",
+              "rxTone": null,
+              "txTone": null,
+              "power": "high",
+              "scan": true,
+              "squelch": 1,
+              "digital": null,
+              "extra": null
+            },
+            {
+              "id": "rx",
+              "name": "Made Up A",
+              "rxHz": 146940000,
+              "txHz": null,
+              "mode": "NFM",
+              "rxTone": null,
+              "txTone": null,
+              "power": "high",
+              "scan": true,
+              "squelch": 1,
+              "digital": null,
+              "extra": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "chirp-simplex",
+      "kind": "chirpFrom",
+      "args": [
+        "Location,Name,Frequency,Duplex,Offset,Tone,rToneFreq,cToneFreq,DtcsCode,DtcsPolarity,RxDtcsCode,CrossMode,Mode,TStep,Skip,Power,Comment,URCALL,RPT1CALL,RPT2CALL,DVCODE\r\n1,Simplex,146.520000,,,,,,,,,,FM,,,50W,,,,,"
+      ],
+      "ok": {
+        "format": "radio-channels",
+        "version": 1,
+        "zones": [],
+        "channels": [
+          {
+            "id": "c1",
+            "name": "Simplex",
+            "rxHz": 146520000,
+            "txHz": 146520000,
+            "mode": "FM",
+            "rxTone": null,
+            "txTone": null,
+            "power": "radio",
+            "scan": true,
+            "squelch": 1,
+            "digital": null,
+            "extra": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "chirp-plus",
+      "kind": "chirpFrom",
+      "args": [
+        "Location,Name,Frequency,Duplex,Offset,Tone,rToneFreq,cToneFreq,DtcsCode,DtcsPolarity,RxDtcsCode,CrossMode,Mode,TStep,Skip,Power,Comment,URCALL,RPT1CALL,RPT2CALL,DVCODE\r\n1,Plus,146.520000,+,0.600000,,,,,,,,FM,,,50W,,,,,"
+      ],
+      "ok": {
+        "format": "radio-channels",
+        "version": 1,
+        "zones": [],
+        "channels": [
+          {
+            "id": "c1",
+            "name": "Plus",
+            "rxHz": 146520000,
+            "txHz": 147120000,
+            "mode": "FM",
+            "rxTone": null,
+            "txTone": null,
+            "power": "radio",
+            "scan": true,
+            "squelch": 1,
+            "digital": null,
+            "extra": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "chirp-minus",
+      "kind": "chirpFrom",
+      "args": [
+        "Location,Name,Frequency,Duplex,Offset,Tone,rToneFreq,cToneFreq,DtcsCode,DtcsPolarity,RxDtcsCode,CrossMode,Mode,TStep,Skip,Power,Comment,URCALL,RPT1CALL,RPT2CALL,DVCODE\r\n1,Minus,147.000000,-,0.600000,,,,,,,,FM,,,50W,,,,,"
+      ],
+      "ok": {
+        "format": "radio-channels",
+        "version": 1,
+        "zones": [],
+        "channels": [
+          {
+            "id": "c1",
+            "name": "Minus",
+            "rxHz": 147000000,
+            "txHz": 146400000,
+            "mode": "FM",
+            "rxTone": null,
+            "txTone": null,
+            "power": "radio",
+            "scan": true,
+            "squelch": 1,
+            "digital": null,
+            "extra": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "chirp-split",
+      "kind": "chirpFrom",
+      "args": [
+        "Location,Name,Frequency,Duplex,Offset,Tone,rToneFreq,cToneFreq,DtcsCode,DtcsPolarity,RxDtcsCode,CrossMode,Mode,TStep,Skip,Power,Comment,URCALL,RPT1CALL,RPT2CALL,DVCODE\r\n1,Split,146.520000,split,445.000000,,,,,,,,FM,,,50W,,,,,"
+      ],
+      "ok": {
+        "format": "radio-channels",
+        "version": 1,
+        "zones": [],
+        "channels": [
+          {
+            "id": "c1",
+            "name": "Split",
+            "rxHz": 146520000,
+            "txHz": 445000000,
+            "mode": "FM",
+            "rxTone": null,
+            "txTone": null,
+            "power": "radio",
+            "scan": true,
+            "squelch": 1,
+            "digital": null,
+            "extra": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "chirp-off",
+      "kind": "chirpFrom",
+      "args": [
+        "Location,Name,Frequency,Duplex,Offset,Tone,rToneFreq,cToneFreq,DtcsCode,DtcsPolarity,RxDtcsCode,CrossMode,Mode,TStep,Skip,Power,Comment,URCALL,RPT1CALL,RPT2CALL,DVCODE\r\n1,Off,146.520000,off,,,,,,,,,FM,,,50W,,,,,"
+      ],
+      "ok": {
+        "format": "radio-channels",
+        "version": 1,
+        "zones": [],
+        "channels": [
+          {
+            "id": "c1",
+            "name": "Off",
+            "rxHz": 146520000,
+            "txHz": null,
+            "mode": "FM",
+            "rxTone": null,
+            "txTone": null,
+            "power": "radio",
+            "scan": true,
+            "squelch": 1,
+            "digital": null,
+            "extra": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "chirp-tone",
+      "kind": "chirpFrom",
+      "args": [
+        "Location,Name,Frequency,Duplex,Offset,Tone,rToneFreq,cToneFreq,DtcsCode,DtcsPolarity,RxDtcsCode,CrossMode,Mode,TStep,Skip,Power,Comment,URCALL,RPT1CALL,RPT2CALL,DVCODE\r\n1,Tone,146.520000,,,Tone,123.0,,,,,,FM,,,50W,,,,,"
+      ],
+      "ok": {
+        "format": "radio-channels",
+        "version": 1,
+        "zones": [],
+        "channels": [
+          {
+            "id": "c1",
+            "name": "Tone",
+            "rxHz": 146520000,
+            "txHz": 146520000,
+            "mode": "FM",
+            "rxTone": null,
+            "txTone": {
+              "type": "ctcss",
+              "tenthsHz": 1230
+            },
+            "power": "radio",
+            "scan": true,
+            "squelch": 1,
+            "digital": null,
+            "extra": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "chirp-tsql",
+      "kind": "chirpFrom",
+      "args": [
+        "Location,Name,Frequency,Duplex,Offset,Tone,rToneFreq,cToneFreq,DtcsCode,DtcsPolarity,RxDtcsCode,CrossMode,Mode,TStep,Skip,Power,Comment,URCALL,RPT1CALL,RPT2CALL,DVCODE\r\n1,Tsql,146.520000,,,TSQL,,123.0,,,,,FM,,,50W,,,,,"
+      ],
+      "ok": {
+        "format": "radio-channels",
+        "version": 1,
+        "zones": [],
+        "channels": [
+          {
+            "id": "c1",
+            "name": "Tsql",
+            "rxHz": 146520000,
+            "txHz": 146520000,
+            "mode": "FM",
+            "rxTone": {
+              "type": "ctcss",
+              "tenthsHz": 1230
+            },
+            "txTone": {
+              "type": "ctcss",
+              "tenthsHz": 1230
+            },
+            "power": "radio",
+            "scan": true,
+            "squelch": 1,
+            "digital": null,
+            "extra": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "chirp-dtcs",
+      "kind": "chirpFrom",
+      "args": [
+        "Location,Name,Frequency,Duplex,Offset,Tone,rToneFreq,cToneFreq,DtcsCode,DtcsPolarity,RxDtcsCode,CrossMode,Mode,TStep,Skip,Power,Comment,URCALL,RPT1CALL,RPT2CALL,DVCODE\r\n1,Dtcs,146.520000,,,DTCS,,,047,NN,,,FM,,,50W,,,,,"
+      ],
+      "ok": {
+        "format": "radio-channels",
+        "version": 1,
+        "zones": [],
+        "channels": [
+          {
+            "id": "c1",
+            "name": "Dtcs",
+            "rxHz": 146520000,
+            "txHz": 146520000,
+            "mode": "FM",
+            "rxTone": {
+              "type": "dcs",
+              "code": "047",
+              "inverted": false
+            },
+            "txTone": {
+              "type": "dcs",
+              "code": "047",
+              "inverted": false
+            },
+            "power": "radio",
+            "scan": true,
+            "squelch": 1,
+            "digital": null,
+            "extra": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "chirp-cross-tones",
+      "kind": "chirpFrom",
+      "args": [
+        "Location,Name,Frequency,Duplex,Offset,Tone,rToneFreq,cToneFreq,DtcsCode,DtcsPolarity,RxDtcsCode,CrossMode,Mode,TStep,Skip,Power,Comment,URCALL,RPT1CALL,RPT2CALL,DVCODE\r\n1,Cross,146.520000,,,Cross,123.0,100.0,,,,Tone->Tone,FM,,,50W,,,,,"
+      ],
+      "ok": {
+        "format": "radio-channels",
+        "version": 1,
+        "zones": [],
+        "channels": [
+          {
+            "id": "c1",
+            "name": "Cross",
+            "rxHz": 146520000,
+            "txHz": 146520000,
+            "mode": "FM",
+            "rxTone": {
+              "type": "ctcss",
+              "tenthsHz": 1000
+            },
+            "txTone": {
+              "type": "ctcss",
+              "tenthsHz": 1230
+            },
+            "power": "radio",
+            "scan": true,
+            "squelch": 1,
+            "digital": null,
+            "extra": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "chirp-cross-dtcs",
+      "kind": "chirpFrom",
+      "args": [
+        "Location,Name,Frequency,Duplex,Offset,Tone,rToneFreq,cToneFreq,DtcsCode,DtcsPolarity,RxDtcsCode,CrossMode,Mode,TStep,Skip,Power,Comment,URCALL,RPT1CALL,RPT2CALL,DVCODE\r\n1,CrossD,146.520000,,,Cross,,,047,NN,023,DTCS->DTCS,FM,,,50W,,,,,"
+      ],
+      "ok": {
+        "format": "radio-channels",
+        "version": 1,
+        "zones": [],
+        "channels": [
+          {
+            "id": "c1",
+            "name": "CrossD",
+            "rxHz": 146520000,
+            "txHz": 146520000,
+            "mode": "FM",
+            "rxTone": {
+              "type": "dcs",
+              "code": "023",
+              "inverted": false
+            },
+            "txTone": {
+              "type": "dcs",
+              "code": "047",
+              "inverted": false
+            },
+            "power": "radio",
+            "scan": true,
+            "squelch": 1,
+            "digital": null,
+            "extra": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "chirp-cross-mode",
+      "kind": "chirpFrom",
+      "args": [
+        "Location,Name,Frequency,Duplex,Offset,Tone,rToneFreq,cToneFreq,DtcsCode,DtcsPolarity,RxDtcsCode,CrossMode,Mode,TStep,Skip,Power,Comment,URCALL,RPT1CALL,RPT2CALL,DVCODE\r\n1,CrossM,146.520000,,,Cross,123.0,,,,,Tone->,FM,,,50W,,,,,"
+      ],
+      "ok": {
+        "format": "radio-channels",
+        "version": 1,
+        "zones": [],
+        "channels": [
+          {
+            "id": "c1",
+            "name": "CrossM",
+            "rxHz": 146520000,
+            "txHz": 146520000,
+            "mode": "FM",
+            "rxTone": null,
+            "txTone": {
+              "type": "ctcss",
+              "tenthsHz": 1230
+            },
+            "power": "radio",
+            "scan": true,
+            "squelch": 1,
+            "digital": null,
+            "extra": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "chirp-nxdn4800",
+      "kind": "chirpFrom",
+      "args": [
+        "Location,Name,Frequency,Duplex,Offset,Tone,rToneFreq,cToneFreq,DtcsCode,DtcsPolarity,RxDtcsCode,CrossMode,Mode,TStep,Skip,Power,Comment,URCALL,RPT1CALL,RPT2CALL,DVCODE\r\n1,Nxdn,146.520000,,,,,,,,,,NXDN4800,,,50W,,,,,"
+      ],
+      "ok": {
+        "format": "radio-channels",
+        "version": 1,
+        "zones": [],
+        "channels": [
+          {
+            "id": "c1",
+            "name": "Nxdn",
+            "rxHz": 146520000,
+            "txHz": 146520000,
+            "mode": "NXDN48",
+            "rxTone": null,
+            "txTone": null,
+            "power": "radio",
+            "scan": true,
+            "squelch": 1,
+            "digital": null,
+            "extra": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "chirp-quoted-comma",
+      "kind": "chirpFrom",
+      "args": [
+        "Location,Name,Frequency,Duplex,Offset,Tone,rToneFreq,cToneFreq,DtcsCode,DtcsPolarity,RxDtcsCode,CrossMode,Mode,TStep,Skip,Power,Comment,URCALL,RPT1CALL,RPT2CALL,DVCODE\r\n1,\"Name, with comma\",146.520000,,,,,,,,,,FM,,,50W,,,,,"
+      ],
+      "ok": {
+        "format": "radio-channels",
+        "version": 1,
+        "zones": [],
+        "channels": [
+          {
+            "id": "c1",
+            "name": "Name, with comma",
+            "rxHz": 146520000,
+            "txHz": 146520000,
+            "mode": "FM",
+            "rxTone": null,
+            "txTone": null,
+            "power": "radio",
+            "scan": true,
+            "squelch": 1,
+            "digital": null,
+            "extra": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "chirp-bom-crlf",
+      "kind": "chirpFrom",
+      "args": [
+        "﻿Location,Name,Frequency,Duplex,Offset,Tone,rToneFreq,cToneFreq,DtcsCode,DtcsPolarity,RxDtcsCode,CrossMode,Mode,TStep,Skip,Power,Comment,URCALL,RPT1CALL,RPT2CALL,DVCODE\r\n1,Bom,146.520000,,,,,,,,,,FM,,,50W,,,,,"
+      ],
+      "ok": {
+        "format": "radio-channels",
+        "version": 1,
+        "zones": [],
+        "channels": [
+          {
+            "id": "c1",
+            "name": "Bom",
+            "rxHz": 146520000,
+            "txHz": 146520000,
+            "mode": "FM",
+            "rxTone": null,
+            "txTone": null,
+            "power": "radio",
+            "scan": true,
+            "squelch": 1,
+            "digital": null,
+            "extra": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "chirp-fixture",
+      "kind": "chirpFrom",
+      "args": [
+        "Location,Name,Frequency,Duplex,Offset,Tone,rToneFreq,cToneFreq,DtcsCode,DtcsPolarity,Mode\n1,Made Up A,146.940000,-,0.600000,Tone,100.0,88.5,023,NN,FM\n2,Made Up B,438.200000,-,7.600000,TSQL,77.0,77.0,023,NN,FM\n3,Made Up C,145.712500,-,0.600000,DTCS,88.5,88.5,047,NR,FM\n4,Made Up D,146.520000,off,0.000000,,88.5,88.5,023,NN,NFM\n5,Made Up E,144.200000,,5.000000,,88.5,88.5,023,NN,USB\n"
+      ],
+      "ok": {
+        "format": "radio-channels",
+        "version": 1,
+        "zones": [],
+        "channels": [
+          {
+            "id": "c1",
+            "name": "Made Up A",
+            "rxHz": 146940000,
+            "txHz": 146340000,
+            "mode": "FM",
+            "rxTone": null,
+            "txTone": {
+              "type": "ctcss",
+              "tenthsHz": 1000
+            },
+            "power": "radio",
+            "scan": true,
+            "squelch": 1,
+            "digital": null,
+            "extra": null
+          },
+          {
+            "id": "c2",
+            "name": "Made Up B",
+            "rxHz": 438200000,
+            "txHz": 430600000,
+            "mode": "FM",
+            "rxTone": {
+              "type": "ctcss",
+              "tenthsHz": 770
+            },
+            "txTone": {
+              "type": "ctcss",
+              "tenthsHz": 770
+            },
+            "power": "radio",
+            "scan": true,
+            "squelch": 1,
+            "digital": null,
+            "extra": null
+          },
+          {
+            "id": "c3",
+            "name": "Made Up C",
+            "rxHz": 145712500,
+            "txHz": 145112500,
+            "mode": "FM",
+            "rxTone": {
+              "type": "dcs",
+              "code": "047",
+              "inverted": true
+            },
+            "txTone": {
+              "type": "dcs",
+              "code": "047",
+              "inverted": false
+            },
+            "power": "radio",
+            "scan": true,
+            "squelch": 1,
+            "digital": null,
+            "extra": null
+          },
+          {
+            "id": "c4",
+            "name": "Made Up D",
+            "rxHz": 146520000,
+            "txHz": null,
+            "mode": "NFM",
+            "rxTone": null,
+            "txTone": null,
+            "power": "radio",
+            "scan": true,
+            "squelch": 1,
+            "digital": null,
+            "extra": null
+          },
+          {
+            "id": "c5",
+            "name": "Made Up E",
+            "rxHz": 144200000,
+            "txHz": 144200000,
+            "mode": "USB",
+            "rxTone": null,
+            "txTone": null,
+            "power": "radio",
+            "scan": true,
+            "squelch": 1,
+            "digital": null,
+            "extra": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "chirp-bad-duplex",
+      "kind": "chirpFrom",
+      "args": [
+        "Location,Name,Frequency,Duplex,Offset,Tone,rToneFreq,cToneFreq,DtcsCode,DtcsPolarity,RxDtcsCode,CrossMode,Mode,TStep,Skip,Power,Comment,URCALL,RPT1CALL,RPT2CALL,DVCODE\r\n1,Bad,146.520000,??,,,,,,,,,FM,,,50W,,,,,"
+      ],
+      "err": "row 2: Duplex \"??\" is not one of blank, -, +, split, off"
+    },
+    {
+      "name": "chirp-split-blank-offset",
+      "kind": "chirpFrom",
+      "args": [
+        "Location,Name,Frequency,Duplex,Offset,Tone,rToneFreq,cToneFreq,DtcsCode,DtcsPolarity,RxDtcsCode,CrossMode,Mode,TStep,Skip,Power,Comment,URCALL,RPT1CALL,RPT2CALL,DVCODE\r\n1,Bad,146.520000,split,,,,,,,,,FM,,,50W,,,,,"
+      ],
+      "err": "row 2: Offset \"\" is not the transmit frequency itself for a split Duplex"
+    },
+    {
+      "name": "chirp-dn-refused",
+      "kind": "chirpFrom",
+      "args": [
+        "Location,Name,Frequency,Duplex,Offset,Tone,rToneFreq,cToneFreq,DtcsCode,DtcsPolarity,RxDtcsCode,CrossMode,Mode,TStep,Skip,Power,Comment,URCALL,RPT1CALL,RPT2CALL,DVCODE\r\n1,Dn,146.520000,,,,,,,,,,DN,,,50W,,,,,"
+      ],
+      "err": "row 2: Mode \"DN\" is not one of FM, NFM, AM, WFM, USB, LSB, CW, DMR, P25, NXDN, NXDN4800, NXDN9600, YSF, M17, DSTAR"
+    },
+    {
+      "name": "chirp-bad-mode",
+      "kind": "chirpFrom",
+      "args": [
+        "Location,Name,Frequency,Duplex,Offset,Tone,rToneFreq,cToneFreq,DtcsCode,DtcsPolarity,RxDtcsCode,CrossMode,Mode,TStep,Skip,Power,Comment,URCALL,RPT1CALL,RPT2CALL,DVCODE\r\n1,Bad,146.520000,,,,,,,,,,ZZ,,,50W,,,,,"
+      ],
+      "err": "row 2: Mode \"ZZ\" is not one of FM, NFM, AM, WFM, USB, LSB, CW, DMR, P25, NXDN, NXDN4800, NXDN9600, YSF, M17, DSTAR"
+    },
+    {
+      "name": "chirp-bad-skip",
+      "kind": "chirpFrom",
+      "args": [
+        "Location,Name,Frequency,Duplex,Offset,Tone,rToneFreq,cToneFreq,DtcsCode,DtcsPolarity,RxDtcsCode,CrossMode,Mode,TStep,Skip,Power,Comment,URCALL,RPT1CALL,RPT2CALL,DVCODE\r\n1,Bad,146.520000,,,,,,,,,,FM,,X,50W,,,,,"
+      ],
+      "err": "row 2: Skip \"X\" is not blank or S"
+    },
+    {
+      "name": "chirp-bad-crossmode",
+      "kind": "chirpFrom",
+      "args": [
+        "Location,Name,Frequency,Duplex,Offset,Tone,rToneFreq,cToneFreq,DtcsCode,DtcsPolarity,RxDtcsCode,CrossMode,Mode,TStep,Skip,Power,Comment,URCALL,RPT1CALL,RPT2CALL,DVCODE\r\n1,Bad,146.520000,,,Cross,123.0,,,,,Sideways,FM,,,50W,,,,,"
+      ],
+      "err": "row 2: CrossMode \"Sideways\" is not one of blank, Tone->Tone, Tone->, ->Tone, DTCS->, ->DTCS, Tone->DTCS, DTCS->Tone, DTCS->DTCS"
+    },
+    {
+      "name": "chirp-bad-frequency",
+      "kind": "chirpFrom",
+      "args": [
+        "Location,Name,Frequency,Duplex,Offset,Tone,rToneFreq,cToneFreq,DtcsCode,DtcsPolarity,RxDtcsCode,CrossMode,Mode,TStep,Skip,Power,Comment,URCALL,RPT1CALL,RPT2CALL,DVCODE\r\n1,Bad,abc,,,,,,,,,,FM,,,50W,,,,,"
+      ],
+      "err": "row 2: Frequency \"abc\" is not a positive frequency"
+    },
+    {
+      "name": "chirp-write-simplex",
+      "kind": "chirpTo",
+      "args": [
+        "\u0000json:{\"format\":\"radio-channels\",\"version\":1,\"zones\":[],\"channels\":[{\"id\":\"c1\",\"name\":\"Made Up A\",\"rxHz\":146940000,\"txHz\":146340000,\"mode\":\"NFM\",\"rxTone\":null,\"txTone\":null,\"power\":\"high\",\"scan\":true,\"squelch\":1,\"digital\":null,\"extra\":null}]}"
+      ],
+      "ok": "Location,Name,Frequency,Duplex,Offset,Tone,rToneFreq,cToneFreq,DtcsCode,DtcsPolarity,RxDtcsCode,CrossMode,Mode,TStep,Skip,Power,Comment,URCALL,RPT1CALL,RPT2CALL,DVCODE\r\n1,Made Up A,146.940000,-,0.600000,,88.5,88.5,023,NN,,,NFM,5.00,,H,,,,,\r\n"
+    },
+    {
+      "name": "chirp-write-receive-only",
+      "kind": "chirpTo",
+      "args": [
+        "\u0000json:{\"format\":\"radio-channels\",\"version\":1,\"zones\":[],\"channels\":[{\"id\":\"c1\",\"name\":\"Made Up A\",\"rxHz\":146940000,\"txHz\":null,\"mode\":\"NFM\",\"rxTone\":null,\"txTone\":null,\"power\":\"high\",\"scan\":true,\"squelch\":1,\"digital\":null,\"extra\":null}]}"
+      ],
+      "ok": "Location,Name,Frequency,Duplex,Offset,Tone,rToneFreq,cToneFreq,DtcsCode,DtcsPolarity,RxDtcsCode,CrossMode,Mode,TStep,Skip,Power,Comment,URCALL,RPT1CALL,RPT2CALL,DVCODE\r\n1,Made Up A,146.940000,off,0.000000,,88.5,88.5,023,NN,,,NFM,5.00,,H,,,,,\r\n"
+    },
+    {
+      "name": "chirp-write-split",
+      "kind": "chirpTo",
+      "args": [
+        "\u0000json:{\"format\":\"radio-channels\",\"version\":1,\"zones\":[],\"channels\":[{\"id\":\"c1\",\"name\":\"Made Up A\",\"rxHz\":146940000,\"txHz\":445000000,\"mode\":\"NFM\",\"rxTone\":null,\"txTone\":null,\"power\":\"high\",\"scan\":true,\"squelch\":1,\"digital\":null,\"extra\":null}]}"
+      ],
+      "ok": "Location,Name,Frequency,Duplex,Offset,Tone,rToneFreq,cToneFreq,DtcsCode,DtcsPolarity,RxDtcsCode,CrossMode,Mode,TStep,Skip,Power,Comment,URCALL,RPT1CALL,RPT2CALL,DVCODE\r\n1,Made Up A,146.940000,split,445.000000,,88.5,88.5,023,NN,,,NFM,5.00,,H,,,,,\r\n"
+    },
+    {
+      "name": "chirp-write-tsql",
+      "kind": "chirpTo",
+      "args": [
+        "\u0000json:{\"format\":\"radio-channels\",\"version\":1,\"zones\":[],\"channels\":[{\"id\":\"c1\",\"name\":\"Made Up A\",\"rxHz\":146940000,\"txHz\":146340000,\"mode\":\"NFM\",\"rxTone\":{\"type\":\"ctcss\",\"tenthsHz\":1230},\"txTone\":{\"type\":\"ctcss\",\"tenthsHz\":1230},\"power\":\"high\",\"scan\":true,\"squelch\":1,\"digital\":null,\"extra\":null}]}"
+      ],
+      "ok": "Location,Name,Frequency,Duplex,Offset,Tone,rToneFreq,cToneFreq,DtcsCode,DtcsPolarity,RxDtcsCode,CrossMode,Mode,TStep,Skip,Power,Comment,URCALL,RPT1CALL,RPT2CALL,DVCODE\r\n1,Made Up A,146.940000,-,0.600000,TSQL,123.0,123.0,023,NN,,,NFM,5.00,,H,,,,,\r\n"
+    },
+    {
+      "name": "chirp-write-cross",
+      "kind": "chirpTo",
+      "args": [
+        "\u0000json:{\"format\":\"radio-channels\",\"version\":1,\"zones\":[],\"channels\":[{\"id\":\"c1\",\"name\":\"Made Up A\",\"rxHz\":146940000,\"txHz\":146340000,\"mode\":\"NFM\",\"rxTone\":{\"type\":\"ctcss\",\"tenthsHz\":1000},\"txTone\":{\"type\":\"ctcss\",\"tenthsHz\":1230},\"power\":\"high\",\"scan\":true,\"squelch\":1,\"digital\":null,\"extra\":null}]}"
+      ],
+      "ok": "Location,Name,Frequency,Duplex,Offset,Tone,rToneFreq,cToneFreq,DtcsCode,DtcsPolarity,RxDtcsCode,CrossMode,Mode,TStep,Skip,Power,Comment,URCALL,RPT1CALL,RPT2CALL,DVCODE\r\n1,Made Up A,146.940000,-,0.600000,Cross,123.0,100.0,023,NN,,Tone->Tone,NFM,5.00,,H,,,,,\r\n"
+    },
+    {
+      "name": "chirp-write-dtcs",
+      "kind": "chirpTo",
+      "args": [
+        "\u0000json:{\"format\":\"radio-channels\",\"version\":1,\"zones\":[],\"channels\":[{\"id\":\"c1\",\"name\":\"Made Up A\",\"rxHz\":146940000,\"txHz\":146340000,\"mode\":\"NFM\",\"rxTone\":{\"type\":\"dcs\",\"code\":\"023\",\"inverted\":true},\"txTone\":{\"type\":\"dcs\",\"code\":\"047\",\"inverted\":false},\"power\":\"high\",\"scan\":true,\"squelch\":1,\"digital\":null,\"extra\":null}]}"
+      ],
+      "ok": "Location,Name,Frequency,Duplex,Offset,Tone,rToneFreq,cToneFreq,DtcsCode,DtcsPolarity,RxDtcsCode,CrossMode,Mode,TStep,Skip,Power,Comment,URCALL,RPT1CALL,RPT2CALL,DVCODE\r\n1,Made Up A,146.940000,-,0.600000,Cross,88.5,88.5,047,NR,023,DTCS->DTCS,NFM,5.00,,H,,,,,\r\n"
+    },
+    {
+      "name": "chirp-write-nxdn",
+      "kind": "chirpTo",
+      "args": [
+        "\u0000json:{\"format\":\"radio-channels\",\"version\":1,\"zones\":[],\"channels\":[{\"id\":\"c1\",\"name\":\"Made Up A\",\"rxHz\":146940000,\"txHz\":146340000,\"mode\":\"NXDN48\",\"rxTone\":null,\"txTone\":null,\"power\":\"high\",\"scan\":true,\"squelch\":1,\"digital\":null,\"extra\":null},{\"id\":\"c2\",\"name\":\"Made Up A\",\"rxHz\":146940000,\"txHz\":146340000,\"mode\":\"NXDN96\",\"rxTone\":null,\"txTone\":null,\"power\":\"high\",\"scan\":true,\"squelch\":1,\"digital\":null,\"extra\":null}]}"
+      ],
+      "ok": "Location,Name,Frequency,Duplex,Offset,Tone,rToneFreq,cToneFreq,DtcsCode,DtcsPolarity,RxDtcsCode,CrossMode,Mode,TStep,Skip,Power,Comment,URCALL,RPT1CALL,RPT2CALL,DVCODE\r\n1,Made Up A,146.940000,-,0.600000,,88.5,88.5,023,NN,,,NXDN4800,5.00,,H,,,,,\r\n2,Made Up A,146.940000,-,0.600000,,88.5,88.5,023,NN,,,NXDN9600,5.00,,H,,,,,\r\n"
+    },
+    {
+      "name": "chirp-write-chirppower",
+      "kind": "chirpTo",
+      "args": [
+        "\u0000json:{\"format\":\"radio-channels\",\"version\":1,\"zones\":[],\"channels\":[{\"id\":\"c1\",\"name\":\"Made Up A\",\"rxHz\":146940000,\"txHz\":146340000,\"mode\":\"NFM\",\"rxTone\":null,\"txTone\":null,\"power\":\"radio\",\"scan\":true,\"squelch\":1,\"digital\":null,\"extra\":{\"chirpPower\":\"5.0W\"}}]}"
+      ],
+      "ok": "Location,Name,Frequency,Duplex,Offset,Tone,rToneFreq,cToneFreq,DtcsCode,DtcsPolarity,RxDtcsCode,CrossMode,Mode,TStep,Skip,Power,Comment,URCALL,RPT1CALL,RPT2CALL,DVCODE\r\n1,Made Up A,146.940000,-,0.600000,,88.5,88.5,023,NN,,,NFM,5.00,,5.0W,,,,,\r\n"
+    }
+  ]
+}

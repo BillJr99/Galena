@@ -42,6 +42,9 @@ bash tools/galena/companion-build.sh test debug
 echo "[gate] shared formats (MIT, Node tests)"
 bash tools/ci/shared-tests.sh
 
+echo "[gate] frozen channel vectors match the shared module"
+node tools/channels/freeze-channels.mjs --check
+
 echo "[gate] web app and tool unit tests"
 node --test tools/galena/channels.test.mjs
 node --test tools/galena/dm32-backup.test.mjs
