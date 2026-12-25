@@ -55,6 +55,13 @@ for f in channels.html dm32-backup.html repeaters.html; do
   grep -q '<script type="module">' "$dir/$f" && fail "$f still opens a module script"
 done
 
+# The shared rules are MIT and the page wrapper is GPL-3.0-or-later; both notices must travel with every copy, since
+# the flattened page is what leaves the repository.
+for f in channels.html dm32-backup.html; do
+  grep -q 'SPDX-License-Identifier: MIT' "$dir/$f" || fail "$f lost the shared module's MIT notice"
+  grep -q 'SPDX-License-Identifier: GPL-3.0-or-later' "$dir/$f" || fail "$f lost its own GPL notice"
+done
+
 grep -q 'href="channels.html"' "$dir/index.html" || fail "the start page does not link channels.html"
 grep -q 'href="dm32-backup.html"' "$dir/index.html" || fail "the start page does not link dm32-backup.html"
 grep -q 'href="repeaters.html"' "$dir/index.html" || fail "the start page does not link repeaters.html"

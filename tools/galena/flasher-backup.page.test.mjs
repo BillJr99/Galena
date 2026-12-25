@@ -43,8 +43,11 @@ async function loadPage(files) {
   const sandbox = {
     document, console, Uint8Array, TextEncoder, TextDecoder, Date, Math, JSON, Object, Array, String, Number,
     Promise, Error, TypeError, RegExp, parseInt, parseFloat, setTimeout, clearTimeout,
-    // The page's own sha256() reads this as hex, so every byte is 0x11 and the digest is SHA below.
-    crypto: { subtle: { digest: async () => new Uint8Array(32).fill(0x11).buffer } },
+    // The page's own sha256() reads this as hex, so every byte is 0x11 and the digest is SHA below. A test that
+    // wants the hash still in flight sets sandbox.__digestGate first; the stub awaits it before answering.
+    crypto: { subtle: { digest: async () => {
+      if (sandbox.__digestGate) await sandbox.__digestGate;
+      return new Uint8Array(32).fill(0x11).buffer; } } },
     navigator: { serial: {} }, URL, Blob: class { constructor(parts) { this.parts = parts; } },
     performance: { now: () => 0 },
     // The page asks for the cable on a broadcast channel; here it is one with nothing listening.
@@ -96,7 +99,6 @@ test("the installer's backup gate loads and warns when no backup is picked", asy
   sandbox.goGate();
   assert.equal(els.btnGo.disabled, false, "the second, separate confirmation opens it");
 });
-
 test("a manifest that matches the backup clears the warning and opens the button", async () => {
   const { sandbox, els } = await loadPage({
     bin: new Uint8Array(0x140000),
@@ -108,6 +110,27 @@ test("a manifest that matches the backup clears the warning and opens the button
   assert.equal(els.bkWarn.style.display, "none", "no warning once the backup verifies");
   sandbox.goGate();
   assert.equal(els.btnGo.disabled, false, "a verified backup needs no second answer");
+});
+
+test("the button stays shut while a backup is still being hashed", async () => {
+  const { sandbox, els } = await loadPage({
+    bin: new Uint8Array(0x140000),
+    manifest: "dm32-backup-manifest-1\ndm32-backup-2026-12-24-ABCD1234-quick.bin  1310720  " + SHA + "  2026-12-24\n",
+  });
+  els.agree.checked = true; els.betaOk.checked = true;
+  // A hash that has not answered yet leaves bkState at "checking": the second box may be ticked, but the
+  // button must stay shut until the check finishes.
+  let releaseHash;
+  sandbox.__digestGate = new Promise((r) => { releaseHash = r; });
+  const reading = sandbox.bkRead();
+  await new Promise((r) => setTimeout(r, 0));      // let bkRead reach its await
+  els.bkAsk.checked = true;
+  sandbox.goGate();
+  assert.equal(els.btnGo.disabled, true, "during the hash the button stays shut even with the box ticked");
+  releaseHash();
+  await reading;
+  sandbox.goGate();
+  assert.equal(els.btnGo.disabled, false, "and opens once the backup verifies");
 });
 
 test("a backup whose bytes do not match the manifest stops the install", async () => {

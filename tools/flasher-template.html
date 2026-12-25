@@ -1169,9 +1169,10 @@ if (!("serial" in navigator)) { $("unsupported").style.display = "block"; }
 // its own separate answer (the warning above), and a failed check stops the install outright.
 function goGate() {
   const bkAsk = bkState === "ok" || $("bkAsk").checked;
-  // "checking" is shut too: a backup being hashed has no answer yet.
+  // A backup being hashed has no answer yet, so the button stays shut through the whole check whatever was ticked;
+  // bkRefuse() stops the install path itself too, but the button must not open early either.
   $("btnGo").disabled = !$("agree").checked || !$("betaOk").checked || !bkAsk ||
-    (bkState !== "ok" && bkState !== "missing" && bkState !== "checking") || !("serial" in navigator);
+    (bkState !== "ok" && bkState !== "missing") || !("serial" in navigator);
 }
 // The install path refuses here as well, so a caller cannot start past a shut gate by bypassing the button.
 function bkRefuse() {

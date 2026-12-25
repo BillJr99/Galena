@@ -44,6 +44,7 @@ class Module:
         self.path = path
         self.lines = []
         self.exported = set()
+        self.notice = []        # the source's SPDX line, kept above its inlined code
 
     def load(self, order, seen=None):
         seen = set(seen or [])
@@ -54,7 +55,8 @@ class Module:
         text = self.path.read_text(encoding="utf-8")
         for line in text.split("\n"):
             if line.strip().startswith("// SPDX"):
-                continue        # the sources keep their licence headers; a shipped page is not a second copy
+                self.notice.append(line.strip())    # shared/ is MIT: its notice travels with every copy
+                continue
             m = IMPORT.match(line)
             if m:
                 names = [n.strip() for n in m.group(1).split(",") if n.strip()]
@@ -102,6 +104,7 @@ def inline(html: str, page_path: Path) -> str:
             raise SystemExit(f"inline_pages: {dep.path} does not export {missing}")
         flat = []
         for mod in order:
+            flat.extend(mod.notice)
             flat.extend(mod.lines)
         # The page's own script: its import line goes away; the names it imported are already declared above.
         rest = IMPORT.sub("", body, count=1)
