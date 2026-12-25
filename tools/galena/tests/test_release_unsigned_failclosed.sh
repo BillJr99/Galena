@@ -23,6 +23,21 @@ FAKE_REPO="$TMP/repo-signed-required"
 mkdir -p "$FAKE_REPO/tools/galena" "$FAKE_REPO/flasher" "$FAKE_REPO/build"
 cp "$SCRIPT" "$FAKE_REPO/tools/galena/release-build.sh"
 chmod +x "$FAKE_REPO/tools/galena/release-build.sh"
+# release-build.sh calls the offline package builder, so a fixture without it fails with 127 instead of testing
+# what it was written to test.
+copy_offline_inputs() {
+  cp "$REPO_ROOT/tools/galena/offline-build.sh" "$REPO_ROOT/tools/galena/inline-pages.py" "$1/tools/galena/"
+  # The pages, the wrapper modules they import, the shared rules those reach, and the no-network checker.
+  cp "$REPO_ROOT"/tools/channels.html "$REPO_ROOT"/tools/dm32-backup.html "$REPO_ROOT"/tools/repeaters.html "$1/tools/"
+  for m in channels.mjs backup-manifest.mjs; do
+    cp "$REPO_ROOT/tools/galena/$m" "$1/tools/galena/"
+  done
+  mkdir -p "$1/shared/channels" "$1/shared/backup" "$1/tools/ci"
+  cp "$REPO_ROOT/shared/channels/channels.mjs" "$1/shared/channels/"
+  cp "$REPO_ROOT/shared/backup/manifest.mjs" "$1/shared/backup/"
+  cp "$REPO_ROOT/tools/ci/check_offline_pages.py" "$1/tools/ci/"
+}
+copy_offline_inputs "$FAKE_REPO"
 printf 'fake-raw' > "$FAKE_REPO/build/wavex-dm32.bin"
 printf 'fake-bf' > "$FAKE_REPO/build/wavex-dm32-baofeng.bin"
 
@@ -53,6 +68,7 @@ FAKE_NO_FLASHER="$TMP/repo-no-flasher"
 mkdir -p "$FAKE_NO_FLASHER/tools/galena" "$FAKE_NO_FLASHER/build"
 cp "$SCRIPT" "$FAKE_NO_FLASHER/tools/galena/release-build.sh"
 chmod +x "$FAKE_NO_FLASHER/tools/galena/release-build.sh"
+copy_offline_inputs "$FAKE_NO_FLASHER"
 printf 'fake-raw' > "$FAKE_NO_FLASHER/build/wavex-dm32.bin"
 printf 'fake-bf' > "$FAKE_NO_FLASHER/build/wavex-dm32-baofeng.bin"
 

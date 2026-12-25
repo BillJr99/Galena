@@ -222,8 +222,11 @@ CH340, CP210x, FTDI and PL2303. The CH340, CP210x, FTDI and PL2303 support
 has not been tried on a real cable.
 
 1. **Back up first.** With the radio still on stock firmware, back up its
-   calibration and channels with the flasher. Keep the stock firmware
-   file too.
+   calibration and channels with `tools/dm32-backup.html`. It writes the
+   backup and a `.sha256` manifest beside it (name, size, SHA-256, date).
+   The installer checks that pair before its first write; without one it
+   warns plainly and asks once more, but it never blocks the install. Keep
+   the stock firmware file too.
 2. Put the radio in update mode: radio off, cable in, hold **PTT** and
    **SK1** while turning it on, until the green light shows.
 3. Flash the Galena build with the flasher app. The radio restarts into
@@ -234,6 +237,20 @@ has not been tried on a real cable.
 **Recovery.** Galena never writes the radio's update mode, so Baofeng's
 own firmware installs again with the same steps, even after a failed
 install. If a flash fails halfway, start again at step 2.
+
+### The offline web folder
+
+Every PC tool also ships as one folder with no network connection at all:
+`dist/galena-<version>/web/` in a release, built by `tools/galena/offline-build.sh`.
+It holds a start page (`index.html`), the channel editor, the backup page, the
+installer (when the release built it) and the repeater list, plus a
+`SHA256SUMS` for the whole folder. Each page ships as one file with its module
+imports flattened into a plain script, because a browser refuses `import` on a
+`file://` page; the sources in `tools/` keep their imports. Open `index.html` in
+Google Chrome or Microsoft Edge. A check (`tools/ci/check_offline_pages.py`)
+fails the build if any packaged page would load something from the internet, and
+`tools/galena/offline-file.page.test.mjs` opens every packaged page from disk to
+prove no button is dead.
 
 The flasher app's own screens (connect, back up, flash, restore, errors) are not
 in this gallery: they are Android views, and drawing them needs an emulator or a

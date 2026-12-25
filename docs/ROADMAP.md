@@ -14,8 +14,8 @@ all cited file evidence resolves.
 | G2-2 | open | no TX-policy host test yet (tests/tx_policy_test.c absent) |
 | G2-3 | open | no backup or deploy scripts yet (tools/galena-backup.py absent) |
 | G3-1 | open | wasm/build.sh, tools/wavex_page.html and tools/dm32-backup.html exist; no CHIRP import or channel editor in an offline app yet |
-| G3-2 | open | no backup-before-flash wiring yet |
-| G3-3 | open | no cable monitor view yet |
+| G3-2 | in progress | file:shared/backup/manifest.mjs manifest written by tools/dm32-backup.html and checked by the installer before its first write; a missing one warns and asks once more |
+| G3-3 | in progress | file:tools/galena/offline-build.sh and file:tools/ci/check_offline_pages.py package dist/galena-<version>/web/ with a start page and SHA256SUMS; the APRS/POCSAG/SSTV view over the USB cable is still open |
 | G4-1 | open | file:src/cal.c baseline only; no startup self-calibration |
 | G4-2 | open | file:src/analog.c baseline only; no SSB receive expansion |
 | G4-3 | open | related NXDN/P25 and DMR receive landings; audit, ports and loopback suite still open |

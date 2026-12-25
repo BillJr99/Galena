@@ -77,7 +77,7 @@
 
   <div class="card">
     <h2>2. Before you install</h2>
-    <div class="warn"><b>Back up first.</b> Run <b>dm32-backup.html</b> (in this folder) once with the radio on its normal firmware. It saves your calibration and channels.</div>
+    <div class="warn"><b>Back up first.</b> Run <b>dm32-backup.html</b> (in this folder) once with the radio on its normal firmware. It saves your calibration and channels, and writes a small <b>.sha256</b> manifest beside the backup. Pick both below before you install: this page checks the backup's size and SHA-256 against that manifest before the first byte is written.</div>
     <ol>
       <li>Turn the radio <b>off</b>. Plug in the programming cable. Close CHIRP and Baofeng's CPS.</li>
       <li>Hold <b>PTT</b> and the <b>side key below it (SK1)</b>, and turn the radio on. Keep holding until the green light comes on, then let go. <b>On Linux</b>, keep holding both until you have pressed Connect and install.</li>
@@ -88,6 +88,13 @@
       <label class="agree"><input type="radio" name="how" value="nokeys" style="flex:none"><span><b>No keys (new, beta):</b> <span style="font-weight:400">leave the radio <b>off</b> with the cable in, click Connect and install, then switch the radio on normally and keep this page in front. The page loads a small installer into the radio's memory through the chip's own boot ROM, as RadioFoundry's installer does, and checks it's a DM-32 before writing anything. Baofeng's bootloader is never written. If it doesn't work with your cable, use update mode.</span></span></label>
     </div>
     <label class="agree"><input type="checkbox" id="agree"> I have a backup, and I understand this replaces the radio's firmware. I can restore Baofeng's firmware with this page at any time.</label>
+    <div class="row" style="margin-top:10px;flex-wrap:wrap">
+      <label>Your backup file <input type="file" id="bkFile" accept=".bin"></label>
+      <label>Its .sha256 manifest <input type="file" id="bkManifest" accept=".sha256,.txt"></label>
+    </div>
+    <p class="status" id="bkSt"></p>
+    <p class="warn" id="bkWarn" style="display:none"></p>
+    <label class="agree" id="bkAskBox" style="display:none"><input type="checkbox" id="bkAsk"> I could not verify a backup, and I understand this install cannot be undone without one.</label>
   </div>
 
   <div class="card">
@@ -200,7 +207,8 @@
     <pre id="log"></pre>
   </div>
 </main>
-<script>
+<script type="module">
+import { parseManifest, verifyManifest } from "./galena/backup-manifest.mjs";
 "use strict";
 // WaveX DM-32 Installer. Speaks the Baofeng update loader's protocol (PTT + SK1 at power-on, 115200 8N1):
 //   52 -> 06; 4D 00 00 00 01 -> 4D 01 09; 06 -> "BFUV32-V2"; 45 00 00 00 00 -> 06; 31 -> 43;
@@ -400,6 +408,53 @@ async function install(link, img, name) {
   log("done, " + n + " blocks; the radio restarts");
 }
 
+// ---- the backup gate: a manifest that verifies, or a plain warning and one more confirmation ----
+let bkName = "", bkState = "missing";
+const bkSt = (t, c) => { $("bkSt").textContent = t; $("bkSt").className = "status " + (c || ""); };
+function bkShowWarn(t) { const e = $("bkWarn"); e.style.display = t ? "" : "none"; e.textContent = t || ""; }
+let bkPick = 0;		// the newest pick wins; an older hash must not overwrite a newer state
+async function bkRead() {
+  const f = $("bkFile").files[0], m = $("bkManifest").files[0];
+  const pick = ++bkPick;
+  if (!f && !m) { bkName = ""; bkState = "missing"; bkSt(""); bkWarn(); return; }
+  if (!f) { bkState = "missing"; bkSt("Pick the backup file too (the .bin beside the .sha256)."); bkWarn(); return; }
+  if (!m) { bkState = "missing"; bkSt("Pick its .sha256 manifest too (dm32-backup.html writes it next to the backup)."); bkWarn(); return; }
+  // Hashing can take a moment: while it runs the old answer must not stand, so the gate closes first.
+  bkState = "checking"; bkWarn();
+  const img = new Uint8Array(await f.arrayBuffer());
+  const text = await m.text();
+  const sum = await sha256(img);
+  if (pick !== bkPick) return;		// a newer pick is in flight; this result is stale
+  const r = verifyManifest(img, text, sum, f.name);
+  bkName = f.name; bkState = r.state;
+  bkWarn();
+  if (r.state === "ok") {
+    // The size and digest decide. A browser saving a second copy as "name (1).bin" still verifies, so a name
+    // difference is reported here as a note rather than refusing the backup.
+    const note = r.renamed ? " Picked as " + f.name + "; the manifest names " + r.manifest.name + "." : "";
+    bkSt(f.name + ": " + (img.length === 0x1000000 ? "whole chip" : "calibration and channels") +
+      ", sha256 checked against " + m.name + " (" + r.manifest.date + ")." + note, "ok");
+  } else {
+    const why = { "size": f.name + " is " + img.length + " bytes; the manifest says " + r.manifest.size + ".",
+      "digest": "the SHA-256 of " + f.name + " does not match " + m.name + ".",
+      "bad-manifest": m.name + " isn't a manifest dm32-backup.html wrote. Pick the .sha256 beside your backup." }[r.state] ||
+      "the backup couldn't be checked.";
+    // A failed check never opens the gate (goGate): the button stays shut until a good pair is picked again.
+    bkSt("Backup not accepted: " + why + " Fix it and pick the file again before installing.", "bad");
+  }
+}
+$("bkFile").onchange = bkRead;
+$("bkManifest").onchange = bkRead;
+// No verified backup: warn plainly under the buttons and ask one separate question before the install starts. It
+// warns, it never blocks: with the box unticked the button stays shut, and ticking it needs the warning read.
+const BK_WARN = "No backup of this radio could be verified. Installing replaces the radio's firmware: without this radio's own backup, its factory calibration and channels cannot be put back. Run dm32-backup.html first with the radio on its normal firmware, then pick the backup and its .sha256 above.";
+function bkWarn() {
+  const no = bkState !== "ok";
+  bkShowWarn(no ? BK_WARN : "");
+  $("bkAskBox").style.display = no ? "" : "none";
+  if (no) $("bkAsk").checked = false;		// a new choice means the old answer is void
+  goGate();
+}
 let fileImg = null, fileName = "";
 $("file").onchange = async () => {
   const f = $("file").files[0]; fileImg = null;
@@ -755,6 +810,10 @@ const NKM = { "rom-none": "The radio didn't answer. Switch it off, click Connect
   "rom-block": "The radio didn't take the installer through the cable. Try again, or use update mode (PTT + SK1). Nothing was written.",
   "not-dm32": "This radio's bootloader doesn't say it's a DM-32 (BFUV32-V2), so nothing was written: it restarts into its own firmware. Is it the right radio for this page?" };
 async function run(sim) {
+  // The install path checks the gate itself and never changes it: a practice run must not wipe the user's answer,
+  // and an install stops here if the gate is shut, whatever called it.
+  if (!sim && bkRefuse()) { status("Pick a backup and its manifest, or tick the no-backup box, before installing.", "bad"); return; }
+  if (!sim && bkState === "ok") log("backup " + bkName + " verified against its manifest");
   const what = document.querySelector('input[name=what]:checked').value;
   let img, name;
   if (what === "wavex") { img = Uint8Array.from(atob(WAVEX.b64), c => c.charCodeAt(0)); name = "wavex-dm32-" + WAVEX.version + ".bin";
@@ -1106,9 +1165,20 @@ $("igStart").onclick = () => guard(async () => {
   }
 });
 if (!("serial" in navigator)) { $("unsupported").style.display = "block"; }
-// 1.2: both boxes, the red "still being worked on" one included, before installing
-function goGate() { $("btnGo").disabled = !$("agree").checked || !$("betaOk").checked || !("serial" in navigator); }
-$("agree").onchange = goGate; $("betaOk").onchange = goGate;
+// 1.2: both boxes, the red "still being worked on" one included, before installing. A backup that did not verify needs
+// its own separate answer (the warning above), and a failed check stops the install outright.
+function goGate() {
+  const bkAsk = bkState === "ok" || $("bkAsk").checked;
+  // A backup being hashed has no answer yet, so the button stays shut through the whole check whatever was ticked;
+  // bkRefuse() stops the install path itself too, but the button must not open early either.
+  $("btnGo").disabled = !$("agree").checked || !$("betaOk").checked || !bkAsk ||
+    (bkState !== "ok" && bkState !== "missing") || !("serial" in navigator);
+}
+// The install path refuses here as well, so a caller cannot start past a shut gate by bypassing the button.
+function bkRefuse() {
+  return bkState !== "ok" && !(bkState === "missing" && $("bkAsk").checked);
+}
+$("agree").onchange = goGate; $("betaOk").onchange = goGate; $("bkAsk").onchange = goGate;
 $("btnGo").onclick = () => run(false);
 $("btnSim").onclick = () => run(true);
 $("btnLog").onclick = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([lines.join("\n")])); a.download = "dm32-install-log.txt"; a.click(); };

@@ -110,7 +110,8 @@
   </div>
 </main>
 
-<script>
+<script type="module">
+import { serializeManifest } from "./galena/backup-manifest.mjs";
 "use strict";
 // WaveX DM-32 Backup. Reads the radio's 16 MB data flash through the programming mode of the Baofeng firmware
 // (UART0 on the K1 jack, 115200 8N1): PSEARCH, PASSSTA, SYSINFO, then FF FF FF FF 0C "PROGRAM" (06), 02 (8 x FF),
@@ -404,7 +405,14 @@ async function run(simulate) {
     if (id) { fact("Radio ID", id, "p-ok"); log("radio ID " + id + " (WaveX shows it in Settings > About)"); }
     const stamp = new Date().toISOString().slice(0, 10);
     const name = "dm32-backup-" + stamp + (id ? "-" + id : "") + (end === FULL_END ? "-full" : "-quick") + (simulate ? "-PRACTICE" : "") + ".bin";
-    if (!simulate) { save(name, img, "application/octet-stream"); await dbClear(); }
+    // The installer page checks this manifest (name, size, SHA-256, date) before its first write, so a backup it is
+    // handed is the one that was read off this radio.
+    if (!simulate) {
+      const base = name.slice(0, -4);
+      save(name, img, "application/octet-stream");
+      save(base + ".sha256", serializeManifest({ name, size: img.length, sha256: sum, date: stamp }), "text/plain");
+      await dbClear();
+    }
     log("saved " + name + " sha256 " + sum);
     if (!simulate) try { localStorage.setItem("wx-dm32-backup", new Date().toISOString()); if (id) localStorage.setItem("wx-dm32-backup-id", id); } catch (e) {}	// the installer page sees it
     status(simulate ? "Practice run finished. With your radio, this saves " + name + "." :

@@ -20,3 +20,7 @@ __pycache__/
 # Build output (make, make sim, make test): never committed
 build/
 tools/galena/fixtures/*.json
+
+# The offline web folder a release builds under dist/: output, not source. The release workflow uploads it as an
+# artifact; nothing here is checked in.
+/dist/
