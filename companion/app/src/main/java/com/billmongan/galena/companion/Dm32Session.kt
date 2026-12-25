@@ -107,12 +107,11 @@ class Dm32Session(
             throw RadioReadException(screen, "$screen answer was for a different command")
         }
         val len = (head[3].toInt() and 0xFF) or ((head[4].toInt() and 0xFF) shl 8)
-        if (expectLen == null) {
-            if (len < 1 || len > maxLen) {
-                throw RadioReadException(screen, "$screen answer was $len bytes, expected at most $maxLen")
-            }
-        } else if (len != expectLen) {
-            throw RadioReadException(screen, "$screen answer was $len bytes, expected $expectLen")
+        // A refusal is one byte, 0. [expectLen] is compared after the body is read, so that a refusal is
+        // named as a refusal and not as a wrong length; here the length is only bounded, before it is used.
+        val cap = maxOf(maxLen, expectLen ?: 0)
+        if (len < 1 || len > cap) {
+            throw RadioReadException(screen, "$screen answer was $len bytes, expected at most $cap")
         }
         val body = port.read(len, timeoutMs)
         if (body.size != len) {
@@ -120,6 +119,9 @@ class Dm32Session(
         }
         if (len == 1 && expectLen != 1 && body[0] == 0.toByte()) {
             throw RadioReadException(screen, "$screen was refused by the radio")
+        }
+        if (expectLen != null && len != expectLen) {
+            throw RadioReadException(screen, "$screen answer was $len bytes, expected $expectLen")
         }
         val sum = (head[2].toInt() and 0xFF) + (head[3].toInt() and 0xFF) + (head[4].toInt() and 0xFF) +
             body.sumOf { it.toInt() and 0xFF }

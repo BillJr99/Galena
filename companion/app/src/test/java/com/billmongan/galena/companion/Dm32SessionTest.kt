@@ -239,6 +239,18 @@ class Dm32SessionTest {
         assertEquals("Readouts was refused by the radio", e.message)
     }
 
+    /**
+     * A refusal is one byte, 0. A screen that asks for a fixed length used to get the length complaint
+     * instead, because the length check ran before the refusal was read, so the person was told the
+     * answer was short rather than that the radio refused the command.
+     */
+    @Test fun aRefusalIsNamedEvenWhenAFixedLengthWasAsked() {
+        val s = Dm32Session(readoutFake(pcPayloads() + ('I' to byteArrayOf(0))))
+        val e = assertThrows(RadioReadException::class.java) { s.identity() }
+        assertEquals("Identity", e.screen)
+        assertEquals("Identity was refused by the radio", e.message)
+    }
+
     // ---- states the first 72 tests did not reach ----
 
     /** A PSEARCH answer that is eight bytes and ACK, but a different model, must be refused. */
