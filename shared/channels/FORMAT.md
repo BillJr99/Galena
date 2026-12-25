@@ -56,8 +56,10 @@ A JSON object, UTF-8, two-space indent and a trailing newline:
 ## Limits
 
 `check(file, limits)` returns a list of `{channel, field, message}` and writes nothing. `limits` is a radio's own:
-`maxName`, `maxChannels`, `maxZones`, `modes` (a list, or `null` for every mode) and `bands` (the transmit ranges it
-has). The defaults allow no transmit band, so a caller must supply one.
+`maxName` (characters), `maxNameBytes` (UTF-8 bytes; `0` means no byte limit), `maxChannels`, `maxZones`, `modes`
+(a list, or `null` for every mode) and `bands` (the transmit ranges it has). The defaults allow no transmit band, so
+a caller must supply one. A radio whose name field is a fixed number of bytes sets both limits, because a name can
+fit the character count and still overflow the bytes: `Café Zürich 12` is 14 characters and 16 bytes.
 
 `txAllowed(hz, bands)` is whether a frequency is inside any band, edges included. An empty or missing list allows
 nothing. `US_2M_70CM` is 144 to 148 MHz and 420 to 450 MHz.

@@ -33,11 +33,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
+import com.billmongan.galena.companion.channels.ChannelEditorSection
 import java.io.File
 import kotlin.concurrent.thread
 
 /** The warning the flasher README carries too; this app is just as untested. */
-private const val UNTESTED_WARNING =
+internal const val UNTESTED_WARNING =
     "UNTESTED: Galena has never been tested on a real radio. Do not use it on a real radio. If you do, it is at your own risk: there is no warranty, and the author accepts no liability for damage, injury, license violations or legal trouble. Transmit only with a license for the band."
 
 /** The largest raw backup the web page writes (a whole chip) plus its bundle header. */
@@ -306,6 +307,11 @@ fun CompanionScreen() {
                 ) { Text("Open backup file") }
             }
             item { OutlinedButton(onClick = { openLast() }, modifier = Modifier.fillMaxWidth()) { Text("Open last backup") } }
+
+            item { ChannelEditorSection() }
+
+            item { Text("Read-only readouts", style = MaterialTheme.typography.titleMedium) }
+            item { RadioReadoutSection(port = { port }, onDisconnected = { connector.closePort() }) }
 
             rows?.let { r ->
                 item { Text(openedName ?: "Opened backup", style = MaterialTheme.typography.titleSmall) }

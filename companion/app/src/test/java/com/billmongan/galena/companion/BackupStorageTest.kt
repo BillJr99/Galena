@@ -123,5 +123,169 @@ class BackupStorageTest {
         }
     }
 
+    // ---- states the first 72 tests did not reach ----
+
+    /** Builds a version-2 bundle with [parts] as (address, data) pairs. */
+    private fun bundleV2(record: BackupRecord, vararg parts: Pair<Int, ByteArray>): ByteArray {
+        val out = java.io.ByteArrayOutputStream()
+        java.io.DataOutputStream(out).use { d ->
+            d.writeUTF(record.toSidecar())
+            d.writeInt(parts.size)
+            for ((addr, data) in parts) {
+                d.writeInt(addr)
+                d.writeInt(data.size)
+                d.writeUTF(sha256Hex(data))
+                d.write(data)
+            }
+        }
+        return out.toByteArray()
+    }
+
+    @Test fun aShortRadioBackupIsRefused() {
+        val e = assertThrows(IllegalArgumentException::class.java) {
+            persistBackup(tmp.newFolder(), ByteArray(4), channels())
+        }
+        assertEquals("Incomplete radio backup", e.message)
+    }
+
+    /** A write stopped halfway must leave no temp file and no half-written bundle behind. */
+    @Test fun aFailPointAfterTheRecordDeletesTheTempAndThrows() {
+        val dir = tmp.newFolder()
+        val e = assertThrows(IllegalStateException::class.java) {
+            persistBackup(dir, base(), channels(), PersistFailPoint.AFTER_RECORD_TEMP)
+        }
+        assertEquals("Could not save backup", e.message)
+        assertFalse(File(dir, "$BACKUP_FILE_NAME.tmp").exists())
+        assertFalse(File(dir, BACKUP_FILE_NAME).exists())
+    }
+
+    @Test fun aFailPointAfterTheDataDeletesTheTempAndThrows() {
+        val dir = tmp.newFolder()
+        val e = assertThrows(IllegalStateException::class.java) {
+            persistBackup(dir, base(), channels(), PersistFailPoint.AFTER_DATA_TEMP)
+        }
+        assertEquals("Could not save backup", e.message)
+        assertFalse(File(dir, "$BACKUP_FILE_NAME.tmp").exists())
+        assertFalse(File(dir, BACKUP_FILE_NAME).exists())
+    }
+
+    /** A rename that cannot land (the target name is taken by a directory) must not leave the temp. */
+    @Test fun aRenameThatFailsDeletesTheTempAndThrows() {
+        val dir = tmp.newFolder()
+        assertTrue(File(dir, BACKUP_FILE_NAME).mkdirs())
+        val e = assertThrows(IllegalStateException::class.java) { persistBackup(dir, base(), channels()) }
+        assertEquals("Could not save backup", e.message)
+        assertFalse(File(dir, "$BACKUP_FILE_NAME.tmp").exists())
+    }
+
+    @Test fun storageCheckRefusesAnInvalidBudget() {
+        val zeroBackup = storageCheck(1L, SpaceBudget(0, PACKAGE_SLACK_BYTES))
+        assertTrue(zeroBackup is StorageCheck.Refused)
+        assertEquals("Backup budget is invalid.", (zeroBackup as StorageCheck.Refused).reason)
+        assertTrue(storageCheck(1L, SpaceBudget(1, 0)) is StorageCheck.Refused)
+        assertTrue(storageCheck(1L, SpaceBudget(-5, PACKAGE_SLACK_BYTES)) is StorageCheck.Refused)
+    }
+
+    /** Full memory: a budget whose total wraps must refuse rather than wrap. */
+    @Test fun storageCheckRefusesABudgetThatOverflows() {
+        val refused = storageCheck(Long.MAX_VALUE, SpaceBudget(Long.MAX_VALUE, Long.MAX_VALUE))
+        assertTrue(refused is StorageCheck.Refused)
+        assertEquals(
+            "Backup budget overflows: refusing rather than wrapping.",
+            (refused as StorageCheck.Refused).reason,
+        )
+    }
+
+    @Test fun writeDurableWritesTheBytesItIsGiven() {
+        val f = File(tmp.newFolder(), "durable.bin")
+        val bytes = ByteArray(1000) { (it % 7).toByte() }
+        writeDurable(f, bytes)
+        assertArrayEquals(bytes, f.readBytes())
+    }
+
+    @Test fun sidecarRejectsTheRemainingMalformedRecords() {
+        val sha = "0".repeat(64)
+        assertNull(parseSidecar("sha=$sha\nsizeBytes=1\nsavedAtMs=2\n"))
+        assertNull(parseSidecar("sha256=$sha\nsizeBytes=x\nsavedAtMs=2\n"))
+        assertNull(parseSidecar("sha256=$sha\nsizeBytes=1\nsavedAtMs=x\n"))
+        assertNull(parseSidecar("sha256=${"0".repeat(63)}\nsizeBytes=1\nsavedAtMs=2\n"))
+        assertNull(parseSidecar("sha256=${"0".repeat(63)}A\nsizeBytes=1\nsavedAtMs=2\n"))
+        assertNull(parseSidecar("sha256=$sha\nsizeBytes=1\nsavedAtMs=0\n"))
+        assertNull(parseSidecar("sha256=$sha\nsizeBytes=1\nsavedAtMs=2\nversion=x\n"))
+        assertNull(parseSidecar("sha256=$sha\nsizeBytes=1\nsavedAtMs=2\nver=2\n"))
+    }
+
+    @Test fun aPartCountOutsideOneToFourIsRefused() {
+        for (parts in listOf(0, 5)) {
+            val out = java.io.ByteArrayOutputStream()
+            java.io.DataOutputStream(out).use { d ->
+                d.writeUTF(BackupRecord("0".repeat(64), 1L, 2L, version = 2).toSidecar())
+                d.writeInt(parts)
+            }
+            assertNull(parseBundle(out.toByteArray()))
+        }
+    }
+
+    @Test fun aBundleWithOnlyAnUnknownPartIsIncomplete() {
+        val data = ByteArray(16)
+        val record = BackupRecord(sha256Hex(data), data.size.toLong(), 2L, version = 2)
+        assertNull(parseBundle(bundleV2(record, 12345 to data)))
+    }
+
+    @Test fun aBundleWithoutTheBasePartIsIncomplete() {
+        val ch = ByteArray(8)
+        val record = BackupRecord(sha256Hex(ch), ch.size.toLong(), 2L, version = 2)
+        assertNull(parseBundle(bundleV2(record, CHANNEL_BASE to ch)))
+    }
+
+    @Test fun trailingBytesAfterThePartsAreRefused() {
+        val data = ByteArray(16)
+        val record = BackupRecord(sha256Hex(data), data.size.toLong(), 2L, version = 2)
+        assertNull(parseBundle(bundleV2(record, 0 to data) + byteArrayOf(0)))
+    }
+
+    @Test fun aSizeThatDoesNotMatchThePartsIsRefused() {
+        val data = ByteArray(16)
+        val record = BackupRecord(sha256Hex(data), 99L, 2L, version = 2)
+        assertNull(parseBundle(bundleV2(record, 0 to data)))
+    }
+
+    @Test fun aShaThatDoesNotMatchThePartsIsRefused() {
+        val data = ByteArray(16)
+        val record = BackupRecord("0".repeat(64), data.size.toLong(), 2L, version = 2)
+        assertNull(parseBundle(bundleV2(record, 0 to data)))
+    }
+
+    @Test fun aVersionOneBundleOfAnotherSizeIsRefused() {
+        val bytes = base()
+        val record = BackupRecord(sha256Hex(bytes), bytes.size.toLong() - 1, System.currentTimeMillis())
+        val out = java.io.ByteArrayOutputStream()
+        java.io.DataOutputStream(out).use { d ->
+            d.writeUTF(record.toSidecar())
+            d.write(bytes)
+        }
+        assertNull(parseBundle(out.toByteArray()))
+    }
+
+    @Test fun aVersionOneBundleWithTrailingBytesOrAWrongShaIsRefused() {
+        val bytes = base()
+        val good = BackupRecord(sha256Hex(bytes), bytes.size.toLong(), System.currentTimeMillis())
+        val trailing = java.io.ByteArrayOutputStream()
+        java.io.DataOutputStream(trailing).use { d ->
+            d.writeUTF(good.toSidecar())
+            d.write(bytes)
+            d.write(0)
+        }
+        assertNull(parseBundle(trailing.toByteArray()))
+
+        val badSha = BackupRecord("0".repeat(64), bytes.size.toLong(), System.currentTimeMillis())
+        val wrong = java.io.ByteArrayOutputStream()
+        java.io.DataOutputStream(wrong).use { d ->
+            d.writeUTF(badSha.toSidecar())
+            d.write(bytes)
+        }
+        assertNull(parseBundle(wrong.toByteArray()))
+    }
+
     private fun assertFalse(value: Boolean) = assertTrue(!value)
 }

@@ -3,11 +3,6 @@
 # Galena CI gate runner (checks | quick | full).
 set -euo pipefail
 
-# The browser image for the channel page test, when a local runner has one. There is deliberately no default:
-# GitHub Actions runs the page test on every push, so a local gate does not need a browser and must not depend on
-# an image name. Set CHANNELS_CI_IMAGE to run it here too.
-CHANNELS_CI_IMAGE="${CHANNELS_CI_IMAGE:-}"
-
 MODE="${1:-quick}"
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT"
@@ -47,6 +42,9 @@ bash tools/galena/companion-build.sh test debug
 echo "[gate] shared formats (MIT, Node tests)"
 bash tools/ci/shared-tests.sh
 
+echo "[gate] frozen channel vectors match the shared module"
+node tools/channels/freeze-channels.mjs --check
+
 echo "[gate] web app and tool unit tests"
 node --test tools/galena/channels.test.mjs
 node --test tools/galena/dm32-backup.test.mjs
@@ -59,23 +57,8 @@ node --test tools/galena/backup-manifest.page.test.mjs
 echo "[gate] offline web app folder loads nothing from the network"
 bash tools/galena/tests/test_offline_build.sh
 
-# The page's own test needs a browser. GitHub Actions runs it on every push; an image named here must exist.
-run_page_test() {
-  local test="$1"
-  if [ -z "$CHANNELS_CI_IMAGE" ]; then
-    echo "[gate] $test: runs in Actions (set CHANNELS_CI_IMAGE to run it here)"
-    return
-  fi
-  if docker image inspect "$CHANNELS_CI_IMAGE" >/dev/null 2>&1; then
-    echo "[gate] $test in a browser ($CHANNELS_CI_IMAGE)"
-    docker run --rm -v "$PWD":/app -w /app "$CHANNELS_CI_IMAGE"     node --test "tools/galena/$test"
-    return
-  fi
-  echo "[gate] $test NOT RUN: $CHANNELS_CI_IMAGE is not present" >&2
-  exit 1
-}
-run_page_test channels.page.test.mjs
-run_page_test offline-file.page.test.mjs
+# These two need a browser. GitHub Actions runs them on every push (.github/workflows/ci.yml).
+echo "[gate] channels.page.test.mjs, offline-file.page.test.mjs: runs in Actions"
 
 if [ "$MODE" = "quick" ]; then
   echo "[gate] quick OK"

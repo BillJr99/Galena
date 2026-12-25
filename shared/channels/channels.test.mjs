@@ -503,10 +503,11 @@ test("L5 the page gives a clear message for a null file or one with no channels"
                 "a file with no channels list must say so");
 });
 
-test("L6 the gate runs the browser step only when CHANNELS_CI_IMAGE is set", () => {
+test("L6 the gate leaves the browser step to Actions, and Actions runs it", () => {
   const gate = readFileSync(new URL("../../tools/ci/gate.sh", import.meta.url), "utf8");
   assert.match(gate, /runs in Actions/,
                "a host with no image should say the test runs in Actions rather than naming an unpullable default");
-  assert.doesNotMatch(gate, /CHANNELS_CI_IMAGE:-mcr/,
-                      "the image must be opt-in, since Actions is where the page test runs");
+  assert.doesNotMatch(gate, /docker run/, "a local gate starts no container");
+  const ci = readFileSync(new URL("../../.github/workflows/ci.yml", import.meta.url), "utf8");
+  for (const page of ["channels", "offline-file"]) assert.ok(ci.includes(`node --test tools/galena/${page}.page.test.mjs`), page);
 });
