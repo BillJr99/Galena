@@ -177,6 +177,7 @@ endif
 	./build/dig_miclimit_test
 	gcc -O1 -w -Isrc -o build/m17_loop tests/m17_loop.c src/m17.c src/fsk4.c src/c2/codec2_fixed_3200.c src/c2/codec2_hifi_3200_dec.c src/c2/pack.c src/mini.c -lm
 	./build/m17_loop
+	# -O1 for the chans tests: at -O2 gcc turns src/mini.c's own memset/memcpy loops into calls to memset/memcpy, so they recurse until the stack is full (-O2 -fno-tree-loop-distribute-patterns -fno-builtin passes)
 	gcc -O1 -w -Isrc -o build/chans_test tests/chans_test.c src/chans.c src/mini.c
 	./build/chans_test
 	gcc -O1 -w -Isrc -o build/chans_fault_test tests/chans_fault_test.c src/chans.c src/mini.c
