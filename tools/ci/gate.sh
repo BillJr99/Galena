@@ -49,6 +49,7 @@ bash tools/ci/shared-tests.sh
 
 echo "[gate] web app and tool unit tests"
 node --test tools/galena/channels.test.mjs
+node --test tools/galena/dm32-backup.test.mjs
 
 echo "[gate] backup manifest rules and both pages' wiring"
 node --test shared/backup/manifest.test.mjs

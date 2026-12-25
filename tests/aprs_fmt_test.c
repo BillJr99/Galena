@@ -129,6 +129,7 @@ static void qsy(void)	// APRS QSY (FREQSPEC), with the APRS LoRa+ tracker's case
 	CHECK(aprs_qsy(0, "443.025MHz D023 +500", &q) && q.tone == (0x8000 | 023) && q.rtone == q.tone && q.offset == 5000000, "DCS 023: %04X", q.tone);
 	CHECK(aprs_qsy(0, "147.120MHz T100", &q) && q.offset == 600000 && aprs_qsy(0, "439.100MHz", &q) && q.offset == -7600000, "usual offsets: 147.12 +, 439.1 -7.6");
 	CHECK(aprs_qsy(0, "146.52 MHz", &q) && q.hz == 146520000 && !q.offset, "two decimals and a space");
+	CHECK(aprs_qsy(0, "439.125 MHz", &q) && q.hz == 439125000 && q.offset == -7600000, "three decimals and a space");
 	CHECK(aprs_qsy("146.94-R", "", &q) && q.hz == 146940000 && q.offset == -600000, "object name");
 	CHECK(aprs_qsy("443.225NY", "443.225MHz C141 +500 R40m", &q) && q.hz == 443225000 && q.tone == 1413 && q.rtone == 1413 && q.offset == 5000000 && q.range_km == 64, "object that says it again: %d %d %d", q.tone, q.offset, q.range_km);
 	CHECK(aprs_qsy(0, "145.662MHz 1750 R10m", &q) && q.burst && q.range_km == 16, "1750 burst, 10 miles");

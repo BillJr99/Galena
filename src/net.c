@@ -152,9 +152,11 @@ static int total(const tcb_t *c) { return c->dyn_n + c->body_n; }
 static void tcp_output(tcb_t *c, int force_ack)
 {
 	if (c->st != 2) return;
-	int sent_any = 0;
+	int sent_any = 0, data = 0;
 	for (;;) {
 		if (c->fin_sent) break;
+		if (data >= 1) break;		// one data segment per call: net_out waits for a quiet line and blocks, so the
+									// next ACK or poll sends the rest instead of stalling the main loop for the whole response
 		int off = c->acked + (int)(c->nxt - c->una);
 		int left = total(c) - off, inflight = (int)(c->nxt - c->una);
 		int room = (int)c->rwin - inflight;
@@ -167,7 +169,7 @@ static void tcp_output(tcb_t *c, int force_ack)
 		static uint8_t b[MSS];
 		for (int i = 0; i < n; i++) { int k = off + i; b[i] = k < c->dyn_n ? c->dyn[k] : (uint8_t)c->body[k - c->dyn_n]; }
 		seg(c, c->nxt, (uint8_t)(0x18 | (n == left && c->fin_want ? 0x01 : 0)), b, n, 0);
-		c->nxt += (uint32_t)n; sent_any = 1;
+		c->nxt += (uint32_t)n; sent_any = 1; data++;
 		if (n == left && c->fin_want) { c->nxt++; c->fin_sent = 1; break; }
 	}
 	if (!sent_any && force_ack) seg(c, c->nxt, 0x10, 0, 0, 0);
@@ -232,7 +234,7 @@ static char *e5(char *p, int32_t v)		// 4912345 -> "49.12345"
 // the lists for the computer's page (tools/wavex_net.py), four at a time from ?i= (a reply has to fit
 // the connection's buffer): /pages.json the pager's pages (newest first), /aprs.json the stations heard, /sstv.json
 static const char *query(const char *path, const char *key);
-static int list_from(const char *path) { int f; const char *v = query(path, "i"); return v ? (int)parse_u(v, &f) : 0; }
+static int list_from(const char *path) { int f; const char *v = query(path, "i"); if (!v) return 0; int i = (int)parse_u(v, &f); return i < 0 ? 0 : i; }	// ?i=4294967295 would wrap to -1 and index pages[-1]
 static void pages_json(char *p, int i0)	// up to four; fewer when the texts are long (FLEX: 200 characters), the buffer is 512
 {
 	char *p0 = p;
@@ -584,6 +586,11 @@ void net_poll(uint32_t ms)
 	}
 	for (int i = 0; i < NCONN; i++) {
 		tcb_t *c = &tc[i];
+		if (c->st == 2 && !port_line_busy()) {			// one data segment per poll: tcp_output sends at most
+			int off = c->acked + (int)(c->nxt - c->una);	// one, so the main loop blocks for one segment at most
+			if (total(c) - off > 0 && (int)(c->nxt - c->una) < c->rwin)
+				tcp_output(c, 0);
+		}
 		if (!c->st || c->rtx_ms == 0xFFFF) continue;
 		if ((c->rtx_ms += (uint16_t)ms) < 1000) continue;
 		if (++c->tries > 6) { memset(c, 0, sizeof *c); continue; }

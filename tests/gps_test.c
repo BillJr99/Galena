@@ -145,13 +145,19 @@ int main(void)
 	  CHECK(!gps.hdg_live && gps.hdg10 > 880 && gps.hdg10 < 920, "stopped: the heading kept");
 	  int32_t bla, blo; gps_best(&bla, &blo);
 	  CHECK(gps.avg_n == 60 && bla - sla < 3 && sla - bla < 3 && blo - slo < 3 && slo - blo < 3, "stopped: %d fixes averaged, %d %d off", gps.avg_n, (int)(bla - sla), (int)(blo - slo));
+	  // a fix 3 km away the next second: left out, the position kept; and its speed and course are left out too
+	  rmc_at(sla, slo, 600, 90); gps_tick(1000);
+	  CHECK(gps.speed_kmh10 == 600 && gps.course10 == 900, "moving again: %d %d", gps.speed_kmh10, gps.course10);
+	  j0 = gps.jumps; rmc_at(sla + 2700, slo, 300, 270); gps_tick(1000);
+	  CHECK(gps.jumps == j0 + 1 && gps.lat_e5 < sla + 100 && gps.speed_kmh10 == 600 && gps.course10 == 900,
+		"the jump's speed and course are not taken: jumps %d speed %d course %d", (int)gps.jumps, gps.speed_kmh10, gps.course10);
 	  // a fix 3 km away the next second: left out, the position kept; three in a row: taken (moved for real)
 	  j0 = gps.jumps; rmc_at(sla + 2700, slo, 0, 0); gps_tick(1000);
 	  CHECK(gps.jumps == j0 + 1 && gps.lat_e5 < sla + 100, "a 3 km jump left out: jumps %d lat %d sla %d", gps.jumps, (int)gps.lat_e5, (int)sla);
 	  rmc_at(sla + 2700, slo, 0, 0); gps_tick(1000); rmc_at(sla + 2700, slo, 0, 0); gps_tick(1000); rmc_at(sla + 2700, slo, 0, 0); gps_tick(1000);
 	  CHECK(gps.lat_e5 == sla + 2700, "the fourth one there: taken");
 	  rmc_at(sla + 2700, slo, 0, 0);
-	  CHECK(gps.avg_n <= 2, "a new place: the average starts again");
+	  CHECK(gps.avg_n <= 3, "a new place: the average starts again");
 	  gps_tick(70000); j0 = gps.jumps; rmc_at(sla + 90000, slo, 0, 0);
 	  CHECK(gps.jumps == j0 && gps.lat_e5 == sla + 90000, "after a minute without a fix: a far one taken at once");
 	}

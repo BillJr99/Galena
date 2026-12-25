@@ -246,7 +246,7 @@ int wxtext_poll(uint32_t ms, int channel_busy)
 	if (channel_busy || collect) quiet_since = now_ms;	// not over a packet coming in
 	int quiet = now_ms - quiet_since >= 150;
 	if (reply_due && (int32_t)(now_ms - reply_at) >= 0) {
-		if (quiet) { reply_due = 0; tx_pick(); build_reply(); return 1; }
+		if (quiet && q_head == q_tail) { reply_due = 0; tx_pick(); build_reply(); return 1; }	// not over a message still queued
 		if (now_ms - reply_at > 3000) reply_due = 0;
 	}
 	if (wxt.sending && quiet && (int32_t)(now_ms - wxt.retry_at) >= 0) {

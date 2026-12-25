@@ -10,7 +10,8 @@ import android.hardware.usb.UsbManager
 /** Opens a USB serial adapter at 115200 8N1, configuring the chip family the adapter uses. */
 object AndroidUsb {
     fun open(manager: UsbManager, device: UsbDevice): UsbSerialPort {
-        val conn = manager.openDevice(device) ?: error("USB permission missing or device busy")
+        val conn = manager.openDevice(device)
+            ?: error(if (manager.hasPermission(device)) "USB device busy: another app is using the radio." else "USB permission refused.")
         try {
             var inEp: UsbEndpoint? = null
             var outEp: UsbEndpoint? = null

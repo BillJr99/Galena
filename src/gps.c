@@ -17,6 +17,7 @@ static uint16_t upend[24], usedl[24];	// satellites in the fix (system << 8 | nu
 static uint8_t nupend, nusedl;
 static uint32_t rmc_ms, quiet_ms, age_ms, clk_ms, clk_age_ms;
 static void fix_kept(void); static uint32_t fix_ms;	// (EA7JRS: below)
+static uint16_t sv_spd, sv_crs; static uint8_t sv_hc;	// the speed and course before this RMC, put back if the fix is left out
 #define SAT_TTL 6		// cycles (RMC) a satellite stays without being seen again
 
 static int hexv(char c) { return c >= '0' && c <= '9' ? c - '0' : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1; }
@@ -152,6 +153,7 @@ static void parse(void)
 			field(line, 7, f, sizeof f);
 			uint16_t v = (uint16_t)(scale(f, 1) * 1852 / 1000);	// knots -> km/h
 			if (v < 15) v = 0;					// under 1.5 km/h: standing still
+			sv_spd = gps.speed_kmh10; sv_crs = gps.course10; sv_hc = gps.have_course;
 			gps.speed_kmh10 = v;
 			if (v && field(line, 8, f, sizeof f)) { gps.course10 = (uint16_t)scale(f, 1); gps.have_course = 1; }	// (stopped: the course it had)
 			gps.had_fix = 1; gps.age_s = 0; age_ms = 0;
@@ -290,7 +292,7 @@ static void fix_kept(void)	// a fix read from RMC: kept or left out, then the he
 		uint32_t d = dist_dm(dx, dy), s = fix_ms < 1000 ? 1 : fix_ms / 1000;	// decimetres, seconds
 		uint32_t v = gps.speed_kmh10 > 500 ? gps.speed_kmh10 : 500;		// at least 50 km/h
 		uint32_t allow = v * s * 2 * 10 / 36 + 1000;				// twice what the speed allows, + 100 m
-		if (d > allow && lp_bad < 3) { lp_bad++; gps.jumps++; gps.lat_e5 = lp_la; gps.lon_e5 = lp_lo; return; }	// left out
+		if (d > allow && lp_bad < 3) { lp_bad++; gps.jumps++; gps.lat_e5 = lp_la; gps.lon_e5 = lp_lo; gps.speed_kmh10 = sv_spd; gps.course10 = sv_crs; gps.have_course = sv_hc; return; }	// left out
 	}
 	lp_bad = 0; lp_la = gps.lat_e5; lp_lo = gps.lon_e5; lp_ok = 1; fix_ms = 0;
 	// the heading: the GPS course from 10 km/h; slower, the direction of the last 15 m or more moved (the course
