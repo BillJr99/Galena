@@ -52,6 +52,9 @@ internal class UpdateCheck(
             return Checked.Refused("Release ${release.tag} carries ${apks.size} companion APKs; this app will not choose one.")
         }
         val asset = apks[0]
+        if (asset.name.contains('/') || asset.name.contains('\\') || asset.name.contains("..")) {
+            return Checked.Refused("${asset.name} is not a plain file name this app will write.")
+        }
         if (!ReleaseHosts.allows(asset.url)) {
             return Checked.Refused("${asset.name} is served from an address this app does not talk to.")
         }
