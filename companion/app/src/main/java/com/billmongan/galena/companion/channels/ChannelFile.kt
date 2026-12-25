@@ -11,10 +11,10 @@ data class Problem(val channel: String, val field: String, val message: String)
 /** JSON null, which org.json keeps as its own sentinel rather than Java's null. */
 internal fun isJsonNull(v: Any?): Boolean = v == null || v === JSONObject.NULL
 
-/** A whole number, as JSON.parse reads one: an integer value, never a fractional one. */
+/** A whole number, as `Number.isInteger` reads one: an integer value, never a fractional one. */
 internal fun isWholeNumber(v: Any?): Boolean = when (v) {
     is Int, is Long, is Short, is Byte -> true
-    is Double -> v > 0 && v == Math.floor(v)
+    is Double -> !v.isNaN() && !v.isInfinite() && v == Math.floor(v)
     else -> false
 }
 
@@ -49,11 +49,20 @@ internal fun jsonQuote(s: String): String = buildString {
     append('"')
 }
 
+/** JavaScript truthiness for a JSON value: null, false, zero and the empty string are false; everything else is true. */
+internal fun jsTruthy(v: Any?): Boolean = when {
+    isJsonNull(v) -> false
+    v is Boolean -> v
+    v is Number -> v.toDouble() != 0.0
+    v is String -> v.isNotEmpty()
+    else -> true
+}
+
 /** How a JavaScript template prints a field: an absent key is "undefined" and JSON null is "null". */
 internal fun jsText(obj: JSONObject, key: String): String = when {
     !obj.has(key) -> "undefined"
     isJsonNull(obj.opt(key)) -> "null"
-    else -> obj.opt(key).toString()
+    else -> obj.opt(key)!!.toString()
 }
 
 /** How a JavaScript template prints a list member: absent is "undefined" and JSON null is "null". */
@@ -62,7 +71,6 @@ internal fun jsText(value: Any?): String = when {
     isJsonNull(value) -> "null"
     else -> value.toString()
 }
-
 /**
  * Whole hertz from a decimal string, without floating point: "146.520000" is 146520000, never 146519999.9999.
  * A sixth decimal is the finest a hertz can hold, so a seventh is allowed only when it is zero. Returns null when
@@ -115,6 +123,11 @@ object ChannelFile {
         } catch (e: Exception) {
             throw IllegalArgumentException("not JSON: ${e.message}")
         }
+        // org.json reads an unquoted word as a string, which JSON.parse refuses. A bare word is therefore not JSON,
+        // while a quoted string, a number, true, false and null are, whatever they mean as a file.
+        if (!isJsonText(text, value)) {
+            throw IllegalArgumentException("not JSON: $text is not valid JSON")
+        }
         // JSON null, a number or a string parses fine and then means nothing: say so rather than opening an empty
         // page. An array is an object in JavaScript but has no channels list, so it is refused the same way.
         if (value !is JSONObject) {
@@ -138,6 +151,24 @@ object ChannelFile {
         return value
     }
 
+    /**
+     * Whether [text] is the JSON that [value] came from, strictly. org.json reads `not json` as the string
+     * `not json`, so a scalar is only JSON when the text spells it the way JSON does: a quoted string, a number,
+     * `true`, `false` or `null`. An object or an array is whatever org.json made of it.
+     */
+    private fun isJsonText(text: String, value: Any?): Boolean {
+        val t = text.trim()
+        if (t.isEmpty()) return false
+        return when {
+            value is JSONObject || value is JSONArray -> true
+            value is String -> t.startsWith("\"")
+            value is Boolean -> t == "true" || t == "false"
+            isJsonNull(value) -> t == "null"
+            value is Number -> Regex("^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$").matches(t)
+            else -> false
+        }
+    }
+
     /** The problems in [file], each named by channel and field. Writes nothing. */
     fun check(file: JSONObject, limits: Limits = Limits.DEFAULT): List<Problem> {
         val l = limits
@@ -154,7 +185,7 @@ object ChannelFile {
         for (i in 0 until channels.length()) {
             val c = channels.opt(i)
             val rawId = (c as? JSONObject)?.opt("id")
-            val at = if (rawId is String && rawId.isNotEmpty()) rawId else "-"
+            val at = if (c is JSONObject && jsTruthy(rawId)) rawId.toString() else "-"
             if (c !is JSONObject) {
                 problems += Problem(at, "channel", "not an object")
                 continue
@@ -193,13 +224,8 @@ object ChannelFile {
         }
         for (i in 0 until zones.length()) {
             val z = zones.opt(i)
-            val rawName = (z as? JSONObject)?.opt("name")
-            val rawName = if (z.has("name")) z.opt("name") else null
-            val at = when {
-                rawName is String && rawName.isNotEmpty() -> rawName
-                rawName is Number && rawName.toDouble() != 0.0 -> rawName.toString()
-                else -> "-"
-            }
+            val rawName = if (z is JSONObject) z.opt("name") else null
+            val at = if (z is JSONObject && jsTruthy(rawName)) rawName.toString() else "-"
             if (z !is JSONObject) {
                 problems += Problem(at, "zone", "not an object")
                 continue
@@ -238,7 +264,7 @@ object ChannelFile {
             problems += Problem(at, key, "$key tenthsHz must be a whole number")
         }
         if (type == "dcs" && (t.opt("code") !is String || !Regex("^[0-7]{3}$").matches(t.optString("code")))) {
-            problems += Problem(at, key, "dcs code must be three octal digits")
+            problems += Problem(at, key, "$key code must be three octal digits")
         }
     }
 

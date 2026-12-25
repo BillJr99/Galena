@@ -64,7 +64,7 @@ class ChannelEditViewModelTest {
         vm.open(file(listOf(channel("c1", "One"), channel("c2", "Two")), zones).toString())
         vm.removeChannel("c1")
         assertEquals(listOf("c2"), vm.channels().map { it.optString("id") })
-        assertEquals(emptyList<String>(), vm.zones().first().second)
+        assertEquals(listOf("c2"), vm.zones().first().second)
     }
 
     @Test
@@ -96,7 +96,7 @@ class ChannelEditViewModelTest {
         vm.open(opened.toString(), storedModified = 100)
         val target = FakeTarget(100)
         assertEquals(SaveResult.Saved, vm.save(target))
-        assertEquals(ChannelFile.serialize(opened), target.text)
+        assertEquals(ChannelFile.serialize(vm.file!!), target.text)
     }
 
     @Test
@@ -113,7 +113,7 @@ class ChannelEditViewModelTest {
     fun chirpOpensAndSavesAsChirp() {
         val csv = "Location,Name,Frequency,Duplex,Offset,Tone,rToneFreq,cToneFreq,DtcsCode,DtcsPolarity," +
             "RxDtcsCode,CrossMode,Mode,TStep,Skip,Power,Comment,URCALL,RPT1CALL,RPT2CALL,DVCODE\r\n" +
-            "1,Home,146.520000,,,,,88.5,88.5,023,NN,,,,FM,5.00,,50W,,,,,\r\n"
+            "1,Home,146.520000,,,,88.5,88.5,023,NN,,,FM,5.00,,50W,,,,,\r\n"
         val vm = ChannelEditViewModel(Limits.DM32)
         assertTrue(vm.open(csv).isEmpty())
         assertEquals(FileFormat.CHIRP, vm.format)

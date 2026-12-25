@@ -31,7 +31,6 @@ sealed interface SaveResult {
  */
 class ChannelEditViewModel(
     private val limits: Limits = Limits.DM32,
-    private val clock: () -> Long = { System.currentTimeMillis() },
 ) {
 
     var file: JSONObject? = null
@@ -49,7 +48,9 @@ class ChannelEditViewModel(
      * the file last changed, used to refuse a save over a newer file. Nothing is written here.
      */
     fun open(text: String, storedModified: Long = 0L): List<Problem> {
-        val parsed = if (looksLikeChannels(text)) readChannels(text) else readChirp(text)
+        val channelsForm = looksLikeChannels(text)
+        format = if (channelsForm) FileFormat.CHANNELS else FileFormat.CHIRP
+        val parsed = if (channelsForm) readChannels(text) else readChirp(text)
         openedModified = storedModified
         file = parsed
         problems = ChannelFile.check(parsed, limits)

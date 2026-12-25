@@ -11,10 +11,7 @@ import android.provider.DocumentsContract
 class SafTarget(private val ctx: Context, private val uri: Uri) : SaveTarget {
 
     /** When the picked file last changed, as its provider reports it. Zero when the provider has no such column. */
-    override fun lastModified(): Long = runCatching {
-        ctx.contentResolver.query(uri, arrayOf(DocumentsContract.Document.COLUMN_LAST_MODIFIED), null, null, null)
-            ?.use { c -> if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else 0L }
-    }.getOrNull() ?: 0L
+    override fun lastModified(): Long = lastModified(ctx, uri)
 
     override fun write(text: String) {
         val bytes = text.toByteArray(Charsets.UTF_8)
@@ -35,6 +32,12 @@ class SafTarget(private val ctx: Context, private val uri: Uri) : SaveTarget {
         }
     }
 }
+
+/** When a picked file last changed, as its provider reports it. Zero when the provider has no such column. */
+fun lastModified(ctx: Context, uri: Uri): Long = runCatching {
+    ctx.contentResolver.query(uri, arrayOf(DocumentsContract.Document.COLUMN_LAST_MODIFIED), null, null, null)
+        ?.use { c -> if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else 0L }
+}.getOrNull() ?: 0L
 
 /** Reads a picked file's text. */
 fun readText(ctx: Context, uri: Uri): String =

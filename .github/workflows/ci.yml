@@ -150,6 +150,9 @@ jobs:
           bash tools/ci/shared-tests.sh
           node --test tools/galena/channels.test.mjs
 
+      - name: Frozen channel vectors match the shared module
+        run: node tools/channels/freeze-channels.mjs --check
+
       - name: Backup manifest rules and both pages' wiring
         run: |
           node --test shared/backup/manifest.test.mjs

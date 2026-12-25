@@ -33,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
+import com.billmongan.galena.companion.channels.ChannelEditorSection
 import java.io.File
 import kotlin.concurrent.thread
 
@@ -306,6 +307,8 @@ fun CompanionScreen() {
                 ) { Text("Open backup file") }
             }
             item { OutlinedButton(onClick = { openLast() }, modifier = Modifier.fillMaxWidth()) { Text("Open last backup") } }
+
+            item { ChannelEditorSection() }
 
             rows?.let { r ->
                 item { Text(openedName ?: "Opened backup", style = MaterialTheme.typography.titleSmall) }

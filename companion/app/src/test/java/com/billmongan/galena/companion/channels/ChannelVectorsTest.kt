@@ -55,7 +55,7 @@ class ChannelVectorsTest {
             // A JSON parser's own wording belongs to the library, not to the format. Only the refusal and its
             // prefix are ours, so a malformed-JSON case checks those and nothing else.
             if (wanted != null && wanted.startsWith("not JSON:")) {
-                assertTrue("$at: wanted $wanted, got $message", message.startsWith("not JSON:"))
+                assertTrue("$at: wanted $wanted, got $message", message?.startsWith("not JSON:") == true)
             } else {
                 assertTrue("$at: wanted:\n$wanted\ngot:\n$message", message == wanted)
             }
@@ -67,9 +67,21 @@ class ChannelVectorsTest {
             }
             "tenths" -> expectOk(at, ok, tenths(string(args, 0)))
             "parse" -> {
-                val text = string(args, 0)
+                // A structured file travels as the marker and its JSON; the reference serializes it back to text
+                // before parsing, so the port does the same. A plain string is already text.
+                val first = args.opt(0)
+                val text = if (first is String && first.startsWith(MARKER)) {
+                    ChannelFile.serialize(jsonValue(first) as JSONObject)
+                } else {
+                    (first as? String) ?: ""
+                }
                 if (wanted != null) expectError { ChannelFile.parse(text) }
-                else expectOk(at, ok, ChannelFile.serialize(ChannelFile.parse(text)))
+                else {
+                    // The reference's answer is its own serialization of the parsed file. org.json keeps a HashMap
+                    // on the JVM and a LinkedHashMap on Android, so the text's key order is the platform's, not the
+                    // format's; the data is what must match.
+                    expectOk(at, JSONTokener(ok as String).nextValue(), ChannelFile.parse(text))
+                }
             }
             "check" -> {
                 val file = json(args, 0)
@@ -83,12 +95,12 @@ class ChannelVectorsTest {
             }
             "txAllowed" -> {
                 val hz = (args.opt(0) as Number).toLong()
-                expectOk(at, ok, ChannelFile.txAllowed(hz, bands(json(args, 1))))
+                expectOk(at, ok, ChannelFile.txAllowed(hz, bands(jsonArray(args, 1))))
             }
             "lockTx" -> {
                 val file = json(args, 0)
                 val before = JSONObject(file.toString())
-                val messages = ChannelFile.lockTx(file, bands(json(args, 1)))
+                val messages = ChannelFile.lockTx(file, bands(jsonArray(args, 1)))
                 val listed = JSONArray()
                 for (m in messages) {
                     listed.put(JSONObject().put("channel", m.channel).put("field", m.field).put("message", m.message))
@@ -146,6 +158,8 @@ class ChannelVectorsTest {
     /// An argument is a JSON value only when the generator marked it, so a string that happens to look like JSON is
     /// never mistaken for one.
     private fun json(args: JSONArray, i: Int): JSONObject = jsonValue(args.opt(i)) as JSONObject
+
+    private fun jsonArray(args: JSONArray, i: Int): JSONArray = jsonValue(args.opt(i)) as JSONArray
 
     private fun bands(v: Any?): List<Band> {
         val a = v as JSONArray

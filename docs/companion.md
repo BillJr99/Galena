@@ -19,6 +19,8 @@ The screen has Connect and Back up buttons and shows the saved record's SHA-256,
 - **Share backup** offers the opened file through the Android share sheet (this app's own file through a `FileProvider`, limited to that one file), after one line about what it holds: your radio ID and channels for this app's own file, which may hold your radio ID, channels and contacts for a picked one. A picked file is size-checked before it is read, and a provider that does not know the length is capped at the largest backup instead of refused.
 - The whole screen is one scrolling list, so on a small phone every control stays reachable. The screen has Connect and Back up buttons and shows the saved record's SHA-256, size and timestamp. JVM unit tests with a scripted fake radio cover the read protocol, the session and the bundle round trip, including damaged and wrong-size files, part lengths that run past the file and refused storage checks. The app has not been tried on a real radio yet.
 
+Slice 3a adds a codeplug editor that works on files only. **Open channel file** picks the shared channel file (`shared/channels/FORMAT.md`) or a CHIRP CSV through the Storage Access Framework, checks it against the DM-32 limits, and lists its channels. A channel can be edited, added or removed, and the file is saved with **Save to file** to a place the person picks. Opening a file never changes it, and a save refuses a file with problems or one that changed after it was opened; the old file is put back if a write fails, so a half-written file is never what the person sees. The channel rules are the web page's own: the Kotlin port is checked against frozen vectors generated from `shared/channels/channels.mjs`, and CI regenerates them and fails on a difference. The editor never opens a serial port and never writes to a radio.
+
 ## Scope
 
 The companion deliberately has no write path:
@@ -26,7 +28,7 @@ The companion deliberately has no write path:
 - **Read only.** `Dm32Session` defines `enterProgram()` and `backup(end, readSize)` and nothing else. `Dm32Protocol` defines only the `52 a0 a1 a2 l0 l1` flash read command and its `57 ...` response. No loader header, data packet or restore page frame exists in this app, so no flash or restore path can be built on it.
 - **Backup only.** It reads `0x140000` bytes and writes `dm32-backup.v1` in the app's private directory, using the flasher's durable write and sidecar record. The flasher remains the only app that flashes or restores.
 - **No signing material.** The companion carries no keystore. Release builds are unsigned; a release lane that signs and publishes the APK adds its own key.
-- **No RF or TX settings.** The companion does not edit channels, power limits or RF configuration.
+- **No RF or TX settings.** The companion does not edit the radio's channels, power limits or RF configuration. The slice 3a editor changes channel *files* on the phone; it has no serial port and no write path to a radio.
 
 ## Building and testing
 

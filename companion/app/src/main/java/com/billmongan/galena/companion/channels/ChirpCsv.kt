@@ -178,7 +178,7 @@ object ChirpCsv {
                     else JSONObject().put("chirpPower", power),
                 )
             val problems = ChannelFile.check(
-                JSONObject().put("format", ChannelLimits.DEFAULT.format).put("version", ChannelLimits.DEFAULT.version)
+                JSONObject().put("format", Limits.DEFAULT.format).put("version", Limits.DEFAULT.version)
                     .put("zones", JSONArray()).put("channels", JSONArray().put(channel)),
             )
             if (problems.isNotEmpty()) {
@@ -187,8 +187,8 @@ object ChirpCsv {
             channels.put(channel)
         }
         return JSONObject()
-            .put("format", ChannelLimits.DEFAULT.format)
-            .put("version", ChannelLimits.DEFAULT.version)
+            .put("format", Limits.DEFAULT.format)
+            .put("version", Limits.DEFAULT.version)
             .put("zones", JSONArray())
             .put("channels", channels)
     }
