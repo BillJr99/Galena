@@ -39,6 +39,35 @@ static void snap(uint32_t *v, int *n)
 		for (int i = 0; i < len && *n < 4200; i++) { const chan_t *c = chans_get(z, i); v[(*n)++] = c ? c->rx : 0xFFFFFFFFu; }
 	}
 }
+// the raw member list (both sectors), for checking every entry and not just the channels a zone names
+#define T_MEMB (FLASH_CH + 4096u)
+static uint8_t mb_a[8192], mb_b[8192], mb_e[8192];
+static void put16b(uint8_t *p, uint16_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); }
+static uint16_t get16b(const uint8_t *p) { return (uint16_t)(p[0] | p[1] << 8); }
+static void memb_snap(uint8_t *v) { memcpy(v, fl + (T_MEMB - FLASH_CH), 8192); }
+static int memb_same(const uint8_t *a, const uint8_t *b) { return !memcmp(a, b, 8192); }
+// a move takes the entry at p and puts it at q, the ones between shifting one place toward p
+static void memb_move_expect(const uint8_t *b, int p, int q, uint8_t *e)
+{
+	memcpy(e, b, 8192);
+	uint16_t v = get16b(b + 2 * p);
+	if (p < q) for (int k = p; k < q; k++) put16b(e + 2 * k, get16b(b + 2 * (k + 1)));
+	else for (int k = p; k > q; k--) put16b(e + 2 * k, get16b(b + 2 * (k - 1)));
+	put16b(e + 2 * q, v);
+}
+// one zone holding the whole member list (the records are not unique: only CH_RECS exist, the list is u16 numbers)
+static void fill_full(void)
+{
+	memset(fl, 0xFF, sizeof fl);
+	uint8_t h[16]; memset(h, 0, sizeof h);
+	memcpy(h, "WXC1", 4); put16b(h + 4, 1); put16b(h + 6, 0); memset(h + 8, 0, 8);
+	memcpy(fl, h, 16);
+	uint8_t e[24]; memset(e, 0, sizeof e);
+	memcpy(e, "FULL", 4); put16b(e + 16, 0); put16b(e + 18, CH_MEMBERS); e[20] = 0;
+	memcpy(fl + 16, e, 24);
+	for (int k = 0; k < CH_MEMBERS; k++) put16b(fl + (T_MEMB - FLASH_CH) + 2 * k, (uint16_t)(k % CH_RECS));
+	chans_load();
+}
 int main(void) {
 	memset(fl, 0x5A, sizeof fl); fail_save_n = fail_read_n = 0;
 	chans_load();
@@ -148,6 +177,57 @@ int main(void) {
 	CHECK(chans_zones() == 7 && chans_zone_len(1) == 2049, "the zones are unchanged: %d zones, %d in it", chans_zones(), chans_zone_len(1));
 	snap(sa, &sn2);
 	CHECK(sn == sn2 && !memcmp(sb, sa, (size_t)sn * sizeof *sb), "the member list is unchanged (%d and %d entries)", sn, sn2);
+	fail_save_n = 0;
+
+	// 10. chans_add at place 0 of a zone that is not the last: the undo must put the whole member list back,
+	// not just up to the old length (which would blank the last entry and leave a stale one past it)
+	memb_snap(mb_a);
+	chan_t a0 = mk("A0", 700000000u);
+	fail_save_a = FLASH_CH; fail_save_n = 1;		// the header write
+	CHECK(!chans_add(2, 0, &a0), "an add at place 0 whose header write fails is refused");
+	CHECK(chans_zone_len(2) == 3, "the zone length is rolled back: %d", chans_zone_len(2));
+	memb_snap(mb_b);
+	CHECK(memb_same(mb_a, mb_b), "the member list is put back byte for byte");
+	chans_load();
+	CHECK(chans_zone_len(2) == 3 && rx_at(2, 0) == 200000000u && rx_at(2, 2) == 200000002u, "after a reload the zone is unchanged");
+	memb_snap(mb_b);
+	CHECK(memb_same(mb_a, mb_b), "after a reload the member list is unchanged");
+	fail_save_n = 0;
+
+	// 11. chans_remove from a full list (CH_MEMBERS): the undo must put the list back even though the
+	// length it computes is already at the ceiling
+	fill_full();
+	memb_snap(mb_a);
+	fail_save_a = FLASH_CH; fail_save_n = 1;		// the header write
+	CHECK(!chans_remove(0, 0), "a remove from a full list whose header write fails is refused");
+	CHECK(chans_zone_len(0) == CH_MEMBERS, "the zone length is rolled back: %d", chans_zone_len(0));
+	memb_snap(mb_b);
+	CHECK(memb_same(mb_a, mb_b), "the full member list is put back byte for byte");
+	chans_load();
+	CHECK(chans_zone_len(0) == CH_MEMBERS, "after a reload the zone length is still %d: %d", CH_MEMBERS, chans_zone_len(0));
+	memb_snap(mb_b);
+	CHECK(memb_same(mb_a, mb_b), "after a reload the full member list is unchanged");
+	fail_save_n = 0;
+
+	// 12. chans_move within a full list: a move changes no length, so the ceiling must not refuse it
+	fill_full();
+	memb_snap(mb_a);
+	CHECK(chans_move(0, 0, 1) == 1, "a move within a full list works");
+	memb_move_expect(mb_a, 0, 1, mb_e);
+	memb_snap(mb_b);
+	CHECK(memb_same(mb_e, mb_b), "the move took the entry and put it one place later");
+
+	// 13. the same move when a member write fails: the original list comes back. The move stays in the
+	// upper sector, so the remove writes only that sector and the failed lower write is the reinsert's
+	fill_full();
+	memb_snap(mb_a);
+	fail_save_a = T_MEMB; fail_save_n = 1;			// the reinsert's lower-sector write (it goes second)
+	CHECK(!chans_move(0, 3000, 3001), "a move in a full list whose write fails is refused");
+	memb_snap(mb_b);
+	CHECK(memb_same(mb_a, mb_b), "the member list is put back byte for byte");
+	chans_load();
+	memb_snap(mb_b);
+	CHECK(memb_same(mb_a, mb_b), "after a reload the member list is unchanged");
 	fail_save_n = 0;
 
 	printf("%s\n", fails ? "chans_rollback_test: FAIL" : "chans_rollback_test: ok");
