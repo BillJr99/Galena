@@ -95,9 +95,10 @@ function u32At(read, at) {
   return (b[0] | b[1] << 8 | b[2] << 16 | b[3] * 2 ** 24) >>> 0;
 }
 
-/// Put four bytes at an absolute position, across a sector boundary if they have to.
-function putU32(img, at, v) {
-  for (let i = 0; i < 4; i++) img[Math.floor((at + i) / SECTOR)][(at + i) % SECTOR] = (v >>> (8 * i)) & 255;
+/// Put two bytes at an absolute position, across a sector boundary if they have to. A member entry is a u16, so
+/// this writes exactly its two bytes: a four-byte write would land on the entry after it and zero that record.
+function putU16(img, at, v) {
+  for (let i = 0; i < 2; i++) img[Math.floor((at + i) / SECTOR)][(at + i) % SECTOR] = (v >>> (8 * i)) & 255;
 }
 
 /// The first record neither in use on the radio nor already given to a channel of this plan.
@@ -188,6 +189,16 @@ export function buildArea(file, sectors = {}, options = {}) {
     recOf[i] = rec;
   }
 
+  // Two zones with one name in the same file are the file's own mistake, not a name the radio already has: say so
+  // before asking anything about the radio.
+  const seenNames = new Set();
+  for (const z of zones) {
+    const name = String((z && z.name) ?? "").slice(0, ZONE_NAME);
+    if (!name) throw new Error("a zone in the file has no name");
+    if (seenNames.has(name)) throw new Error(`the file has two zones named ${name}`);
+    seenNames.add(name);
+  }
+
   // The zones: keep the radio's entries, then the file's zones. A repeated name is the caller's choice.
   const entries = zoneTable(read[HDR]).map((z) => ({ ...z }));
   const wanted = [];
@@ -239,6 +250,7 @@ export function buildArea(file, sectors = {}, options = {}) {
         throw new Error(`the zones need ${start + recs.length} member entries; the radio holds ${MEMBERS}`);
       }
     }
+    if (w.replace) { w.oldFirst = w.entry.first; w.oldN = w.entry.n; }
     w.entry.first = start;
     w.entry.n = recs.length;
     memberAt.push({ start, recs });
@@ -258,8 +270,33 @@ export function buildArea(file, sectors = {}, options = {}) {
   // The members, at each zone's own place. Each is the record number, not the file's index.
   let memberCount = 0;
   for (const { start, recs } of memberAt) {
-    for (let i = 0; i < recs.length; i++) putU32(img, MEMB * SECTOR + 2 * (start + i), recs[i]);
+    for (let i = 0; i < recs.length; i++) putU16(img, MEMB * SECTOR + 2 * (start + i), recs[i]);
     memberCount += recs.length;
+  }
+
+  // A replaced zone's old records go back to free once no zone of the new plan holds them any more, the way the
+  // firmware's chans_remove does: otherwise every replace leaves its records behind until all 4000 are used. A
+  // member entry names a record, so `first`/`n` are read as the list they index; a record another zone still
+  // holds, or one this file's channels now occupies, is left exactly as it was.
+  const memberValue = (src, k) => {
+    const at = MEMB * SECTOR + 2 * k;
+    return src[Math.floor(at / SECTOR)][at % SECTOR] | src[Math.floor((at + 1) / SECTOR)][(at + 1) % SECTOR] << 8;
+  };
+  const heldAfter = new Uint8Array(RECORDS);
+  for (const e of entries) {
+    for (let k = e.first; k < e.first + e.n; k++) {
+      const v = memberValue(img, k);
+      if (v < RECORDS) heldAfter[v] = 1;
+    }
+  }
+  for (const w of wanted) {
+    if (!w.replace) continue;
+    for (let k = w.oldFirst; k < w.oldFirst + w.oldN; k++) {
+      const v = memberValue(read, k);          // what the old list held, before the new one overwrote it
+      if (v >= RECORDS || heldAfter[v] || claimed[v]) continue;
+      const at = recordSpan(v).at + 14;        // a free record is FFFFFFFF at its receive frequency
+      for (let i = 0; i < 4; i++) img[Math.floor((at + i) / SECTOR)][(at + i) % SECTOR] = 0xFF;
+    }
   }
 
   // The header. The firmware rewrites only the zone table here; past it the sector holds the receive talk group

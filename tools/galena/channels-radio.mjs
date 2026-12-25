@@ -65,7 +65,21 @@ export async function planForRadio(file, cmd, options = {}) {
     zones: area.zones,
     backup: packBackup(sectors),
     headerRead: Uint8Array.from(sectors[HDR]),
+    crcs: areaSectors().map((s) => sectorCrc(sectors[s])),
   };
+}
+
+/// Whether the radio still holds exactly what the plan read, from one 'h' call: the firmware's own CRC for every
+/// channel-area sector. A channel edited on the radio after the plan was taken shows up here, which reading only
+/// the header cannot see (the header is unchanged while a record sector differs).
+export async function planStillHolds(plan, cmd) {
+  const list = areaSectors();
+  const crc = await readCrcs(cmd);
+  for (let i = 0; i < list.length; i++) {
+    if (crc[list[i]] === undefined) throw new Error(`the radio did not report sector ${list[i]}'s checksum`);
+    if (crc[list[i]] !== plan.crcs[i]) return false;
+  }
+  return true;
 }
 
 /// The header sector as it is now, so a writer can see whether the radio changed since the plan was taken.
@@ -103,12 +117,31 @@ export function unpackBackup(bytes) {
   return sectors;
 }
 
-/// Put a backup back, sector by sector. Used when a write stopped part way: the radio is returned to exactly what
-/// it held before, byte for byte.
+/// Whether a blob is a channel backup this page may put back: the right length, and a header that says WXC1 or is
+/// erased. The CRC is checked per sector as each one is written ([`writeSector`]).
+export function checkBackup(bytes) {
+  const b = bytes instanceof Uint8Array ? bytes : Uint8Array.from(bytes || []);
+  if (b.length !== BACKUP_SECTORS * SECTOR) {
+    throw new Error(`the backup is ${b.length} bytes; a channel backup is ${BACKUP_SECTORS * SECTOR}`);
+  }
+  const wx = b[0] === 0x57 && b[1] === 0x58 && b[2] === 0x43 && b[3] === 0x31;
+  let erased = true;
+  for (let i = 0; i < SECTOR; i++) if (b[i] !== 0xFF) { erased = false; break; }
+  if (!wx && !erased) throw new Error("this is not a Galena channel backup: its header is neither WXC1 nor an erased sector");
+  return true;
+}
+
+/// Put a backup back, sector by sector and in the same order a plan writes: the records, then the member list, then
+/// the header last, so a firmware reloading its zones when sector 0 lands sees the members already there. Used when
+/// a write stopped part way: the radio is returned to exactly what it held before, byte for byte.
 export async function restoreBackup(backup, cmd) {
   const sectors = unpackBackup(backup);
-  for (let s = 0; s < BACKUP_SECTORS; s++) await writeSector(cmd, sectors[s], s);
-  return BACKUP_SECTORS;
+  const order = [];
+  for (let s = RECS; s <= LAST_RECORD_SECTOR; s++) order.push(s);
+  for (let s = MEMB; s < RECS; s++) order.push(s);
+  order.push(HDR);
+  for (const s of order) await writeSector(cmd, sectors[s], s);
+  return order.length;
 }
 
 /// Write one sector, four parts, then check the firmware's own CRC for it. A mismatch throws before the next

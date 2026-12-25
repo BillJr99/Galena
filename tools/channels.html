@@ -57,26 +57,32 @@
     <div class="row"><button id="connect">Connect</button><button id="plan" class="alt" disabled>See what would change</button>
       <button id="backup" class="alt" disabled>Save a backup of the radio</button>
       <button id="write" class="alt" disabled>Write those sectors</button></div>
+    <div class="row"><label>Put a backup back <input type="file" id="restoreFile" accept=".bin,application/octet-stream"></label>
+      <button id="restore" class="alt" disabled>Put a backup back</button></div>
     <p class="status" id="st3" role="status"></p>
   </div>
 </main>
 
 <script type="module">
 import { MODES, POWER, checkChannels, serializeChannels, parseChannels } from "./galena/channels.mjs";
-import { planForRadio, writeToRadio, readHeader, sameSector } from "./galena/channels-radio.mjs";
+import { planForRadio, writeToRadio, planStillHolds, restoreBackup, checkBackup, BACKUP_SECTORS } from "./galena/channels-radio.mjs";
 // The page: it reads the file, checks it, saves a copy, or sends the file to the radio over the cable. The channel
 // rules live in galena/channels.mjs, the radio layout in galena/channels-radio.mjs.
 const $ = id => document.getElementById(id);
 const blank = () => ({ id: "c" + Date.now().toString(36), name: "", rxHz: 146520000, txHz: 146520000, mode: "NFM", rxTone: null, txTone: null, power: "high", scan: true, squelch: 1, digital: null, extra: null });
 let current = null;
 let radioPlan = null;
+// Whether the backup of what the plan read has been saved: Write waits for it, because a write that stops part way
+// is only recoverable from that file.
+let backupSaved = false;
+let restoreBytes = null;
 // The choices made when a file's zone name is already on the radio, kept so a later plan asks no twice.
 const zoneChoices = new Map();
 
 function say(el, msg, good) { el.textContent = msg; el.className = "status " + (good ? "good" : "bad"); }
 
 // Any change to the file makes the sectors a plan described stale: the write button waits for a fresh plan.
-function dropPlan() { radioPlan = null; $("write").disabled = true; $("backup").disabled = true; }
+function dropPlan() { radioPlan = null; backupSaved = false; $("write").disabled = true; $("backup").disabled = true; }
 
 function render() {
   const body = $("rows");
@@ -207,7 +213,7 @@ async function connectRadio() {
 
 $("connect").onclick = async () => {
   if (!("serial" in navigator)) { say($("st3"), "This browser has no serial ports. Open this file in Google Chrome or Microsoft Edge.", false); return; }
-  try { await connectRadio(); $("plan").disabled = !current; }
+  try { await connectRadio(); $("plan").disabled = !current; $("restore").disabled = !restoreBytes; }
   catch (e) { say($("st3"), String(e.message || e), false); }
 };
 
@@ -225,45 +231,91 @@ function planProgress(el) {
   return (done, total, label) => say(el, `${label} (${done}/${total})`, true);
 }
 
-$("plan").onclick = async () => {
-  const problems = checkChannels(current);
-  if (problems.length) { say($("st3"), "Fix the file first: " + problems[0].channel + "." + problems[0].field + ": " + problems[0].message, false); return; }
-  try {
-    radioPlan = await planForRadio(current, radioCmd, { duplicate: chooseDuplicate, progress: planProgress($("st3")) });
-    const names = radioPlan.zones.map((z) => z.name).join(", ");
-    say($("st3"), `${radioPlan.records} channel(s) into ${radioPlan.zones.length} zone(s) (${names}); ${radioPlan.members} member(s) go after the ones there; ${radioPlan.changed.length} sector(s) differ: ${radioPlan.changed.join(", ")}. Nothing written yet.`, true);
-    $("backup").disabled = false;
-    $("write").disabled = false;
-  } catch (e) { radioPlan = null; $("write").disabled = true; $("backup").disabled = true; say($("st3"), String(e.message || e), false); }
-};
-
-$("backup").onclick = () => {
-  if (!radioPlan) return;
+// Save the backup of what a plan read. It starts by itself: a write that stops part way can only be undone from
+// this file, so Write waits until the backup has been started.
+function downloadBackup() {
   const blob = new Blob([radioPlan.backup], { type: "application/octet-stream" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
   a.download = "galena-channels-backup.bin";
   a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);   // revoking at once can cancel the download
+}
+
+// Take a plan and save its backup before Write is offered. `note` says why this plan is not the one that was asked
+// for, when the radio changed under the last one.
+async function takePlan(note) {
+  const plan = await planForRadio(current, radioCmd, { duplicate: chooseDuplicate, progress: planProgress($("st3")) });
+  radioPlan = plan;
+  backupSaved = false;
+  $("write").disabled = true;
+  $("backup").disabled = false;
+  downloadBackup();
+  backupSaved = true;
+  $("write").disabled = false;
+  const names = plan.zones.map((z) => z.name).join(", ");
+  say($("st3"), `${note}${plan.records} channel(s) into ${plan.zones.length} zone(s) (${names}); ${plan.members} member(s) go after the ones there; ${plan.changed.length} sector(s) differ: ${plan.changed.join(", ")}. Nothing written yet. The backup is saved.`, true);
+  return plan;
+}
+
+$("plan").onclick = async () => {
+  const problems = checkChannels(current);
+  if (problems.length) { say($("st3"), "Fix the file first: " + problems[0].channel + "." + problems[0].field + ": " + problems[0].message, false); return; }
+  try { await takePlan(""); }
+  catch (e) { radioPlan = null; backupSaved = false; $("write").disabled = true; $("backup").disabled = true; say($("st3"), String(e.message || e), false); }
+};
+
+$("backup").onclick = () => {
+  if (!radioPlan) return;
+  downloadBackup();
   say($("st3"), `Backup saved: galena-channels-backup.bin (${radioPlan.backup.length} bytes). Keep it: if a write stops part way, it puts the radio back exactly as it was.`, true);
 };
 
 $("write").onclick = async () => {
   if (!radioPlan) return;
   try {
-    // The radio may have been unplugged or changed since the plan: its header says whether the plan still holds.
+    // Compare every channel-area sector from one 'h' call, right before the first byte: a channel edited on the
+    // radio leaves the header alone, so the old record would be put back over the new one if only the header were
+    // read. A difference means a fresh plan and a new tap, never a write from the stale one.
     say($("st3"), "Checking the radio before writing...", true);
-    const now = await readHeader(radioCmd);
-    let plan = radioPlan;
-    if (!sameSector(now, radioPlan.headerRead)) {
-      plan = await planForRadio(current, radioCmd, { duplicate: chooseDuplicate, progress: planProgress($("st3")) });
-      radioPlan = plan;
-      say($("st3"), "The radio changed since the plan, so a fresh plan was taken.", true);
+    if (!(await planStillHolds(radioPlan, radioCmd))) {
+      await takePlan("The radio changed since the plan, so a fresh plan was taken. Nothing was written; check it, then tap Write again. ");
+      return;
     }
-    const n = await writeToRadio(plan, radioCmd);
+    const n = await writeToRadio(radioPlan, radioCmd);
     radioPlan = null;
+    backupSaved = false;
     $("write").disabled = true;
+    $("backup").disabled = true;
     say($("st3"), `Written: ${n} sector(s). Turn the radio off and on to load the new zones.`, true);
+  } catch (e) { say($("st3"), String(e.message || e), false); }
+};
+
+$("restoreFile").onchange = async () => {
+  const f = $("restoreFile").files[0];
+  restoreBytes = null;
+  $("restore").disabled = true;
+  if (!f) return;
+  try {
+    const bytes = new Uint8Array(await f.arrayBuffer());
+    checkBackup(bytes);
+    restoreBytes = bytes;
+    $("restore").disabled = !port;
+    say($("st3"), `Backup chosen: ${f.name} (${bytes.length} bytes). Tap "Put a backup back" to write these sectors to the radio.`, true);
+  } catch (e) { say($("st3"), String(e.message || e), false); }
+};
+
+$("restore").onclick = async () => {
+  if (!restoreBytes) return;
+  if (!window.confirm(`This writes ${BACKUP_SECTORS} sectors back to the radio exactly as the backup holds them. OK?`)) return;
+  try {
+    say($("st3"), "Putting the backup back...", true);
+    const n = await restoreBackup(restoreBytes, radioCmd);
+    radioPlan = null;
+    backupSaved = false;
+    $("write").disabled = true;
+    $("backup").disabled = true;
+    say($("st3"), `Backup put back: ${n} sector(s) written. Turn the radio off and on to load the zones.`, true);
   } catch (e) { say($("st3"), String(e.message || e), false); }
 };
 </script>
