@@ -37,13 +37,32 @@ Slice 3b adds the read-only readouts over the cable. **Read-only readouts** list
 
 Every group carries the UNTESTED banner. Nothing here writes: the session sends only those nine commands, and a failed read says which screen asked and whether the answer was short, stalled or refused. The settings block masks the ranges that hold the callsign, the APRS SSID, the DMR ID, the NXDN ID and talk group, the DMR key bytes and the power-on PIN, names the offsets it withheld and never shows or logs the raw bytes.
 
+Slice 3c adds an update check that the person starts and never runs in the background. **Check for update** reads `https://api.github.com/repos/BillJr99/Galena/releases/latest`, and nothing else about the phone is sent. The check fails closed, in this order:
+
+1. A debug build refuses at once: it is signed with Android's debug key, so no release could update it in place, and no request is made.
+2. The release must carry exactly one `GalenaCompanion-<version>.apk`, plus the `SHA256SUMS` file every Galena release carries. No APK, several APKs, or a missing sums file is a refusal that names the reason.
+3. Every address must be `https` on `api.github.com`, `github.com`, `objects.githubusercontent.com` or `release-assets.githubusercontent.com`, with no other port and no user info. Anything else is refused before a socket is opened, and a redirect is followed only to another such host.
+4. The APK is hashed, and a file whose SHA-256 is not the one `SHA256SUMS` lists is deleted rather than kept.
+5. The APK's versionCode and its one signing certificate are read with `PackageManager.getPackageArchiveInfo`, the same reader the installer uses, behind a small interface so the tests fake it. A version that is not newer than the installed one, a certificate that differs from the installed app's, or a file that is not a readable APK is a refusal, and the file is deleted.
+
+A release that passes shows its version, versionCode, SHA-256 and signer, and one button opens Android's own installer. The app never installs a file itself, and Android asks its own confirmation. The checked file waits in the app cache, which is the only path the `FileProvider` hands out, so it does not pile up.
+
+Because the companion is not signed or released yet, this lane ships the reader and its checks, not a release. The release contract it expects is:
+
+- the release asset is named `GalenaCompanion-<versionName>.apk`;
+- the same release carries `SHA256SUMS`, with one `<sha256>  <name>` line per asset;
+- the APK's versionCode is greater than the versionCode already installed;
+- the APK is signed with the one key `tools/galena/signing-setup.sh` holds, whose certificate SHA-256 is in `cert-sha256.txt`.
+
+Until a signed release exists, the check says so and installs nothing.
+
 ## Scope
 
 The companion deliberately has no write path:
 
 - **Read only.** `Dm32Session` defines `enterProgram()`, `backup(end, readSize)` and the nine read commands of slice 3b (`I`, `S`, `R`, `N`, `k`, `c`, `L`, `r`, `h`) and nothing else. `Dm32Protocol` defines only the `52 a0 a1 a2 l0 l1` flash read command and its `57 ...` response. No loader header, data packet, page-write or restore frame exists in this app, so no flash, write or restore path can be built on it. A command the radio refuses is reported by the screen that asked; the write and transmit commands (`W`, `C`, `B`, `D`, `K`, `Q`, `H`, `E`, `Y`, `J`, `U`, `V`, `O`, `A`, `X`, `T`, `P`, `F`, `M`) are never sent.
 - **Backup only.** It reads `0x140000` bytes and writes `dm32-backup.v1` in the app's private directory, using the flasher's durable write and sidecar record. The flasher remains the only app that flashes or restores.
-- **No signing material.** The companion carries no keystore. Release builds are unsigned; a release lane that signs and publishes the APK adds its own key.
+- **No signing material.** The companion carries no keystore. Release builds are unsigned; a release lane that signs and publishes the APK adds its own key. The update check of slice 3c never ships a key either: it compares the downloaded APK's certificate with the installed app's, so nothing is pinned in the source.
 - **No RF or TX settings.** The companion does not edit the radio's channels, power limits or RF configuration. The slice 3a editor changes channel *files* on the phone; it has no serial port and no write path to a radio. Slice 3b reads the radio over the cable and shows what it holds, and writes nothing back.
 
 ## Building and testing

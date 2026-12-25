@@ -2,4 +2,6 @@
 <paths>
     <!-- Only the saved backup, never the whole private files directory. -->
     <files-path name="backup" path="dm32-backup.v1" />
+    <!-- Only a checked update while the person decides, never the rest of the cache. -->
+    <cache-path name="updates" path="updates" />
 </paths>
