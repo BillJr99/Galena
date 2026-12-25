@@ -52,6 +52,7 @@ static void add_copy(const char *s)
 {
 	same_msg_t m;
 	if (ncopy && now - copy_t[0] > 8000u * 12) { ncopy = 0; emitted = 0; }	// a new alert
+	if (ncopy && emitted && strcmp(copy[0], s)) { ncopy = 0; emitted = 0; }	// a different header: a new alert
 	if (emitted) return;
 	for (int i = 0; i < ncopy; i++) if (!strcmp(copy[i], s) && same_parse(s, &m)) { emit(s); emitted = 1; return; }
 	if (ncopy < 3) { strcpy(copy[ncopy], s); copy_t[ncopy] = now; ncopy++; }

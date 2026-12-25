@@ -177,8 +177,15 @@ endif
 	./build/dig_miclimit_test
 	gcc -O1 -w -Isrc -o build/m17_loop tests/m17_loop.c src/m17.c src/fsk4.c src/c2/codec2_fixed_3200.c src/c2/codec2_hifi_3200_dec.c src/c2/pack.c src/mini.c -lm
 	./build/m17_loop
+	# -O1 for the chans tests: at -O2 gcc turns src/mini.c's own memset/memcpy loops into calls to memset/memcpy, so they recurse until the stack is full (-O2 -fno-tree-loop-distribute-patterns -fno-builtin passes)
 	gcc -O1 -w -Isrc -o build/chans_test tests/chans_test.c src/chans.c src/mini.c
 	./build/chans_test
+	gcc -O1 -w -Isrc -o build/chans_fault_test tests/chans_fault_test.c src/chans.c src/mini.c
+	./build/chans_fault_test
+	gcc -O1 -w -Isrc -o build/chans_rollback_test tests/chans_rollback_test.c src/chans.c src/mini.c
+	./build/chans_rollback_test
+	gcc -O2 -fno-tree-loop-distribute-patterns -fno-builtin -w -Isrc -o build/chans_rollback_o2 tests/chans_rollback_test.c src/chans.c src/mini.c
+	./build/chans_rollback_o2
 	gcc -O1 -w -fsanitize=address $(VOICEFLAGS) -Isrc -o build/dmr_host tests/dmr_host.c tests/dmr_host_c7.c src/rf/dmr_lc.c src/rf/dmrFec.c
 	./build/dmr_host
 	gcc -O1 -w $(VOICEFLAGS) -Isrc -o build/conceal_test tests/conceal_test.c tests/conceal_stubs.c src/conceal.c src/p25.c src/p25fec.c $(V_FEC) src/mini.c
@@ -187,6 +194,9 @@ endif
 	./build/txpace_test
 	gcc -O2 -Wall -Wextra -Isrc -o build/cat_test tests/cat_test.c
 	./build/cat_test
+	python3 tests/port_bench_gen.py src/port.c build/port_host.c
+	gcc -O1 -w -Isrc -o build/port_kiss_test tests/port_kiss_test.c build/port_host.c
+	./build/port_kiss_test
 	gcc -O2 -Wall -Wextra -Isrc -o build/wxtext_tx_test tests/wxtext_tx_test.c
 	./build/wxtext_tx_test
 	gcc -O2 -Wall -Wextra -Isrc -o build/wxtext_log_test tests/wxtext_log_test.c

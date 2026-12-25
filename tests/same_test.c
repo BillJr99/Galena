@@ -28,6 +28,22 @@ static int run(const char *t, int noise, int spoil1, same_msg_t *m, int *eom)
 	for (int i = 0; i < n; i += 128) { same_samples(au + i, n - i < 128 ? n - i : 128); if (same_poll(m)) got++; if (same_eom()) (*eom)++; }
 	return got;
 }
+// two different alerts back to back: the second starts inside the 12 s window of the first
+static int run_two(const char *a, const char *b, same_msg_t *m, int *second)
+{
+	same_reset();
+	int n = 0;
+	for (int i = 0; i < 4000; i++) au[n++] = 0;
+	for (int c = 0; c < 3; c++) n = put_burst(n, a, 0, 0);
+	for (int c = 0; c < 3; c++) n = put_burst(n, b, 0, 0);
+	for (int c = 0; c < 3; c++) n = put_burst(n, "NNNN", 0, 0);
+	int got = 0; *second = 0;
+	for (int i = 0; i < n; i += 128) {
+		same_samples(au + i, n - i < 128 ? n - i : 128);
+		if (same_poll(m)) { got++; if (!strcmp(m->ev, "SVR")) (*second)++; }
+	}
+	return got;
+}
 int main(void)
 {
 	same_msg_t m; int eom;
@@ -43,6 +59,11 @@ int main(void)
 	CHECK(!same_parse("ZCZC-WXR-TOR-03604+0030-3451405-KOKX/NWS-", &m) && !same_parse("ZCZC-WXR-TOR-036047+0030-3671405-KOKX/NWS-", &m), "bad headers refused");
 	CHECK(!strcmp(same_event_name("SVR"), "Severe Thunderstorm Warning") && same_event_level("TOR") == 3 && same_event_level("RWT") == 0 && same_event_level("XYW") == 2 && !same_event_name("XYZ"), "events");
 	CHECK(!strcmp(same_org_name("WXR"), "National Weather Service"), "originator");
+	{
+		const char *h2 = "ZCZC-WXR-SVR-036047-036081+0030-3451405-KOKX/NWS-";
+		int second = 0, got = run_two(h, h2, &m, &second);
+		CHECK(got == 2 && second == 1 && !strcmp(m.ev, "SVR"), "an alert right after the last: %d headers, second %s", got, m.ev);
+	}
 	same_parse("ZCZC-WXR-SVR-036047-136081-042000+0100-3451405-KOKX/NWS-", &m);
 	uint32_t kings = 36047, queens_nw = 236081, queens = 36081, pa = 42101, nj = 34013, none[2] = { 0, 0 };
 	CHECK(same_matches(&m, &kings, 1), "the county itself");
