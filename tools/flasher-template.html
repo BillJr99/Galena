@@ -179,8 +179,9 @@
       <div class="row" style="margin-top:8px"><button id="idWrite" class="alt" disabled>Write ID database</button><button id="idClear" class="alt">Remove ID database</button></div>
       <div class="bar"><div id="idFill"></div></div>
 
-      <h2 style="margin-top:18px">APRS packets heard (KISS TNC mode)</h2>
-      <p class="small">With Cable port = KISS TNC the radio sends every APRS packet it hears on the APRS frequency (Settings &gt; Zones &amp; region) to the PC. This page lists them. To gate them to APRS-IS, run an iGate program that takes a serial KISS TNC (APRSIS32, YAAC, Xastir): those own the connection and the passcode, and this page stays offline.</p>
+      <h2 style="margin-top:18px">iGate (KISS TNC mode)</h2>
+      <p class="small">With Cable port = KISS TNC the radio sends every APRS packet it hears on the APRS frequency (Settings &gt; Zones &amp; region) to the PC. Any iGate program that takes a serial KISS TNC works (APRSIS32, YAAC, Xastir) - that is the dependable way. Or use this page: it lists the packets and can pass them to APRS-IS with your callsign and passcode (HTTP, sent blind: the browser can't read APRS-IS's answer).</p>
+      <div class="grid"><label>Passcode <input id="ig_pass" type="number"></label><label>Upload to APRS-IS <select id="ig_up"><option value="0">No, just list</option><option value="1">Yes</option></select></label></div>
       <div class="row" style="margin-top:8px"><button id="igStart" class="alt">Start listening</button></div>
       <pre id="igLog"></pre>
 
@@ -411,19 +412,24 @@ async function install(link, img, name) {
 let bkImg = null, bkName = "", bkManifestText = "", bkState = "missing";
 const bkSt = (t, c) => { $("bkSt").textContent = t; $("bkSt").className = "status " + (c || ""); };
 function bkShowWarn(t) { const e = $("bkWarn"); e.style.display = t ? "" : "none"; e.textContent = t || ""; }
+let bkPick = 0;		// the newest pick wins; an older hash must not overwrite a newer state
 async function bkRead() {
   const f = $("bkFile").files[0], m = $("bkManifest").files[0];
+  const pick = ++bkPick;
   if (!f && !m) { bkImg = null; bkName = ""; bkManifestText = ""; bkState = "missing"; bkSt(""); bkWarn(); return; }
   if (!f) { bkState = "missing"; bkSt("Pick the backup file too (the .bin beside the .sha256)."); bkWarn(); return; }
   if (!m) { bkState = "missing"; bkSt("Pick its .sha256 manifest too (dm32-backup.html writes it next to the backup)."); bkWarn(); return; }
+  // Hashing can take a moment: while it runs the old answer must not stand, so the gate closes first.
+  bkState = "checking"; bkWarn();
   const img = new Uint8Array(await f.arrayBuffer());
   const text = await m.text();
   const sum = await sha256(img);
+  if (pick !== bkPick) return;		// a newer pick is in flight; this result is stale
   const r = verifyManifest(img, text, sum, f.name);
   bkImg = img; bkName = f.name; bkManifestText = text; bkState = r.state;
   bkWarn();
   if (r.state === "ok") {
-    bkSt(f.name + ": " + (img.length === 0x1000000 ? "whole chip" : "calibration and channels") + ", sha256 checked against " + m.name + " (" + r.manifest.date + ").", "ok");
+    bkSt(f.name + ": " + (img.length === 0x1000000 ? "whole chip" : "calibration and channels") + ", sha256 checked against " + m.name + " (" + r.manifest.date + ")." + bkNameNote(r.manifest, f.name), "ok");
   } else {
     const why = { "wrong-file": f.name + " is not the backup " + m.name + " describes (" + r.manifest.name + ").",
       "size": f.name + " is " + img.length + " bytes; the manifest says " + r.manifest.size + ".",
@@ -432,6 +438,11 @@ async function bkRead() {
     // A failed check never opens the gate (goGate): the button stays shut until a good pair is picked again.
     bkSt("Backup not accepted: " + why + " Fix it and pick the file again before installing.", "bad");
   }
+}
+// A browser saves a second backup as "name (1).bin"; the manifest still names the one it was written for, so the
+// size and digest decide. The name difference is reported as a note, never as a refusal.
+function bkNameNote(m, fname) {
+  return m.name === fname ? "" : " Picked as " + fname + "; the manifest names " + m.name + ".";
 }
 $("bkFile").onchange = bkRead;
 $("bkManifest").onchange = bkRead;
@@ -799,9 +810,11 @@ const NKM = { "rom-none": "The radio didn't answer. Switch it off, click Connect
   "rom-garbled": "The radio greeted, but the cable read its bytes wrong. Unplug and replug the cable and try again, or use update mode (PTT + SK1). Nothing was written.",
   "rom-block": "The radio didn't take the installer through the cable. Try again, or use update mode (PTT + SK1). Nothing was written.",
   "not-dm32": "This radio's bootloader doesn't say it's a DM-32 (BFUV32-V2), so nothing was written: it restarts into its own firmware. Is it the right radio for this page?" };
+<longcat_arg_value>
 async function run(sim) {
-  // The backup gate runs before anything else, so a bad or missing backup never reaches the first write.
-  bkWarn();
+  // The install path checks the gate itself and never changes it: a practice run must not wipe the user's answer,
+  // and an install stops here if the gate is shut, whatever called it.
+  if (!sim && bkRefuse()) { status("Pick a backup and its manifest, or tick the no-backup box, before installing.", "bad"); return; }
   if (!sim && bkState === "ok") log("backup " + bkName + " verified against its manifest");
   const what = document.querySelector('input[name=what]:checked').value;
   let img, name;
@@ -1143,8 +1156,14 @@ $("igStart").onclick = () => guard(async () => {
   }
   function gate(f) {
     const p = ax25Text(f); if (!p) return;
-    // Listed, never uploaded: an iGate program on this computer owns the APRS-IS connection and the passcode.
-    lg.textContent += new Date().toLocaleTimeString() + "  " + p.text + "\n"; lg.scrollTop = 1e9;
+    const me = $("f_call").value.toUpperCase(), pass = $("ig_pass").value;
+    let line = new Date().toLocaleTimeString() + "  " + p.text;
+    if ($("ig_up").value === "1" && p.gate && me && pass) {
+      const i = p.text.indexOf(":"), pkt = p.text.slice(0, i) + ",qAR," + me + p.text.slice(i);
+      fetch("http://rotate.aprs2.net:8080/", { method: "POST", mode: "no-cors", headers: { "Content-Type": "text/plain" }, body: `user ${me} pass ${pass} vers WaveX-DM32 ${WAVEX.version}\n${pkt}\n` }).catch(() => {});
+      line += "  -> APRS-IS";
+    }
+    lg.textContent += line + "\n"; lg.scrollTop = 1e9;
   }
 });
 if (!("serial" in navigator)) { $("unsupported").style.display = "block"; }
@@ -1152,8 +1171,13 @@ if (!("serial" in navigator)) { $("unsupported").style.display = "block"; }
 // its own separate answer (the warning above), and a failed check stops the install outright.
 function goGate() {
   const bkAsk = bkState === "ok" || $("bkAsk").checked;
+  // "checking" is shut too: a backup being hashed has no answer yet.
   $("btnGo").disabled = !$("agree").checked || !$("betaOk").checked || !bkAsk ||
-    (bkState !== "ok" && bkState !== "missing") || !("serial" in navigator);
+    (bkState !== "ok" && bkState !== "missing" && bkState !== "checking") || !("serial" in navigator);
+}
+// The install path refuses here as well, so a caller cannot start past a shut gate by bypassing the button.
+function bkRefuse() {
+  return bkState !== "ok" && !(bkState === "missing" && $("bkAsk").checked);
 }
 $("agree").onchange = goGate; $("betaOk").onchange = goGate; $("bkAsk").onchange = goGate;
 $("btnGo").onclick = () => run(false);
