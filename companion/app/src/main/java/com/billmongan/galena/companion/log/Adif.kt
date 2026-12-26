@@ -169,13 +169,19 @@ fun readAdif(text: String): AdifRead {
             at = start + len
             if (at <= before) { bad = "record $number: a field did not advance"; break }
         }
-        if (bad != null) { skipped.add(bad); continue }
+<longcat_arg_value>
+<longcat_arg_value>        // A damaged record is counted once and then left behind: without this a header that starts no field
+        // would be re-read forever.
+        if (bad != null) {
+            skipped.add(bad)
+            if (at <= startOfRecord) at++
+            continue
+        }
         val parsed = contactOf(fields, number)
         if (parsed.skip != null) { skipped.add(parsed.skip!!); continue }
         val c = parsed.contact!!
         if (!seen.add(duplicateKey(c))) duplicates++ else contacts.add(c)
-        // A record that did not move still has to be counted once and left behind, never re-read forever.
-        if (at <= startOfRecord) { skipped.add("record $number: the record could not be read"); at++ }
+        if (at <= startOfRecord) at++
     }
     return AdifRead(contacts, skipped, duplicates, 0)
 }
