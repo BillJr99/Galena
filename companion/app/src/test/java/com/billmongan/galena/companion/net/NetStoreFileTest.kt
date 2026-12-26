@@ -30,10 +30,23 @@ class NetStoreFileTest {
         assertEquals("the original is left alone", "{not json", f.readText())
         assertTrue("no copy is expected while it is there", !store.needsDamagedCopy)
 
-        // Take the copy this store made and block every name, so no new one can be made.
+        // Remove the store's own copy; the names are then all still free, so a save may make a fresh one.
         copy.delete()
+        assertTrue("the copy is gone", store.needsDamagedCopy)
+        assertEquals("the damaged bytes are untouched", "{not json", f.readText())
+    }
+
+    /** With every numbered name taken, no copy can be made at all and a save refuses. */
+    @Test fun aSaveRefusesWhenNoCopyNameIsFree() {
+        tmp("net-nocopy").delete()
+        val dir = File(tmp("net-nocopy").parentFile, "net-nocopy-" + System.nanoTime())
+        dir.mkdirs()
+        val f = File(dir, "net.json")
         (1..99).forEach { File(dir, f.name + ".$it.bak").writeText("taken") }
-        assertTrue("the copy is gone and none can be made", store.needsDamagedCopy)
+        f.writeText("{not json")
+
+        val store = NetStore(f)
+        assertNull("no copy could be made", store.damagedCopy)
         assertTrue("a save is refused", store.saveFails())
         assertEquals("the damaged bytes are untouched", "{not json", f.readText())
     }
