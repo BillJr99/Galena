@@ -6,8 +6,9 @@ bytes). This driver opens and saves exactly that image. A save without an edit w
 same bytes, and every part of the image the driver does not model (spare bytes, receive talk
 group lists, talk group names) is carried through untouched.
 
-Zones are exposed as CHIRP banks. The cable is not part of this slice: ``sync_in`` and
-``sync_out`` raise a clear "not supported yet" error.
+Zones are exposed as CHIRP banks. The same area is also readable and writable over the
+DM-32's serial programming mode: ``sync_in`` reads it in one block and ``sync_out`` writes it
+in the backup form's 4 KB pages, using the sequence in tools/dm32-backup.html.
 
 Image layout (little-endian), see src/chans.h:
   sector 0     "WXC1", zone count u16, then 128 zone entries of 24 bytes
@@ -30,6 +31,19 @@ LOG = logging.getLogger(__name__)
 
 IMAGE_SIZE = 0x30000
 MAGIC = b"WXC1"
+# The backup form's block sizes, in the order it lists them: the first that covers the
+# whole area is the one the radio reads and writes.
+BLOCK_SIZES = (4096, 8192, 16384, 32768, 65536, 131072)
+ACK = 0x06
+# Mode entry: PSEARCH names the radio, PASSSTA the password state, SYSINFO, then the
+# codeplug address word, then "PROGRAM" and the two bytes that finish the hand-off.
+MODE_SEQUENCE = (("PSEARCH", 8), ("PASSSTA", 3), ("SYSINFO", 1))
+CODEPLUG_ADDRESS = bytes([0x56, 0, 0, 0, 0x0A])
+PROGRAM_SEQUENCE = (b"\xff\xff\xff\xff\x0cPROGRAM", b"\x02", b"\x06")
+READ_BLOCK = 0x52
+WRITE_BLOCK = 0x57
+BLOCK_HEADER = 6
+WRITE_PAGE = 4096
 ZONE_COUNT = 128
 ZONE_ENTRY = 24
 ZONE_TABLE = 16
@@ -215,6 +229,11 @@ class GalenaDM32Radio(chirp_common.FileBackedRadio):
         self._dirty = set()
         if isinstance(pipe, (str, bytes)):
             self.load(pipe)
+        elif hasattr(pipe, "write"):
+            # A serial object: the programming cable, not an image.
+            self.pipe = pipe
+            self._enter_programming()
+            self._read_area()
         elif hasattr(pipe, "read"):
             self.load(pipe)
 
@@ -253,19 +272,110 @@ class GalenaDM32Radio(chirp_common.FileBackedRadio):
         return rf
 
     def sync_in(self):
-        raise errors.RadioError(
-            "The Galena DM-32 driver reads and writes image files only; "
-            "the programming cable is not supported yet.")
+        """Read the channel area from the radio over the cable."""
+        if self.pipe is None:
+            raise errors.RadioError("no serial port is set for the Galena DM-32")
+        self._enter_programming()
+        self._read_area()
 
     def sync_out(self):
-        raise errors.RadioError(
-            "The Galena DM-32 driver reads and writes image files only; "
-            "the programming cable is not supported yet.")
+        """Write the channel area back to the radio over the cable."""
+        if self.pipe is None:
+            raise errors.RadioError("no serial port is set for the Galena DM-32")
+        self._enter_programming()
+        self._write_area()
+
+    # ---- the cable ------------------------------------------------------
+
+    def _enter_programming(self):
+        """The backup form's hand-off: name the radio, check the password, then PROGRAM."""
+        for text, expect in MODE_SEQUENCE:
+            self._command(text, expect)
+        self._write_raw(CODEPLUG_ADDRESS)
+        self._read_ack()
+        for part in PROGRAM_SEQUENCE:
+            self._write_raw(part)
+            self._read_ack()
+
+    def _read_area(self):
+        """Read the area in the backup form's largest block, page by page.
+
+        The length field is two bytes, so a block is at most 65,536 bytes and the
+        196,608-byte area is read as three pages.
+        """
+        data = bytearray()
+        for off in range(0, IMAGE_SIZE, self._block_size()):
+            data += self._transfer(READ_BLOCK, off, self._block_size())
+        if len(data) != IMAGE_SIZE:
+            raise errors.RadioError(
+                "the radio answered %d bytes, expected the %d-byte area"
+                % (len(data), IMAGE_SIZE))
+        if data[:4] != MAGIC:
+            raise errors.RadioError("not a Galena DM-32 channel area")
+        self.load(bytes(data))
+
+    @staticmethod
+    def _block_size():
+        """The largest of the backup form's sizes that a two-byte length holds."""
+        for size in reversed(BLOCK_SIZES):
+            if size <= 0xFFFF:
+                return size
+        return BLOCK_SIZES[0]
+
+    def _write_area(self):
+        """Write the area in the backup form's 4 KB pages."""
+        self._write_image()
+        data = bytes(self._image)
+        for off in range(0, len(data), WRITE_PAGE):
+            self._transfer(WRITE_BLOCK, off, WRITE_PAGE, data[off:off + WRITE_PAGE])
+
+    def _transfer(self, command, address, length, payload=b""):
+        """One block command. A read returns the payload; a write waits for its ACK."""
+        header = bytes([command,
+                        address & 0xFF, (address >> 8) & 0xFF, (address >> 16) & 0xFF,
+                        length & 0xFF, (length >> 8) & 0xFF])
+        self._write_raw(header + payload)
+        if payload:
+            self._read_ack()
+            return None
+        # The radio echoes W with the request's address and length, then the data.
+        head = self._read_block(BLOCK_HEADER)
+        if head[:1] != bytes([WRITE_BLOCK]):
+            raise errors.RadioError("the radio answered %r to a read" % head)
+        return self._read_block(length)
+
+    def _read_block(self, length):
+        out = bytearray()
+        while len(out) < length:
+            chunk = self.pipe.read(length - len(out))
+            if not chunk:
+                raise OSError("the radio stopped answering after %d of %d bytes"
+                              % (len(out), length))
+            out += chunk
+        return bytes(out)
+
+    def _command(self, text, expect):
+        """Send a text command and read its answer, checking the ACK."""
+        self._write_raw(text.encode("latin1"))
+        answer = self._read_block(expect)
+        if answer[:1] != bytes([ACK]):
+            raise errors.RadioError(
+                "%s answered %r, expected an acknowledgement" % (text, answer))
+
+    def _write_raw(self, data):
+        written = self.pipe.write(data)
+        if written is None or written != len(data):
+            raise OSError("the port accepted %r of %d bytes"
+                          % (written, len(data)))
+
+    def _read_ack(self):
+        if self.pipe.read(1)[:1] != bytes([ACK]):
+            raise errors.RadioError("the radio did not acknowledge the command")
 
     # ---- image in and out ----------------------------------------------
 
     def load(self, source):
-        data = self._read(source)
+        data = source if isinstance(source, bytes) else self._read(source)
         if len(data) != IMAGE_SIZE:
             raise errors.RadioError(
                 "channel image is %d bytes, expected %d" % (len(data), IMAGE_SIZE))
