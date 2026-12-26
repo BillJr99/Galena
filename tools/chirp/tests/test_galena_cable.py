@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The programming-cable path: enter programming mode, read the area over the
-serial link in one block, and restore it block by block.
+"""The programming-cable path: the mode-entry hand-off, a one-block read of the
+channel area, and the backup form's 4 KB restore pages.
 
-The sequence and the block sizes come from tools/dm32-backup.html, the upstream
-restore form: PROG, the shifted quick-and-flash key sequence, PSEARCH, PASSSTA,
-SYSINFO, then PROG and PASSSTA again; the read starts with "RD 1 0" (RD 1 = read
-data) and "R 0" (read one block); the restore writes "W 0" (write one block)
-with the address length, a zero offset, and the payload.
+The sequence comes from tools/dm32-backup.html, the upstream restore form:
+PSEARCH names the radio, PASSSTA reports the password state, SYSINFO, then the
+codeplug address word, then "PROGRAM" and the bytes 0x02 and 0x06; a read is
+"R", three address bytes and two length bytes, answered with "W", the request's
+address and length, then the data; a write is "W" with a 4,096-byte page.
 """
 
 import os
@@ -19,58 +19,73 @@ from chirp import chirp_common, errors  # noqa: E402
 import galena_dm32  # noqa: E402
 from test_galena_dm32 import AreaTestCase  # noqa: E402
 
-# The upstream page's SIZES table, in the order it lists them.
-BLOCK_SIZES = (4096, 8192, 16384, 32768, 65536, 131072)
+ACK = b"\x06"
+WRITE_BLOCK = 0x57
+WRITE_PAGE = 4096
+PSEARCH = b"PSEARCH"
+PASSSTA = b"PASSSTA"
+SYSINFO = b"SYSINFO"
+PROGRAM = b"\xff\xff\xff\xff\x0cPROGRAM"
 
 
 class FakeSerial:
     """A serial link that answers like the DM-32 programming mode.
 
-    It records every command and every block the driver reads, so a test can
-    assert the byte sequence rather than only the result.
+    It records every command and page, so a test can assert the byte sequence
+    rather than only the result. Each answer is a whole buffer, and a read that
+    asks for fewer bytes than an answer holds leaves the rest queued.
     """
 
     def __init__(self, image):
         self.image = image
         self.commands = []
-        self.reads = []
         self.writes = []
-        self._pending = b""
+        self.reads = []
+        self._answers = []
 
     # ---- the link ----------------------------------------------------
 
     def write(self, data):
-        text = data.decode("latin1").strip()
-        self.commands.append(text)
-        if text == "PROG":
-            self._pending = b"\r\nPROG\r\n"
-        elif text.startswith("RD "):
-            addr, off = (int(p) for p in text.split()[1:3])
-            size = self._size_for(off)
-            self.reads.append((addr, off, size))
-            self._pending = bytes([0x06]) + self.image[off:off + size]
-        elif text == "R 0":
-            addr, off, size = self.reads[-1]
-            self._pending = bytes([0x06]) + self.image[off:off + size]
-        elif text.startswith("W "):
-            parts = text.split()
-            self.writes.append((int(parts[1]), int(parts[4]), int(parts[3]), text))
-            self._pending = bytes([0x06])
+        self.commands.append(bytes(data))
+        if data == PSEARCH:
+            # PSEARCH answers ACK then the 7-byte model name.
+            self._answers += [ACK + b"DP570UV"]
+        elif data == PASSSTA:
+            self._answers += [ACK + b"\x00\x00"]
+        elif data == SYSINFO:
+            self._answers += [ACK]
+        elif data == galena_dm32.CODEPLUG_ADDRESS:
+            self._answers += [ACK]
+        elif data == PROGRAM:
+            self._answers += [ACK]
+        elif data in (b"\x02", b"\x06"):
+            self._answers += [ACK]
+        elif data[0] == galena_dm32.READ_BLOCK:
+            addr = data[1] | (data[2] << 8) | (data[3] << 16)
+            length = data[4] | (data[5] << 8)
+            self.reads.append((addr, length))
+            # The header and the block are two answers, so a reader that asks
+            # for the header first still finds the data.
+            self._answers += [bytes([WRITE_BLOCK]) + data[1:6],
+                              self.image[addr:addr + length]]
+        elif data[0] == WRITE_BLOCK:
+            addr = data[1] | (data[2] << 8) | (data[3] << 16)
+            self.writes.append((addr, bytes(data[6:])))
+            self._answers += [ACK]
         else:
-            # The shifted key sequence, PSEARCH, PASSSTA and SYSINFO all answer.
-            self._pending = bytes([0x06])
+            self._answers += [ACK]
         return len(data)
 
     def read(self, count=1):
-        out, self._pending = self._pending[:count], self._pending[count:]
+        if not self._answers:
+            return b""
+        head = self._answers[0]
+        out = head[:count]
+        if len(head) <= count:
+            self._answers.pop(0)
+        else:
+            self._answers[0] = head[count:]
         return out
-
-    @staticmethod
-    def _size_for(off):
-        for size in BLOCK_SIZES:
-            if off + size <= galena_dm32.IMAGE_SIZE:
-                return size
-        raise AssertionError("no block size covers offset %d" % off)
 
     def close(self):
         pass
@@ -83,13 +98,20 @@ class CableReadsArea(AreaTestCase):
         radio = galena_dm32.GalenaDM32Radio(FakeSerial(bytes(self.image)))
         self.assertEqual(bytes(radio._image), bytes(self.image))
 
-    def test_the_read_starts_with_the_mode_and_the_one_block_command(self):
+    def test_the_read_pages_the_area_in_two_byte_blocks(self):
         link = FakeSerial(bytes(self.image))
         galena_dm32.GalenaDM32Radio(link)
-        self.assertEqual(link.commands[0], "PROG")
-        self.assertIn("RD 1 0", link.commands)
-        self.assertIn("R 0", link.commands)
-        self.assertEqual(link.reads[0][2], 131072)
+        size = galena_dm32.GalenaDM32Radio._block_size()
+        self.assertEqual(link.reads,
+                         [(off, size) for off in range(0, galena_dm32.IMAGE_SIZE, size)])
+        self.assertLessEqual(size, 0xFFFF)
+
+    def test_the_hand_off_starts_with_the_backup_forms_mode_sequence(self):
+        link = FakeSerial(bytes(self.image))
+        galena_dm32.GalenaDM32Radio(link)
+        self.assertEqual(link.commands[0], PSEARCH)
+        self.assertIn(galena_dm32.CODEPLUG_ADDRESS, link.commands)
+        self.assertIn(PROGRAM, link.commands)
 
     def test_a_cable_image_that_does_not_match_the_area_is_refused(self):
         link = FakeSerial(b"\x00" * galena_dm32.IMAGE_SIZE)
@@ -98,25 +120,28 @@ class CableReadsArea(AreaTestCase):
 
 
 class CableRestoresArea(AreaTestCase):
-    """The backup form's write is one block per command."""
+    """The backup form's write is a 4 KB page per command."""
 
-    def test_the_cable_writes_the_whole_area_in_one_block(self):
+    def test_the_cable_writes_the_area_in_4096_byte_pages(self):
         radio = self.radio()
         link = FakeSerial(bytes(self.image))
         radio.set_pipe(link)
         radio.sync_out()
-        self.assertEqual(len(link.writes), 1)
-        addr, off, length, text = link.writes[0]
-        self.assertEqual((addr, off, length), (1, 0, galena_dm32.IMAGE_SIZE))
-        self.assertTrue(text.startswith("W 0 "))
-        self.assertEqual(text.split()[3], str(galena_dm32.IMAGE_SIZE))
+        pages = galena_dm32.IMAGE_SIZE // WRITE_PAGE
+        self.assertEqual(len(link.writes), pages)
+        self.assertEqual(link.writes[0][0], 0)
+        self.assertEqual(len(link.writes[0][1]), WRITE_PAGE)
+        self.assertEqual(link.writes[-1][0], (pages - 1) * WRITE_PAGE)
+        self.assertEqual(b"".join(page for _, page in link.writes), bytes(self.image))
 
     def test_a_write_that_never_acks_fails_loudly(self):
         class Silent(FakeSerial):
             def write(self, data):
-                self.commands.append(data.decode("latin1").strip())
-                if data.startswith(b"W "):
-                    self._pending = b""
+                self.commands.append(bytes(data))
+                if data[0] == WRITE_BLOCK:
+                    # Refuse the page write: no acknowledgement at all.
+                    return len(data)
+                self._answers += [ACK]
                 return len(data)
 
         radio = self.radio()
