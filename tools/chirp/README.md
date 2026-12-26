@@ -39,11 +39,15 @@ docker run --rm -v "$PWD":/w:ro -w /w python:3.12 bash -c \
 - Power: the record's flag bits 4-5, `Low`, `Mid` or `High`; 0 means the radio's own setting.
 - Scan skip: flag bit 6 maps to CHIRP skip `S`.
 
+## The cable
+
+Pass a serial object to the driver and it reads and writes the channel area over the
+programming link, in the backup form's sequence and block sizes (see
+`tests/test_galena_cable.py`). It has been checked against a fake link only: it has not
+been tried on a real radio, so the first real run is at your own risk.
+
 ## What it cannot do
 
-- The cable works: pass a serial object and the driver reads and writes the area with the
-  backup form's sequence and block sizes (see `tests/test_galena_cable.py`). It has been
-  checked against a fake link, never a radio on air.
 - Records in another digital mode, or with bit 7 of byte 28 set (WaveX 1.7 settings), are
   shown but read-only; their bytes are copied through unchanged. SSB records have the same
   treatment because this driver maps only FM, NFM, AM and DMR.
