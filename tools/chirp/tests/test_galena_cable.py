@@ -1,12 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The programming-cable path: the mode-entry hand-off, a one-block read of the
-channel area, and the backup form's 4 KB restore pages.
+"""The programming-cable path, as the app and the backup form do it.
 
-The sequence comes from tools/dm32-backup.html, the upstream restore form:
-PSEARCH names the radio, PASSSTA reports the password state, SYSINFO, then the
-codeplug address word, then "PROGRAM" and the bytes 0x02 and 0x06; a read is
-"R", three address bytes and two length bytes, answered with "W", the request's
-address and length, then the data; a write is "W" with a 4,096-byte page.
+References in this repository:
+- companion/.../BackupController.kt:38   CHANNEL_BASE = 0xF80000
+- companion/.../Dm32Protocol.kt:132-156 buildReadFrame / parseReadResponse, absolute address
+- companion/.../Dm32Protocol.kt:118     MODE: 0x57 0 0 0 0x0A, eight 0xFF, "PROGRAM", 0x02, 0x06
+- companion/.../Dm32Session.kt:147       reads in 1,024-byte pages
+- tools/dm32-backup.html:194-213         the simulator: "RD a off len" and
+                                        "W a 0 len <4096 bytes>", and ascii() strips CR
 """
 
 import os
@@ -19,28 +20,34 @@ from chirp import chirp_common, errors  # noqa: E402
 import galena_dm32  # noqa: E402
 from test_galena_dm32 import AreaTestCase  # noqa: E402
 
-ACK = b"\x06"
-WRITE_BLOCK = 0x57
+CHANNEL_BASE = 0xF80000
+READ_PAGE = 1024
 WRITE_PAGE = 4096
+MODEL = "DP570UV"
 PSEARCH = b"PSEARCH"
-PASSSTA = b"PASSSTA"
-SYSINFO = b"SYSINFO"
-PROGRAM = b"\xff\xff\xff\xff\x0cPROGRAM"
+MODE_WORD = bytes([0x57, 0, 0, 0, 0x0A])
+PROGRAM = b"PROGRAM"
+
+
+def ascii_command(text):
+    """The page's ascii(): the uppercase hex of the bytes, CR stripped."""
+    out = "".join("%02X" % b for b in text.encode("latin1"))
+    return out.replace("0D", "")
 
 
 class FakeSerial:
-    """A serial link that answers like the DM-32 programming mode.
+    """The backup form's simulator, so the driver's bytes are checked, not guessed.
 
-    It records every command and page, so a test can assert the byte sequence
-    rather than only the result. Each answer is a whole buffer, and a read that
-    asks for fewer bytes than an answer holds leaves the rest queued.
+    It reads the page's own commands: "RD addr off len" (the command letter, a
+    space, the address, a space, the offset, a space, the length) and "W addr 0
+    len <payload>", and answers the same way.
     """
 
     def __init__(self, image):
-        self.image = image
+        self.image = bytearray(image)
         self.commands = []
-        self.writes = []
         self.reads = []
+        self.writes = []
         self._answers = []
 
     # ---- the link ----------------------------------------------------
@@ -48,32 +55,30 @@ class FakeSerial:
     def write(self, data):
         self.commands.append(bytes(data))
         if data == PSEARCH:
-            # PSEARCH answers ACK then the 7-byte model name.
-            self._answers += [ACK + b"DP570UV"]
-        elif data == PASSSTA:
-            self._answers += [ACK + b"\x00\x00"]
-        elif data == SYSINFO:
-            self._answers += [ACK]
-        elif data == galena_dm32.CODEPLUG_ADDRESS:
-            self._answers += [ACK]
+            # The simulator answers PSEARCH with ACK and the model name.
+            self._answers += [b"\x06" + MODEL.encode("latin1")]
+        elif data == MODE_WORD:
+            self._answers += [b"\x06"]
+        elif data[:1] == b"\xff":
+            self._answers += [b"\x06"]
         elif data == PROGRAM:
-            self._answers += [ACK]
+            self._answers += [b"\x06"]
         elif data in (b"\x02", b"\x06"):
-            self._answers += [ACK]
-        elif data[0] == galena_dm32.READ_BLOCK:
-            addr = data[1] | (data[2] << 8) | (data[3] << 16)
-            length = data[4] | (data[5] << 8)
-            self.reads.append((addr, length))
-            # The header and the block are two answers, so a reader that asks
-            # for the header first still finds the data.
-            self._answers += [bytes([WRITE_BLOCK]) + data[1:6],
-                              self.image[addr:addr + length]]
-        elif data[0] == WRITE_BLOCK:
-            addr = data[1] | (data[2] << 8) | (data[3] << 16)
-            self.writes.append((addr, bytes(data[6:])))
-            self._answers += [ACK]
+            self._answers += [b"\x06"]
+        elif data[:1] == b"RD":
+            fields = data[1:].split()
+            addr, off, length = (int(f, 16) for f in fields)
+            self.reads.append((addr, off, length))
+            # The reply echoes the address and the length, then the data.
+            self._answers += [bytes([0x57]) + data[1:],
+                              self.image[off:off + length]]
+        elif data[:1] == b"W":
+            fields = data[1:].split()
+            addr, off, length = (int(f, 16) for f in fields)
+            self.writes.append((addr, off, length, bytes(data[4 + len(bytes([addr, off, length])):])))
+            self._answers += [b"\x06"]
         else:
-            self._answers += [ACK]
+            self._answers += [b"\x06"]
         return len(data)
 
     def read(self, count=1):
@@ -91,62 +96,139 @@ class FakeSerial:
         pass
 
 
-class CableReadsArea(AreaTestCase):
-    """Reading the radio fills the driver's image from the cable."""
+class CableAddressesTheArea(AreaTestCase):
+    """The area is addressed at 0xF80000, not at zero."""
 
-    def test_the_cable_reads_the_whole_area_in_one_block(self):
-        radio = galena_dm32.GalenaDM32Radio(FakeSerial(bytes(self.image)))
-        self.assertEqual(bytes(radio._image), bytes(self.image))
-
-    def test_the_read_pages_the_area_in_two_byte_blocks(self):
+    def test_a_read_is_addressed_at_the_channel_base(self):
         link = FakeSerial(bytes(self.image))
         galena_dm32.GalenaDM32Radio(link)
-        size = galena_dm32.GalenaDM32Radio._block_size()
+        for addr, off, length in link.reads:
+            self.assertEqual(addr, CHANNEL_BASE + off)
+
+    def test_a_write_is_addressed_at_the_channel_base(self):
+        radio = self.radio()
+        link = FakeSerial(bytes(self.image))
+        radio.set_pipe(link)
+        radio.sync_out()
+        self.assertTrue(link.writes)
+        for addr, off, length, payload in link.writes:
+            self.assertEqual(addr, CHANNEL_BASE + off)
+
+
+class CableReadPages(AreaTestCase):
+    """The app reads in 1,024-byte pages and checks the reply's address and length."""
+
+    def test_the_read_pages_the_area_in_1024_byte_pages(self):
+        link = FakeSerial(bytes(self.image))
+        galena_dm32.GalenaDM32Radio(link)
         self.assertEqual(link.reads,
-                         [(off, size) for off in range(0, galena_dm32.IMAGE_SIZE, size)])
-        self.assertLessEqual(size, 0xFFFF)
+                         [(CHANNEL_BASE + off, off, READ_PAGE)
+                          for off in range(0, galena_dm32.IMAGE_SIZE, READ_PAGE)])
 
-    def test_the_hand_off_starts_with_the_backup_forms_mode_sequence(self):
-        link = FakeSerial(bytes(self.image))
-        galena_dm32.GalenaDM32Radio(link)
-        self.assertEqual(link.commands[0], PSEARCH)
-        self.assertIn(galena_dm32.CODEPLUG_ADDRESS, link.commands)
-        self.assertIn(PROGRAM, link.commands)
+    def test_a_reply_for_another_address_is_refused(self):
+        class WrongAddress(FakeSerial):
+            def write(self, data):
+                self.commands.append(bytes(data))
+                if data[:1] == b"RD":
+                    fields = data[1:].split()
+                    addr, off, length = (int(f, 16) for f in fields)
+                    self.reads.append((addr, off, length))
+                    self._answers += [bytes([0x57]) + data[1:],
+                                      self.image[off:off + length]]
+                    # Corrupt the echoed address.
+                    self._answers[-2] = bytes([0x57]) + b"0000" + data[2:]
+                return len(data)
 
-    def test_a_cable_image_that_does_not_match_the_area_is_refused(self):
-        link = FakeSerial(b"\x00" * galena_dm32.IMAGE_SIZE)
+        link = WrongAddress(bytes(self.image))
+        with self.assertRaises(errors.RadioError):
+            galena_dm32.GalenaDM32Radio(link)
+
+    def test_a_reply_with_a_short_block_is_refused(self):
+        class Short(FakeSerial):
+            def write(self, data):
+                self.commands.append(bytes(data))
+                if data[:1] == b"RD":
+                    fields = data[1:].split()
+                    addr, off, length = (int(f, 16) for f in fields)
+                    self.reads.append((addr, off, length))
+                    self._answers += [bytes([0x57]) + data[1:],
+                                      self.image[off:off + length - 1]]
+                return len(data)
+
+        link = Short(bytes(self.image))
         with self.assertRaises(errors.RadioError):
             galena_dm32.GalenaDM32Radio(link)
 
 
-class CableRestoresArea(AreaTestCase):
-    """The backup form's write is a 4 KB page per command."""
+class CableModeEntry(AreaTestCase):
+    """The mode entry is the app's MODE word, eight 0xFF, PROGRAM, 0x02, 0x06."""
 
-    def test_the_cable_writes_the_area_in_4096_byte_pages(self):
+    def test_the_hand_off_sends_the_app_mode_sequence(self):
+        link = FakeSerial(bytes(self.image))
+        galena_dm32.GalenaDM32Radio(link)
+        self.assertIn(MODE_WORD, link.commands)
+        self.assertIn(b"\xff" * 8, link.commands)
+        self.assertIn(PROGRAM, link.commands)
+        self.assertIn(b"\x02", link.commands)
+        self.assertIn(b"\x06", link.commands)
+
+    def test_the_model_word_the_radio_reports_is_checked(self):
+        class OtherModel(FakeSerial):
+            def write(self, data):
+                self.commands.append(bytes(data))
+                if data == PSEARCH:
+                    self._answers += [b"\x06DP445UV"]
+                return len(data)
+
+        link = OtherModel(bytes(self.image))
+        with self.assertRaises(errors.RadioError):
+            galena_dm32.GalenaDM32Radio(link)
+
+    def test_a_mode_word_that_is_not_answered_is_refused(self):
+        class Silent(FakeSerial):
+            def write(self, data):
+                self.commands.append(bytes(data))
+                if data == PSEARCH:
+                    self._answers += [b"\x06DP570UV"]
+                elif data == MODE_WORD:
+                    # No acknowledgement at all.
+                    return len(data)
+                return len(data)
+
+        link = Silent(bytes(self.image))
+        with self.assertRaises(errors.RadioError):
+            galena_dm32.GalenaDM32Radio(link)
+
+
+class CableWritesPages(AreaTestCase):
+    """The write is the backup form's: length 0004 (hex) and a 4,096-byte page."""
+
+    def test_the_write_sends_the_page_size_and_a_zero_offset(self):
         radio = self.radio()
         link = FakeSerial(bytes(self.image))
         radio.set_pipe(link)
         radio.sync_out()
         pages = galena_dm32.IMAGE_SIZE // WRITE_PAGE
         self.assertEqual(len(link.writes), pages)
-        self.assertEqual(link.writes[0][0], 0)
-        self.assertEqual(len(link.writes[0][1]), WRITE_PAGE)
-        self.assertEqual(link.writes[-1][0], (pages - 1) * WRITE_PAGE)
-        self.assertEqual(b"".join(page for _, page in link.writes), bytes(self.image))
+        for addr, off, length, payload in link.writes:
+            self.assertEqual(off, 0)
+            self.assertEqual(length, WRITE_PAGE)
+            self.assertEqual(len(payload), WRITE_PAGE)
+        self.assertEqual(b"".join(payload for _, _, _, payload in link.writes),
+                         bytes(self.image))
 
     def test_a_write_that_never_acks_fails_loudly(self):
         class Silent(FakeSerial):
             def write(self, data):
                 self.commands.append(bytes(data))
-                if data[0] == WRITE_BLOCK:
-                    # Refuse the page write: no acknowledgement at all.
+                if data[:1] == b"W":
                     return len(data)
-                self._answers += [ACK]
+                self._answers += [b"\x06"]
                 return len(data)
 
         radio = self.radio()
         radio.set_pipe(Silent(bytes(self.image)))
-        with self.assertRaises((OSError, errors.RadioError)):
+        with self.assertRaises(errors.RadioError):
             radio.sync_out()
 
 
