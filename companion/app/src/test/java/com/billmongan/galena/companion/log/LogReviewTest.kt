@@ -28,8 +28,8 @@ class LogReviewTest {
             append("My log\r\n<CALL:6:S>N0CALL\r\n")
             append("<QSO_DATE:8>20260102\r\n<TIME_ON:6>030415\r\n")
             append("<FREQ:8>146.520000\r\n<BAND:3>2m\r\n<MODE:2>FM\r\n")
-            // 13 bytes, and the marker sits inside the value.
-            append("<NAME:4>Alex\r\n<NOTES:13>a note <eor>!\r\n<EOR>\r\n")
+            // 17 bytes, and the marker sits inside the value.
+            append("<NAME:4>Alex\r\n<NOTES:17>a note <eor> here\r\n<EOR>\r\n")
             append("<CALL:7>N0OTHER\r\n<QSO_DATE:8>20260102\r\n<TIME_ON:6>030516\r\n")
             append("<BAND:4>70cm\r\n<MODE:2>FM\r\n<EOR>\r\n")
         }
@@ -43,7 +43,7 @@ class LogReviewTest {
         assertEquals("the frequency came through", "146.52", first.freqMhz)
         assertEquals("the name came through", "Alex", first.name)
         // A literal <eor> inside a note must not split the record.
-        assertEquals("a note <eor>!", first.note)
+        assertEquals("a note <eor> here", first.note)
         assertEquals("N0OTHER", read.contacts[1].call)
         assertEquals("2026-01-02 03:05:16", read.contacts[1].timeUtc)
         assertEquals("70 cm", read.contacts[1].band)
@@ -151,9 +151,9 @@ class LogReviewTest {
         assertTrue("a numbered copy: ${copy.name}", copy.name.endsWith(".1.bak"))
         assertTrue("the copy is there", copy.exists())
         assertEquals("the original was left alone", "{not json", f.readText())
-        // While the copy is beside the file a save may go ahead; once it is gone, saving refuses rather
-        // than replace what cannot be read.
         assertTrue("no copy is expected while it is there", !store.needsDamagedCopy)
+
+        // Once the copy is gone, saving refuses rather than replace what cannot be read.
         copy.delete()
         assertTrue("the missing copy is noticed", store.needsDamagedCopy)
         assertTrue("saving refuses without its copy", store.saveFails())
@@ -165,14 +165,50 @@ class LogReviewTest {
         assertTrue("a second numbered copy", again.damagedCopy!!.name.endsWith(".2.bak"))
     }
 
+    /** Saving works with the copy beside it, and only the refusal needs the copy to be gone. */
+    @Test fun savingWorksWhileTheCopyIsThere() {
+        val f = tmp("save-with-copy")
+        f.writeText("{not json")
+        val store = ContactStore(f)
+        store.saveFails() // leaves the copy where it was
+        assertEquals(listOf("z"), ContactStore(f).contacts.map { it.call })
+    }
+
+    /**
+     * A copy in a folder that has been removed must count as gone: the file itself still reports it exists,
+     * so existence alone would let a save overwrite the unreadable log.
+     */
+    @Test fun aCopyWhoseFolderIsGoneIsStillMissing() {
+        val base = tmp("gone-root").parentFile
+        val outer = File(base, "gone-outer-" + System.nanoTime())
+        val inner = File(outer, "inner")
+        inner.mkdirs()
+        val f = File(inner, "log.json").apply { writeText("{not json") }
+        val store = ContactStore(f)
+        val copy = store.damagedCopy!!
+        assertTrue("a copy was made in the folder", copy.exists())
+        assertTrue("saving works while the copy is there", !store.saveFails())
+        assertEquals(listOf("z"), ContactStore(f).contacts.map { it.call })
+
+        // Damage again, then take the whole folder away from under the new copy.
+        f.writeText("{not json")
+        val lost = ContactStore(f)
+        assertTrue("a copy was made again", lost.damagedCopy != null && lost.damagedCopy!!.exists())
+        outer.deleteRecursively()
+        assertTrue("the vanished copy is noticed", lost.needsDamagedCopy)
+        assertTrue("saving refuses without its copy", lost.saveFails())
+    }
+
     /** When the copy aside cannot be made, the message must not claim one exists. */
     @Test fun noCopyIsClaimedWhenNoneCouldBeMade() {
         // The directory is removed after the damaged file is written, so the read still fails and no copy
         // beside it can be made.
-        val dir = File(tmp("gone"), "inner")
+        val base = tmp("gone").parentFile
+        val dir = File(base, "gone-" + System.nanoTime())
         dir.mkdirs()
         val target = File(dir, "log.json").apply { writeText("{not json") }
-        dir.delete()
+        // Remove the whole tree, so reading still fails and no copy beside the file can be made.
+        dir.deleteRecursively()
         val store = ContactStore(target)
         assertTrue(
             "no copy is claimed when none could be made",

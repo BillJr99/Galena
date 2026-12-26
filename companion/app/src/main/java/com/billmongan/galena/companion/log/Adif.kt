@@ -139,7 +139,8 @@ fun readAdif(text: String): AdifRead {
         number++
         val fields = ArrayList<Field>()
         var bad: String? = null
-        val recordStart = at
+        var closed = -1
+        var end = -1
         var steps = 0
         while (at < bytes.size) {
             // A damaged record must never spin: a bounded number of steps per record, and one byte of
@@ -147,12 +148,13 @@ fun readAdif(text: String): AdifRead {
             if (++steps > bytes.size + 8) { bad = "record $number: the record could not be read"; break }
             val before = at
             if (!isHeaderStart(bytes, at)) {
-                if (startsWithMarker(bytes, at, "<eor>")) { at += 5; break }
+                if (startsWithMarker(bytes, at, "<eor>")) { end = at + 5; break }
                 at++
                 continue
             }
             val close = headerEnd(bytes, at)
             if (close < 0) { bad = "record $number: a field header was never closed"; break }
+            closed = close
             val header = String(bytes, at + 1, close - at - 1, Charsets.US_ASCII)
             val colon = header.indexOf(':')
             if (colon <= 0) { bad = "record $number: a field header had no name or length"; break }
@@ -169,18 +171,18 @@ fun readAdif(text: String): AdifRead {
             at = start + len
             if (at <= before) { bad = "record $number: a field did not advance"; break }
         }
-        // A damaged record is counted once and then left behind: without this a header that starts no field
-        // would be re-read forever.
         if (bad != null) {
+            // Counted once and left behind: resume after the header that failed, or after the record's own
+            // end, so the same bytes are never read as a record twice.
             skipped.add(bad)
-            if (at <= startOfRecord) at++
+            at = if (end >= 0) end else if (closed >= 0) closed + 1 else at + 1
             continue
         }
+        if (end >= 0) at = end
         val parsed = contactOf(fields, number)
         if (parsed.skip != null) { skipped.add(parsed.skip!!); continue }
         val c = parsed.contact!!
         if (!seen.add(duplicateKey(c))) duplicates++ else contacts.add(c)
-        if (at <= startOfRecord) at++
     }
     return AdifRead(contacts, skipped, duplicates, 0)
 }
