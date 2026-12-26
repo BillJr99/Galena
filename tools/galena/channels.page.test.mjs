@@ -119,9 +119,11 @@ const FAKE_RADIO = `
   const T = (() => { const t = new Uint32Array(16); for (let n = 0; n < 16; n++) { let c = n; for (let k = 0; k < 4; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1); t[n] = c >>> 0; } return t; })();
   const crc32 = (bytes) => { let c = 0xFFFFFFFF; for (let i = 0; i < bytes.length; i++) { c ^= bytes[i]; c = (c >>> 4) ^ T[c & 15]; c = (c >>> 4) ^ T[c & 15]; } return (~c) >>> 0; };
   const area = new Uint8Array(SECTOR * BACKUP_SECTORS).fill(0xFF);
-  const state = { area, writes: [], hCalls: 0, refusals: new Set(),
+  const state = { area, writes: [], hCalls: 0, refusals: new Set(), how: null, err: null,
     mutate(s, off, b) { area[s * SECTOR + off] = b; },
     digest() { let h = 0; for (let i = 0; i < area.length; i++) h = (h * 31 + area[i]) >>> 0; return h; } };
+  // Published first: a failure while installing the port must not hide the radio from the test's diagnostics.
+  window.__fake = state;
   let queue = [], waiters = [];
   const push = (bytes) => { for (const b of bytes) queue.push(b); for (const r of waiters.splice(0)) r(); };
   const frame = (cmd, payload) => {
@@ -152,7 +154,7 @@ const FAKE_RADIO = `
           else { area.set(p.slice(3, 3 + 1024), s * SECTOR + part * 1024); state.writes.push({ s, refused: false }); push(frame(0xC8, new Uint8Array([1]))); }
         } else push(frame(f[2] | 0x80, new Uint8Array([0])));
       }, releaseLock() {}, async close() {},
-    }; },
+    }; } },
   };
   Object.defineProperty(navigator, "serial", { value: { async requestPort() { return port; } }, configurable: true });
   window.__fake = state;
@@ -228,15 +230,17 @@ test("a channel edited on the radio after the plan is seen, and nothing is writt
   try {
     const page = await browser.newPage();
     await page.addInitScript(FAKE_RADIO);
-    const downloads = [];
-    page.on("download", (d) => downloads.push(d));
     await page.goto(url);
     await openPageWithFakeRadio(page, fixture);
 
+    // The page starts the backup download and sets the status on the next line, so the download event can arrive
+    // after the text does: wait for the event itself, not for the text.
+    const downloadPromise = page.waitForEvent("download", { timeout: 10000 });
     await page.locator("#plan").click();
     await page.waitForFunction(
       () => document.getElementById("st3").textContent.includes("sector(s) differ"), null, { timeout: 15000 });
-    assert.equal(downloads.length, 1, "the backup download started by itself with the plan");
+    const download = await downloadPromise;
+    assert.ok(download, "the backup download started by itself with the plan");
     assert.equal(await page.locator("#write").isDisabled(), false, "Write waits for the backup, then opens");
 
     // A record edited on the radio after the plan: the header is untouched, so only a whole-area check sees it.
@@ -267,19 +271,19 @@ test("a backup chosen through the page is checked and put back after a write sto
     const page = await browser.newPage();
     await page.addInitScript(FAKE_RADIO);
     page.on("dialog", (d) => d.accept());
-    const downloads = [];
-    page.on("download", (d) => downloads.push(d));
     await page.goto(url);
     await openPageWithFakeRadio(page, fixture);
 
     // Refuse the member sector, so the write stops after the record sector has landed.
     await page.evaluate(() => window.__fake.refusals.add(1));
+    const downloadPromise = page.waitForEvent("download", { timeout: 10000 });
     await page.locator("#plan").click();
     await page.waitForFunction(
       () => document.getElementById("st3").textContent.includes("sector(s) differ"), null, { timeout: 15000 });
-    assert.equal(downloads.length, 1);
+    const download = await downloadPromise;
+    assert.ok(download, "the backup download started by itself with the plan");
     const backupPath = join(fixture, "radio-page-backup.bin");
-    await downloads[0].saveAs(backupPath);
+    await download.saveAs(backupPath);
 
     await page.locator("#write").click();
     await page.waitForFunction(
