@@ -246,9 +246,6 @@ class NetStore(file: File, initial: Net = Net()) : SavedListStore(file) {
         }
     }
 
-    /** One CSV line, quoting commas, quotes and line breaks and guarding formula-looking cells. */
-    internal fun csvLine(cells: List<String>): String = cells.joinToString(",") { csvCell(it) }
-
     companion object {
         /** The current minute in UTC, `yyyy-MM-dd HH:mm`. */
         fun nowUtc(): String =

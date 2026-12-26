@@ -40,11 +40,11 @@ class NetExportTest {
     }
 
     @Test fun aCellStartingWithAFormulaCharacterGetsALeadingApostrophe() {
-        assertEquals("'=SUM(A1)", csvCell("=SUM(A1)"))
-        assertEquals("'+1", csvCell("+1"))
-        assertEquals("'-1", csvCell("-1"))
-        assertEquals("'@x", csvCell("@x"))
-        assertEquals("plain", csvCell("plain"))
+        assertEquals("'=SUM(A1)", NetStore.csvCell("=SUM(A1)"))
+        assertEquals("'+1", NetStore.csvCell("+1"))
+        assertEquals("'-1", NetStore.csvCell("-1"))
+        assertEquals("'@x", NetStore.csvCell("@x"))
+        assertEquals("plain", NetStore.csvCell("plain"))
     }
 
     @Test fun chosenCheckInsBecomeContactsForTheLog() {

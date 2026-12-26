@@ -28,7 +28,7 @@ class NetCheckInTest {
 
     @Test fun aCallAlreadyCheckedInIsRefusedUnlessItIsOnPurpose() {
         val store = NetStore(tmp("repeat"))
-        val first = store.checkIn(NetCheckIn(call = "n0call"))
+        val first = store.checkIn(NetCheckIn(call = "n0call"))!!
         val again = store.checkIn(NetCheckIn(call = " N0CALL "))
         assertNull("a repeat is not added twice", again)
         assertTrue("and it says why", store.message!!.contains("already checked in"))
@@ -56,19 +56,19 @@ class NetCheckInTest {
 
     @Test fun deletingThenUndoingKeepsTheOrderNumbers() {
         val store = NetStore(tmp("undo"))
-        val a = store.checkIn(NetCheckIn(call = "N0AAA"))
-        val b = store.checkIn(NetCheckIn(call = "N0BBB"))
+        val a = store.checkIn(NetCheckIn(call = "N0AAA"))!!
+        val b = store.checkIn(NetCheckIn(call = "N0BBB"))!!
         store.delete(a.id)
         assertEquals(listOf("N0BBB"), store.checkIns.map { it.call })
         store.undoDelete()
         assertEquals("both come back, a at its place", listOf("N0AAA", "N0BBB"), store.checkIns.map { it.call })
         assertEquals(listOf(1, 2), store.checkIns.map { it.number })
-        assertFalse(store.canUndoDelete())
+        assertFalse(store.canUndoDelete)
     }
 
     @Test fun editingDoesNotChangeANumberOrTheOrder() {
         val store = NetStore(tmp("edit"))
-        val a = store.checkIn(NetCheckIn(call = "N0AAA", location = "Home"))
+        val a = store.checkIn(NetCheckIn(call = "N0AAA", location = "Home"))!!
         store.checkIn(NetCheckIn(call = "N0BBB"))
         store.edit(a.id, a.copy(location = "Town", traffic = true, note = "5 pages"))
         assertEquals("Town", store.checkIns.first().location)
