@@ -1,0 +1,269 @@
+package com.billmongan.galena.companion.net
+
+import android.content.Context
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import com.billmongan.galena.companion.channels.FileFormat
+import com.billmongan.galena.companion.channels.mimeFor
+import java.io.File
+
+/** Where the open net lives on the phone, beside the contact log. */
+internal fun netFile(context: Context): File = File(context.filesDir, "galena-net.json")
+
+/**
+ * Net control: start a net, check stations in as they arrive, edit or delete one with an undo, close the net,
+ * and export the sheet as text or CSV through the system file picker. Nothing here reads a radio.
+ */
+@Composable
+fun NetSection() {
+    val ctx = LocalContext.current
+    val store = remember { NetStore(netFile(ctx)) }
+    var checkIns by remember { mutableStateOf(store.checkIns) }
+    var damaged by remember { mutableStateOf(store.damaged) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var adding by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<NetCheckIn?>(null) }
+    var choosing by remember { mutableStateOf(false) }
+    var starting by remember { mutableStateOf(store.net.name.isEmpty()) }
+
+    /** Puts the store's own state back on screen after a change. */
+    fun changed(text: String? = null) {
+        checkIns = store.checkIns
+        damaged = store.damaged
+        message = text ?: store.message
+    }
+
+    val saveText = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        runCatching { write(ctx, uri, store.toText().toByteArray()) }
+            .fold(onSuccess = { changed("Exported ${checkIns.size} check-in(s).") }, onFailure = { changed(it.message) })
+    }
+    val saveCsv = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(mimeFor(FileFormat.CHIRP))) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        runCatching { write(ctx, uri, store.toCsvRows().joinToString("\n").toByteArray()) }
+            .fold(onSuccess = { changed("Exported ${checkIns.size} check-in(s).") }, onFailure = { changed(it.message) })
+    }
+
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Net control", style = MaterialTheme.typography.titleMedium)
+        Text(message ?: "")
+        damaged?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+
+        Text(
+            if (store.status == NetStatus.CLOSED) {
+                "Closed: ${store.net.name} on ${store.net.frequency}, started ${store.net.startedUtc}, ended ${store.net.endedUtc}"
+            } else {
+                "In session: ${store.net.name} on ${store.net.frequency}, started ${store.net.startedUtc}"
+            },
+        )
+
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { starting = true }) { Text(if (store.status == NetStatus.IN) "Reopen / rename" else "Start a net") }
+            OutlinedButton(onClick = { runCatching { store.close() }.fold(onSuccess = { changed("Net closed.") }, onFailure = { changed(it.message) }) }) { Text("Close net") }
+            OutlinedButton(onClick = { adding = true }) { Text("Check in") }
+            OutlinedButton(onClick = { choosing = true }) { Text("Export") }
+            OutlinedButton(
+                onClick = { runCatching { store.reopen() }.fold(onSuccess = { changed("Net reopened.") }, onFailure = { changed(it.message) }) },
+            ) { Text("Open again") }
+        }
+
+        if (store.canUndoDelete) {
+            OutlinedButton(
+                onClick = { runCatching { store.undoDelete() }.fold(onSuccess = { changed("Delete undone.") }, onFailure = { changed(it.message) }) },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("Undo delete") }
+        }
+
+        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 240.dp)) {
+            itemsIndexed(checkIns) { _, c ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("${c.number} ${c.call} ${c.name} ${c.location} ${c.timeUtc} ${c.status}${if (c.traffic) " traffic: ${c.note}" else ""}")
+                    TextButton(onClick = { editing = c }) { Text("Edit") }
+                    TextButton(onClick = { runCatching { store.delete(c.id) }.fold(onSuccess = { changed() }, onFailure = { changed(it.message) }) }) { Text("Delete") }
+                }
+            }
+        }
+    }
+
+    if (starting) {
+        StartNetDialog(
+            initial = store.net,
+            onDismiss = { starting = false },
+            onSave = { name, freq, at ->
+                runCatching { store.start(name, freq, at) }
+                    .fold(onSuccess = { starting = false; changed("Net started.") }, onFailure = { changed(it.message) })
+            },
+        )
+    }
+
+    if (adding) {
+        CheckInDialog(
+            onDismiss = { adding = false },
+            onSave = { entry ->
+                runCatching { store.checkIn(entry) }.fold(
+                    onSuccess = { added -> adding = false; changed(added?.let { "${it.call} is number ${it.number}."}) },
+                    onFailure = { changed(it.message) },
+                )
+            },
+        )
+    }
+
+    editing?.let { current ->
+        CheckInDialog(
+            initial = current,
+            onDismiss = { editing = null },
+            onSave = { entry ->
+                runCatching { store.edit(current.id, entry) }
+                    .fold(onSuccess = { editing = null; changed("Check-in saved.") }, onFailure = { changed(it.message) })
+            },
+        )
+    }
+
+    if (choosing) {
+        AlertDialog(
+            onDismissRequest = { choosing = false },
+            title = { Text("Export the net") },
+            text = {
+                Column {
+                    TextButton(onClick = { choosing = false; saveText.launch("galena-net.txt") }) { Text("As text") }
+                    TextButton(onClick = { choosing = false; saveCsv.launch("galena-net.csv") }) { Text("As CSV") }
+                    TextButton(onClick = { choosing = false; addToLog(ctx, store, checkIns); changed("Added to the contact log.") }) {
+                        Text("Add all to contact log")
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { choosing = false }) { Text("Close") } },
+        )
+    }
+}
+
+/** Writes [bytes] to the picked place, or throws so the screen can say why not. */
+private fun write(ctx: Context, uri: Uri, bytes: ByteArray) {
+    ctx.contentResolver.openOutputStream(uri)?.use { it.write(bytes) } ?: error("Could not open the file for writing.")
+}
+
+/**
+ * Puts every check-in into the contact log through its importer, so the shared store does the saving. The
+ * importer's own duplicate rules apply, which is what the person expects from "add to contact log".
+ */
+private fun addToLog(ctx: Context, store: NetStore, checkIns: List<NetCheckIn>) {
+    val adif = com.billmongan.galena.companion.log.writeAdif(checkIns.map { it.toContact() })
+    val read = com.billmongan.galena.companion.log.runAdif(adif)
+    com.billmongan.galena.companion.log.ContactStore(
+        com.billmongan.galena.companion.log.contactLogFile(ctx),
+    ).importContacts(read)
+}
+
+@Composable
+private fun StartNetDialog(initial: Net, onDismiss: () -> Unit, onSave: (String, String, String) -> Unit) {
+    var name by remember { mutableStateOf(initial.name) }
+    var frequency by remember { mutableStateOf(initial.frequency) }
+    var at by remember { mutableStateOf(initial.startedUtc.ifEmpty { NetStore.nowUtc() }) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Start a net") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Name") }, singleLine = true)
+                OutlinedTextField(value = frequency, onValueChange = { frequency = it }, label = { Text("Frequency") }, singleLine = true)
+                OutlinedTextField(value = at, onValueChange = { at = it }, label = { Text("Start time UTC (YYYY-MM-DD HH:MM)") }, singleLine = true)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { if (name.isNotBlank() && at.isNotBlank()) onSave(name.trim(), frequency.trim(), at.trim()) }) {
+                Text("Start")
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+@Composable
+private fun CheckInDialog(
+    initial: NetCheckIn? = null,
+    onDismiss: () -> Unit,
+    onSave: (NetCheckIn) -> Unit,
+) {
+    var call by remember { mutableStateOf(initial?.call ?: "") }
+    var name by remember { mutableStateOf(initial?.name ?: "") }
+    var location by remember { mutableStateOf(initial?.location ?: "") }
+    var note by remember { mutableStateOf(initial?.note ?: "") }
+    var traffic by remember { mutableStateOf(initial?.traffic ?: false) }
+    var status by remember { mutableStateOf(initial?.status ?: "in") }
+    var again by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (initial == null) "Check in" else "Edit ${initial.call}") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(value = call, onValueChange = { call = it }, label = { Text("Call sign") }, singleLine = true)
+                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Name") }, singleLine = true)
+                OutlinedTextField(value = location, onValueChange = { location = it }, label = { Text("Location") }, singleLine = true)
+                OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("Traffic note") }, singleLine = true)
+                OutlinedButton(onClick = { status = if (status == "in") "short time" else if (status == "short time") "left" else "in" }) {
+                    Text("Status: $status")
+                }
+                Row {
+                    Checkbox(checked = traffic, onCheckedChange = { traffic = it })
+                    Text("Has traffic")
+                }
+                if (initial == null) {
+                    Row {
+                        Checkbox(checked = again, onCheckedChange = { again = it })
+                        Text("Check in again though the call is already there")
+                    }
+                }
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val c = call.trim()
+                when {
+                    c.isEmpty() -> error = "A call sign is required."
+                    else -> onSave(
+                        NetCheckIn(
+                            id = initial?.id ?: java.util.UUID.randomUUID().toString(),
+                            number = initial?.number ?: 0,
+                            call = c,
+                            name = name.trim(),
+                            location = location.trim(),
+                            traffic = traffic,
+                            note = note.trim(),
+                            status = status,
+                            timeUtc = initial?.timeUtc ?: NetStore.nowUtc(),
+                            allowRepeat = again,
+                        ),
+                    )
+                }
+            }) { Text(if (initial == null) "Check in" else "Apply") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}

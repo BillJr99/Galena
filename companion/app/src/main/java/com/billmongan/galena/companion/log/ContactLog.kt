@@ -58,162 +58,29 @@ internal fun Contact.toJson(): JSONObject = JSONObject().apply {
     }
 }
 
-/**
- * Reads the contacts file. A damaged file throws rather than yielding a half-read list, so the caller can
- * keep it aside and tell the person; nothing is overwritten.
- */
-fun readContacts(text: String): List<Contact> {
-    if (text.isBlank()) return emptyList()
-    val array = JSONArray(text)
-    return (0 until array.length()).mapNotNull { i ->
-        val o = array.optJSONObject(i) ?: return@mapNotNull null
-        val call = o.optString("call").trim()
-        if (call.isEmpty()) return@mapNotNull null
-        Contact(
-            id = o.optString("id"),
-            timeUtc = o.optString("timeUtc"),
-            call = call,
-            band = o.optString("band"),
-            mode = o.optString("mode"),
-            sentReport = o.optString("sentReport"),
-            receivedReport = o.optString("receivedReport"),
-            name = o.optString("name"),
-            note = o.optString("note"),
-            freqMhz = o.optString("freq").takeIf { it.isNotBlank() },
-            extra = o.optJSONArray("extra")?.let { a ->
-                (0 until a.length()).mapNotNull { j ->
-                    val e = a.optJSONObject(j) ?: return@mapNotNull null
-                    e.optString("tag") to e.optString("value")
-                }
-            } ?: emptyList(),
-        )
-    }
-}
+/** The phone's saved contact log, kept in the app's own file under [SavedListStore]'s rules. */
+class ContactStore(file: File) : SavedListStore(file) {
 
-/** Writes [contacts] as a JSON array, ready for [readContacts]. */
-fun writeContacts(contacts: List<Contact>): String =
-    JSONArray().apply { contacts.forEach { put(it.toJson()) } }.toString()
-
-/**
- * The phone's saved log. Every write goes through [writeKeepingBackup]-style recovery: the old bytes are read
- * first and put back if the new ones cannot be written, so a half-written file is never what the person sees.
- *
- * When the saved file cannot be read at all, it is copied aside (a fresh numbered name each time, so a second
- * damage does not overwrite the first) and [damaged] says so; [save] then refuses until that copy exists, so an
- * Add cannot quietly replace a file the person may still want.
- */
-class ContactStore(internal val file: File) {
-
-    var damaged: String? = null
-        internal set
-
-    /** The copy aside made for the damaged file, when there is one. */
-    var damagedCopy: File? = null
-        internal set
-
-    var contacts: List<Contact> = load()
+    var contacts: List<Contact> = loadedRows().map { it.toContact() }
         private set
 
     /** The id of the last deleted contact and where it was, for [undoDelete]; null when nothing was deleted. */
     internal var deleted: Pair<Contact, Int>? = null
         private set
 
-    /**
-     * True while the unreadable file has no copy beside it, so [save] must refuse. A file in a folder that has
-     * been removed still reports that it exists, so the folder is asked as well.
-     */
-    val needsDamagedCopy: Boolean
-        get() {
-            if (damaged == null) return false
-            val copy = damagedCopy ?: return true
-            return !copy.exists() || !(copy.parentFile?.isDirectory ?: false)
-        }
-
-    private fun load(): List<Contact> {
-        if (!file.exists()) return emptyList()
-        val text = runCatching { file.readText() }.getOrElse { markDamaged(); return emptyList() }
-        return try {
-            readContacts(text)
-        } catch (e: Exception) {
-            markDamaged()
-            emptyList()
-        }
-    }
-
-    /**
-     * Copies the damaged file aside under a numbered name and records why. The copy is what makes [save]
-     * safe again, so it happens before anything else is forgotten.
-     */
-    private fun markDamaged() {
-        val copy = copyAside(file)
-        damagedCopy = copy
-        damaged = if (copy != null) {
-            "The saved log could not be read, so nothing was changed. It was copied to ${copy.name}."
-        } else {
-            "The saved log could not be read, so nothing was changed, but a copy aside could not be made, so " +
-                "saving stays refused until that is put right."
-        }
-    }
-
-    /** The damaged file under `name.N.bak`, the lowest N that is free; null when the copy could not be made. */
-    private fun copyAside(target: File): File? {
-        for (n in 1..99) {
-            val copy = File(target.parentFile, target.name + ".$n.bak")
-            if (copy.exists()) continue
-            val done = runCatching {
-                copy.writeBytes(target.readBytes())
-            }.isSuccess
-            return if (done) copy else null
-        }
-        return null
-    }
-
-    /**
-     * Writes [list] over the file. While the saved file cannot be read, it refuses unless its copy is beside it,
-     * so an unreadable log is never replaced by a fresh one. A copy that could not be made at first is tried
-     * once more here, so the person is not stuck as soon as there is room again.
-     */
-    private fun save(list: List<Contact>) {
-        if (needsDamagedCopy) {
-            val retry = copyAside(file)
-            if (retry == null) {
-                error(
-                    "the saved log is damaged and its copy is missing, so saving is refused until the copy " +
-                        "can be put beside it",
-                )
-            }
-            damagedCopy = retry
-            damaged = "The saved log could not be read, so nothing was changed. It was copied to ${retry.name}."
-        }
-        val old = runCatching { file.readText() }.getOrNull()
-        val tmp = File(file.parentFile, file.name + ".tmp")
-        runCatching { tmp.writeText(writeContacts(list)) }.getOrElse { throw it }
-        val moved = runCatching { tmp.renameTo(file) }.getOrElse { false }
-        if (!moved) {
-            // A rename over an existing file can fail where a delete does not: replace through the temp.
-            if (!file.delete() || !tmp.renameTo(file)) {
-                if (old != null) {
-                    runCatching { file.writeText(old) }
-                }
-                tmp.delete()
-                error("the log could not be saved")
-            }
-        }
-        tmp.delete()
-        damaged = null
-        damagedCopy = null
-    }
+    override fun readRows(array: JSONArray): List<JSONObject> =
+        (0 until array.length()).map { i -> array.getJSONObject(i) }
 
     /**
      * Puts [contact] in the list: appended when its id is new, replacing the one with the same id otherwise.
-     * Returns the stored list, or throws when the phone cannot write. Runs under [writeLock], so an import on
-     * its own thread cannot lose an Add made while it runs.
+     * Returns the stored list, or throws when the phone cannot write. Runs under the shared lock, so an import
+     * on its own thread cannot lose an Add made while it runs.
      */
     fun upsert(contact: Contact): List<Contact> = synchronized(writeLock) {
         val next = contacts.toMutableList()
         val at = next.indexOfFirst { it.id == contact.id }
         if (at >= 0) next[at] = contact else next.add(contact)
-        save(next)
+        store(next.map { it.toJson() })
         contacts = next
         contacts
     }
@@ -226,7 +93,7 @@ class ContactStore(internal val file: File) {
         if (at < 0) return contacts
         deleted = contacts[at] to at
         val next = contacts.filterNot { it.id == id }
-        save(next)
+        store(next.map { it.toJson() })
         contacts = next
         contacts
     }
@@ -241,7 +108,7 @@ class ContactStore(internal val file: File) {
         val next = contacts.toMutableList()
         val back = next.indexOfFirst { it.id == lost.id }
         if (back >= 0) next[back] = lost else next.add(at.coerceIn(0, next.size), lost)
-        save(next)
+        store(next.map { it.toJson() })
         contacts = next
         contacts
     }
@@ -266,12 +133,29 @@ class ContactStore(internal val file: File) {
             added++
         }
         if (added > 0) {
-            save(next)
+            store(next.map { it.toJson() })
             contacts = next
         }
         added to already
     }
-
-    /** The one lock every change to [contacts] is made under. */
-    private val writeLock = Any()
 }
+
+/** One saved row as a contact; a row without a call sign is skipped rather than shown empty. */
+internal fun JSONObject.toContact(): Contact = Contact(
+    id = optString("id"),
+    timeUtc = optString("timeUtc"),
+    call = optString("call").trim(),
+    band = optString("band"),
+    mode = optString("mode"),
+    sentReport = optString("sentReport"),
+    receivedReport = optString("receivedReport"),
+    name = optString("name"),
+    note = optString("note"),
+    freqMhz = optString("freq").takeIf { it.isNotBlank() },
+    extra = optJSONArray("extra")?.let { a ->
+        (0 until a.length()).mapNotNull { j ->
+            val e = a.optJSONObject(j) ?: return@mapNotNull null
+            e.optString("tag") to e.optString("value")
+        }
+    } ?: emptyList(),
+)
