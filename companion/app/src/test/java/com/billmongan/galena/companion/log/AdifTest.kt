@@ -21,7 +21,7 @@ class AdifTest {
         name: String = "",
         note: String = "",
         extra: List<Pair<String, String>> = emptyList(),
-    ) = Contact(id, timeUtc, call, band, mode, sentReport, receivedReport, name, note, extra)
+    ) = Contact(id, timeUtc, call, band, mode, sentReport, receivedReport, name, note, extra = extra)
 
     @Test
     fun exportThenImportRoundTrips() {

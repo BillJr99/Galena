@@ -58,6 +58,7 @@ fun ContactLogSection() {
     var status by remember { mutableStateOf("") }
     var editing by remember { mutableStateOf<Contact?>(null) }
     var adding by remember { mutableStateOf(false) }
+    var formError by remember { mutableStateOf<String?>(null) }
 
     /** Puts the store's current list back on screen after a change. */
     fun changed() {
@@ -66,25 +67,39 @@ fun ContactLogSection() {
         canUndo = store.canUndoDelete()
     }
 
-    /** Reads an ADIF file the person picked, adding what it holds to the log. */
+    /**
+     * Reads an ADIF file the person picked, off the main thread, and writes the log once for all of it.
+     * Contacts already in the log are counted with the duplicates, and the refused records are named.
+     */
     fun import(uri: Uri) {
         val name = displayName(ctx, uri) ?: "file"
-        runCatching { readText(ctx, uri) }.fold(
-            onSuccess = { text ->
-                if (!looksLikeAdif(text)) {
-                    status = "$name is not an ADIF file."
-                    return
-                }
-                val read = readAdif(text)
-                val kept = store.importContacts(read)
-                changed()
-                val parts = mutableListOf("$kept added from $name.")
-                if (read.duplicates > 0) parts.add("${read.duplicates} duplicate(s) skipped.")
-                if (read.skipped.isNotEmpty()) parts.add("${read.skipped.size} damaged record(s) skipped.")
-                status = parts.joinToString(" ")
-            },
-            onFailure = { status = "Could not read $name." },
-        )
+        android.os.Handler(android.os.Looper.getMainLooper()).post { status = "Reading $name." }
+        Thread {
+            val message = runCatching { readText(ctx, uri) }.fold(
+                onSuccess = { text ->
+                    if (!looksLikeAdif(text)) {
+                        "$name is not an ADIF file."
+                    } else {
+                        val read = runAdif(text)
+                        val (added, already) = runCatching { store.importContacts(read) }
+                            .getOrElse { msg -> return@fold "Could not save the imported log: ${msg.message}" }
+                        buildString {
+                            append("$added added from $name.")
+                            if (already > 0) append(" $already already in the log.")
+                            if (read.duplicates > 0) append(" ${read.duplicates} duplicate(s) skipped.")
+                            if (read.skipped.isNotEmpty()) {
+                                append(" Refused: ")
+                                append(read.skipped.take(5).joinToString("; "))
+                                if (read.skipped.size > 5) append("; and ${read.skipped.size - 5} more")
+                                append('.')
+                            }
+                        }
+                    }
+                },
+                onFailure = { "Could not read $name." },
+            )
+            android.os.Handler(android.os.Looper.getMainLooper()).post { status = message }
+        }.start()
     }
 
     val openAdif = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -107,6 +122,7 @@ fun ContactLogSection() {
     Column(Modifier.fillMaxWidth()) {
         Text("Contact log", style = MaterialTheme.typography.titleMedium)
         Text(status)
+        formError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         damaged?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         OutlinedButton(onClick = { adding = true }, modifier = Modifier.fillMaxWidth()) { Text("Add contact") }
         OutlinedButton(onClick = { openAdif.launch(arrayOf("*/*")) }, modifier = Modifier.fillMaxWidth()) { Text("Import ADIF") }
@@ -117,7 +133,12 @@ fun ContactLogSection() {
         ) { Text("Export ADIF") }
         if (canUndo) {
             OutlinedButton(
-                onClick = { store.undoDelete(); changed(); status = "Delete undone." },
+                onClick = {
+                    runCatching { store.undoDelete() }.fold(
+                        onSuccess = { changed(); status = "Delete undone." },
+                        onFailure = { status = it.message ?: "Could not undo the delete." },
+                    )
+                },
                 modifier = Modifier.fillMaxWidth(),
             ) { Text("Undo delete") }
         }
@@ -126,11 +147,13 @@ fun ContactLogSection() {
             ContactForm(
                 initial = null,
                 onDismiss = { adding = false },
+                onSaveFailed = { formError = it },
                 onSave = { entered ->
-                    store.upsert(entered)
-                    changed()
-                    adding = false
-                    status = "Saved ${entered.call}."
+                    formError = null
+                    runCatching { store.upsert(entered) }.fold(
+                        onSuccess = { changed(); adding = false; status = "Saved ${entered.call}." },
+                        onFailure = { formError = it.message ?: "Could not save the log." },
+                    )
                 },
             )
         }
@@ -138,11 +161,13 @@ fun ContactLogSection() {
             ContactForm(
                 initial = current,
                 onDismiss = { editing = null },
+                onSaveFailed = { formError = it },
                 onSave = { entered ->
-                    store.upsert(entered)
-                    changed()
-                    editing = null
-                    status = "Saved ${entered.call}."
+                    formError = null
+                    runCatching { store.upsert(entered) }.fold(
+                        onSuccess = { changed(); editing = null; status = "Saved ${entered.call}." },
+                        onFailure = { formError = it.message ?: "Could not save the log." },
+                    )
                 },
             )
         }
@@ -157,7 +182,14 @@ fun ContactLogSection() {
                         style = MaterialTheme.typography.bodySmall,
                     )
                     OutlinedButton(onClick = { editing = c }) { Text("Edit") }
-                    OutlinedButton(onClick = { store.delete(c.id); changed(); status = "Deleted ${c.call}." }) { Text("Delete") }
+                    OutlinedButton(
+                        onClick = {
+                            runCatching { store.delete(c.id) }.fold(
+                                onSuccess = { changed(); status = "Deleted ${c.call}." },
+                                onFailure = { status = it.message ?: "Could not delete." },
+                            )
+                        },
+                    ) { Text("Delete") }
                 }
             }
         }
@@ -170,6 +202,7 @@ private fun ContactForm(
     initial: Contact?,
     onDismiss: () -> Unit,
     onSave: (Contact) -> Unit,
+    onSaveFailed: (String) -> Unit,
 ) {
     var timeUtc by remember { mutableStateOf(initial?.timeUtc ?: nowMinuteUtc()) }
     var call by remember { mutableStateOf(initial?.call ?: "") }

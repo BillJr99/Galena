@@ -89,7 +89,8 @@ class ContactLogTest {
         assertTrue("a damaged file must be reported", store.damaged != null)
         // Nothing was overwritten, so the person can look at what is there, and a copy is kept beside it.
         assertEquals("this is not json", f.readText())
-        assertTrue(File(f.parentFile, f.name + ".damaged").exists())
+        // The copy aside is named for the file with a number.
+        assertTrue("the copy is there: ${store.damagedCopy?.name}", store.damagedCopy != null && store.damagedCopy!!.exists())
     }
 
     @Test fun aMissingStoreIsNotDamaged() {
