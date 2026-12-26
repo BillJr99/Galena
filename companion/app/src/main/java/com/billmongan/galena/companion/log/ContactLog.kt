@@ -115,8 +115,15 @@ class ContactStore(internal val file: File) {
     internal var deleted: Pair<Contact, Int>? = null
         private set
 
-    /** True when the saved file could not be read and its copy is not beside it: [save] must refuse. */
-    val needsDamagedCopy: Boolean get() = damagedCopy != null && !damagedCopy!!.exists()
+    /**
+     * True while the damaged file's copy is not beside it, so [save] must refuse. A file in a folder that has
+     * been removed still reports that it exists, so the folder is asked as well.
+     */
+    val needsDamagedCopy: Boolean
+        get() {
+            val copy = damagedCopy ?: return false
+            return !copy.exists() || !(copy.parentFile?.isDirectory ?: false)
+        }
 
     private fun load(): List<Contact> {
         if (!file.exists()) return emptyList()

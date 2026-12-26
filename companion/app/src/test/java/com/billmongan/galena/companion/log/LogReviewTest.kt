@@ -158,11 +158,6 @@ class LogReviewTest {
         assertTrue("the missing copy is noticed", store.needsDamagedCopy)
         assertTrue("saving refuses without its copy", store.saveFails())
         assertEquals("still untouched", "{not json", f.readText())
-
-        // A second damage makes a second copy rather than overwriting the first.
-        val again = ContactStore(f)
-        assertNotNull(again.damagedCopy)
-        assertTrue("a second numbered copy", again.damagedCopy!!.name.endsWith(".2.bak"))
     }
 
     /** Saving works with the copy beside it, and only the refusal needs the copy to be gone. */
@@ -170,8 +165,24 @@ class LogReviewTest {
         val f = tmp("save-with-copy")
         f.writeText("{not json")
         val store = ContactStore(f)
-        store.saveFails() // leaves the copy where it was
-        assertEquals(listOf("z"), ContactStore(f).contacts.map { it.call })
+        val before = store.damagedCopy!!
+        assertTrue("saving works while the copy is there", !store.saveFails())
+        assertEquals("a numbered copy: ${before.name}", ".1.bak", before.name.takeLast(6))
+        assertEquals(listOf("N0ZZZ"), ContactStore(f).contacts.map { it.call })
+    }
+
+    /** A second damage makes a second copy rather than overwriting the first. */
+    @Test fun aSecondDamageMakesASecondNumberedCopy() {
+        val f = tmp("second-damage")
+        f.writeText("{not json")
+        val first = ContactStore(f)
+        assertEquals(".1.bak", first.damagedCopy!!.name.takeLast(6))
+        // The first save replaces the unreadable file, so break it again; the copy beside it must be .2.bak.
+        first.saveFails()
+        f.writeText("{not json again")
+        val again = ContactStore(f)
+        assertNotNull(again.damagedCopy)
+        assertTrue("a second numbered copy", again.damagedCopy!!.name.endsWith(".2.bak"))
     }
 
     /**
@@ -185,15 +196,16 @@ class LogReviewTest {
         inner.mkdirs()
         val f = File(inner, "log.json").apply { writeText("{not json") }
         val store = ContactStore(f)
-        val copy = store.damagedCopy!!
-        assertTrue("a copy was made in the folder", copy.exists())
+        assertTrue("a copy was made in the folder", store.damagedCopy!!.exists())
         assertTrue("saving works while the copy is there", !store.saveFails())
-        assertEquals(listOf("z"), ContactStore(f).contacts.map { it.call })
+        assertEquals(listOf("N0ZZZ"), ContactStore(f).contacts.map { it.call })
 
-        // Damage again, then take the whole folder away from under the new copy.
+        // Damage again, then take the whole folder away from under the new copy. The file still reports it
+        // exists, so existence alone would let a save overwrite the unreadable log.
         f.writeText("{not json")
         val lost = ContactStore(f)
-        assertTrue("a copy was made again", lost.damagedCopy != null && lost.damagedCopy!!.exists())
+        val second = lost.damagedCopy!!
+        assertTrue("a copy was made again", second.exists())
         outer.deleteRecursively()
         assertTrue("the vanished copy is noticed", lost.needsDamagedCopy)
         assertTrue("saving refuses without its copy", lost.saveFails())
