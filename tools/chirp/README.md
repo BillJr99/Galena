@@ -41,7 +41,9 @@ docker run --rm -v "$PWD":/w:ro -w /w python:3.12 bash -c \
 
 ## What it cannot do
 
-- No cable, serial port or live radio. Only image files.
+- The cable works: pass a serial object and the driver reads and writes the area with the
+  backup form's sequence and block sizes (see `tests/test_galena_cable.py`). It has been
+  checked against a fake link, never a radio on air.
 - Records in another digital mode, or with bit 7 of byte 28 set (WaveX 1.7 settings), are
   shown but read-only; their bytes are copied through unchanged. SSB records have the same
   treatment because this driver maps only FM, NFM, AM and DMR.
