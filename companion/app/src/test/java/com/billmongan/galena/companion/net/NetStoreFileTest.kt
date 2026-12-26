@@ -32,6 +32,7 @@ class NetStoreFileTest {
         // Take the copy this store made and block every name, so no new one can be made.
         copy.delete()
         (1..99).forEach { File(dir, f.name + ".$it.bak").writeText("taken") }
+        println("DBG damaged: damagedCopy=${store.damagedCopy} exists=${store.damagedCopy?.exists()} needs=${store.needsDamagedCopy} text=${f.readText()}")
         assertTrue("the copy is gone and none can be made", store.needsDamagedCopy)
         assertTrue("a save is refused", store.saveFails())
         assertEquals("the damaged bytes are untouched", "{not json", f.readText())
@@ -45,6 +46,7 @@ class NetStoreFileTest {
         val store = NetStore(f)
         File(dir, f.name + ".1.bak").delete()
         (1..99).forEach { File(dir, f.name + ".$it.bak").writeText("taken") }
+        println("DBG room: copy=${store.damagedCopy} needs=${store.needsDamagedCopy} dir=" + dir.listFiles()!!.joinToString { it.name })
         assertTrue("no copy to start", store.needsDamagedCopy)
         File(dir, f.name + ".1.bak").delete()
         store.checkIn(NetCheckIn(call = "N0AAA"))
