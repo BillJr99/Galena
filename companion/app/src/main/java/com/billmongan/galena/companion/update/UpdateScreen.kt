@@ -101,7 +101,11 @@ fun UpdateSection() {
                 )
             },
             confirmButton = {
-                Button(onClick = { install(ctx, ready.apk); confirm = false }) { Text("Open installer") }
+                Button(onClick = {
+                    val refusal = install(ctx, ready.apk)
+                    if (refusal != null) status = refusal
+                    confirm = false
+                }) { Text("Open installer") }
             },
             dismissButton = {
                 OutlinedButton(onClick = { confirm = false }) { Text("Cancel") }
@@ -110,8 +114,19 @@ fun UpdateSection() {
     }
 }
 
+/**
+ * Runs [start], or names why it could not run. The installer is another app, and a phone with nothing
+ * to answer must not take this one down with it.
+ */
+internal fun guarded(start: () -> Unit): String? = try {
+    start()
+    null
+} catch (t: Throwable) {
+    "The installer could not be opened: ${t.message ?: "no answer"}."
+}
+
 /** Hands the checked file to Android's installer. The app cannot install it itself. */
-private fun install(ctx: Context, apk: File) {
+private fun install(ctx: Context, apk: File): String? = guarded {
     val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", apk)
     val open = Intent(Intent.ACTION_VIEW).apply {
         setDataAndType(uri, "application/vnd.android.package-archive")

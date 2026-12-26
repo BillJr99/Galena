@@ -181,6 +181,17 @@ class UpdateCheckTest {
     assertTrue((c as Checked.Refused).why.contains("no companion APK"))
 }
 
+/** An asset whose name carries a path is refused before a byte is fetched or written. */
+@Test fun anAssetNameWithAPathIsRefusedBeforeAnyRequest() {
+    for (name in listOf("GalenaCompanion-1.2.3-../evil.apk", "GalenaCompanion-1.2.3/evil.apk")) {
+        val get = FakeGet(goodRoutes(apkName = name))
+        val c = UpdateCheck(get, FakeFacts(101, SIGNER), FakeInstalled(), cache()).check()
+        assertTrue("$name was accepted", c is Checked.Refused)
+        assertTrue((c as Checked.Refused).why.contains("plain file name"))
+        assertFalse("$name was fetched", get.asked.contains(APK_URL))
+    }
+}
+
 /** An address outside GitHub's own hosts is refused before a socket is opened. */
 @Test fun anAssetOutsideGithubHostsIsRefusedBeforeAnyRequest() {
     val url = "https://evil.example/GalenaCompanion-1.2.3.apk"
