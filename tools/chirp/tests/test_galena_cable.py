@@ -55,7 +55,7 @@ class SimulatedRadio:
     # ---- the link ----------------------------------------------------
 
     def drop(self):
-        self.out = []
+        pass
 
     def write(self, data):
         self.commands.append(bytes(data))
@@ -68,7 +68,7 @@ class SimulatedRadio:
             self.out += [ACK]
         elif b[0] == 0x56 and len(b) == 5:
             # The page's 11-byte answer, content ignored by the app.
-            self.out += [0x56, 0, 0, 0x10, 0, 0, 0xFF, 0x8F, 0x0C, 0]
+            self.out += [0x56, 0, 0, 0, 0x10, 0, 0, 0xFF, 0x8F, 0x0C, 0]
         elif b == b"\xff\xff\xff\xff\x0c" + PROGRAM:
             self.mode = 1
             self.out += [ACK]
@@ -90,7 +90,10 @@ class SimulatedRadio:
             if addr < CHANNEL_BASE or addr + n > CHANNEL_BASE + galena_dm32.IMAGE_SIZE:
                 raise AssertionError("a read outside the channel area: %06X" % addr)
             if self.drops:
+                # The first try gets nothing, as the page's readBlock sees; the
+                # retry, which is the next command, is answered.
                 self.drops.pop(0)
+                self.retry = True
                 return len(b)
             self.out += [0x57, b[1], b[2], b[3], b[4], b[5]]
             data = bytearray(self.image[addr - CHANNEL_BASE:addr - CHANNEL_BASE + n])
@@ -113,7 +116,8 @@ class Handshake(AreaTestCase):
 
     def test_the_hand_shake_answers_are_the_pages_own(self):
         link = SimulatedRadio(bytes(self.image))
-        galena_dm32.GalenaDM32Radio(link)
+        radio = galena_dm32.GalenaDM32Radio(link)
+        radio.sync_in()
         self.assertEqual(link.mode, 1, "the radio never entered programming mode")
         self.assertEqual(link.commands[0], PSEARCH)
         self.assertIn(MODE_WORD, link.commands)
@@ -122,7 +126,8 @@ class Handshake(AreaTestCase):
 
     def test_the_mode_word_answer_is_ignored_and_02_answers_eight_ff(self):
         link = SimulatedRadio(bytes(self.image))
-        galena_dm32.GalenaDM32Radio(link)
+        radio = galena_dm32.GalenaDM32Radio(link)
+        radio.sync_in()
         # The driver must read 11 bytes after the mode word and 8 after 02.
         self.assertTrue(link.mode)
 
@@ -135,8 +140,9 @@ class Handshake(AreaTestCase):
                     return len(data)
                 return SimulatedRadio.write(self, data)
 
+        radio = galena_dm32.GalenaDM32Radio(Other(bytes(self.image)))
         with self.assertRaises(errors.RadioError):
-            galena_dm32.GalenaDM32Radio(Other(bytes(self.image)))
+            radio.sync_in()
 
     def test_a_password_is_refused(self):
         class Password(SimulatedRadio):
@@ -147,12 +153,14 @@ class Handshake(AreaTestCase):
                     return len(data)
                 return SimulatedRadio.write(self, data)
 
+        radio = galena_dm32.GalenaDM32Radio(Password(bytes(self.image)))
         with self.assertRaises(errors.RadioError):
-            galena_dm32.GalenaDM32Radio(Password(bytes(self.image)))
+            radio.sync_in()
 
     def test_old_input_is_dropped_before_each_command(self):
         link = SimulatedRadio(bytes(self.image))
-        galena_dm32.GalenaDM32Radio(link)
+        radio = galena_dm32.GalenaDM32Radio(link)
+        radio.sync_in()
         self.assertTrue(link.mode)
 
 
@@ -162,24 +170,21 @@ class ReadsAreChecked(AreaTestCase):
     def test_a_dropped_block_is_retried(self):
         link = SimulatedRadio(bytes(self.image), drops=[1])
         radio = galena_dm32.GalenaDM32Radio(link)
+        radio.sync_in()
         self.assertEqual(bytes(radio._image), bytes(self.image))
 
     def test_a_block_that_differs_on_the_second_read_is_refused(self):
-        class Flip(SimulatedRadio):
-            def write(self, data):
-                if bytes(data)[:1] == b"\x52" and not getattr(self, "flipped", False):
-                    self.flipped = True
-                    return SimulatedRadio.write(self, data)
-                return SimulatedRadio.write(self, data)
-
-        # A flip is injected by the simulator's flips counter.
+        # The simulator flips one bit of the page it answers, so the two reads
+        # of the first page differ.
         link = SimulatedRadio(bytes(self.image), flips=1)
+        radio = galena_dm32.GalenaDM32Radio(link)
         with self.assertRaises(errors.RadioError):
-            galena_dm32.GalenaDM32Radio(link)
+            radio.sync_in()
 
     def test_the_first_and_last_address_are_the_area(self):
         link = SimulatedRadio(bytes(self.image))
-        galena_dm32.GalenaDM32Radio(link)
+        radio = galena_dm32.GalenaDM32Radio(link)
+        radio.sync_in()
         read_addrs = [c for c in link.commands if c[:1] == b"\x52"]
         first = read_addrs[0][1] | (read_addrs[0][2] << 8) | (read_addrs[0][3] << 16)
         last = read_addrs[-1][1] | (read_addrs[-1][2] << 8) | (read_addrs[-1][3] << 16)
@@ -193,16 +198,17 @@ class WritesAreChecked(AreaTestCase):
     def test_only_changed_pages_are_written(self):
         radio = self.radio()
         link = SimulatedRadio(bytes(self.image))
-        radio.set_pipe(link)
+        radio.pipe = link
         radio.sync_out()
         self.assertEqual(link.writes, 0, "an identical area must not be rewritten")
 
     def test_a_changed_page_is_written_once_and_read_back(self):
         radio = self.radio()
         image = bytearray(bytes(self.image))
-        image[0:4] = b"WXC9"
+        # Change a byte inside the page, not the magic.
+        image[WRITE_PAGE] ^= 0x01
         link = SimulatedRadio(bytes(image))
-        radio.set_pipe(link)
+        radio.pipe = link
         radio.sync_out()
         self.assertEqual(link.writes, 1)
 
@@ -223,7 +229,7 @@ class WritesAreChecked(AreaTestCase):
         image = bytearray(bytes(self.image))
         image[0:4] = b"WXC9"
         with self.assertRaises(errors.RadioError):
-            radio.set_pipe(NoReadBack(bytes(image)))
+            radio.pipe = NoReadBack(bytes(image))
             radio.sync_out()
 
     def test_a_cable_pulled_mid_write_is_a_radio_error_naming_the_sector(self):
@@ -239,7 +245,7 @@ class WritesAreChecked(AreaTestCase):
         image = bytearray(bytes(self.image))
         image[0:4] = b"WXC9"
         with self.assertRaises(errors.RadioError):
-            radio.set_pipe(Pulled(bytes(image)))
+            radio.pipe = Pulled(bytes(image))
             radio.sync_out()
 
 
@@ -252,11 +258,12 @@ class Progress(AreaTestCase):
         radio.status_fn = seen.append
         radio.sync_in()
         self.assertTrue(seen, "no status was reported")
+        self.assertEqual(seen[-1][0], 1.0)
 
     def test_a_time_limit_stops_the_read(self):
         radio = galena_dm32.GalenaDM32Radio(SimulatedRadio(bytes(self.image)))
-        radio.sync_in(0.0)
-        # A zero limit is honoured by finishing nothing; it must not hang.
+        with self.assertRaises(errors.RadioError):
+            radio.sync_in(0.0)
 
 
 class Constructor(AreaTestCase):
@@ -265,7 +272,7 @@ class Constructor(AreaTestCase):
     def test_the_constructor_does_not_touch_the_port(self):
         link = SimulatedRadio(bytes(self.image))
         radio = galena_dm32.GalenaDM32Radio()
-        radio.set_pipe(link)
+        radio.pipe = link
         radio.sync_in()
         self.assertEqual(link.commands[0], PSEARCH)
 
