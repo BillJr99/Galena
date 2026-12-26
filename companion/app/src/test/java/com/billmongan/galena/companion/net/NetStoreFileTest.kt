@@ -29,12 +29,12 @@ class NetStoreFileTest {
         assertEquals("the original is left alone", "{not json", f.readText())
         assertTrue("no copy is expected while it is there", !store.needsDamagedCopy)
 
-        // Take every name, so no further copy can be made and the save must refuse.
+        // Take the copy this store made and block every name, so no new one can be made.
+        copy.delete()
         (1..99).forEach { File(dir, f.name + ".$it.bak").writeText("taken") }
-        val blocked = NetStore(File(dir, "other.json").apply { writeText("{nope") })
-        assertNull("no copy could be made", blocked.damagedCopy)
-        assertTrue("saving is refused without a copy", blocked.saveFails())
-        assertEquals("still untouched", "{nope", File(dir, "other.json").readText())
+        assertTrue("the copy is gone and none can be made", store.needsDamagedCopy)
+        assertTrue("a save is refused", store.saveFails())
+        assertEquals("the damaged bytes are untouched", "{not json", f.readText())
     }
 
     @Test fun aSaveMakesTheCopyAgainWhenThereIsRoom() {
@@ -43,6 +43,7 @@ class NetStoreFileTest {
         val f = File(dir, "net.json")
         f.writeText("{not json")
         val store = NetStore(f)
+        File(dir, f.name + ".1.bak").delete()
         (1..99).forEach { File(dir, f.name + ".$it.bak").writeText("taken") }
         assertTrue("no copy to start", store.needsDamagedCopy)
         File(dir, f.name + ".1.bak").delete()

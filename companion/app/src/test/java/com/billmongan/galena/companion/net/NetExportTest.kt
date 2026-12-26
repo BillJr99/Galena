@@ -26,8 +26,7 @@ class NetExportTest {
         assertTrue(out.contains("Club net"))
         assertTrue(out.contains("146.52"))
         assertTrue(out.contains("1 N0AAA Ann Home 2026-12-26 19:01"))
-        assertTrue(out.contains("2 N0BBB Bo, b Town 2026-12-26 19:01"))
-        assertTrue(out.contains("traffic"))
+        assertTrue(out.contains("2 N0BBB Bo, b Town 2026-12-26 19:01 in traffic: two\npages"))
     }
 
     @Test fun csvQuotesCommasQuotesAndLineBreaks() {
