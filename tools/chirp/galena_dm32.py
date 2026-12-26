@@ -31,19 +31,21 @@ LOG = logging.getLogger(__name__)
 
 IMAGE_SIZE = 0x30000
 MAGIC = b"WXC1"
-# The backup form's block sizes, in the order it lists them: the first that covers the
-# whole area is the one the radio reads and writes.
-BLOCK_SIZES = (4096, 8192, 16384, 32768, 65536, 131072)
 ACK = 0x06
-# Mode entry: PSEARCH names the radio, PASSSTA the password state, SYSINFO, then the
-# codeplug address word, then "PROGRAM" and the two bytes that finish the hand-off.
+# Mode entry, from the companion app's Dm32Session.enterProgram: PSEARCH names the
+# radio, PASSSTA reports the password state, SYSINFO, then 0x56 0 0 0 0x0A, then
+# 0xFF x4, 0x0C and "PROGRAM", then 0x02, then an ACK exchange.
 MODE_SEQUENCE = (("PSEARCH", 8), ("PASSSTA", 3), ("SYSINFO", 1))
-CODEPLUG_ADDRESS = bytes([0x56, 0, 0, 0, 0x0A])
+MODE_WORD = bytes([0x56, 0, 0, 0, 0x0A])
 PROGRAM_SEQUENCE = (b"\xff\xff\xff\xff\x0cPROGRAM", b"\x02", b"\x06")
+RADIO_MODEL = "DP570UV"
 READ_BLOCK = 0x52
 WRITE_BLOCK = 0x57
 BLOCK_HEADER = 6
+# The app reads in 1,024-byte pages and writes in 4,096-byte pages.
+READ_PAGE = 1024
 WRITE_PAGE = 4096
+CHANNEL_BASE = 0xF80000
 ZONE_COUNT = 128
 ZONE_ENTRY = 24
 ZONE_TABLE = 16
@@ -288,10 +290,19 @@ class GalenaDM32Radio(chirp_common.FileBackedRadio):
     # ---- the cable ------------------------------------------------------
 
     def _enter_programming(self):
-        """The backup form's hand-off: name the radio, check the password, then PROGRAM."""
+        """The app's hand-off: name the radio, check the password, then PROGRAM."""
+        answers = {}
         for text, expect in MODE_SEQUENCE:
-            self._command(text, expect)
-        self._write_raw(CODEPLUG_ADDRESS)
+            answers[text] = self._answer(text)
+        model = answers["PSEARCH"][1:8].decode("latin1")
+        if model != RADIO_MODEL:
+            raise errors.RadioError(
+                "the radio is a %s, not a %s" % (model or "unknown", RADIO_MODEL))
+        if answers["PASSSTA"][:1] == b"P" and answers["PASSSTA"][1:] != b"\x00\x00":
+            raise errors.RadioError("the radio has a programming password set")
+        if answers["SYSINFO"][:1] != bytes([ACK]):
+            raise errors.RadioError("the radio did not answer SYSINFO")
+        self._write_raw(MODE_WORD)
         self._read_ack()
         for part in PROGRAM_SEQUENCE:
             self._write_raw(part)
@@ -304,8 +315,8 @@ class GalenaDM32Radio(chirp_common.FileBackedRadio):
         196,608-byte area is read as three pages.
         """
         data = bytearray()
-        for off in range(0, IMAGE_SIZE, self._block_size()):
-            data += self._transfer(READ_BLOCK, off, self._block_size())
+        for off in range(0, IMAGE_SIZE, READ_PAGE):
+            data += self._transfer(READ_BLOCK, CHANNEL_BASE + off, READ_PAGE)
         if len(data) != IMAGE_SIZE:
             raise errors.RadioError(
                 "the radio answered %d bytes, expected the %d-byte area"
@@ -314,34 +325,37 @@ class GalenaDM32Radio(chirp_common.FileBackedRadio):
             raise errors.RadioError("not a Galena DM-32 channel area")
         self.load(bytes(data))
 
-    @staticmethod
-    def _block_size():
-        """The largest of the backup form's sizes that a two-byte length holds."""
-        for size in reversed(BLOCK_SIZES):
-            if size <= 0xFFFF:
-                return size
-        return BLOCK_SIZES[0]
-
     def _write_area(self):
         """Write the area in the backup form's 4 KB pages."""
         self._write_image()
         data = bytes(self._image)
         for off in range(0, len(data), WRITE_PAGE):
-            self._transfer(WRITE_BLOCK, off, WRITE_PAGE, data[off:off + WRITE_PAGE])
+            self._transfer(WRITE_BLOCK, CHANNEL_BASE + off, WRITE_PAGE,
+                           data[off:off + WRITE_PAGE])
 
     def _transfer(self, command, address, length, payload=b""):
-        """One block command. A read returns the payload; a write waits for its ACK."""
-        header = bytes([command,
-                        address & 0xFF, (address >> 8) & 0xFF, (address >> 16) & 0xFF,
-                        length & 0xFF, (length >> 8) & 0xFF])
-        self._write_raw(header + payload)
+        """One block command, in the backup form's binary frame.
+
+        The command byte, three little-endian address bytes and two little-endian
+        length bytes; a write carries the page after them. A read's reply echoes W
+        with the request's address and length, and both must match.
+        """
+        frame = bytes([command,
+                       address & 0xFF, (address >> 8) & 0xFF, (address >> 16) & 0xFF,
+                       length & 0xFF, (length >> 8) & 0xFF])
+        self._write_raw(frame + payload)
         if payload:
             self._read_ack()
             return None
-        # The radio echoes W with the request's address and length, then the data.
         head = self._read_block(BLOCK_HEADER)
         if head[:1] != bytes([WRITE_BLOCK]):
             raise errors.RadioError("the radio answered %r to a read" % head)
+        replied_addr = head[1] | (head[2] << 8) | (head[3] << 16)
+        replied_len = head[4] | (head[5] << 8)
+        if replied_addr != address or replied_len != length:
+            raise errors.RadioError(
+                "the radio answered for %06X/%d, asked for %06X/%d"
+                % (replied_addr, replied_len, address, length))
         return self._read_block(length)
 
     def _read_block(self, length):
@@ -354,13 +368,10 @@ class GalenaDM32Radio(chirp_common.FileBackedRadio):
             out += chunk
         return bytes(out)
 
-    def _command(self, text, expect):
-        """Send a text command and read its answer, checking the ACK."""
+    def _answer(self, text):
+        """Send a text command and read its whole answer, dropping CR like the page."""
         self._write_raw(text.encode("latin1"))
-        answer = self._read_block(expect)
-        if answer[:1] != bytes([ACK]):
-            raise errors.RadioError(
-                "%s answered %r, expected an acknowledgement" % (text, answer))
+        return self.pipe.read(64).replace(b"\r", b"")
 
     def _write_raw(self, data):
         written = self.pipe.write(data)

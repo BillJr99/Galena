@@ -25,7 +25,7 @@ READ_PAGE = 1024
 WRITE_PAGE = 4096
 MODEL = "DP570UV"
 PSEARCH = b"PSEARCH"
-MODE_WORD = bytes([0x57, 0, 0, 0, 0x0A])
+MODE_WORD = bytes([0x56, 0, 0, 0, 0x0A])
 PROGRAM = b"PROGRAM"
 
 
@@ -65,17 +65,18 @@ class FakeSerial:
             self._answers += [b"\x06"]
         elif data in (b"\x02", b"\x06"):
             self._answers += [b"\x06"]
-        elif data[:1] == b"RD":
-            fields = data[1:].split()
-            addr, off, length = (int(f, 16) for f in fields)
-            self.reads.append((addr, off, length))
-            # The reply echoes the address and the length, then the data.
-            self._answers += [bytes([0x57]) + data[1:],
-                              self.image[off:off + length]]
-        elif data[:1] == b"W":
-            fields = data[1:].split()
-            addr, off, length = (int(f, 16) for f in fields)
-            self.writes.append((addr, off, length, bytes(data[4 + len(bytes([addr, off, length])):])))
+        elif data[0] == galena_dm32.READ_BLOCK:
+            addr = data[1] | (data[2] << 8) | (data[3] << 16)
+            length = data[4] | (data[5] << 8)
+            self.reads.append((addr, 0, length))
+            # The reply echoes W with the request's address and length.
+            base = addr - CHANNEL_BASE
+            self._answers += [bytes([galena_dm32.WRITE_BLOCK]) + data[1:],
+                              self.image[base:base + length]]
+        elif data[0] == galena_dm32.WRITE_BLOCK:
+            addr = data[1] | (data[2] << 8) | (data[3] << 16)
+            length = data[4] | (data[5] << 8)
+            self.writes.append((addr, 0, length, bytes(data[6:])))
             self._answers += [b"\x06"]
         else:
             self._answers += [b"\x06"]
@@ -102,8 +103,8 @@ class CableAddressesTheArea(AreaTestCase):
     def test_a_read_is_addressed_at_the_channel_base(self):
         link = FakeSerial(bytes(self.image))
         galena_dm32.GalenaDM32Radio(link)
-        for addr, off, length in link.reads:
-            self.assertEqual(addr, CHANNEL_BASE + off)
+        for page, (addr, off, length) in enumerate(link.reads):
+            self.assertEqual(addr, CHANNEL_BASE + page * READ_PAGE)
 
     def test_a_write_is_addressed_at_the_channel_base(self):
         radio = self.radio()
@@ -111,8 +112,8 @@ class CableAddressesTheArea(AreaTestCase):
         radio.set_pipe(link)
         radio.sync_out()
         self.assertTrue(link.writes)
-        for addr, off, length, payload in link.writes:
-            self.assertEqual(addr, CHANNEL_BASE + off)
+        for page, (addr, off, length, payload) in enumerate(link.writes):
+            self.assertEqual(addr, CHANNEL_BASE + page * WRITE_PAGE)
 
 
 class CableReadPages(AreaTestCase):
@@ -122,7 +123,7 @@ class CableReadPages(AreaTestCase):
         link = FakeSerial(bytes(self.image))
         galena_dm32.GalenaDM32Radio(link)
         self.assertEqual(link.reads,
-                         [(CHANNEL_BASE + off, off, READ_PAGE)
+                         [(CHANNEL_BASE + off, 0, READ_PAGE)
                           for off in range(0, galena_dm32.IMAGE_SIZE, READ_PAGE)])
 
     def test_a_reply_for_another_address_is_refused(self):
@@ -167,8 +168,7 @@ class CableModeEntry(AreaTestCase):
         link = FakeSerial(bytes(self.image))
         galena_dm32.GalenaDM32Radio(link)
         self.assertIn(MODE_WORD, link.commands)
-        self.assertIn(b"\xff" * 8, link.commands)
-        self.assertIn(PROGRAM, link.commands)
+        self.assertIn(b"\xff\xff\xff\xff\x0c" + PROGRAM, link.commands)
         self.assertIn(b"\x02", link.commands)
         self.assertIn(b"\x06", link.commands)
 
