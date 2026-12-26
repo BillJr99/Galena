@@ -37,19 +37,21 @@ Slice 3b adds the read-only readouts over the cable. **Read-only readouts** list
 
 Every group carries the UNTESTED banner. Nothing here writes: the session sends only those nine commands, and a failed read says which screen asked and whether the answer was short, stalled or refused. The settings block masks the ranges that hold the callsign, the APRS SSID, the DMR ID, the NXDN ID and talk group, the DMR key bytes and the power-on PIN, names the offsets it withheld and never shows or logs the raw bytes.
 
-Slice 1 of the log adds a contact log entered by hand. **Add contact** takes a UTC time, call sign, band,
-mode, sent and received report, name, note and an optional frequency in MHz; the list shows them newest as they
-were entered. A contact can be edited, deleted, and the delete undone with **Undo delete**. The log lives in the
-app's own file (`galena-contacts.json`); it is written through the same write-keeping-backup path as the channel
-editor, so a failed save puts the old text back. A saved log that cannot be read is kept exactly as it is and
+The log is a contact log entered by hand. **Add contact** takes a UTC time, call sign, band, mode, sent and
+received report, name, note and an optional frequency in MHz; the list shows them newest as they were entered. A
+contact can be edited, deleted, and the delete undone with **Undo delete**. The log lives in the app's own file
+(`galena-contacts.json`); it is written through the same write-keeping-backup path as the channel editor, so a
+failed save puts the old text back. A saved log that cannot be read is kept exactly as it is, copied aside and
 reported on the screen rather than overwritten.
 
 **Import ADIF** and **Export ADIF** work through the system file picker, the way the channel CSV does. ADIF field
 lengths are bytes, so a non-ASCII name counts its UTF-8 bytes. A band is written as ADIF spells it (`2 m` goes out
 as `2m`) and a digital voice mode as `MODE:DIGITALVOICE` with its `SUBMODE`; a `TIME_ON` of four or six digits is
 read, keeping the seconds for export. Every tag this app does not know is carried through, so an import followed
-by an export loses nothing. A damaged record is reported by its number and skipped while the rest are kept, and a
-record with the same call, band, mode and minute as one already held is counted as a duplicate and skipped.
+by an export loses nothing. A damaged record is reported by its number and dropped whole, and a record with the
+same call, band, mode and minute as one already held is counted as a duplicate and skipped. An import counts what
+was already in the log, names the first five refused records, and writes the whole file once, off the main thread;
+an Add made while an import runs is not lost, because every change to the list shares one lock.
 
 Slice 3c adds an update check that the person starts and never runs in the background. **Check for update** reads `https://api.github.com/repos/BillJr99/Galena/releases/latest`, and nothing else about the phone is sent. The check fails closed, in this order:
 
@@ -69,8 +71,6 @@ Because the companion is not signed or released yet, this lane ships the reader 
 - the APK is signed with the one key `tools/galena/signing-setup.sh` holds, whose certificate SHA-256 is in `cert-sha256.txt`.
 
 Until a signed release exists, the check says so and installs nothing.
-
-Slice 4 adds a hand-entered contact log on the phone. Each contact holds a UTC time, the other station's call, a band, a mode, the sent and received reports, a name and a note; nothing reads the radio. Contacts are added, edited and deleted with an undo, and the list is saved in the app's private storage with the channel writer's write-and-recovery pattern, so a failed save puts the old bytes back and a file that cannot be read is reported, copied aside and left untouched. ADIF import and export go through the system file picker, as the channel CSV does. ADIF lengths count UTF-8 bytes, so an accented name is written as a reading program expects. Fields the app does not read are carried through an import and export unchanged. A damaged record is reported by its number and skipped while the rest are kept, and a record that repeats a call, band, mode and minute already in the log is skipped and counted as a duplicate.
 
 ## Scope
 

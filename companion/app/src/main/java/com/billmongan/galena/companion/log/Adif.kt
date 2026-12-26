@@ -139,7 +139,7 @@ fun readAdif(text: String): AdifRead {
         number++
         val fields = ArrayList<Field>()
         var bad: String? = null
-        var closed = -1
+        /** The end of this record's `<eor>`, when the reader reaches one. */
         var end = -1
         var steps = 0
         while (at < bytes.size) {
@@ -154,16 +154,21 @@ fun readAdif(text: String): AdifRead {
             }
             val close = headerEnd(bytes, at)
             if (close < 0) { bad = "record $number: a field header was never closed"; break }
-            closed = close
             val header = String(bytes, at + 1, close - at - 1, Charsets.US_ASCII)
             val colon = header.indexOf(':')
             if (colon <= 0) { bad = "record $number: a field header had no name or length"; break }
             val tag = header.substring(0, colon).lowercase()
             // `<CALL:6:S>N0CALL`: what follows the length is the ADIF type, which this app does not use.
             val len = header.substring(colon + 1).substringBefore(':').toIntOrNull()
-            if (len == null || len < 0) { bad = "record $number: the length of $tag was not a number"; break }
+            if (len == null || len < 0) {
+                bad = "record $number: the length of $tag was not a number"
+                break
+            }
             val start = close + 1
-            if (bytes.size < start + len) { bad = "record $number: $tag said $len bytes but the record ended"; break }
+            if (bytes.size < start + len) {
+                bad = "record $number: $tag said $len bytes but the record ended"
+                break
+            }
             // Exactly len bytes, decoded as UTF-8, so a character is never cut in half.
             var value = String(bytes, start, len, Charsets.UTF_8)
             if (value.endsWith("\r")) value = value.dropLast(1)
@@ -172,17 +177,25 @@ fun readAdif(text: String): AdifRead {
             if (at <= before) { bad = "record $number: a field did not advance"; break }
         }
         if (bad != null) {
-            // Counted once and left behind: resume after the header that failed, or after the record's own
-            // end, so the same bytes are never read as a record twice.
+            // Counted once and left behind whole: skipping to the record's own <eor> keeps its later fields
+            // from being read as a fresh record, and the record after it still reads.
             skipped.add(bad)
-            at = if (end >= 0) end else if (closed >= 0) closed + 1 else at + 1
+            at = when {
+                end >= 0 -> end
+                else -> eorEnd(bytes, at).takeIf { it >= 0 } ?: (at + 1)
+            }
             continue
         }
         if (end >= 0) at = end
         val parsed = contactOf(fields, number)
-        if (parsed.skip != null) { skipped.add(parsed.skip!!); continue }
+        if (parsed.skip != null) {
+            skipped.add(parsed.skip!!)
+            if (end >= 0) at = end
+            continue
+        }
         val c = parsed.contact!!
-        if (!seen.add(duplicateKey(c))) duplicates++ else contacts.add(c)
+        val key = duplicateKey(c)
+        if (key == null || seen.add(key)) contacts.add(c) else duplicates++
     }
     return AdifRead(contacts, skipped, duplicates, 0)
 }
@@ -237,6 +250,14 @@ private fun headerEnd(bytes: ByteArray, from: Int): Int {
     return -1
 }
 
+/** The end of the `<eor>` at or after [from], or -1; used to leave a damaged record behind whole. */
+private fun eorEnd(bytes: ByteArray, from: Int): Int {
+    for (i in from until bytes.size) {
+        if (startsWithMarker(bytes, i, "<eor>")) return i + 5
+    }
+    return -1
+}
+
 /** Reads an ADIF file, reporting a damaged record by number rather than throwing. */
 internal fun runAdif(text: String): AdifRead =
     try {
@@ -277,9 +298,14 @@ internal fun hertzToMhz(freq: String): String? {
 internal fun trimNumber(v: Double): String =
     if (v == Math.floor(v)) v.toLong().toString() else String.format(java.util.Locale.US, "%s", v).trimEnd('0').trimEnd('.')
 
-/** The duplicate key: same call, band, mode and minute, all compared without case. */
-internal fun duplicateKey(c: Contact): String =
-    listOf(c.call.lowercase(), c.band.lowercase(), c.mode.lowercase(), c.minute() ?: c.timeUtc).joinToString("|")
+/**
+ * The duplicate key: same call, band, mode and minute, all compared without case. A contact with no valid
+ * minute has no key of its own, so it is never counted as a duplicate of another.
+ */
+internal fun duplicateKey(c: Contact): String? {
+    val minute = c.minute() ?: return null
+    return listOf(c.call.lowercase(), c.band.lowercase(), c.mode.lowercase(), minute).joinToString("|")
+}
 
 /** `20260102` and `0304` or `030415` as `2026-01-02 03:04`; a wrong shape leaves that part blank. */
 internal fun joinTime(date: String, time: String): String {

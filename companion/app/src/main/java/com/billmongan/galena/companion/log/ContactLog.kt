@@ -116,12 +116,13 @@ class ContactStore(internal val file: File) {
         private set
 
     /**
-     * True while the damaged file's copy is not beside it, so [save] must refuse. A file in a folder that has
+     * True while the unreadable file has no copy beside it, so [save] must refuse. A file in a folder that has
      * been removed still reports that it exists, so the folder is asked as well.
      */
     val needsDamagedCopy: Boolean
         get() {
-            val copy = damagedCopy ?: return false
+            if (damaged == null) return false
+            val copy = damagedCopy ?: return true
             return !copy.exists() || !(copy.parentFile?.isDirectory ?: false)
         }
 
@@ -152,7 +153,7 @@ class ContactStore(internal val file: File) {
     }
 
     /** The damaged file under `name.N.bak`, the lowest N that is free; null when the copy could not be made. */
-    internal fun copyAside(target: File): File? {
+    private fun copyAside(target: File): File? {
         for (n in 1..99) {
             val copy = File(target.parentFile, target.name + ".$n.bak")
             if (copy.exists()) continue
@@ -165,11 +166,22 @@ class ContactStore(internal val file: File) {
     }
 
     /**
-     * Writes [list] over the file. Refuses while the damaged file's copy is missing, so an unreadable log is
-     * never replaced by a fresh one.
+     * Writes [list] over the file. While the saved file cannot be read, it refuses unless its copy is beside it,
+     * so an unreadable log is never replaced by a fresh one. A copy that could not be made at first is tried
+     * once more here, so the person is not stuck as soon as there is room again.
      */
     private fun save(list: List<Contact>) {
-        if (needsDamagedCopy) error("the saved log is damaged and its copy is missing, so saving is refused")
+        if (needsDamagedCopy) {
+            val retry = copyAside(file)
+            if (retry == null) {
+                error(
+                    "the saved log is damaged and its copy is missing, so saving is refused until the copy " +
+                        "can be put beside it",
+                )
+            }
+            damagedCopy = retry
+            damaged = "The saved log could not be read, so nothing was changed. It was copied to ${retry.name}."
+        }
         val old = runCatching { file.readText() }.getOrNull()
         val tmp = File(file.parentFile, file.name + ".tmp")
         runCatching { tmp.writeText(writeContacts(list)) }.getOrElse { throw it }
@@ -191,35 +203,36 @@ class ContactStore(internal val file: File) {
 
     /**
      * Puts [contact] in the list: appended when its id is new, replacing the one with the same id otherwise.
-     * Returns the stored list, or throws when the phone cannot write.
+     * Returns the stored list, or throws when the phone cannot write. Runs under [writeLock], so an import on
+     * its own thread cannot lose an Add made while it runs.
      */
-    fun upsert(contact: Contact): List<Contact> {
+    fun upsert(contact: Contact): List<Contact> = synchronized(writeLock) {
         val next = contacts.toMutableList()
         val at = next.indexOfFirst { it.id == contact.id }
         if (at >= 0) next[at] = contact else next.add(contact)
         save(next)
         contacts = next
-        return contacts
+        contacts
     }
 
     /**
      * Removes the contact with [id], remembering it and its place so [undoDelete] puts it back where it was.
      */
-    fun delete(id: String): List<Contact> {
+    fun delete(id: String): List<Contact> = synchronized(writeLock) {
         val at = contacts.indexOfFirst { it.id == id }
         if (at < 0) return contacts
         deleted = contacts[at] to at
         val next = contacts.filterNot { it.id == id }
         save(next)
         contacts = next
-        return contacts
+        contacts
     }
 
     /**
      * Brings back only what [delete] took away, at the place it had, leaving anything added since alone. The
      * whole old list is not restored, so a contact added after the delete survives the undo.
      */
-    fun undoDelete(): List<Contact> {
+    fun undoDelete(): List<Contact> = synchronized(writeLock) {
         val (lost, at) = deleted ?: return contacts
         deleted = null
         val next = contacts.toMutableList()
@@ -227,32 +240,11 @@ class ContactStore(internal val file: File) {
         if (back >= 0) next[back] = lost else next.add(at.coerceIn(0, next.size), lost)
         save(next)
         contacts = next
-        return contacts
+        contacts
     }
 
     /** True when a delete can be undone. */
     fun canUndoDelete(): Boolean = deleted != null
-
-    /** A copy with [contact] added or replaced, saved to the file. Throws when the file cannot be written. */
-    fun withUpsert(contact: Contact): ContactStore {
-        val next = seed()
-        next.upsert(contact)
-        return next
-    }
-
-    /** A copy with [id] removed, remembering it so the delete can be undone. */
-    fun withDelete(id: String): ContactStore {
-        val next = seed()
-        next.delete(id)
-        return next
-    }
-
-    /** A copy with the last delete brought back. */
-    fun withUndo(): ContactStore {
-        val next = seed()
-        next.undoDelete()
-        return next
-    }
 
     /**
      * Adds every contact of [read] that is not already here, by call, band, mode and minute. An id that
@@ -260,7 +252,7 @@ class ContactStore(internal val file: File) {
      * and the same id twice in one file cannot leave two rows with one key. Saves once.
      * Returns how many were added, and how many were already in the log.
      */
-    fun importContacts(read: AdifRead): Pair<Int, Int> {
+    fun importContacts(read: AdifRead): Pair<Int, Int> = synchronized(writeLock) {
         val next = contacts.toMutableList()
         var added = 0
         var already = 0
@@ -274,15 +266,9 @@ class ContactStore(internal val file: File) {
             save(next)
             contacts = next
         }
-        return added to already
+        added to already
     }
 
-    private fun seed(): ContactStore {
-        val next = ContactStore(file)
-        next.contacts = contacts
-        next.damaged = damaged
-        next.damagedCopy = damagedCopy
-        next.deleted = deleted
-        return next
-    }
+    /** The one lock every change to [contacts] is made under. */
+    private val writeLock = Any()
 }

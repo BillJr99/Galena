@@ -1,6 +1,7 @@
 package com.billmongan.galena.companion.log
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -153,11 +154,15 @@ class LogReviewTest {
         assertEquals("the original was left alone", "{not json", f.readText())
         assertTrue("no copy is expected while it is there", !store.needsDamagedCopy)
 
-        // Once the copy is gone, saving refuses rather than replace what cannot be read.
+        // Once the copy is gone, a save makes it again before writing, so the log is replaced only because
+        // there was room to put the copy beside it; the file itself now reads, so the damage is cleared.
         copy.delete()
         assertTrue("the missing copy is noticed", store.needsDamagedCopy)
-        assertTrue("saving refuses without its copy", store.saveFails())
-        assertEquals("still untouched", "{not json", f.readText())
+        assertEquals(listOf("N0ZZZ"), store.upsert(contact("z", "N0ZZZ")).map { it.call })
+        // The deleted name is free again, so the retry reuses .1.bak.
+        assertTrue("the copy was made again", File(f.parentFile, f.name + ".1.bak").exists())
+        assertEquals("no damage left", null, ContactStore(f).damaged)
+        assertEquals(listOf("N0ZZZ"), ContactStore(f).contacts.map { it.call })
     }
 
     /** Saving works with the copy beside it, and only the refusal needs the copy to be gone. */
@@ -208,7 +213,78 @@ class LogReviewTest {
         assertTrue("a copy was made again", second.exists())
         outer.deleteRecursively()
         assertTrue("the vanished copy is noticed", lost.needsDamagedCopy)
+        // The folder is gone, so the retry cannot make a copy either and the save throws. The file went with
+        // its folder, so nothing can be read back; what matters is that nothing was written.
         assertTrue("saving refuses without its copy", lost.saveFails())
+        assertFalse("no new log was written in the removed folder", f.exists())
+    }
+
+    /** A record damaged before its call sign is dropped whole; the next record still reads. */
+    @Test fun aRecordDamagedBeforeItsCallIsDroppedWholeAndTheNextStillReads() {
+        val text = ADIF_HEADER +
+            "<call:6>N0AAA\n<band:3>2 m\n<mode:2>FM\n<eor>\n" +
+            "<qso_date:x>20260102<call:6>N0BAD\n<band:2>2m\n<eor>\n" +
+            "<call:6>N0CCC\n<band:3>2 m\n<mode:2>FM\n<eor>\n"
+        val read = readAdif(text)
+        assertEquals("two contacts survive", 2L, read.contacts.size.toLong())
+        assertEquals(listOf("N0AAA", "N0CCC"), read.contacts.map { it.call })
+        assertEquals("one skipped, as record 2", listOf("record 2: the length of qso_date was not a number"), read.skipped)
+    }
+
+    /** A contact with no valid minute is never dropped as a duplicate of another. */
+    @Test fun aContactWithNoValidMinuteIsNotADuplicate() {
+        val a = contact(timeUtc = "not a time")
+        val b = contact(call = "N0CALL", timeUtc = "")
+        val c = contact(call = "n0call", timeUtc = "still not a time")
+        val read = readAdif(writeAdif(listOf(a, b, c)))
+        assertEquals(0, read.duplicates)
+        assertEquals(3L, read.contacts.size.toLong())
+    }
+
+    /**
+     * An Add made while an import runs is kept: both run under one lock, so neither's list replaces the other's.
+     */
+    @Test fun anAddDuringAnImportIsNotLost() {
+        val file = tmp("concurrent")
+        val big = (1..200).joinToString("") { writeAdif(listOf(contact("imp$it", "N1I%03d".format(it)))) }
+        val read = runAdif(big)
+        val store = ContactStore(file)
+        val importer = Thread { store.importContacts(read) }
+        importer.start()
+        // Adds on the main thread while the import holds the lock around its read and save.
+        repeat(5) { store.upsert(contact("main$it", "N1M%03d".format(it))) }
+        importer.join(60_000)
+        val calls = store.contacts.map { it.call }.toSet()
+        assertEquals("all five adds survived", 5, (0..4).count { calls.contains("N1M%03d".format(it)) })
+        assertTrue("the import's contacts are in too", calls.containsAll((1..200).map { "N1I%03d".format(it) }))
+    }
+
+    /** When no copy could be made at all, saving refuses and the unreadable bytes stay. */
+    @Test fun savingRefusesWhenNoCopyCouldBeMade() {
+        val dir = File(tmp("nocopy").parentFile, "nocopy-" + System.nanoTime())
+        dir.mkdirs()
+        val f = File(dir, "log.json").apply { writeText("{not json") }
+        // Take every numbered name, so copyAside has nowhere to put one.
+        (1..99).forEach { File(dir, f.name + ".$it.bak").writeText("taken") }
+        val store = ContactStore(f)
+        assertNull("no copy could be made", store.damagedCopy)
+        assertTrue("saving is refused while there is no copy", store.needsDamagedCopy)
+        assertTrue("an Add throws", store.saveFails())
+        assertEquals("the unreadable bytes are untouched", "{not json", f.readText())
+    }
+
+    /** Once there is room again, a save makes the copy and goes ahead rather than refusing forever. */
+    @Test fun aSaveMakesTheCopyAgainWhenThereIsRoom() {
+        val dir = File(tmp("room").parentFile, "room-" + System.nanoTime())
+        dir.mkdirs()
+        val f = File(dir, "log.json").apply { writeText("{not json") }
+        // Take every numbered name so no copy can be made at all, then free one.
+        (1..99).forEach { File(dir, f.name + ".$it.bak").writeText("taken") }
+        val store = ContactStore(f)
+        assertTrue("no copy could be made", store.damagedCopy == null && store.needsDamagedCopy)
+        File(dir, f.name + ".1.bak").delete()
+        assertEquals(listOf("N0ZZZ"), store.upsert(contact("z", "N0ZZZ")).map { it.call })
+        assertEquals(listOf("N0ZZZ"), ContactStore(f).contacts.map { it.call })
     }
 
     /** When the copy aside cannot be made, the message must not claim one exists. */
