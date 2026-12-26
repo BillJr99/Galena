@@ -157,7 +157,6 @@ const FAKE_RADIO = `
     }; } },
   };
   Object.defineProperty(navigator, "serial", { value: { async requestPort() { return port; } }, configurable: true });
-  window.__fake = state;
 })();
 `;
 
@@ -293,6 +292,9 @@ test("a backup chosen through the page is checked and put back after a write sto
     await page.locator("#restoreFile").setInputFiles(backupPath);
     await page.waitForFunction(
       () => /Backup chosen/.test(document.getElementById("st3").textContent), null, { timeout: 5000 });
+    // The write stopped because the radio refused sector 1 once; clear that refusal so the restore can put the
+    // whole backup back, which is what a user does once the radio will take writes again.
+    await page.evaluate(() => window.__fake.refusals.clear());
     await page.locator("#restore").click();
     await page.waitForFunction(
       () => /Backup put back/.test(document.getElementById("st3").textContent), null, { timeout: 15000 });
