@@ -184,14 +184,12 @@ class NetStore(file: File, initial: Net = Net()) : SavedListStore(file) {
         checkIns
     }
 
-    /** True when a delete can be undone. */
-    var canUndoDelete: Boolean
-        get() = deleted != null
-        private set
-
-    /** The id of the last deleted check-in and where it was, for [undoDelete]. */
+    /** The last deleted check-in and where it was, for [undoDelete]. */
     internal var deleted: Pair<NetCheckIn, Int>? = null
         private set
+
+    /** True when a delete can be undone. */
+    val canUndoDelete: Boolean get() = deleted != null
 
     /** Closes the net, setting its end time. */
     fun close(timeUtc: String = ""): Net = synchronized(writeLock) {
