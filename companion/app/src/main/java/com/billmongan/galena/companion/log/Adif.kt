@@ -169,8 +169,7 @@ fun readAdif(text: String): AdifRead {
             at = start + len
             if (at <= before) { bad = "record $number: a field did not advance"; break }
         }
-<longcat_arg_value>
-<longcat_arg_value>        // A damaged record is counted once and then left behind: without this a header that starts no field
+        // A damaged record is counted once and then left behind: without this a header that starts no field
         // would be re-read forever.
         if (bad != null) {
             skipped.add(bad)
