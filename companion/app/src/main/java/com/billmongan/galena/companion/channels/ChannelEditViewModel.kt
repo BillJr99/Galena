@@ -4,7 +4,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** Which written form a file is in. The editor reads both and writes back the one it opened. */
-enum class FileFormat { CHANNELS, CHIRP }
+enum class FileFormat { CHANNELS, CHIRP, ADIF }
 
 /** Where a save goes. The store keeps the old file until the new one is written whole, so a half-written file is
  *  never what the person sees. */

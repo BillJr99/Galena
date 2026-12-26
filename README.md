@@ -270,7 +270,8 @@ bash tools/galena/screenshots/mkshots.sh build/sim docs/screenshots
 ```
 
 The Android apps live in `flasher/` (flash and restore) and `companion/`
-(read-only backup). Build and test either in a JDK 17 container with
+(read-only backup, cable readouts, and a hand-entered contact log with ADIF
+import and export). Build and test either in a JDK 17 container with
 `bash tools/galena/flasher-build.sh test debug` or
 `bash tools/galena/companion-build.sh test debug`; see
 [docs/flasher.md](docs/flasher.md) and

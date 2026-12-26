@@ -42,12 +42,17 @@ fun writeKeepingBackup(file: ByteFile, bytes: ByteArray) {
 fun mimeFor(format: FileFormat): String = when (format) {
     FileFormat.CHANNELS -> "application/json"
     FileFormat.CHIRP -> "text/csv"
+    FileFormat.ADIF -> "text/plain"
 }
 
 /** The name to suggest when saving as: the opened name with the extension its format uses. */
 fun suggestedName(openedName: String?, format: FileFormat): String {
     val base = openedName?.substringAfterLast('/')?.substringBeforeLast('.')?.takeIf { it.isNotBlank() } ?: "channels"
-    return base + if (format == FileFormat.CHANNELS) ".json" else ".csv"
+    return when (format) {
+        FileFormat.CHANNELS -> "$base.json"
+        FileFormat.CHIRP -> "$base.csv"
+        FileFormat.ADIF -> "$base.adif"
+    }
 }
 
 /**

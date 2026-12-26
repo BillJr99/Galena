@@ -56,6 +56,8 @@ Because the companion is not signed or released yet, this lane ships the reader 
 
 Until a signed release exists, the check says so and installs nothing.
 
+Slice 4 adds a hand-entered contact log on the phone. Each contact holds a UTC time, the other station's call, a band, a mode, the sent and received reports, a name and a note; nothing reads the radio. Contacts are added, edited and deleted with an undo, and the list is saved in the app's private storage with the channel writer's write-and-recovery pattern, so a failed save puts the old bytes back and a file that cannot be read is reported, copied aside and left untouched. ADIF import and export go through the system file picker, as the channel CSV does. ADIF lengths count UTF-8 bytes, so an accented name is written as a reading program expects. Fields the app does not read are carried through an import and export unchanged. A damaged record is reported by its number and skipped while the rest are kept, and a record that repeats a call, band, mode and minute already in the log is skipped and counted as a duplicate.
+
 ## Scope
 
 The companion deliberately has no write path:
