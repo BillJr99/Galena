@@ -76,7 +76,7 @@ class ContactLogTest {
         val read = readAdif(ADIF_HEADER + good + bad)
         assertEquals(1, read.contacts.size)
         assertEquals(1, read.skipped.size)
-        assertTrue(read.skipped.single().startsWith("record 2:"), read.skipped.single())
+        assertTrue(read.skipped.single(), read.skipped.single().startsWith("record 2:"))
     }
 
     // ---- damaged store ------------------------------------------------------------
@@ -86,7 +86,7 @@ class ContactLogTest {
         f.writeText("this is not json")
         val store = ContactStore(f)
         assertTrue(store.contacts.isEmpty())
-        assertTrue(store.damaged != null, "a damaged file must be reported")
+        assertTrue("a damaged file must be reported", store.damaged != null)
         // Nothing was overwritten, so the person can look at what is there, and a copy is kept beside it.
         assertEquals("this is not json", f.readText())
         assertTrue(File(f.parentFile, f.name + ".damaged").exists())
