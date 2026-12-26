@@ -17,7 +17,9 @@ class NetExportTest {
             Net(name = "Club net", frequency = "146.52", startedUtc = "2026-12-26 19:00"),
         )
         store.checkIn(NetCheckIn(call = "N0AAA", name = "Ann", location = "Home", timeUtc = "2026-12-26 19:01"))
-        store.checkIn(NetCheckIn(call = "N0BBB", name = "Bo, b", location = "Town", traffic = true, note = "two\npages"))
+        store.checkIn(
+            NetCheckIn(call = "N0BBB", name = "Bo, b", location = "Town", traffic = true, note = "two\npages", timeUtc = "2026-12-26 19:01"),
+        )
         return store
     }
 
