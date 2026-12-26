@@ -17,6 +17,7 @@ class NetStoreFileTest {
     private fun tmp(name: String) = File.createTempFile(name, ".json").apply { deleteOnExit() }
 
     @Test fun aDamagedFileIsCopiedAsideNumberedAndSavingRefusesUntilTheCopyExists() {
+        tmp("net-folder").delete()
         val dir = File(tmp("net-folder").parentFile, "net-" + System.nanoTime())
         dir.mkdirs()
         val f = File(dir, "net.json")
@@ -38,13 +39,15 @@ class NetStoreFileTest {
     }
 
     @Test fun aSaveMakesTheCopyAgainWhenThereIsRoom() {
+        tmp("net-room").delete()
         val dir = File(tmp("net-room").parentFile, "net-room-" + System.nanoTime())
         dir.mkdirs()
         val f = File(dir, "net.json")
+        // Every numbered name is taken before anything reads the file, so no copy can be made.
+        (1..99).forEach { File(dir, f.name + ".$it.bak").writeText("taken") }
         f.writeText("{not json")
         val store = NetStore(f)
-        File(dir, f.name + ".1.bak").delete()
-        (1..99).forEach { File(dir, f.name + ".$it.bak").writeText("taken") }
+        assertNull("no copy could be made", store.damagedCopy)
         assertTrue("no copy to start", store.needsDamagedCopy)
         File(dir, f.name + ".1.bak").delete()
         store.checkIn(NetCheckIn(call = "N0AAA"))
