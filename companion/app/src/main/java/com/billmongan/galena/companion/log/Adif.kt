@@ -165,7 +165,8 @@ fun readAdif(text: String): AdifRead {
                 break
             }
             val start = close + 1
-            if (bytes.size < start + len) {
+            // Compared against the room left, so a length near Int.MAX_VALUE cannot overflow start + len.
+            if (len > bytes.size - start) {
                 bad = "record $number: $tag said $len bytes but the record ended"
                 break
             }

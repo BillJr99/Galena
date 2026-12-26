@@ -241,6 +241,30 @@ class LogReviewTest {
         assertEquals(3L, read.contacts.size.toLong())
     }
 
+    /** Importing two untimed contacts of one call keeps both; sameContactAs needs a minute to match. */
+    @Test fun importingTwoUntimedContactsKeepsBoth() {
+        val store = ContactStore(tmp("untimed"))
+        val file = writeAdif(
+            listOf(contact("u1", "N0CALL", timeUtc = ""), contact("u2", "N0CALL", timeUtc = "not a time")),
+        )
+        val (added, already) = store.importContacts(runAdif(file))
+        assertEquals("both are new", 2L, added.toLong())
+        assertEquals(0L, already.toLong())
+        assertEquals(2L, store.contacts.size.toLong())
+    }
+
+    /** A length near Int.MAX_VALUE cannot overflow the check and refuse the whole file. */
+    @Test fun aHugeLengthIsOneDamagedRecordAndTheOthersSurvive() {
+        val text = ADIF_HEADER +
+            "<call:6>N0AAA\n<band:3>2 m\n<mode:2>FM\n<eor>\n" +
+            "<call:2147483647>xx\n<eor>\n" +
+            "<call:6>N0CCC\n<band:3>2 m\n<mode:2>FM\n<eor>\n"
+        val read = runAdif(text)
+        assertEquals(listOf("N0AAA", "N0CCC"), read.contacts.map { it.call })
+        assertEquals("one damaged record", 1L, read.skipped.size.toLong())
+        assertTrue(read.skipped.single().startsWith("record 2:"))
+    }
+
     /**
      * An Add made while an import runs is kept: both run under one lock, so neither's list replaces the other's.
      */

@@ -27,9 +27,12 @@ data class Contact(
     val extra: List<Pair<String, String>> = emptyList(),
 ) {
     /** The same contact as another record: same call, band, mode and minute. */
-    fun sameContactAs(other: Contact): Boolean =
-        call.equals(other.call, ignoreCase = true) && band.equals(other.band, ignoreCase = true) &&
-            mode.equals(other.mode, ignoreCase = true) && minute() == other.minute()
+    fun sameContactAs(other: Contact): Boolean {
+        val m = minute()
+        return m != null && m == other.minute() &&
+            call.equals(other.call, ignoreCase = true) && band.equals(other.band, ignoreCase = true) &&
+            mode.equals(other.mode, ignoreCase = true)
+    }
 
     /** The minute this contact belongs to, or null when the time is not a whole minute. */
     fun minute(): String? = timeUtc.takeIf { CONTACT_TIME.matches(it) }?.substring(0, 16)
