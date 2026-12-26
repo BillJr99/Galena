@@ -34,6 +34,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.billmongan.galena.companion.channels.ChannelEditorSection
+import com.billmongan.galena.companion.log.ContactLogSection
 import com.billmongan.galena.companion.update.UpdateSection
 import java.io.File
 import kotlin.concurrent.thread
@@ -310,6 +311,8 @@ fun CompanionScreen() {
             item { OutlinedButton(onClick = { openLast() }, modifier = Modifier.fillMaxWidth()) { Text("Open last backup") } }
 
             item { ChannelEditorSection() }
+
+            item { ContactLogSection() }
 
             item { Text("Read-only readouts", style = MaterialTheme.typography.titleMedium) }
             item { RadioReadoutSection(port = { port }, onDisconnected = { connector.closePort() }) }

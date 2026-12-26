@@ -210,17 +210,8 @@ async function openPageWithFakeRadio(page, fixture) {
     () => document.getElementById("st").textContent.startsWith("Opened radio-page-in.json"),
     null, { timeout: 5000 });
   await page.locator("#connect").click();
-  try {
-    await page.waitForFunction(
-      () => document.getElementById("st3").textContent.startsWith("Connected"), null, { timeout: 5000 });
-  } catch (e) {
-    console.log("DIAG serial:", await page.evaluate(() => {
-      const d = Object.getOwnPropertyDescriptor(navigator, "serial");
-      return JSON.stringify({ inNavigator: "serial" in navigator, own: !!d, desc: d && { get: !!d.get, value: typeof d.value }, fake: !!window.__fake });
-    }));
-    console.log("DIAG st3:", await page.locator("#st3").textContent());
-    throw e;
-  }
+  await page.waitForFunction(
+    () => document.getElementById("st3").textContent.startsWith("Connected"), null, { timeout: 5000 });
 }
 
 test("a channel edited on the radio after the plan is seen, and nothing is written until a new tap", async () => {
