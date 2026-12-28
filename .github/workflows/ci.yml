@@ -15,7 +15,10 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # A push and its same-repo pull request share one group (same head branch), so the later event
+  # cancels the earlier run instead of building the branch twice. A fork pull request keeps its
+  # own head repository, so it still runs. builds-when-needed-1227 item 4.
+  group: ci-${{ github.event.pull_request.head.repo.full_name || github.repository }}-${{ github.head_ref || github.ref_name }}
   cancel-in-progress: true
 
 jobs:

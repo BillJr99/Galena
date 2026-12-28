@@ -28,6 +28,12 @@ class GalenaWorkflowsTest(unittest.TestCase):
         self.assertIn("push", on_cfg)
         self.assertIn("pull_request", on_cfg)
         self.assertTrue(data.get("concurrency", {}).get("cancel-in-progress"))
+        group = data.get("concurrency", {}).get("group", "")
+        # A push and its same-repo pull request share one group, so the later event cancels the
+        # earlier run instead of building the same branch twice (builds-when-needed-1227 item 4).
+        # A fork pull request keeps its own head repository in the group, so it still runs.
+        self.assertIn("github.head_ref || github.ref_name", group)
+        self.assertIn("github.event.pull_request.head.repo.full_name || github.repository", group)
         self.assertEqual(data.get("permissions"), {"contents": "read"})
         for job_name, job in data["jobs"].items():
             self.assertNotIn("matrix", job.get("strategy", {}), f"{job_name} must not use a matrix")
