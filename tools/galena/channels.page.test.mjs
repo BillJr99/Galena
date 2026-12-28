@@ -81,6 +81,13 @@ test("the page opens a file, edits, adds, removes, saves and reopens", async () 
     await page.locator("#rows tr").first().locator("input").first().fill("Repeater B");
     assert.match(await page.locator("#st2").textContent(), /Checked and ready: 2 channels/);
 
+    await page.getByText("Move down").first().click();
+    const [moved] = await Promise.all([page.waitForEvent("download"), page.locator("#save").click()]);
+    const reordered = JSON.parse(readFileSync(await moved.path(), "utf8"));
+    assert.deepEqual(reordered.channels.map(c => c.id), ["c2", "c1"]);
+    assert.deepEqual(reordered.zones, file.zones);
+    await page.locator("#undo").click();
+
     // add, then remove it
     await page.locator("#add").click();
     assert.equal(await page.locator("#rows tr").count(), 3, "three rows after add");
@@ -104,6 +111,19 @@ test("the page opens a file, edits, adds, removes, saves and reopens", async () 
       null, { timeout: 5000 });
     assert.equal(await page.locator("#st").textContent(), "Opened page-out.json: 2 channels.");
     assert.equal(await page.locator("#rows tr").count(), 2, "the saved file reopens");
+    const yaml = member => Buffer.from("channels:\n  - fm: {id: test, name: Local, rxFrequency: 146.52 MHz, txFrequency: 146.52 MHz}\nzones:\n  - {name: Nearby, A: [" + member + "]}\n");
+    const choose = async buffer => page.locator("#qdmr").setInputFiles({ name: "test.yaml", mimeType: "text/yaml", buffer });
+    await choose(yaml("missing"));
+    await page.getByText(/zone member missing/).waitFor();
+    assert.ok(await page.locator("#apply").isDisabled());
+    assert.equal(await page.locator("#rows tr").count(), 2);
+    await choose(yaml("test"));
+    await page.getByText(/channel.txFrequency/).waitFor();
+    assert.equal(await page.locator("#rows tr").count(), 2);
+    await page.locator("#apply").click();
+    assert.equal(await page.locator("#rows tr").count(), 1);
+    assert.equal(await page.locator("#rows input").nth(1).inputValue(), "146520000");
+    assert.equal(await page.locator("#rows input").nth(2).inputValue(), "");
   } finally {
     await browser.close();
     server.close();

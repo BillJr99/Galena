@@ -37,7 +37,7 @@ function radio(seed) {
 }
 
 // Runs the page's backup() with a fake link over `mem` and a seeded store; returns the page's own API and log.
-function runPage(mem, store) {
+function runPage(mem, store, cut = Infinity) {
   const logs = [], reads = [], els = {};
   const document = { getElementById: id => els[id] || (els[id] = { textContent: "", className: "", style: {}, children: [], innerHTML: "" }) };
   const db = Object.assign({}, store);
@@ -45,10 +45,10 @@ function runPage(mem, store) {
     document, Uint8Array, Date, console, performance: { now: () => 0 }, setTimeout, clearTimeout,
     CHUNK, DB: { db },
     dbGet: async k => db[k],
-    dbPut: async (k, v) => { db[k] = v; },
+    dbPut: async (k, v) => { db[k] = v; return true; },
     status: () => {}, log: s => logs.push(s), fact: () => {}, $: id => document.getElementById(id),
     enterProgram: async () => {}, pickSize: async () => 0x400,
-    readBlock: async (link, addr, n) => { reads.push([addr, n]); return mem.subarray(addr, addr + n); },
+    readBlock: async (link, addr, n) => { reads.push([addr, n]); if (addr >= cut) return null; return mem.subarray(addr, addr + n); },
     stopFlag: false, sleep: async () => {}, crypto: {},
   };
   const factory = new Function("sandbox", `const { ${Object.keys(sandbox).join(", ")} } = sandbox;\n${block}\nreturn { backup, radioId, findCalibration };`);
@@ -82,4 +82,71 @@ test("a saved record with no radio identity does not resume", async () => {
   const { img } = await r.api.backup({}, QUICK_END, false);
   assert.ok(r.logs.some(l => /another radio/.test(l)), "the missing identity is reported: " + r.logs.join(" | "));
   assert.equal(img[0x20000], b[0x20000], "the first chunk comes from the connected radio");
+});
+
+for (const [what, lengths, attempts, ok] of [
+  ["correct", [260], 1, true], ["low byte", [261, 260], 2, true],
+  ["high byte", [4, 260], 2, true], ["three bad replies", [4, 261, 4], 3, false],
+]) test("echoed block length: " + what, async () => {
+  const read = new Function("log", "hex", "sleep", html.slice(html.indexOf("function readCmd"), html.indexOf("async function pickSize")) + ";return readBlock")(() => {}, () => "", async () => {});
+  let count = 0;
+  const result = await read({
+    drop() {},
+    async write(cmd) { assert.deepEqual([...cmd], [82, 1, 2, 3, 4, 1]); },
+    async read() {
+      const n = lengths[count++];
+      return Uint8Array.of(87, 1, 2, 3, n & 255, n >> 8, ...new Uint8Array(260).fill(count));
+    },
+  }, 0x030201, 260);
+  assert.equal(count, attempts);
+  assert.deepEqual(result, ok ? new Uint8Array(260).fill(attempts) : null);
+});
+
+test("restore excludes every protected byte and keeps adjacent pages", () => {
+  const plan = new Function(html.slice(html.indexOf("function overlaps"), html.indexOf("function showPlan")) + ";return { overlaps, restorePages }")();
+  assert.equal(plan.overlaps(0, 4096, 4096, 8192), false);
+  assert.equal(plan.overlaps(0, 4097, 4096, 8192), true);
+  const pages = plan.restorePages(0x2000, false, false);
+  assert.deepEqual(pages.slice(0, 2), [4096, 12288]);
+  assert.equal(pages.at(-1), 0xc8000);
+  assert.equal(plan.restorePages(0x2000, true, true).at(-1), 0x6db000);
+});
+
+test("an interrupted read names only a complete saved chunk and refuses a different radio", async () => {
+  const cut = CHUNK + 1024;
+  const first = runPage(radio(1), {}, cut);
+  await assert.rejects(first.api.backup({}, QUICK_END, false), { message: "LOST", at: cut, saved: CHUNK });
+  assert.equal(first.db.progress.done, CHUNK);
+  const second = runPage(radio(2), first.db);
+  const { img } = await second.api.backup({}, QUICK_END, false);
+  assert.deepEqual(img, radio(2));
+});
+
+test("saved diagnostics exclude arbitrary messages and the navigation warning lasts only during transfers", () => {
+  const fields = {};
+  let guard, saved;
+  const source = html.split('<script type="module">')[1].split('</script>')[0].replace(/^import .*$/m, "");
+  const page = new Function("window", "document", "navigator", source +
+    ";save = (_, text) => window.exported(text); return { log, diagnostic, failureCategory, transfer(v) { busy = v; } }");
+  const api = page({ addEventListener(name, fn) { if (name === "beforeunload") guard = fn; }, exported(text) { saved = text; } },
+    { addEventListener() {}, getElementById(id) { return fields[id] ??= { style: {} }; } }, {});
+  const secret = "dummy-id /file/name.bin key=demo 57 01 FF";
+  api.log(secret);
+  api.diagnostic("backup", api.failureCategory(new Error(secret)), 1024);
+  fields.btnLog.onclick();
+  assert.equal(saved, "backup | connection or file error | 1024 bytes");
+  let count = 0;
+  for (const state of [false, true, false]) {
+    api.transfer(state);
+    guard({ preventDefault() { count++; } });
+  }
+  assert.equal(count, 1);
+});
+
+test("a saved identity cannot vouch for another radio's cached calibration", async () => {
+  const a = radio(1), b = radio(2);
+  const id = runPage(a, {}).api.radioId(a, CAL);
+  const r = runPage(a, { progress: { end: QUICK_END, done: CHUNK, cal: CAL, id }, c0: b.slice(0, CHUNK).buffer });
+  const { img } = await r.api.backup({}, QUICK_END, false);
+  assert.deepEqual(img, a);
 });
