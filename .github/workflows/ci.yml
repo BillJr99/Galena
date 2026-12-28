@@ -13,16 +13,39 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read
 
 concurrency:
-  # A push and its same-repo pull request share one group (same head branch), so the later event
-  # cancels the earlier run instead of building the branch twice. A fork pull request keeps its
-  # own head repository, so it still runs. builds-when-needed-1227 item 4.
-  group: ci-${{ github.event.pull_request.head.repo.full_name || github.repository }}-${{ github.head_ref || github.ref_name }}
+  # Per ref, as before. A push and its same-repo pull request used to build the whole suite twice;
+  # the push-has-open-pr job below now skips the push instead of merging groups, so distinct pull
+  # request merge checks, tags and dispatches keep their own runs. builds-when-needed-1227 item 4.
+  group: ci-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  push-has-open-pr:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      skip: ${{ steps.check.outputs.skip }}
+    steps:
+      - name: This push already has an open pull request?
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          BRANCH: ${{ github.ref_name }}
+          REPOSITORY: ${{ github.repository }}
+        run: python3 -I tools/ci/push_has_open_pr.py
+
   build-and-test:
+    needs: push-has-open-pr
+    if: always() && (needs.push-has-open-pr.result == 'skipped' || needs.push-has-open-pr.outputs.skip != 'true')
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -136,6 +159,8 @@ jobs:
   js-tests:
     # The shared channel format and the web page's own wiring. Run on GitHub, not only in a local gate: the
     # browser step needs the Playwright image, which a plain runner does not have.
+    needs: push-has-open-pr
+    if: always() && (needs.push-has-open-pr.result == 'skipped' || needs.push-has-open-pr.outputs.skip != 'true')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:

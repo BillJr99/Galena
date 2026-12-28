@@ -28,13 +28,18 @@ class GalenaWorkflowsTest(unittest.TestCase):
         self.assertIn("push", on_cfg)
         self.assertIn("pull_request", on_cfg)
         self.assertTrue(data.get("concurrency", {}).get("cancel-in-progress"))
-        group = data.get("concurrency", {}).get("group", "")
-        # A push and its same-repo pull request share one group, so the later event cancels the
-        # earlier run instead of building the same branch twice (builds-when-needed-1227 item 4).
-        # A fork pull request keeps its own head repository in the group, so it still runs.
-        self.assertIn("github.head_ref || github.ref_name", group)
-        self.assertIn("github.event.pull_request.head.repo.full_name || github.repository", group)
-        self.assertEqual(data.get("permissions"), {"contents": "read"})
+        # builds-when-needed-1227 item 4: a push whose branch has an open pull request is skipped
+        # by the push-has-open-pr job, not by merging concurrency groups. Distinct merge checks
+        # per base, tags and dispatches keep their own runs.
+        self.assertEqual(data.get("concurrency", {}).get("group"), "ci-${{ github.ref }}")
+        self.assertEqual(data.get("permissions"), {"contents": "read", "pull-requests": "read"})
+        check = data["jobs"]["push-has-open-pr"]
+        self.assertEqual(check["if"], "github.event_name == 'push'")
+        for name in ("build-and-test", "js-tests"):
+            self.assertEqual(data["jobs"][name]["needs"], "push-has-open-pr", name)
+            self.assertIn("needs.push-has-open-pr.outputs.skip != 'true'", data["jobs"][name]["if"], name)
+        script = REPO_ROOT / "tools" / "ci" / "push_has_open_pr.py"
+        self.assertTrue(script.is_file(), f"missing {script}")
         for job_name, job in data["jobs"].items():
             self.assertNotIn("matrix", job.get("strategy", {}), f"{job_name} must not use a matrix")
         self.assertIn("make sim", raw)
