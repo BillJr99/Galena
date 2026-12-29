@@ -72,6 +72,19 @@ Because the companion is not signed or released yet, this lane ships the reader 
 
 Until a signed release exists, the check says so and installs nothing.
 
+Net control runs a net on the phone. **Start a net** takes a name, the frequency as text and the start time in UTC,
+and **Check in** adds each station as it arrives with a number, call (upper case), name, location, whether it has
+traffic and a note for that, and its time in UTC; a call already checked in is refused and said, unless the person
+says to check it in again. A check-in can be edited or deleted, with an undo; the numbers never change after a
+delete. **Rename net** keeps current check-ins. **Close net** sets the end time. **Open again** restores that sheet. Starting a new net after closing clears the sheet and its undo history, so export it first. **Export** writes the sheet through the system
+file picker as text or as CSV (commas, quotes and line breaks quoted, and a cell starting with `=`, `+`, `-` or `@`
+given a leading apostrophe), or adds the chosen check-ins to the contact log through its importer. The sheet lives in the
+app's own file (`galena-net.json`) under the same saved-file rules as the contact log: an unreadable file is copied
+aside and saving refuses until that copy exists, one lock guards every change, and each write goes to a temp file and
+is renamed over. Nothing here reads from or writes to a radio, and no network is used.
+
+**ICS-213 messages** follows the [FEMA General Message form](https://training.fema.gov/emiweb/is/icsresource/assets/ics%20forms/ics%20form%20213%2C%20general%20message%20%28v3%29.pdf). Choose **New message** to enter the incident, sender, recipient, subject and message. The date and time start in UTC. Record the approver and position, then save. Use **Edit** to add the reply, respondent, position and reply time. The app stores the messages on the phone in `galena-messages.json`. **Export all** writes every saved message and reply to a plain text file you choose. The app never transmits the form over the radio.
+
 ## Scope
 
 The companion deliberately has no write path:
