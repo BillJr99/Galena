@@ -3,6 +3,7 @@ package com.billmongan.galena.companion.net
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -25,7 +26,7 @@ class MessageStoreFileTest {
 
         store.damagedCopy!!.delete()
         assertTrue("the copy is gone", store.needsDamagedCopy)
-        assertFalse("a save can recreate the backup", store.saveFails())
+        assertFalse("a save can recreate the backup", runCatching { store.save(Message(to = "N0TEST")) }.isFailure)
         assertEquals("{not json", File(dir, "messages.json.1.bak").readText())
         assertEquals("N0TEST", MessageStore(f).messages.single().to)
     }
@@ -39,17 +40,18 @@ class MessageStoreFileTest {
         } }
         val store = MessageStore(f)
         assertTrue(store.needsDamagedCopy)
-        assertTrue(store.saveFails())
+        assertTrue(runCatching { store.save(Message(to = "N0TEST")) }.isFailure)
         assertEquals("the damaged bytes are untouched", "{not json", f.readText())
     }
 
-    /** A file another program wrote with a row that is not an object is preserved as a damaged file. */
-    @Test fun aRowThatIsNotAnObjectMarksTheFileDamaged() {
+    @Test fun aNonObjectDoesNotHideValidMessagesOnEitherSide() {
         val f = tmp("badrow")
-        f.writeText("""[{"id":"a"},"not an object"]""")
+        f.writeText("""[{"id":"a"},"not an object",{"id":"b"}]""")
         val store = MessageStore(f)
-        assertNotNull(store.damaged)
-        assertTrue(store.messages.isEmpty())
+        assertNull(store.damaged)
+        assertEquals(listOf("a", "b"), store.messages.map { it.id })
+        store.save(Message(id = "c"))
+        assertEquals(listOf("a", "b", "c"), MessageStore(f).messages.map { it.id })
     }
 
     @Test fun messagesSurviveAReopenInTheOrderTheyWereSaved() {

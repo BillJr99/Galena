@@ -1,7 +1,6 @@
 package com.billmongan.galena.companion.net
 
 import com.billmongan.galena.companion.log.SavedListStore
-import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.util.UUID
@@ -103,9 +102,6 @@ class NetStore(file: File, initial: Net = Net()) : SavedListStore(file) {
     /** What the last action said, for the screen; null when there is nothing to report. */
     var message: String? = null
         private set
-
-    override fun readRows(array: JSONArray): List<JSONObject> =
-        (0 until array.length()).mapNotNull { i -> array.optJSONObject(i) }
 
     /** The net's own row, which the file's first row holds. */
     private fun netRow(net: Net = this.net): JSONObject = JSONObject().apply {

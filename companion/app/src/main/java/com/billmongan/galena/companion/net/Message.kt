@@ -1,7 +1,6 @@
 package com.billmongan.galena.companion.net
 
 import com.billmongan.galena.companion.log.SavedListStore
-import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.util.UUID
@@ -82,9 +81,6 @@ private fun JSONObject.toMessage(): Message = Message(
  */
 class MessageStore(file: File) : SavedListStore(file) {
 
-    override fun readRows(array: JSONArray): List<JSONObject> =
-        (0 until array.length()).map { i -> array.getJSONObject(i) }
-
     var messages: List<Message> = loadedRows().map { it.toMessage() }
         private set
 
@@ -112,9 +108,6 @@ class MessageStore(file: File) : SavedListStore(file) {
         commit(messages.filterNot { it.id == id })
         gone
     }
-
-    /** True when a write could not be done; used by tests and by the screen's error path. */
-    fun saveFails(): Boolean = runCatching { save(Message(to = "N0TEST")) }.isFailure
 
     private fun commit(next: List<Message>) {
         store(next.map { it.toJson() })

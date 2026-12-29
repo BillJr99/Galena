@@ -68,9 +68,6 @@ class ContactStore(file: File) : SavedListStore(file) {
     internal var deleted: Pair<Contact, Int>? = null
         private set
 
-    override fun readRows(array: JSONArray): List<JSONObject> =
-        (0 until array.length()).mapNotNull { i -> array.optJSONObject(i) }
-
     /**
      * Puts [contact] in the list: appended when its id is new, replacing the one with the same id otherwise.
      * Returns the stored list, or throws when the phone cannot write. Runs under the shared lock, so an import
