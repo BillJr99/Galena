@@ -12,7 +12,7 @@ typedef struct {
 	uint32_t mdc_count, dtmf_count;
 	char cw[40];		// Morse text heard (the newest at the end)
 	uint16_t cw_wpm;
-	uint32_t seq;		// changes when anything new is heard
+	uint32_t seq;		// changes on reception and when the user clears the history
 } an_heard_t;
 extern an_heard_t an_heard;
 void an_clear(void);

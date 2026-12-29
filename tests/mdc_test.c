@@ -51,7 +51,14 @@ int main(void)
 	CHECK(an_heard.mdc_count == 1, "noisy burst heard once");
 	CHECK(an_heard.mdc_op == 0x01 && an_heard.mdc_arg == 0x80, "op and arg kept");
 	CHECK(an_heard.mdc_unit == 0x1234, "unit kept");
+	uint32_t first = an_heard.seq;
+	CHECK(mdc_tones(0x01, 0x00, 0xfedc, tones) == 208, "PTT end burst length");
+	an_samples(buf, synth(tones));
+	CHECK(an_heard.mdc_count == 2 && an_heard.mdc_unit == 0xfedc && an_heard.mdc_arg == 0, "PTT end replaces the first ID");
+	CHECK(an_heard.seq != first, "second burst updates the display sequence");
+	uint32_t before_clear = an_heard.seq;
 	an_clear();
+	CHECK(an_heard.seq != before_clear && an_heard.mdc_unit == 0, "clear updates the sequence and resets the ID");
 	an_samples(quiet, 4096);
 	CHECK(an_heard.mdc_count == 0, "silence hears no MDC");
 	CHECK(an_heard.dtmf_count == 0, "silence hears no DTMF");
