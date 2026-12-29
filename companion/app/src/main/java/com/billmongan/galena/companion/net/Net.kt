@@ -210,6 +210,7 @@ class NetStore(file: File, initial: Net = Net()) : SavedListStore(file) {
         store(listOf(netRow(next)) + rows.map { it.toJson() })
         net = next
         checkIns = rows
+        message = null
         if (fresh) deleted = null
         net
     }

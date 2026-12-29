@@ -192,7 +192,7 @@ fun NetSection() {
                     val chosen = checkIns.filter { it.id in picked }
                     scope.launch {
                         try {
-                            changed(withContext(Dispatchers.IO) { addToLog(ctx, chosen) })
+                            changed(withContext(Dispatchers.IO) { addToLog(com.billmongan.galena.companion.log.contactLogFile(ctx), chosen) })
                         } catch (e: kotlinx.coroutines.CancellationException) {
                             throw e
                         } catch (e: Exception) {
@@ -216,12 +216,9 @@ private fun write(ctx: Context, uri: Uri, bytes: ByteArray) {
  * importer's own duplicate rules apply, which is what the person expects from "add to contact log". Returns
  * what the screen should say about it.
  */
-private fun addToLog(ctx: Context, chosen: List<NetCheckIn>): String {
-    val adif = com.billmongan.galena.companion.log.writeAdif(chosen.map { it.toContact() })
-    val read = com.billmongan.galena.companion.log.runAdif(adif)
-    val (added, already) = com.billmongan.galena.companion.log.ContactStore(
-        com.billmongan.galena.companion.log.contactLogFile(ctx),
-    ).importContacts(read)
+internal fun addToLog(file: File, chosen: List<NetCheckIn>): String {
+    val read = com.billmongan.galena.companion.log.AdifRead(chosen.map { it.toContact() }, emptyList(), 0, 0)
+    val (added, already) = com.billmongan.galena.companion.log.ContactStore(file).importContacts(read)
     return addToLogMessage(added, already)
 }
 
@@ -235,14 +232,17 @@ internal fun addToLogMessage(added: Int, already: Int): String = when {
 
 @Composable
 private fun StartNetDialog(initial: Net, onDismiss: () -> Unit, onSave: (String, String, String) -> Unit) {
-    var name by remember { mutableStateOf(initial.name) }
+    val replacing = initial.endedUtc != null
+    val renaming = !replacing && initial.name.isNotBlank()
+    var name by remember { mutableStateOf(if (replacing) "" else initial.name) }
     var frequency by remember { mutableStateOf(initial.frequency) }
-    var at by remember { mutableStateOf(initial.startedUtc.ifEmpty { NetStore.nowUtc() }) }
+    var at by remember { mutableStateOf(if (renaming) initial.startedUtc else NetStore.nowUtc()) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Start a net") },
+        title = { Text(if (renaming) "Rename net" else "Start a net") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (replacing) Text("Starting a new net clears the previous check-ins. Cancel and export them first if you need a copy.")
                 OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Name") }, singleLine = true)
                 OutlinedTextField(value = frequency, onValueChange = { frequency = it }, label = { Text("Frequency") }, singleLine = true)
                 OutlinedTextField(value = at, onValueChange = { at = it }, label = { Text("Start time UTC (YYYY-MM-DD HH:MM)") }, singleLine = true)
@@ -250,7 +250,7 @@ private fun StartNetDialog(initial: Net, onDismiss: () -> Unit, onSave: (String,
         },
         confirmButton = {
             TextButton(onClick = { if (name.isNotBlank() && at.isNotBlank()) onSave(name.trim(), frequency.trim(), at.trim()) }) {
-                Text("Start")
+                Text(if (renaming) "Save" else "Start")
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
