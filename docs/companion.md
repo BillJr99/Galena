@@ -83,6 +83,8 @@ app's own file (`galena-net.json`) under the same saved-file rules as the contac
 aside and saving refuses until that copy exists, one lock guards every change, and each write goes to a temp file and
 is renamed over. Nothing here reads from or writes to a radio, and no network is used.
 
+**ICS-213 messages** follows the [FEMA General Message form](https://training.fema.gov/emiweb/is/icsresource/assets/ics%20forms/ics%20form%20213%2C%20general%20message%20%28v3%29.pdf). Choose **New message** to enter the incident, sender, recipient, subject and message. The date and time start in UTC. Record the approver and position, then save. Use **Edit** to add the reply, respondent, position and reply time. The app stores the messages on the phone in `galena-messages.json`. **Export all** writes every saved message and reply to a plain text file you choose. The app never transmits the form over the radio.
+
 ## Scope
 
 The companion deliberately has no write path:

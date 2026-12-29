@@ -36,6 +36,7 @@ import androidx.core.content.FileProvider
 import com.billmongan.galena.companion.channels.ChannelEditorSection
 import com.billmongan.galena.companion.log.ContactLogSection
 import com.billmongan.galena.companion.net.NetSection
+import com.billmongan.galena.companion.net.MessageSection
 import com.billmongan.galena.companion.update.UpdateSection
 import java.io.File
 import kotlin.concurrent.thread
@@ -317,6 +318,7 @@ fun CompanionScreen() {
 
             item { Text("Net", style = MaterialTheme.typography.titleMedium) }
             item { NetSection() }
+            item { MessageSection() }
 
             item { Text("Read-only readouts", style = MaterialTheme.typography.titleMedium) }
             item { RadioReadoutSection(port = { port }, onDisconnected = { connector.closePort() }) }
