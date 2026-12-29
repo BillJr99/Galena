@@ -322,7 +322,10 @@ int vox_keyed(int level, uint32_t ms, int tx)
 // digit cannot complete or append after it.
 void an_clear(void)
 {
+	// A clear and a new burst can both happen between two screen refreshes.
+	uint32_t next = an_heard.seq + 1;
 	memset(&an_heard, 0, sizeof an_heard);
+	an_heard.seq = next;
 	for (int i = 0; i < 8; i++) dt[i].s1 = dt[i].s2 = 0;
 	dt_n = dt_ready = 0; dt_e = 0; dt_last = 0; dt_cand = 0; dt_gap = 0;
 	smi = smq = ssi = ssq = 0; m_k = m_ph = 0; m_clock = m_prev_d = m_acc = 0;

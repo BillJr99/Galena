@@ -24,3 +24,4 @@ check "set:0,1 mdc:1234" hide "DMR"
 check "tap:5 mdc:1234" hide "typing"
 check "banner mdc:1234" hide "message banner"
 check "vfo:146520000 PTT mdc:1234" hide "simulated transmission" 1
+check "mdc:1234 t:1000 clearheard mdc:fedc" FEDC "first new ID after clearing Signals"

@@ -963,7 +963,7 @@ static void home_info(void)
 		else if (tn) { p = put_s(p, "  T"); p = put_fix(p, tn, 1); }
 	}
 	// MDC units and DMR contacts have separate IDs. Leave the full ID on Signals if space is tight.
-	if (show_mdc()) {
+	if (show_mdc() && strlen(t) + sizeof "  MDC FFFF" <= sizeof t) {
 		int n0 = (int)strlen(t);
 		p = put_s(t + n0, "  MDC ");
 		put_hex(p, an_heard.mdc_unit, 4);
