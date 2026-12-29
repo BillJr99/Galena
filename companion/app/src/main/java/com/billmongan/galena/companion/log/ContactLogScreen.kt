@@ -48,13 +48,12 @@ private val MODES = listOf("FM", "AM", "SSB", "CW", "DMR", "NXDN", "YSF", "D-STA
  * and export through the system file picker. Nothing here reads a radio.
  */
 @Composable
-fun ContactLogSection() {
+fun ContactLogSection(store: ContactStore, importRevision: Int) {
     val ctx = LocalContext.current
-    val store = remember { ContactStore(contactLogFile(ctx)) }
     // The store is the file's own state; these are what the screen shows, refreshed after each change.
-    var contacts by remember { mutableStateOf(store.contacts) }
-    var damaged by remember { mutableStateOf(store.damaged) }
-    var canUndo by remember { mutableStateOf(store.canUndoDelete()) }
+    var contacts by remember(importRevision) { mutableStateOf(store.contacts) }
+    var damaged by remember(importRevision) { mutableStateOf(store.damaged) }
+    var canUndo by remember(importRevision) { mutableStateOf(store.canUndoDelete()) }
     var status by remember { mutableStateOf("") }
     var editing by remember { mutableStateOf<Contact?>(null) }
     var adding by remember { mutableStateOf(false) }

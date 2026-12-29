@@ -67,9 +67,11 @@ class NetExportTest {
 
     @Test fun chosenContactsAreStoredOnceEvenAcrossImports() {
         val file = tmp("contacts")
+        val log = com.billmongan.galena.companion.log.ContactStore(file)
         val chosen = net().checkIns.take(1)
-        assertEquals("Added 1 to the contact log.", addToLog(file, chosen))
-        assertEquals("Already in the contact log (1).", addToLog(file, chosen))
+        assertEquals("Added 1 to the contact log.", addToLog(log, chosen))
+        assertEquals("Already in the contact log (1).", addToLog(log, chosen))
+        assertEquals("N0AAA", log.contacts.single().call)
         val saved = com.billmongan.galena.companion.log.ContactStore(file).contacts.single()
         assertEquals("N0AAA", saved.call)
         assertEquals("Ann", saved.name)

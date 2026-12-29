@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -28,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.billmongan.galena.companion.log.ContactStore
 import com.billmongan.galena.companion.channels.FileFormat
 import com.billmongan.galena.companion.channels.mimeFor
 import androidx.compose.runtime.rememberCoroutineScope
@@ -44,10 +46,12 @@ internal fun netFile(context: Context): File = File(context.filesDir, "galena-ne
  * and export the sheet as text or CSV through the system file picker. Nothing here reads a radio.
  */
 @Composable
-fun NetSection() {
+fun NetSection(contactStore: ContactStore, onImported: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val store = remember { NetStore(netFile(ctx)) }
+    var displayedNet by remember { mutableStateOf(store.net) }
+    var canUndo by remember { mutableStateOf(store.canUndoDelete) }
     var checkIns by remember { mutableStateOf(store.checkIns) }
     var damaged by remember { mutableStateOf(store.damaged) }
     var message by remember { mutableStateOf<String?>(null) }
@@ -60,21 +64,43 @@ fun NetSection() {
 
     /** Puts the store's own state back on screen after a change. */
     fun changed(text: String? = null) {
+        displayedNet = store.net
+        canUndo = store.canUndoDelete
         checkIns = store.checkIns
         damaged = store.damaged
         message = text ?: store.message
     }
 
-    val saveText = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        runCatching { write(ctx, uri, store.toText().toByteArray()) }
-            .fold(onSuccess = { changed("Exported ${checkIns.size} check-in(s).") }, onFailure = { changed(it.message) })
+    var busy by remember { mutableStateOf(false) }
+    fun perform(afterSave: () -> Unit = {}, action: () -> String?) {
+        if (busy) return
+        busy = true
+        scope.launch {
+            try {
+                val result = withContext(Dispatchers.IO) { action() }
+                afterSave()
+                changed(result)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                changed(e.message ?: "Could not save the net.")
+            } finally {
+                busy = false
+            }
+        }
     }
-    val saveCsv = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(mimeFor(FileFormat.CHIRP))) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        runCatching { write(ctx, uri, store.toCsvRows().joinToString("\n").toByteArray()) }
-            .fold(onSuccess = { changed("Exported ${checkIns.size} check-in(s).") }, onFailure = { changed(it.message) })
+
+    fun export(uri: Uri?, csv: Boolean) {
+        if (uri == null) return
+        perform {
+            val text = if (csv) store.toCsvRows().joinToString("\n") else store.toText()
+            write(ctx, uri, text.toByteArray())
+            "Exported ${store.checkIns.size} check-in(s)."
+        }
     }
+
+    val saveText = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { export(it, false) }
+    val saveCsv = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(mimeFor(FileFormat.CHIRP))) { export(it, true) }
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Net control", style = MaterialTheme.typography.titleMedium)
@@ -82,26 +108,39 @@ fun NetSection() {
         damaged?.let { Text(it, color = MaterialTheme.colorScheme.error) }
 
         Text(
-            if (store.status == NetStatus.CLOSED) {
-                "Closed: ${store.net.name} on ${store.net.frequency}, started ${store.net.startedUtc}, ended ${store.net.endedUtc}"
+            if (displayedNet.endedUtc != null) {
+                "Closed: ${displayedNet.name} on ${displayedNet.frequency}, started ${displayedNet.startedUtc}, ended ${displayedNet.endedUtc}"
             } else {
-                "In session: ${store.net.name} on ${store.net.frequency}, started ${store.net.startedUtc}"
+                "In session: ${displayedNet.name} on ${displayedNet.frequency}, started ${displayedNet.startedUtc}"
             },
         )
 
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { starting = true }) { Text(if (store.status == NetStatus.IN) "Rename net" else "Start a net") }
-            OutlinedButton(onClick = { runCatching { store.close() }.fold(onSuccess = { changed("Net closed.") }, onFailure = { changed(it.message) }) }) { Text("Close net") }
-            OutlinedButton(onClick = { adding = true }) { Text("Check in") }
-            OutlinedButton(onClick = { choosing = true }) { Text("Export") }
-            OutlinedButton(
-                onClick = { runCatching { store.reopen() }.fold(onSuccess = { changed("Net reopened.") }, onFailure = { changed(it.message) }) },
-            ) { Text("Open again") }
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(enabled = !busy, onClick = { starting = true }) {
+                Text(if (displayedNet.endedUtc == null && displayedNet.name.isNotBlank()) "Rename net" else "Start a net")
+            }
+            if (displayedNet.endedUtc == null) {
+                OutlinedButton(enabled = !busy, onClick = { perform {
+                    store.close()
+                    "Net closed."
+                } }) { Text("Close net") }
+                OutlinedButton(enabled = !busy, onClick = { adding = true }) { Text("Check in") }
+            } else {
+                OutlinedButton(enabled = !busy, onClick = { perform {
+                    store.reopen()
+                    "Net reopened."
+                } }) { Text("Open again") }
+            }
+            OutlinedButton(enabled = !busy, onClick = { choosing = true }) { Text("Export") }
         }
 
-        if (store.canUndoDelete) {
+        if (canUndo) {
             OutlinedButton(
-                onClick = { runCatching { store.undoDelete() }.fold(onSuccess = { changed("Delete undone.") }, onFailure = { changed(it.message) }) },
+                enabled = !busy,
+                onClick = { perform {
+                    store.undoDelete()
+                    "Delete undone."
+                } },
                 modifier = Modifier.fillMaxWidth(),
             ) { Text("Undo delete") }
         }
@@ -110,8 +149,11 @@ fun NetSection() {
             itemsIndexed(checkIns) { _, c ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("${c.number} ${c.call} ${c.name} ${c.location} ${c.timeUtc} ${c.status}${if (c.traffic) " traffic: ${c.note}" else ""}")
-                    TextButton(onClick = { editing = c }) { Text("Edit") }
-                    TextButton(onClick = { runCatching { store.delete(c.id) }.fold(onSuccess = { changed() }, onFailure = { changed(it.message) }) }) { Text("Delete") }
+                    TextButton(enabled = !busy, onClick = { editing = c }) { Text("Edit") }
+                    TextButton(enabled = !busy, onClick = { perform {
+                        store.delete(c.id)
+                        "Deleted."
+                    } }) { Text("Delete") }
                 }
             }
         }
@@ -119,11 +161,13 @@ fun NetSection() {
 
     if (starting) {
         StartNetDialog(
-            initial = store.net,
+            initial = displayedNet,
             onDismiss = { starting = false },
             onSave = { name, freq, at ->
-                runCatching { store.start(name, freq, at) }
-                    .fold(onSuccess = { starting = false; changed("Net started.") }, onFailure = { changed(it.message) })
+                perform({ starting = false }) {
+                    store.start(name, freq, at)
+                    "Net saved."
+                }
             },
         )
     }
@@ -132,10 +176,9 @@ fun NetSection() {
         CheckInDialog(
             onDismiss = { adding = false },
             onSave = { entry ->
-                runCatching { store.checkIn(entry) }.fold(
-                    onSuccess = { added -> adding = false; changed(added?.let { "${it.call} is number ${it.number}."}) },
-                    onFailure = { changed(it.message) },
-                )
+                perform({ adding = false }) {
+                    store.checkIn(entry)?.let { "${it.call} is number ${it.number}." }
+                }
             },
         )
     }
@@ -145,8 +188,10 @@ fun NetSection() {
             initial = current,
             onDismiss = { editing = null },
             onSave = { entry ->
-                runCatching { store.edit(current.id, entry) }
-                    .fold(onSuccess = { editing = null; changed("Check-in saved.") }, onFailure = { changed(it.message) })
+                perform({ editing = null }) {
+                    store.edit(current.id, entry)
+                    "Check-in saved."
+                }
             },
         )
     }
@@ -190,15 +235,7 @@ fun NetSection() {
                 TextButton(onClick = {
                     logPick = false
                     val chosen = checkIns.filter { it.id in picked }
-                    scope.launch {
-                        try {
-                            changed(withContext(Dispatchers.IO) { addToLog(com.billmongan.galena.companion.log.contactLogFile(ctx), chosen) })
-                        } catch (e: kotlinx.coroutines.CancellationException) {
-                            throw e
-                        } catch (e: Exception) {
-                            changed(e.message ?: "Could not save the contact log.")
-                        }
-                    }
+                    perform(onImported) { addToLog(contactStore, chosen) }
                 }) { Text("Add chosen") }
             },
             dismissButton = { TextButton(onClick = { logPick = false }) { Text("Cancel") } },
@@ -216,9 +253,9 @@ private fun write(ctx: Context, uri: Uri, bytes: ByteArray) {
  * importer's own duplicate rules apply, which is what the person expects from "add to contact log". Returns
  * what the screen should say about it.
  */
-internal fun addToLog(file: File, chosen: List<NetCheckIn>): String {
+internal fun addToLog(store: ContactStore, chosen: List<NetCheckIn>): String {
     val read = com.billmongan.galena.companion.log.AdifRead(chosen.map { it.toContact() }, emptyList(), 0, 0)
-    val (added, already) = com.billmongan.galena.companion.log.ContactStore(file).importContacts(read)
+    val (added, already) = store.importContacts(read)
     return addToLogMessage(added, already)
 }
 
