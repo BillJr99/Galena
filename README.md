@@ -240,6 +240,12 @@ install. If a flash fails halfway, start again at step 2.
 
 ### The offline web folder
 
+The channel editor previews qdmr YAML imports as receive-only channels.
+Use explicit names and receive frequencies. A bare frequency means MHz, and
+the editor rounds to the nearest 10 Hz. Resolve any tagged defaults in
+required fields before importing. Review the preview and omitted fields
+before applying changes.
+
 Every PC tool also ships as one folder with no network connection at all:
 `dist/galena-<version>/web/` in a release, built by `tools/galena/offline-build.sh`.
 It holds a start page (`index.html`), the channel editor, the backup page, the

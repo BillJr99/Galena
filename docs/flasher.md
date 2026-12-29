@@ -37,6 +37,8 @@ against it (`shared/backup/manifest.mjs`). A pair that does not match stops the 
 page warns plainly under the buttons and asks one separate question before the install runs; it never blocks it.
 The manifest rules, both pages' wiring and the installer gate run as Node tests in CI.
 
+See [Capsule+ Flasher and Galena](capsule-plus-flasher.md) for W5ADH’s DM-32UV browser flasher, its source credits and a comparison of backup recovery checks.
+
 ## Building and testing
 
 Run unit tests and build the debug APK inside a JDK 17 container:
