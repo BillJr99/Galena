@@ -969,6 +969,10 @@ static void home_info(void)
 		put_hex(p, an_heard.mdc_unit, 4);
 		if (gfx_text_w(&f_small, t) > 190 - gfx_text_w(&f_small, l)) t[n0] = 0;
 	}
+#ifdef GALENA_SIM
+	extern char sim_home_line[80];
+	memcpy(sim_home_line, t, strlen(t) + 1);
+#endif
 	gfx_item_t it[2] = { { &f_small, 14, INFO_Y, lc, l }, { &f_small, (int16_t)(206 - gfx_text_w(&f_small, t)), INFO_Y, C_DIM, t } };
 	gfx_text_panel(10, INFO_Y, 204, 18, C_CARD, it, 2);	// both in one go (issue #74)
 }
