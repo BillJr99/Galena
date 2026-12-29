@@ -1,19 +1,19 @@
-# Galena Roadmap Status (2026-12-21)
+# Galena Roadmap Status (2026-12-29)
 
 One row per plan slice. `done` names the commit or file that proves it;
 `open` means not started or incomplete; `excluded` means deliberately not a
 lane. `file:` paths exist in this tree.
 
-Recheck (from the repo root): every slice row present, 25 status rows,
-all cited file evidence resolves.
+The tables track 25 plan items and five ideas. Check the cited paths from the repository root.
 
 | Slice | Status | Evidence and note |
+| --- | --- | --- |
 | G1-1 | open | upstream surveyed; no wavex-base tag in `git tag`, neutral identity and mirror still undecided |
 | G1-2 | open | file:README.md file:NOTICE rebrand, caution banner and notice present; CREDITS.md, CONTRIBUTING.md and CHANGES-GALENA.md absent |
 | G2-1 | open | file:tools/ci/gate.sh file:tools/ci/check_licenses.py file:.github/workflows/galena-ci.yml scripts and dispatch-only workflow present; ci.yml and galena-release.yml still carry push triggers |
 | G2-2 | open | no TX-policy host test yet (tests/tx_policy_test.c absent) |
 | G2-3 | open | no backup or deploy scripts yet (tools/galena-backup.py absent) |
-| G3-1 | open | wasm/build.sh, tools/wavex_page.html and tools/dm32-backup.html exist; no CHIRP import or channel editor in an offline app yet |
+| G3-1 | done | file:tools/channels.html offline channel page with file:tools/galena/channels.mjs and file:shared/channels/channels.mjs (FORMAT.md, CHIRP import/export, pre-write backup, undo of reorder); companion editor under companion/app/src/main/java/com/billmongan/galena/companion/channels/; bulk delete with undo and DMR ID checks remain open (see I-2) |
 | G3-2 | in progress | file:shared/backup/manifest.mjs manifest written by tools/dm32-backup.html and checked by the installer before its first write; a missing one warns and asks once more |
 | G3-3 | in progress | file:tools/galena/offline-build.sh and file:tools/ci/check_offline_pages.py package dist/galena-<version>/web/ with a start page and SHA256SUMS; the APRS/POCSAG/SSTV view over the USB cable is still open |
 | G4-1 | open | file:src/cal.c baseline only; no startup self-calibration |
@@ -21,8 +21,8 @@ all cited file evidence resolves.
 | G4-3 | open | related NXDN/P25 and DMR receive landings; audit, ports and loopback suite still open |
 | G5-1 | open | AMBE voice: left out of this repository until the US patent on it ends, listed as May 2028; file:src/digivoice.h is where a codec would connect |
 | G5-2 | open | AMBE voice: as G5-1 |
-| G6-1 | open | no companion/ tree yet |
-| G6-2 | open | no companion backup, codeplug or messaging screens yet |
+| G6-1 | done | companion/ tree present: channel, backup, contact/log, net, message and update screens with tests (file:companion/app/src/main/java/com/billmongan/galena/companion/channels/ChannelEditorScreen.kt file:companion/app/src/main/java/com/billmongan/galena/companion/net/NetScreen.kt) |
+| G6-2 | done | companion backup, channel (codeplug) and messaging screens present with tests; auto-update stays open (see G6-3) |
 | G6-3 | open | no companion auto-update yet |
 | G7-1 | open | file:src/chans.c has no AUTO detect mode |
 | G7-2 | open | no P25 simulcast test yet |
@@ -33,6 +33,18 @@ all cited file evidence resolves.
 | G7-7 | in progress | file-only CHIRP driver `tools/chirp/galena_dm32.py` with tests and README; cable is slice 13 |
 | G7-8 | open | no Morse decode or RSSI graph tests yet |
 | G7-9 | open | no manual grant-channel entry yet |
+
+## TA8BMO ideas
+
+The survey compares five ideas from [OpenGD77-TA8BMO](https://github.com/TA8BMO/OpenGD77-TA8BMO) with Galena at `32c44a3`. It covers behavior only.
+
+| Idea | Status | Evidence and note |
+| --- | --- | --- |
+| I-1 | open | HUNT and dual watch cover individual modes. Persistent all-mode reception remains open under G7-1. See file:src/chans.h file:src/ui.c file:docs/GUIDE.md |
+| I-2 | in progress | G3-1 covers editing, CHIRP import and export, and backups before writes. Add bulk deletion with undo and validate band limits, DMR IDs, color codes and slots. See file:tools/channels.html file:shared/channels/FORMAT.md |
+| I-3 | open | The radio provides KISS output and the installer can forward packets to APRS-IS. The companion still needs a receive-only gateway and passcode validation. See file:src/port.c file:tools/flasher-template.html |
+| I-4 | done | The priority channel gets a check every two seconds, even outside a scan. Use key 7 or Scan settings. See file:src/radio.c file:src/ui.c file:docs/FEATURES.md |
+| I-5 | open | Battery status shows millivolts and percent. Add a runtime estimate, a net reminder and a first-start introduction. See file:src/board.c file:src/ui.c |
 
 Deliberately out of scope (not slices): encrypted transmit, EU-only
 dPMR446 entries, shipping or using the factory AMBE codec, AMBE voice code of any kind before the patent ends, and optional
