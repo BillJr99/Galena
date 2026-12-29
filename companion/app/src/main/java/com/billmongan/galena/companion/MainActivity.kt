@@ -318,7 +318,7 @@ fun CompanionScreen() {
 
             item { ChannelEditorSection() }
 
-            item { ContactLogSection(contactStore, contactRevision) }
+            item { ContactLogSection(contactStore, contactRevision) { contactRevision++ } }
 
             item { Text("Net", style = MaterialTheme.typography.titleMedium) }
             item { NetSection(contactStore) { contactRevision++ } }

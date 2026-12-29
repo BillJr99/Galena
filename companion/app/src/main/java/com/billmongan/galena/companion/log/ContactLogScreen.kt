@@ -48,7 +48,7 @@ private val MODES = listOf("FM", "AM", "SSB", "CW", "DMR", "NXDN", "YSF", "D-STA
  * and export through the system file picker. Nothing here reads a radio.
  */
 @Composable
-fun ContactLogSection(store: ContactStore, importRevision: Int) {
+fun ContactLogSection(store: ContactStore, importRevision: Int, onImported: () -> Unit) {
     val ctx = LocalContext.current
     // The store is the file's own state; these are what the screen shows, refreshed after each change.
     var contacts by remember(importRevision) { mutableStateOf(store.contacts) }
@@ -97,7 +97,10 @@ fun ContactLogSection(store: ContactStore, importRevision: Int) {
                 },
                 onFailure = { "Could not read $name." },
             )
-            android.os.Handler(android.os.Looper.getMainLooper()).post { status = message }
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                onImported()
+                status = message
+            }
         }.start()
     }
 
