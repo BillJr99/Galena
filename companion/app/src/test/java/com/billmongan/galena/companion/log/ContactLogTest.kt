@@ -93,6 +93,24 @@ class ContactLogTest {
         assertTrue("the copy is there: ${store.damagedCopy?.name}", store.damagedCopy != null && store.damagedCopy!!.exists())
     }
 
+    @Test fun aRowThatIsNotAnObjectIsSkippedAndDoesNotDamageTheFile() {
+        val f = tmp("odd")
+        f.writeText(
+            """[{"id":"c1","timeUtc":"2026-01-02 03:04","call":"N0CALL","band":"2 m","mode":"FM"},"not an object",42]""",
+        )
+        val store = ContactStore(f)
+        assertEquals(listOf("N0CALL"), store.contacts.map { it.call })
+        assertNull("one odd element must not mark the whole file damaged", store.damaged)
+    }
+
+    @Test fun aRowWithNoCallSignIsNotShown() {
+        val f = tmp("nocall")
+        f.writeText("""[{"id":"c1","timeUtc":"2026-01-02 03:04","call":"N0CALL"},{"id":"c2","name":"No call sign"}]""")
+        val store = ContactStore(f)
+        assertEquals(listOf("N0CALL"), store.contacts.map { it.call })
+        assertNull(store.damaged)
+    }
+
     @Test fun aMissingStoreIsNotDamaged() {
         val f = tmp("missing").apply { delete() }
         val store = ContactStore(f)

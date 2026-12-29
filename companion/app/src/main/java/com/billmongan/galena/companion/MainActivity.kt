@@ -35,6 +35,10 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.billmongan.galena.companion.channels.ChannelEditorSection
 import com.billmongan.galena.companion.log.ContactLogSection
+import com.billmongan.galena.companion.log.ContactStore
+import com.billmongan.galena.companion.log.contactLogFile
+import com.billmongan.galena.companion.net.NetSection
+import com.billmongan.galena.companion.net.MessageSection
 import com.billmongan.galena.companion.update.UpdateSection
 import java.io.File
 import kotlin.concurrent.thread
@@ -133,6 +137,8 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun CompanionScreen() {
     val ctx = LocalContext.current
+    val contactStore = remember { ContactStore(contactLogFile(ctx)) }
+    var contactRevision by remember { mutableStateOf(0) }
     val usb = remember { ctx.getSystemService(Context.USB_SERVICE) as UsbManager }
     var port by remember { mutableStateOf<SerialPort?>(null) }
     val connector = remember {
@@ -312,7 +318,11 @@ fun CompanionScreen() {
 
             item { ChannelEditorSection() }
 
-            item { ContactLogSection() }
+            item { ContactLogSection(contactStore, contactRevision) { contactRevision++ } }
+
+            item { Text("Net", style = MaterialTheme.typography.titleMedium) }
+            item { NetSection(contactStore) { contactRevision++ } }
+            item { MessageSection() }
 
             item { Text("Read-only readouts", style = MaterialTheme.typography.titleMedium) }
             item { RadioReadoutSection(port = { port }, onDisconnected = { connector.closePort() }) }
