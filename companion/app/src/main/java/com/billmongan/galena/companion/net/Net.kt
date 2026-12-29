@@ -105,10 +105,10 @@ class NetStore(file: File, initial: Net = Net()) : SavedListStore(file) {
         private set
 
     override fun readRows(array: JSONArray): List<JSONObject> =
-        (0 until array.length()).map { i -> array.getJSONObject(i) }
+        (0 until array.length()).mapNotNull { i -> array.optJSONObject(i) }
 
     /** The net's own row, which the file's first row holds. */
-    private fun netRow(): JSONObject = JSONObject().apply {
+    private fun netRow(net: Net = this.net): JSONObject = JSONObject().apply {
         put("name", net.name)
         put("frequency", net.frequency)
         put("startedUtc", net.startedUtc)
@@ -206,10 +206,15 @@ class NetStore(file: File, initial: Net = Net()) : SavedListStore(file) {
         net
     }
 
-    /** Sets the net's name, frequency and start before it opens. */
+    /** Sets the net's name, frequency and start before it opens, with no check-ins carried over from a closed one. */
     fun start(name: String, frequency: String, startedUtc: String): Net = synchronized(writeLock) {
-        net = Net(name = name, frequency = frequency, startedUtc = startedUtc)
-        store(saveRows(checkIns))
+        val fresh = status == NetStatus.CLOSED
+        val next = Net(name = name, frequency = frequency, startedUtc = startedUtc)
+        val rows = if (fresh) emptyList() else checkIns
+        store(listOf(netRow(next)) + rows.map { it.toJson() })
+        net = next
+        checkIns = rows
+        if (fresh) deleted = null
         net
     }
 

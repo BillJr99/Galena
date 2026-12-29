@@ -61,7 +61,7 @@ internal fun Contact.toJson(): JSONObject = JSONObject().apply {
 /** The phone's saved contact log, kept in the app's own file under [SavedListStore]'s rules. */
 class ContactStore(file: File) : SavedListStore(file) {
 
-    var contacts: List<Contact> = loadedRows().map { it.toContact() }
+    var contacts: List<Contact> = loadedRows().mapNotNull { it.toContact() }
         private set
 
     /** The id of the last deleted contact and where it was, for [undoDelete]; null when nothing was deleted. */
@@ -69,7 +69,7 @@ class ContactStore(file: File) : SavedListStore(file) {
         private set
 
     override fun readRows(array: JSONArray): List<JSONObject> =
-        (0 until array.length()).map { i -> array.getJSONObject(i) }
+        (0 until array.length()).mapNotNull { i -> array.optJSONObject(i) }
 
     /**
      * Puts [contact] in the list: appended when its id is new, replacing the one with the same id otherwise.
@@ -141,21 +141,25 @@ class ContactStore(file: File) : SavedListStore(file) {
 }
 
 /** One saved row as a contact; a row without a call sign is skipped rather than shown empty. */
-internal fun JSONObject.toContact(): Contact = Contact(
-    id = optString("id"),
-    timeUtc = optString("timeUtc"),
-    call = optString("call").trim(),
-    band = optString("band"),
-    mode = optString("mode"),
-    sentReport = optString("sentReport"),
-    receivedReport = optString("receivedReport"),
-    name = optString("name"),
-    note = optString("note"),
-    freqMhz = optString("freq").takeIf { it.isNotBlank() },
-    extra = optJSONArray("extra")?.let { a ->
-        (0 until a.length()).mapNotNull { j ->
-            val e = a.optJSONObject(j) ?: return@mapNotNull null
-            e.optString("tag") to e.optString("value")
-        }
-    } ?: emptyList(),
-)
+internal fun JSONObject.toContact(): Contact? {
+    val call = optString("call").trim()
+    if (call.isEmpty()) return null
+    return Contact(
+        id = optString("id"),
+        timeUtc = optString("timeUtc"),
+        call = call,
+        band = optString("band"),
+        mode = optString("mode"),
+        sentReport = optString("sentReport"),
+        receivedReport = optString("receivedReport"),
+        name = optString("name"),
+        note = optString("note"),
+        freqMhz = optString("freq").takeIf { it.isNotBlank() },
+        extra = optJSONArray("extra")?.let { a ->
+            (0 until a.length()).mapNotNull { j ->
+                val e = a.optJSONObject(j) ?: return@mapNotNull null
+                e.optString("tag") to e.optString("value")
+            }
+        } ?: emptyList(),
+    )
+}

@@ -58,6 +58,20 @@ class NetExportTest {
         assertTrue(chosen.single().band.isEmpty())
     }
 
+    @Test fun thePickedIdsChooseWhichCheckInsAreHandedOver() {
+        val store = net()
+        val picked = setOf(store.checkIns.first().id)
+        val chosen = store.checkIns.filter { it.id in picked }.map { it.toContact() }
+        assertEquals(listOf("N0AAA"), chosen.map { it.call })
+    }
+
+    @Test fun theAddToLogMessageSaysWhatHappened() {
+        assertEquals("Added 2 to the contact log.", addToLogMessage(2, 0))
+        assertEquals("Already in the contact log (3).", addToLogMessage(0, 3))
+        assertEquals("Added 1 to the contact log; 2 were already there.", addToLogMessage(1, 2))
+        assertEquals("No check-ins to add.", addToLogMessage(0, 0))
+    }
+
     @Test fun anEmptyNetStillExportsAHeader() {
         val rows = NetStore(tmp("empty")).toCsvRows()
         assertTrue(rows.isNotEmpty())

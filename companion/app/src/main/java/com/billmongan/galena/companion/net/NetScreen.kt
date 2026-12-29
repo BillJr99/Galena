@@ -30,6 +30,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.billmongan.galena.companion.channels.FileFormat
 import com.billmongan.galena.companion.channels.mimeFor
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 /** Where the open net lives on the phone, beside the contact log. */
@@ -42,6 +46,7 @@ internal fun netFile(context: Context): File = File(context.filesDir, "galena-ne
 @Composable
 fun NetSection() {
     val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
     val store = remember { NetStore(netFile(ctx)) }
     var checkIns by remember { mutableStateOf(store.checkIns) }
     var damaged by remember { mutableStateOf(store.damaged) }
@@ -50,6 +55,8 @@ fun NetSection() {
     var editing by remember { mutableStateOf<NetCheckIn?>(null) }
     var choosing by remember { mutableStateOf(false) }
     var starting by remember { mutableStateOf(store.net.name.isEmpty()) }
+    var logPick by remember { mutableStateOf(false) }
+    var picked by remember { mutableStateOf(setOf<String>()) }
 
     /** Puts the store's own state back on screen after a change. */
     fun changed(text: String? = null) {
@@ -83,7 +90,7 @@ fun NetSection() {
         )
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { starting = true }) { Text(if (store.status == NetStatus.IN) "Reopen / rename" else "Start a net") }
+            OutlinedButton(onClick = { starting = true }) { Text(if (store.status == NetStatus.IN) "Rename net" else "Start a net") }
             OutlinedButton(onClick = { runCatching { store.close() }.fold(onSuccess = { changed("Net closed.") }, onFailure = { changed(it.message) }) }) { Text("Close net") }
             OutlinedButton(onClick = { adding = true }) { Text("Check in") }
             OutlinedButton(onClick = { choosing = true }) { Text("Export") }
@@ -152,12 +159,49 @@ fun NetSection() {
                 Column {
                     TextButton(onClick = { choosing = false; saveText.launch("galena-net.txt") }) { Text("As text") }
                     TextButton(onClick = { choosing = false; saveCsv.launch("galena-net.csv") }) { Text("As CSV") }
-                    TextButton(onClick = { choosing = false; addToLog(ctx, store, checkIns); changed("Added to the contact log.") }) {
-                        Text("Add all to contact log")
+                    TextButton(onClick = { choosing = false; picked = checkIns.map { it.id }.toSet(); logPick = true }) {
+                        Text("Add chosen to contact log")
                     }
                 }
             },
             confirmButton = { TextButton(onClick = { choosing = false }) { Text("Close") } },
+        )
+    }
+
+    if (logPick) {
+        AlertDialog(
+            onDismissRequest = { logPick = false },
+            title = { Text("Add to contact log") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (checkIns.isEmpty()) Text("No check-ins yet.")
+                    checkIns.forEach { c ->
+                        Row {
+                            Checkbox(
+                                checked = c.id in picked,
+                                onCheckedChange = { on -> picked = if (on) picked + c.id else picked - c.id },
+                            )
+                            Text("${c.number} ${c.call}")
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    logPick = false
+                    val chosen = checkIns.filter { it.id in picked }
+                    scope.launch {
+                        try {
+                            changed(withContext(Dispatchers.IO) { addToLog(ctx, chosen) })
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            changed(e.message ?: "Could not save the contact log.")
+                        }
+                    }
+                }) { Text("Add chosen") }
+            },
+            dismissButton = { TextButton(onClick = { logPick = false }) { Text("Cancel") } },
         )
     }
 }
@@ -168,15 +212,25 @@ private fun write(ctx: Context, uri: Uri, bytes: ByteArray) {
 }
 
 /**
- * Puts every check-in into the contact log through its importer, so the shared store does the saving. The
- * importer's own duplicate rules apply, which is what the person expects from "add to contact log".
+ * Puts the chosen check-ins into the contact log through its importer, so the shared store does the saving. The
+ * importer's own duplicate rules apply, which is what the person expects from "add to contact log". Returns
+ * what the screen should say about it.
  */
-private fun addToLog(ctx: Context, store: NetStore, checkIns: List<NetCheckIn>) {
-    val adif = com.billmongan.galena.companion.log.writeAdif(checkIns.map { it.toContact() })
+private fun addToLog(ctx: Context, chosen: List<NetCheckIn>): String {
+    val adif = com.billmongan.galena.companion.log.writeAdif(chosen.map { it.toContact() })
     val read = com.billmongan.galena.companion.log.runAdif(adif)
-    com.billmongan.galena.companion.log.ContactStore(
+    val (added, already) = com.billmongan.galena.companion.log.ContactStore(
         com.billmongan.galena.companion.log.contactLogFile(ctx),
     ).importContacts(read)
+    return addToLogMessage(added, already)
+}
+
+/** What the screen says after adding: nothing when there was nothing to add, and the counts otherwise. */
+internal fun addToLogMessage(added: Int, already: Int): String = when {
+    added == 0 && already == 0 -> "No check-ins to add."
+    added == 0 -> "Already in the contact log ($already)."
+    already == 0 -> "Added $added to the contact log."
+    else -> "Added $added to the contact log; $already were already there."
 }
 
 @Composable

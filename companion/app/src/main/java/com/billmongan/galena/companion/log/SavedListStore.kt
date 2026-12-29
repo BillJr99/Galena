@@ -58,7 +58,7 @@ abstract class SavedListStore internal constructor(internal val file: File) {
         }
     }
 
-    /** Turns the file's array into rows, or throws when it is not the shape this store keeps. */
+    /** Turns the file's array into rows, skipping an element that is not an object; throws on any other failure. */
     protected abstract fun readRows(array: JSONArray): List<JSONObject>
 
     /** Copies the damaged file aside under a numbered name and records why, before anything is forgotten. */
