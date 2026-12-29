@@ -35,6 +35,18 @@ make VOICE_DIR=path/to/folder all
 make VOICE_DIR=path/to/folder sim test
 ```
 
+One command builds the firmware and a standalone installer page for your own use
+only (never a release):
+
+```sh
+make VOICE_DIR=path/to/folder local-voice-install
+```
+
+Pass a nonempty `VOICE_DIR` on the command line, even for `local-voice/`.
+The folder must contain the voice sources and installer fragments. A missing
+`ambe.c` stops the build. Open `local-install.html` from disk. Git ignores that
+file. Keep it private.
+
 - A folder `local-voice/` at the top of the tree is used without the switch. `make VOICE_DIR= all` ignores it.
 - `VOICE_DIR` defines `VOICE_AMBE`, and `tools/make_flasher.py` takes the voice parts of the installer page from the same folder.
 - Changing the switch recompiles everything, so no `make clean` is needed.

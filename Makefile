@@ -7,10 +7,21 @@
 #   make VOICE_DIR=folder [sim | test | wasm]   the same with the AMBE voice source, which is not in this repository, taken
 #                   from a folder of your own (DEVELOPING.md). A folder local-voice/ here is used by itself;
 #                   VOICE_DIR= (empty) builds without it
+#   make VOICE_DIR=folder local-voice-install   firmware plus a standalone installer page for your own use only
+#                   (local-install.html, never a release); VOICE_DIR must be named on the command line
 TC     ?= $(HOME)/tc/csky-elf/bin/csky-elf-
 DEMO_PORT ?= 8766
 VOICE_DIR ?= $(if $(wildcard local-voice/ambe.c),local-voice)
 export VOICE_DIR
+ifneq ($(filter local-voice-install,$(MAKECMDGOALS)),)
+ifneq ($(origin VOICE_DIR),command line)
+$(error local-voice-install needs VOICE_DIR=path/to/folder on the command line)
+endif
+ifeq ($(strip $(VOICE_DIR)),)
+$(error local-voice-install needs VOICE_DIR=path/to/folder on the command line)
+endif
+endif
+
 ifneq ($(VOICE_DIR),)
 ifeq ($(wildcard $(VOICE_DIR)/ambe.c),)
 $(error VOICE_DIR=$(VOICE_DIR) holds no voice source)
@@ -81,6 +92,15 @@ build/wavex-dm32.bin: build/wavex-dm32.elf build/no-roads.elf
 build/wavex-dm32-baofeng.bin: build/wavex-dm32.bin
 	python3 -c "import sys; h=bytearray(b'\xff'*256); h[0:9]=b'BFUV32-V2'; h[0xFD:0x100]=b'END'; \
 	open('$@','wb').write(bytes(h)+open('$<','rb').read())"
+
+# Local-only voice build and installer page: VOICE_DIR must be named on the command
+# line (the local-voice/ default does not count, so an unattended `make` can never
+# take this route). The installer lands at local-install.html, which git ignores;
+# releases always build without voice (release/README.md).
+local-voice-install: build/wavex-dm32.bin
+	python3 tools/make_flasher.py local
+	cp build/wavex-dm32-installer.html local-install.html
+	@echo "Local voice installer: local-install.html (your own use only, not for release)"
 
 # The hosted sim uses libc's string/stdio: src/mini.c is the freestanding firmware's own, and its
 # no-op printf would silence every SIM_* test report (rows_test, chmode_test) on a PC build.
@@ -231,6 +251,7 @@ endif
 	sh tests/text_fit_test.sh
 	sh tests/roam_test.sh
 	sh tests/novoice_test.sh
+	sh tests/voice_dir_test.sh
 	sh tests/keylock_test.sh
 	sh tests/call_test.sh
 	sh tests/hunt_test.sh
@@ -269,7 +290,7 @@ build:
 
 clean:
 	rm -rf build
-.PHONY: FORCE all sim test demo asan clean tnccd p25p2-offline
+.PHONY: FORCE all sim test demo asan clean tnccd p25p2-offline local-voice-install
 p25p2-offline: | build
 	gcc -Os -c tests/p25p2_rx.c -o build/p25p2_rx.o
 	size build/p25p2_rx.o
