@@ -918,6 +918,14 @@ static void home_meter(void)
 	for (int i = 0; i < 8; i++) tiny_num(s_seg_x(at[i]) + (i < 5 ? 3 : -1), METER_Y + 13, lab[i], i == 4 ? s_col[8] : C_DIM);
 }
 
+static char *put_hex(char *p, uint32_t v, int digits);	// defined with the DMR diagnostics, reused here
+
+static int show_mdc(void)
+{
+	return settings[SET_DECODE].v && an_heard.mdc_count && rv.mode == 0 && !rv.am && !rv.tx &&
+	       !entry[0] && !chn_entry[0] && !toast_ms;
+}
+
 static void home_info(void)
 {
 	char t[80], l[24], *p;		// 1.3: room for the longest line (24 was 2 short for "FM W  RX only  tx  T103.5": the radio crashed)
@@ -953,6 +961,13 @@ static void home_info(void)
 		if (tn && !rv.tx && !rv.tone) p = put_s(p, "  tx");
 		if (tn & 0x8000) { p = put_s(p, "  D"); *p++ = (char)('0' + ((tn >> 6) & 7)); *p++ = (char)('0' + ((tn >> 3) & 7)); *p++ = (char)('0' + (tn & 7)); *p++ = tn & 0x4000 ? 'I' : 'N'; *p = 0; }
 		else if (tn) { p = put_s(p, "  T"); p = put_fix(p, tn, 1); }
+	}
+	// MDC units and DMR contacts have separate IDs. Leave the full ID on Signals if space is tight.
+	if (show_mdc()) {
+		int n0 = (int)strlen(t);
+		p = put_s(t + n0, "  MDC ");
+		put_hex(p, an_heard.mdc_unit, 4);
+		if (gfx_text_w(&f_small, t) > 190 - gfx_text_w(&f_small, l)) t[n0] = 0;
 	}
 	gfx_item_t it[2] = { { &f_small, 14, INFO_Y, lc, l }, { &f_small, (int16_t)(206 - gfx_text_w(&f_small, t)), INFO_Y, C_DIM, t } };
 	gfx_text_panel(10, INFO_Y, 204, 18, C_CARD, it, 2);	// both in one go (issue #74)
@@ -4783,6 +4798,7 @@ void ui_tick(uint32_t ms)
 		if (screen == S_APP && app_id == A_P25) p25_draw(0);
 		{ static uint32_t ts1, ts2; if (screen == S_APP && app_id == A_TEXT && (wxt.seq != ts1 || dmr_msg_seq != ts2)) { ts1 = wxt.seq; ts2 = dmr_msg_seq; text_draw(0); } }
 		{ static uint32_t sig_seen; if (screen == S_APP && app_id == A_SIGNALS && an_heard.seq != sig_seen) { sig_seen = an_heard.seq; signals_draw(0); } }
+		{ static uint32_t mdc_seen; if (screen == S_HOME && show_mdc() && an_heard.seq != mdc_seen) { mdc_seen = an_heard.seq; home_info(); } }
 		if (screen == S_HOME && rv.mode == 6 && !entry[0] && !chn_entry[0] && !toast_ms) {
 			static uint32_t ysig;
 			uint32_t s = ysf.ids ^ (rv.rx ? 0x80000000u : 0) ^ ((uint32_t)ysf.dt << 24) ^ ((uint32_t)ysf.dgid << 16);

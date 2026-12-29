@@ -486,7 +486,7 @@ The time and date from the GPS, and a stopwatch. The radio has no clock battery:
 <tr><td align="center" valign="top" width="220"><img src="guide/signals.png" width="200" alt="SIGNALS."><br><sub>SIGNALS.</sub></td></tr>
 </table>
 
-What the FM decoders heard: DTMF, MDC-1200 and Morse. Turn on Settings \> DMR & digital \> Decoders first. <kbd>&#42;</kbd>: clear.
+What the FM decoders heard: DTMF, MDC-1200 and Morse. Turn on Settings \> DMR & digital \> Decoders first. <kbd>&#42;</kbd>: clear. Home also shows the last MDC-1200 unit ID it heard on its bottom status line while Settings \> DMR & digital \> Decoders is on, the screen is on FM receive and nothing is being typed, shown as a message or transmitted. If the line has no room beside the mode text, Home leaves it out; the Signals app always shows the same four hex digits. Galena has no MDC unit list, so no name is shown and the DMR ID database is never used for MDC.
 
 ### HUNT
 
