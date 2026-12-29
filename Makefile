@@ -210,6 +210,8 @@ endif
 	./build/dmr_host
 	gcc -O1 -w $(VOICEFLAGS) -Isrc -o build/conceal_test tests/conceal_test.c tests/conceal_stubs.c src/conceal.c src/p25.c src/p25fec.c $(V_FEC) src/mini.c
 	./build/conceal_test
+	gcc -O1 -w -Isrc -o build/mdc_test tests/mdc_test.c src/analog.c src/mini.c -lm
+	./build/mdc_test
 	gcc -O1 -w $(VOICEFLAGS) -Isrc -o build/txpace_test tests/txpace_test.c src/p25tx.c src/p25fec.c src/mbe/*.c src/mini.c -lm
 	./build/txpace_test
 	gcc -O2 -Wall -Wextra -Isrc -o build/cat_test tests/cat_test.c

@@ -158,3 +158,14 @@ The APRS query answer retries while the channel is busy, and gives up after 60 s
 5. Hold the channel busy for more than 60 s: the answer gives up and no retry goes out.
 
 Pass: the answer retries while busy, goes out when the channel clears, and stops after 60 s.
+
+## galena-mdc-home: the last MDC-1200 unit ID on Home
+
+Receive only. Unverified on hardware. Nothing here keys the radio.
+
+1. Turn on Settings > DMR & digital > Decoders.
+2. Feed a known MDC-1200 PTT ID burst into the radio on the bench: play it from a second receiver's speaker beside the radio, or inject the generated audio on the receive path. The radio only receives.
+3. Watch Home: within a few seconds its bottom status line shows `MDC` and the four hex digits of that unit ID. The Signals app shows the same ID with its PTT start/end mark. Home shows the line only on FM receive, while Decoders is on, and not while typing, a toast or a transmission; when the line is too wide beside the mode text it is left out there and stays on Signals.
+4. Press `*` on the Signals app to clear it; Home shows nothing more until another burst arrives.
+
+Pass: the ID matches the burst sent, nothing transmits, and the DMR ID database is not consulted for the name.
