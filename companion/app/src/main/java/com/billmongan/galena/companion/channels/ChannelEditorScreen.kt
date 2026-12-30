@@ -267,7 +267,7 @@ fun ChannelEditorSection() {
             EditChannelDialog(
                 channel = c,
                 onDismiss = { editId = null },
-                onApply = { name, rx, tx, mode, power, scan ->
+                onApply = { name, rx, tx, mode, power, scan, group ->
                     val message = runCatching {
                         vm.edit(id) { ch ->
                             ch.put("name", name)
@@ -278,6 +278,7 @@ fun ChannelEditorSection() {
                             ch.put("power", power)
                             ch.put("scan", scan)
                         }
+                        if (mode == "DMR") vm.setDigitalGroup(id, group)
                     }.exceptionOrNull()?.message
                     if (message == null) refresh()
                     message
@@ -360,7 +361,7 @@ fun ChannelEditorSection() {
 private fun EditChannelDialog(
     channel: JSONObject,
     onDismiss: () -> Unit,
-    onApply: (name: String, rx: String, tx: String, mode: String, power: String, scan: Boolean) -> String?,
+    onApply: (name: String, rx: String, tx: String, mode: String, power: String, scan: Boolean, group: Boolean) -> String?,
 ) {
     var name by remember { mutableStateOf(channel.optString("name")) }
     var rx by remember { mutableStateOf(ChannelFile.mhz(channel.optLong("rxHz"))) }
@@ -370,25 +371,29 @@ private fun EditChannelDialog(
     var mode by remember { mutableStateOf(channel.optString("mode")) }
     var power by remember { mutableStateOf(channel.optString("power")) }
     var scan by remember { mutableStateOf(channel.optBoolean("scan")) }
+    var group by remember { mutableStateOf(digitalGroupOf(channel)) }
     var error by remember { mutableStateOf<String?>(null) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Edit ${channel.optString("id")}") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Field(name, { name = it }, "Name")
                 Field(rx, { rx = it }, "Receive MHz")
                 Field(tx, { tx = it }, "Transmit MHz (blank for none)")
                 ChoiceField("Mode", MODES, mode) { mode = it }
                 ChoiceField("Power", POWER, power) { power = it }
                 OutlinedButton(onClick = { scan = !scan }, modifier = Modifier.fillMaxWidth()) { Text("Scan: $scan") }
+                if (mode == "DMR") {
+                    OutlinedButton(onClick = { group = !group }, modifier = Modifier.fillMaxWidth()) { Text("Group call: $group") }
+                }
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
         },
         confirmButton = {
             TextButton(onClick = {
-                val message = onApply(name, rx, tx, mode, power, scan)
+                val message = onApply(name, rx, tx, mode, power, scan, group)
                 if (message == null) onDismiss() else error = message
             }) { Text("Apply") }
         },
