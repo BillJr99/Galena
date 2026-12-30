@@ -2742,8 +2742,49 @@ static void recent_row(int i, char *a, char *b)
 	p = put_freq(b, r->hz, 3); p = put_s(p, " ");
 	p = put_u(p, r->secs, 1, ' '); put_s(p, "s");
 }
-static const char *recent_hint(void) { return recent_n ? (recent[lst_i].src ? "OK: go there   #: call this ID" : "OK: go to that frequency") : ""; }
-static void recent_draw(void) { list_draw("Recent", recent_hint()); if (!recent_n) empty_card(IC_RECENT, C_ORANGE, "Nothing heard yet", "Signals the radio hears show here"); }
+// ---- recent MDC units: the last few heard, receive only, newest first ----
+#define MDC_HIST_N 8
+static struct { uint16_t unit; uint8_t hour, minute; } mdc_hist[MDC_HIST_N];
+static int mdc_hist_n, recent_open_n;
+static uint32_t mdc_log_seen;
+
+static void mdc_hist_update(void)
+{
+	// DTMF and CW also advance an_heard.seq. Consume only newly decoded MDC units.
+	if (mdc_log_seen == an_heard.mdc_count) return;
+	mdc_log_seen = an_heard.mdc_count;
+	uint16_t unit = an_heard.mdc_unit;
+	if (!mdc_log_seen || !unit || !settings[SET_DECODE].v || rv.mode != 0 || rv.am || rv.tx) return;
+
+	int i = 0;
+	while (i < mdc_hist_n && mdc_hist[i].unit != unit) i++;
+	if (i == MDC_HIST_N) i--;
+	else if (i == mdc_hist_n) mdc_hist_n++;
+	memmove(mdc_hist + 1, mdc_hist, sizeof mdc_hist[0] * i);
+	mdc_hist[0].unit = unit;
+	mdc_hist[0].hour = rv.hour;
+	mdc_hist[0].minute = rv.minute;
+}
+static void mdc_hist_row(int i, char *a, char *b)
+{
+	int h = mdc_hist[i].hour;
+	if (!settings[SET_HOURS].v) h = h % 12 ? h % 12 : 12;
+	char *p = put_u(a, (uint32_t)h, 1, ' ');
+	*p++ = ':'; p = put_u(p, (uint32_t)mdc_hist[i].minute, 2, '0'); *p++ = ' ';
+	if (!iddb_mdc_name(mdc_hist[i].unit, p)) put_hex(p, mdc_hist[i].unit, 4);
+	p = put_s(b, "MDC "); put_hex(p, mdc_hist[i].unit, 4);
+}
+static void recent_all_row(int i, char *a, char *b)
+{
+	if (i < recent_open_n) recent_row(i, a, b);
+	else mdc_hist_row(i - recent_open_n, a, b);
+}
+static const char *recent_hint(void)
+{
+	if (lst_i >= recent_open_n) return "";
+	return recent[lst_i].src ? "OK: go there   #: call this ID" : "OK: go to that frequency";
+}
+static void recent_draw(void) { list_draw("Recent", recent_hint()); if (!lst_n) empty_card(IC_RECENT, C_ORANGE, "Nothing heard yet", "Signals the radio hears show here"); }
 
 // ---- distance on the ground, flat-earth (fine for radio range): 0.1 miles ----
 __attribute__((unused)) static uint32_t isqrt64(uint64_t v) { uint64_t r = 0, b = (uint64_t)1 << 62; while (b > v) b >>= 2; while (b) { if (v >= r + b) { v -= r + b; r = (r >> 1) + b; } else r >>= 1; b >>= 2; } return (uint32_t)r; }
@@ -3364,7 +3405,12 @@ static void open_app(int id)
 	if (id == A_SSTV) sstv_open();
 	if (id == A_CONTACTS) { id_edit = 0; list_set(NTGS + C_IDS, 0, contact_row); }
 	if (id == A_SAT) { sat_view = -1; sat_tuned = 0; lst_row = 0; sats_open(0); }
-	if (id == A_RECENT) { list_set(recent_n, 0, recent_row); lst_small = 1; }
+	if (id == A_RECENT) {
+		// A new signal must never turn a displayed MDC row into a dial action.
+		recent_open_n = recent_n;
+		list_set(recent_open_n + mdc_hist_n, 0, recent_all_row);
+		lst_small = 1;
+	}
 	if (id == A_FIND) find_open();
 	if (id == A_VOR) vor_open();
 	if (id == A_FCOUNT) { fc_last = 0; fc_same = 0; rf_counter(1); }
@@ -3666,7 +3712,7 @@ static void app_key(int k)
 	case A_SCOPE: if (scope_key(k)) return; break;
 	case A_WEATHER: if (weather_key(k)) return; break;
 	case A_SIGNALS:
-		if (k == K_STAR) { an_clear(); signals_draw(1); }
+		if (k == K_STAR) { an_clear(); mdc_hist_n = 0; mdc_log_seen = 0; signals_draw(1); }
 		return;
 	case A_TEXT: text_key(k); return;
 	case A_HUNT:
@@ -3810,13 +3856,13 @@ static void app_key(int k)
 		if (list_key(k)) repeaters_draw_part(0);
 		break;
 	case A_RECENT:
-		if (k == K_OK && lst_n) {	// (bug 29) a channel of the zone in use on that frequency is chosen before the VFO
+		if (k == K_OK && lst_n && lst_i < recent_open_n) {	// (bug 29) a channel of the zone in use on that frequency is chosen before the VFO
 			uint32_t hz = recent[lst_i].hz; int z = radio_zone(), n = radio_is_vfo() ? 0 : zone_len(z), i = 0;
 			for (; i < n; i++) if (zone_chan(z, i)->rx == hz) break;
 			if (i < n) { if (i != radio_index()) radio_select(z, i); screen = S_HOME; home_draw(); return; }
 			int was = vfo_clean(); radio_vfo(hz); screen = S_HOME; home_draw(); vfo_clean_note(was); return;
 		}
-		if (k == K_HASH && lst_n && recent[lst_i].src) { uint32_t id = recent[lst_i].src; open_app(A_CALL); cl_num = id; cl_dial(id); return; }
+		if (k == K_HASH && lst_n && lst_i < recent_open_n && recent[lst_i].src) { uint32_t id = recent[lst_i].src; open_app(A_CALL); cl_num = id; cl_dial(id); return; }
 		if (list_key(k)) list_hint(recent_hint());
 		break;
 	case A_APRS: aprs_key(k); break;
@@ -4578,8 +4624,24 @@ static void text_banner(const char *msg, uint32_t from, int dmr)	// (dmr: a DMR 
 
 void ui_demo_banner(void) { text_banner("HI FROM THE UV-32, HOW ARE YOU DOING TODAY", 167, 0); }	// the simulator's picture
 
+#ifdef GALENA_SIM
+#include <stdio.h>
+void ui_sim_recent(void)
+{
+	if (screen != S_APP || app_id != A_RECENT) { printf("LEFT|"); return; }
+	char a[224], b[64];
+	printf("RECENT[");
+	for (int i = recent_open_n; i < lst_n; i++) {
+		lst_row(i, a, b);
+		printf("%s,", b);
+	}
+	printf("]|");
+}
+#endif
+
 void ui_tick(uint32_t ms)
 {
+	mdc_hist_update();
 	pc_tick();
 	if (settings[SET_THEME].v == 10) { static int was_up = -1; static uint16_t t; if (++t >= 3000 || was_up < 0) { t = 0; int d = sun_up(); if (d != was_up) { was_up = d; gfx_theme(d ? 9 : 10); ui_redraw(); } } }	// APRS+ auto: every 30 s
 	if (settings[SET_THEME].v == 8) { static int was_day = -1; int d = rv.hour >= 7 && rv.hour < 19; if (d != was_day) { was_day = d; gfx_theme(d ? 3 : 0); ui_redraw(); } }	// Auto theme

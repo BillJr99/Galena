@@ -183,7 +183,7 @@ int main(int argc, char **argv)
 			}
 			if (!strncmp(t, "heard:", 6)) { extern an_heard_t an_heard; strncpy(an_heard.cw, t + 6, sizeof an_heard.cw - 1); for (char *q = an_heard.cw; *q; q++) if (*q == '_') *q = ' '; an_heard.seq++; ui_tick(400); ui_redraw(); continue; }	// tests: what the Morse decoder heard (_ for a space)
 			if (!strcmp(t, "clearheard")) { an_clear(); ui_redraw(); continue; }	// clear Signals and return to Home
-			if (!strncmp(t, "mdc:", 4)) { extern an_heard_t an_heard; an_heard.mdc_unit = (uint16_t)strtol(t + 4, 0, 16); an_heard.mdc_op = 0x01; an_heard.mdc_arg = 0x80; an_heard.mdc_count = 1; an_heard.seq++; continue; }	// tests: a synthetic MDC-1200 PTT ID heard (Home shows it on FM)
+			if (!strncmp(t, "mdc:", 4)) { extern an_heard_t an_heard; an_heard.mdc_unit = (uint16_t)strtol(t + 4, 0, 16); an_heard.mdc_op = 0x01; an_heard.mdc_arg = 0x80; an_heard.mdc_count++; an_heard.seq++; continue; }	// tests: a synthetic MDC-1200 PTT ID heard (Home shows it on FM)
 			if (!strncmp(t, "same:", 5)) {	// tests: a SAME header heard three times on NOAA WX1 (_ for a space)
 				static char h[260]; static int16_t au[8000 * 6]; strncpy(h, t + 5, sizeof h - 1); for (char *q = h; *q; q++) if (*q == '_') *q = ' ';
 				radio_select(0, 4); for (int ms = 0; ms < 300; ms += 10) { radio_tick(10); ui_tick(10); }
@@ -381,6 +381,10 @@ int main(int argc, char **argv)
 			if (!strcmp(t, "trunk")) { int ui_demo_trunk(void); printf("%d|", ui_demo_trunk()); continue; }	// tests: Trunking row, stored row, filter set
 			if (!strcmp(t, "wxastate")) { int ui_demo_wxa(void); int v = ui_demo_wxa(); printf("%d %d %d|", v & 255, (v >> 8) & 255, (v >> 16) & 1); continue; }	// tests: the screen, the app on it, and whether an alert plays
 			if (!strcmp(t, "who")) { printf("%s|", rv.name); continue; }	// tests: the channel the radio is on
+			if (!strcmp(t, "recentrows")) { void ui_sim_recent(void); ui_sim_recent(); continue; }
+			if (!strcmp(t, "nocallers")) { recent_n = 0; continue; }
+			if (!strcmp(t, "newcaller")) { recent[0].src = 123; recent[0].hz = 146520000; recent_n = 1; continue; }
+			if (!strcmp(t, "dtmfseq")) { an_heard.dtmf_count++; an_heard.seq++; continue; }
 			if (!strcmp(t, "mdchome")) { printf("HOME[%s]|", sim_home_line); continue; }	// tests: the Home info line, MDC included when shown
 			if (!strcmp(t, "lock")) { int ui_key_locked(void); printf("%d|", ui_key_locked()); continue; }	// tests: the keys locked
 			if (!strcmp(t, "tg")) { printf("%u/%u|", (unsigned)rv.tg, (unsigned)rv.ts); continue; }	// EA7JRS: tests: the talk group and slot in use

@@ -111,6 +111,7 @@ MESSAGES holds the text inbox. The bottom dock holds CALL, TEXT, RADIO and SETUP
 Zones hold up to 128 lists and 4,000 channels (FM, DMR, NXDN, P25, YSF,
 M17, D-STAR). Memories, the WaveX zone and the old radio's zones
 (marked old, read only) all show here. RECENT lists what you heard last.
+With FM decoders enabled, RECENT also lists the last eight distinct MDC units below the signal list. Repeat calls move the unit to the top of that group. These rows show a saved name or hexadecimal ID and cannot place a call or change frequency. Press * in Signals to clear the list.
 
 | ![The RECENT app](docs/screenshots/app-a-recent.png) |
 |---|

@@ -126,6 +126,7 @@ p25trunk: | build
 test: sim ax25short p25trunk
 	sh tests/sim_tx_key_test.sh
 	sh tests/mdc_home_test.sh
+	sh tests/mdc_recent_test.sh
 	python3 -I tests/mdc_display_test.py
 	gcc -O2 -Wall -Wextra -Wno-unused-parameter -Isrc -o build/aprs_test tests/aprs_test.c tests/aprs_fmt_test.c $(APRS_TEST) -lm
 	./build/aprs_test
