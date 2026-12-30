@@ -486,7 +486,11 @@ The time and date from the GPS, and a stopwatch. The radio has no clock battery:
 <tr><td align="center" valign="top" width="220"><img src="guide/signals.png" width="200" alt="SIGNALS."><br><sub>SIGNALS.</sub></td></tr>
 </table>
 
-What the FM decoders heard: DTMF, MDC-1200 and Morse. Turn on Settings \> DMR & digital \> Decoders first. Press <kbd>&#42;</kbd> to clear the history. The first new MDC-1200 burst after clearing updates Home on its next refresh. Home shows the last MDC-1200 unit ID it heard on its bottom status line while Settings \> DMR & digital \> Decoders is on, the screen is on FM receive and nothing is being typed, shown as a message or transmitted. If the line has no room beside the mode text, Home leaves it out; the Signals app always shows the same four hex digits. Galena has no MDC unit list, so no name is shown and the DMR ID database is never used for MDC.
+What the FM decoders heard: DTMF, MDC-1200 and Morse. Turn on Settings \> DMR & digital \> Decoders first. Press <kbd>&#42;</kbd> to clear the history. The first new MDC-1200 burst after clearing updates Home on its next refresh. Home shows the last MDC-1200 unit ID it heard on its bottom status line while Settings \> DMR & digital \> Decoders is on, the screen is on FM receive and nothing is being typed, shown as a message or transmitted. Home shows a matching local name if it fits. Otherwise it tries the four hex digits, then omits the suffix if the line is still too wide. Signals keeps the numeric ID and operation and shows the name beside the heading when it fits.
+
+The PC page has four optional MDC name rows in the ID database section. Each row pairs a unique hexadecimal unit from `0001` through `FFFF` with a label of up to seven printable ASCII characters. A DMR contact with the same number is independent. The names live in the database header, outside the settings file.
+
+**Writing the ID database replaces both lists.** An upload with only MDC names removes DMR contacts. Leaving all four rows empty, using an older uploader, or clearing the database removes MDC names. Keep the original contact files and a separate copy of the names. Older firmware ignores the names. This feature has only been tested in simulation.
 
 ### HUNT
 

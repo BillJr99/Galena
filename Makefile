@@ -138,6 +138,8 @@ test: sim ax25short p25trunk
 	./build/gps_test
 	gcc -O2 -Wall -Wextra -Isrc -o build/geo_test tests/geo_test.c src/geo.c -lm
 	./build/geo_test
+	gcc -O2 -Wall -Wextra -Wno-unused-parameter -Isrc -o build/iddb_mdc_test tests/iddb_mdc_test.c src/iddb.c
+	./build/iddb_mdc_test
 	gcc -O2 -Wall -Wextra -Isrc -o build/theme_test tests/theme_test.c src/gfx.c -lm
 	./build/theme_test
 	gcc -O2 -Wall -Wextra $(VOICEFLAGS) -Isrc -o build/dstar_gw_test tests/dstar_gw_test.c src/dstar.c src/fsk4.c -lm

@@ -7,7 +7,9 @@
 #include "iddb.h"
 #include "flash.h"
 #define REC 24
-static int known = -1; static uint32_t n;
+static int known = -1; static uint32_t n, last_id;
+// One-entry MDC name cache, hit or miss, so redraws do not re-read flash. iddb_reset clears it.
+static uint16_t mdc_cached; static int mdc_hit; static char mdc_label[8];
 uint32_t iddb_count(void)
 {
 	if (known < 0) {
@@ -21,10 +23,10 @@ uint32_t iddb_count(void)
 	}
 	return n;
 }
-void iddb_reset(void) { known = -1; }
+void iddb_reset(void) { known = -1; last_id = 0; mdc_cached = 0; mdc_hit = 0; }
 int iddb_find(uint32_t id, char call[8], char name[16])
 {
-	static uint32_t last_id; static int last_ok; static char lc[8], ln[16];
+	static int last_ok; static char lc[8], ln[16];
 	if (id == last_id && id) { if (last_ok) { memcpy(call, lc, 8); memcpy(name, ln, 16); } return last_ok; }
 	last_id = id; last_ok = 0;
 	uint32_t lo = 0, hi = iddb_count();
@@ -44,4 +46,47 @@ int iddb_find(uint32_t id, char call[8], char name[16])
 		if (v < id) lo = mid + 1; else hi = mid;
 	}
 	return 0;
+}
+
+// Optional MDC1 table in the WXID header. Invalid tables fall back to the numeric unit.
+int iddb_mdc_find(uint16_t unit, char label[8])
+{
+	uint8_t h[21 + 4 * 9];
+	if (!unit || !flash_read(FLASH_IDDB, h, sizeof h) || memcmp(h, "WXID", 4) ||
+	    h[8] != REC || memcmp(h + 16, "MDC1", 4) || !h[20] || h[20] > 4) return 0;
+
+	const uint8_t *match = NULL;
+	uint16_t previous = 0;
+	for (unsigned i = 0; i < h[20]; i++) {
+		const uint8_t *r = h + 21 + 9 * i;
+		uint16_t id = r[0] | r[1] << 8;
+		if (id <= previous) return 0;
+		previous = id;
+		int visible = 0, ended = 0;
+		for (int j = 2; j < 9; j++) {
+			if (!r[j]) ended = 1;
+			else if (ended || r[j] < 32 || r[j] > 126) return 0;
+			else if (r[j] != ' ') visible = 1;
+		}
+		if (!visible) return 0;
+		if (id == unit) match = r + 2;
+	}
+	if (!match) return 0;
+	memcpy(label, match, 7);
+	label[7] = 0;
+	return 1;
+}
+
+// Cached MDC name for the display: 1 with 7 chars plus NUL in label, 0 when the caller shows hex.
+// The same unit answers from the cache and a miss is cached too, so an unlisted unit costs one read.
+int iddb_mdc_name(uint16_t unit, char label[8])
+{
+	if (unit != mdc_cached) {
+		mdc_cached = unit;
+		mdc_hit = 0;
+		if (unit && iddb_mdc_find(unit, mdc_label)) mdc_hit = 1;
+	}
+	if (!mdc_hit) return 0;
+	memcpy(label, mdc_label, sizeof mdc_label);
+	return 1;
 }
