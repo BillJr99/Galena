@@ -81,7 +81,7 @@ private fun zoneLines(p: ZonePage): List<String> =
             ", shown ${it.shown}, ticked ${it.ticked}"
     }
 
-private fun channelLines(p: ChannelPage): List<String> =
+internal fun channelLines(p: ChannelPage): List<String> =
     listOf("Zone ${p.zone}, from channel ${p.first}: ${p.channels.size} sent") + p.channels.map { c ->
         val tones = listOfNotNull(c.rxToneText, c.txToneText).joinToString("/")
         "${c.index}. ${c.name.ifEmpty { "(no name)" }} ${mhz(c.rxHz)} MHz" +
@@ -92,7 +92,8 @@ private fun channelLines(p: ChannelPage): List<String> =
             (c.talkGroup?.let { " TG $it" } ?: "") +
             " power ${POWER_WORDS.getOrElse(c.power) { "?" }}" +
             (if (c.skipped) " skipped" else "") +
-            (if (c.receiveGroup > 0) " rx group ${c.receiveGroup}" else "")
+            (if (c.receiveGroup > 0) " rx group ${c.receiveGroup}" else "") +
+            (if (c.digitalName == null) "" else " " + (if (c.groupCall) "group call" else "private call"))
     }
 
 private fun partLines(p: ReadPart): List<String> {
