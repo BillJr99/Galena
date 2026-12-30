@@ -111,7 +111,7 @@ function checkTone(c, problems) {
 
 /// The problems in `file`, each `{channel, field, message}`. `limits` is a radio's own; the missing fields fall
 /// back to [`LIMITS`].
-export function check(file, limits) {
+export function check(file, limits = LIMITS) {
   const L = { ...LIMITS, ...(limits || {}) };
   const problems = [];
   if (!isObj(file)) return [{ channel: "-", field: "file", message: "not a channel file" }];
@@ -135,9 +135,6 @@ export function check(file, limits) {
     else if (L.maxNameBytes && utf8Bytes(c.name) > L.maxNameBytes) problems.push({ channel: at, field: "name", message: `name is ${utf8Bytes(c.name)} bytes, the limit is ${L.maxNameBytes}` });
     if (!isHz(c.rxHz)) problems.push({ channel: at, field: "rxHz", message: "rxHz must be whole hertz" });
     if (c.txHz !== null && !isHz(c.txHz)) problems.push({ channel: at, field: "txHz", message: "txHz must be whole hertz or null" });
-    else if (c.txHz !== null && Object.hasOwn(limits ?? {}, "bands") && !txAllowed(c.txHz, L.bands)) {
-      problems.push({ channel: at, field: "txHz", message: `${c.txHz} is outside the allowed bands` });
-    }
     if (!MODES.includes(c.mode) || (L.modes && !L.modes.includes(c.mode))) problems.push({ channel: at, field: "mode", message: `mode ${c.mode} is not allowed` });
     if (!POWER.includes(c.power)) problems.push({ channel: at, field: "power", message: `power ${c.power} must be radio, low, mid or high` });
     checkTone(c, problems);

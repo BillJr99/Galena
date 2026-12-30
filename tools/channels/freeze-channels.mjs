@@ -95,6 +95,10 @@ answered("parse-bad-tone", "parse", [j(file({ channels: [chan({ rxTone: { type: 
   answered("check-name-bytes-edge", "check", [j(file({ channels: [chan({ name: "Café Zürich1" })] })), j(bytes)], (x, l) => check(x, l));
 }
 
+for (const field of ["channels", "zones"]) {
+  answered(`check-malformed-${field}`, "check", [j(file({ [field]: "nope" })), j(LIMITS)], (f, l) => check(f, l));
+}
+
 // ---- transmit bands ------------------------------------------------------
 for (const [name, hz, bands] of [
   ["inside-2m", 146520000, US_2M_70CM],

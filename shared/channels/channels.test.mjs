@@ -465,15 +465,11 @@ test("M3 an empty Power reads as the radio's own", () => {
   assert.equal(c.extra, null);
 });
 
-test("check reports transmit limits without changing the channel", () => {
+test("transmit warnings leave a valid channel editable", () => {
   const f = file([CH({ txHz: 460_000_000 })]);
-  assert.deepEqual(check(f), []);
-  assert.deepEqual(check(f, GALENA).map(p => [p.channel, p.field]), [["c1", "txHz"]]);
+  assert.deepEqual(check(f, GALENA), []);
+  assert.equal(txAllowed(f.channels[0].txHz, GALENA.bands), false);
   assert.equal(f.channels[0].txHz, 460_000_000);
-  for (const txHz of [null, 144_000_000, 148_000_000, 420_000_000, 450_000_000]) {
-    assert.deepEqual(check(file([CH({ txHz })]), GALENA), []);
-  }
-  assert.equal(check(file([CH({ txHz: 145_000_000 })]), LIMITS)[0].field, "txHz");
 });
 
 test("check rejects malformed lists instead of silently dropping their contents", () => {
