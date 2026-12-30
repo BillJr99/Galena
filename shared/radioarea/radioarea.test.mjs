@@ -353,3 +353,24 @@ test("the channel area preserves receive-only AM and SSB flags alongside power a
     assert.equal(encodeRecord(ch({ mode, scan: false }))[26], flags | 0x40, mode);
   }
 });
+
+test("byte 26 bit 1 carries digital.group and leaves the other flag bits alone", () => {
+  const flag = (over) => encodeRecord(ch(over))[26];
+  // absent, false and 0 leave bit 1 clear
+  assert.equal(flag({ digital: null }) & 2, 0, "digital absent");
+  assert.equal(flag({}) & 2, 0, "group absent");
+  assert.equal(flag({ digital: {} }) & 2, 0, "group missing");
+  assert.equal(flag({ digital: { group: false } }) & 2, 0, "group false");
+  assert.equal(flag({ digital: { group: 0 } }) & 2, 0, "group 0");
+  // true and 1 set bit 1
+  assert.equal(flag({ digital: { group: true } }) & 2, 2, "group true");
+  assert.equal(flag({ digital: { group: 1 } }) & 2, 2, "group 1");
+  // the other bits are unchanged: NFM wide clear, no AM/SSB, high power, scan on
+  assert.equal(flag({ digital: { group: true } }), 0x32, "NFM + group + high power");
+  assert.equal(flag({ digital: { group: false } }), 0x30, "NFM + no group + high power");
+  // wide, group, AM receive, low power and skip each keep their own bit
+  assert.equal(flag({ mode: "AM", power: "low", scan: false, digital: { group: true } }), 0x57,
+    "wide + group + AM + low power + skip");
+  assert.equal(flag({ mode: "DMR", digital: { group: true, colorCode: 1, slot: 2, talkGroup: 9 } }), 0x33,
+    "DMR wide + group + high power");
+});
