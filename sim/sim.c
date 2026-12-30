@@ -207,6 +207,12 @@ int main(int argc, char **argv)
 			if (!strcmp(t, "dgid")) { int f, d = radio_dgid_sent(&f); printf("%d %d %d|", d, f, radio_dgid_cmd()); continue; }	// tests: the DG-ID sent, from where, a command's
 			if (!strncmp(t, "vfo:", 4)) { radio_vfo((uint32_t)atol(t + 4)); ui_redraw(); continue; }	// tests: the VFO on a frequency, Hz
 			if (!strcmp(t, "vfodcs")) { radio_vfo(146520000); radio_set_tone(0x8000 | 023); radio_set_rtone(0x8000 | 023); ui_redraw(); continue; }	// the VFO with DCS 023, for ARTS
+			if (!strncmp(t, "bchan:", 6)) {	// tests: side B an FM channel on hz with receive tone/code rtone (0 none)
+				uint32_t hz = 0; uint16_t rt = 0; sscanf(t + 6, "%u,%hu", &hz, &rt);
+				int z = chans_zones() ? 0 : chans_new_zone("TONE");
+				chan_t c; memset(&c, 0, sizeof c); strncpy(c.name, "TONEB", 14); c.rx = c.tx = hz; c.wide = 1; c.rx_tone = rt;
+				chans_add(z, -1, &c); radio_set_b_side(0, z, chans_zone_len(z) - 1, 0, 0); ui_redraw(); continue;
+			}
 			if (!strcmp(t, "logo")) { void boot_logo(void); void boot_jingle(int, int); boot_logo(); boot_jingle(0, 1); continue; }
 			if (!strncmp(t, "sig:", 4)) { void sim_sig(char k); sim_sig(t[4]); continue; }
 			if (!strncmp(t, "gpswalk:", 8) || !strncmp(t, "gpsstill:", 9)) {	// EA7JRS: so many seconds walking NE at 4.3 km/h (the module's course wandering) or standing still near New York, a fix a second
