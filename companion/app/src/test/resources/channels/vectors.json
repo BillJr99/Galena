@@ -227,6 +227,14 @@
       "err": "c1.rxTone: rxTone code must be three octal digits"
     },
     {
+      "name": "parse-digital-group",
+      "kind": "parse",
+      "args": [
+        "\u0000json:{\"format\":\"radio-channels\",\"version\":1,\"zones\":[{\"name\":\"Home\",\"members\":[\"c1\"]}],\"channels\":[{\"id\":\"c1\",\"name\":\"Made Up A\",\"rxHz\":146940000,\"txHz\":146340000,\"mode\":\"DMR\",\"rxTone\":null,\"txTone\":null,\"power\":\"high\",\"scan\":true,\"squelch\":1,\"digital\":{\"colorCode\":1,\"slot\":1,\"talkGroup\":1,\"group\":true},\"extra\":null}]}"
+      ],
+      "ok": "{\n  \"format\": \"radio-channels\",\n  \"version\": 1,\n  \"zones\": [\n    {\n      \"name\": \"Home\",\n      \"members\": [\n        \"c1\"\n      ]\n    }\n  ],\n  \"channels\": [\n    {\n      \"id\": \"c1\",\n      \"name\": \"Made Up A\",\n      \"rxHz\": 146940000,\n      \"txHz\": 146340000,\n      \"mode\": \"DMR\",\n      \"rxTone\": null,\n      \"txTone\": null,\n      \"power\": \"high\",\n      \"scan\": true,\n      \"squelch\": 1,\n      \"digital\": {\n        \"colorCode\": 1,\n        \"slot\": 1,\n        \"talkGroup\": 1,\n        \"group\": true\n      },\n      \"extra\": null\n    }\n  ]\n}\n"
+    },
+    {
       "name": "check-problems",
       "kind": "check",
       "args": [
