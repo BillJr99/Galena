@@ -15,6 +15,32 @@ test("the page exports the channel logic", () => {
   assert.equal(typeof mod.parseChannels, "function");
   assert.equal(typeof mod.serializeChannels, "function");
   assert.equal(typeof mod.checkChannels, "function");
+  assert.equal(typeof mod.setDigitalGroup, "function");
+});
+
+test("setting a digital channel's group flag leaves every other field alone", () => {
+  const make = () => ({
+    id: "c1", name: "Parrot", rxHz: 446_006_250, txHz: 446_006_250, mode: "DMR",
+    rxTone: null, txTone: null, power: "high", scan: true, squelch: 3,
+    digital: { colorCode: 4, slot: 2, talkGroup: 9 }, extra: { chirpPower: "5.0W" },
+  });
+  for (const group of [true, 1, false, 0]) {
+    const channel = make();
+    channel.digital.group = group;
+    assert.equal(mod.isDigitalGroup(channel), group === true || group === 1);
+  }
+  assert.equal(mod.isDigitalGroup({ digital: null }), false);
+  const on = mod.setDigitalGroup(make(), true);
+  assert.deepEqual(on.digital, { colorCode: 4, slot: 2, talkGroup: 9, group: true });
+  assert.equal(on.name, "Parrot");
+  assert.equal(on.mode, "DMR");
+  assert.deepEqual(on.extra, { chirpPower: "5.0W" });
+
+  const off = mod.setDigitalGroup(on, false);
+  assert.deepEqual(off.digital, { colorCode: 4, slot: 2, talkGroup: 9, group: false });
+
+  const plain = mod.setDigitalGroup({ ...make(), digital: null }, true);
+  assert.deepEqual(plain.digital, { group: true });
 });
 
 test("a written file round-trips", () => {

@@ -42,7 +42,7 @@
   <div class="card" id="edit" hidden>
     <h2>Channels</h2>
     <table>
-      <thead><tr><th>Name</th><th>Receive Hz</th><th>Transmit Hz</th><th>Mode</th><th>Power</th><th></th></tr></thead>
+      <thead><tr><th>Name</th><th>Receive Hz</th><th>Transmit Hz</th><th>Mode</th><th>Power</th><th>Group</th><th></th></tr></thead>
       <tbody id="rows"></tbody>
     </table>
     <div class="row">
@@ -68,7 +68,7 @@
 </main>
 
 <script type="module">
-import { MODES, POWER, txAllowed, US_2M_70CM, checkChannels, serializeChannels, parseChannels } from "./galena/channels.mjs";
+import { MODES, POWER, txAllowed, US_2M_70CM, checkChannels, serializeChannels, parseChannels, isDigitalGroup, setDigitalGroup } from "./galena/channels.mjs";
 import { planForRadio, writeToRadio, planStillHolds, restoreBackup, checkBackup, BACKUP_SECTORS } from "./galena/channels-radio.mjs";
 // The page: it reads the file, checks it, saves a copy, or sends the file to the radio over the cable. The channel
 // rules live in galena/channels.mjs, the radio layout in galena/channels-radio.mjs.
@@ -111,12 +111,21 @@ function render() {
     }
     const sel = document.createElement("select");
     for (const m of MODES) { const o = document.createElement("option"); o.textContent = m; sel.appendChild(o); }
-    sel.value = c.mode; sel.onchange = () => { c.mode = sel.value; save(); };
+    sel.value = c.mode; sel.onchange = () => { c.mode = sel.value; render(); save(); };
     const tm = document.createElement("td"); tm.appendChild(sel); tr.appendChild(tm);
     const pw = document.createElement("select");
     for (const m of POWER) { const o = document.createElement("option"); o.textContent = m; pw.appendChild(o); }
     pw.value = c.power; pw.onchange = () => { c.power = pw.value; save(); };
     const pm = document.createElement("td"); pm.appendChild(pw); tr.appendChild(pm);
+    const gm = document.createElement("td");
+    if (c.mode === "DMR") {
+      const grp = document.createElement("input"); grp.type = "checkbox";
+      grp.setAttribute("aria-label", "Group call for channel " + (i + 1));
+      grp.checked = isDigitalGroup(c);
+      grp.onchange = () => { setDigitalGroup(c, grp.checked); save(); };
+      gm.appendChild(grp);
+    }
+    tr.appendChild(gm);
     const del = document.createElement("button"); del.textContent = "Remove"; del.className = "alt";
     del.onclick = () => {
       const gone = current.channels[i].id;
