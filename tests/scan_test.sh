@@ -22,6 +22,8 @@ check "4 in the channel list puts a NOAA channel back in" "$(run "$P" "quiet ope
 V="vfo:156000000 vfomode:3 quiet st:0,156000000,-60 t:500 # t:500 hz p25call:100 t:500 hz"
 check "P25 scan: an encrypted call is passed over" "$(run "$P" "$V p25enc:132 t:40 hz")" "156000000s|156000000s|156002500s|"
 check "P25 scan: a call in the clear holds it" "$(run "$P" "$V p25enc:128 t:40 hz t:4000 hz")" "156000000s|156000000s|156000000s|156000000s|"
+# 1.7 (#178): a new frequency forgets a finished protected call. The simulator stub must clear p25.prot like src/p25.c.
+check "P25 reset: a protected call is forgotten on a new frequency" "$(run "$P" "vfo:156000000 vfomode:3 quiet p25prot")" "0 0|"
 check "P25 scan: no call found, on after 3 s (as before)" "$(run "$P" "vfo:156000000 vfomode:3 quiet st:0,156000000,-60 t:500 # t:500 hz t:2000 hz t:1000 hz")" "156000000s|156000000s|156002500s|"
 CC="vfo:146520000 vfomode:3 quiet t:500 open:200"
 check "P25 follow still takes a grant" "$(run "$P" "$CC 0 p25grant t:100 p25state")" "1 146600000 1 0 0|"

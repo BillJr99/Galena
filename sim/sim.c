@@ -299,6 +299,9 @@ int main(int argc, char **argv)
 				continue;
 			}
 			if (!strncmp(t, "p25enc:", 7)) { extern p25_state_t p25; p25.alg = (uint8_t)atoi(t + 7); p25.es_ok++; continue; }	// 1.5: tests: the call's encryption sync heard (128 clear)
+			if (!strcmp(t, "p25prot")) {	// tests: a protected call (link control), then p25_rx_reset as on a new frequency
+				p25.prot = 1; p25.es_ok = 0; p25_rx_reset(); printf("%d %d|", p25.prot, p25_encrypted()); continue;
+			}
 			if (!strcmp(t, "why")) { printf("%s|", radio_tx_why()); continue; }	// tests: why the last PTT was refused
 			if (!strcmp(t, "txst")) { printf("%d|", rv.tx); continue; }	// 1.5: tests: transmitting (1) or not
 			if (!strncmp(t, "vox:", 4)) {	// 1.5: tests: the mic level VOX reads (ADC channel 1), vox:<level>:<ms>, 10 ms ticks
