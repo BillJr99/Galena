@@ -252,6 +252,10 @@ the editor rounds to the nearest 10 Hz. Resolve any tagged defaults in
 required fields before importing. Review the preview and omitted fields
 before applying changes.
 
+When the editor writes channels to the radio, AM stays receive-only.
+USB and LSB both use the radio's single receive-only SSB mode. The
+radio record cannot distinguish the two sidebands.
+
 Every PC tool also ships as one folder with no network connection at all:
 `dist/galena-<version>/web/` in a release, built by `tools/galena/offline-build.sh`.
 It holds a start page (`index.html`), the channel editor, the backup page, the

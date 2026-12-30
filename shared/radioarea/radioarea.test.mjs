@@ -344,3 +344,12 @@ test("two zones with one name in the same file are refused as the file's own dup
     [{ name: "Home", members: ["a"] }, { name: "Home", members: ["b"] }]);
   assert.throws(() => buildArea(f, blankArea()), /two zones named Home/);
 });
+
+test("the channel area preserves receive-only AM and SSB flags alongside power and scan", () => {
+  for (const [mode, flags] of [["AM", 0x35], ["USB", 0x39], ["LSB", 0x39], ["FM", 0x31], ["NFM", 0x30], ["DMR", 0x31]]) {
+    const [input] = oneZone([ch({ mode })]);
+    const { sectors } = buildArea(input, blankArea());
+    assert.equal(recordAt(sectors, 0)[26], flags, mode);
+    assert.equal(encodeRecord(ch({ mode, scan: false }))[26], flags | 0x40, mode);
+  }
+});
