@@ -211,7 +211,7 @@ int main(int argc, char **argv)
 				uint32_t hz = 0; uint16_t rt = 0; sscanf(t + 6, "%u,%hu", &hz, &rt);
 				int z = chans_zones() ? 0 : chans_new_zone("TONE");
 				chan_t c; memset(&c, 0, sizeof c); strncpy(c.name, "TONEB", 14); c.rx = c.tx = hz; c.wide = 1; c.rx_tone = rt;
-				chans_add(z, -1, &c); radio_set_b_side(0, z, chans_zone_len(z) - 1, 0, 0); ui_redraw(); continue;
+				chans_add(z, -1, &c); radio_set_b_side(0, 3 + z, chans_zone_len(z) - 1, 0, 0); ui_redraw(); continue;
 			}
 			if (!strcmp(t, "logo")) { void boot_logo(void); void boot_jingle(int, int); boot_logo(); boot_jingle(0, 1); continue; }
 			if (!strncmp(t, "sig:", 4)) { void sim_sig(char k); sim_sig(t[4]); continue; }
