@@ -2748,6 +2748,7 @@ static struct { uint16_t unit; uint8_t hour, minute; } mdc_hist[MDC_HIST_N];
 static int mdc_hist_n, recent_open_n;
 static uint32_t mdc_log_seen;
 
+static void recent_draw(void);
 static void mdc_hist_update(void)
 {
 	// DTMF and CW also advance an_heard.seq. Consume only newly decoded MDC units.
@@ -2764,6 +2765,10 @@ static void mdc_hist_update(void)
 	mdc_hist[0].unit = unit;
 	mdc_hist[0].hour = rv.hour;
 	mdc_hist[0].minute = rv.minute;
+	if (screen == S_APP && app_id == A_RECENT) {
+		lst_n = recent_open_n + mdc_hist_n;
+		recent_draw();
+	}
 }
 static void mdc_hist_row(int i, char *a, char *b)
 {

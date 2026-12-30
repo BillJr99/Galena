@@ -19,3 +19,5 @@ check "set:0,10 mdc:1 t:100 set:0,0 t:100 open:206" "" "no AM backlog on return 
 check "set:0,1 mdc:1 t:100 set:0,0 t:100 open:206" "" "no DMR backlog on return to FM"
 check "mdc:0 t:100 open:206" "" "zero is not a unit"
 check "mdc:1234 t:100 mdc:1234 t:100 mdc:1234 t:100 open:206" "MDC 1234," "same unit occupies one row"
+check "mdc:1234 t:100 nocallers open:206 mdc:abcd t:100" "MDC ABCD,MDC 1234," "incoming unit expands open list"
+check "nocallers open:206 mdc:abcd t:100 newcaller ok" "MDC ABCD," "empty list gains a read-only row"
