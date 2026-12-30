@@ -82,6 +82,11 @@ frequency, side A or B, squelch level, mode, S-meter, and a detail line
 (FM width, repeater offset and tone; talk group and color code in digital
 modes). A second card shows the other side, or the current call.
 
+On FM receive, Home can show a short name for the last MDC-1200 unit.
+Signals keeps the numeric ID and PTT indication. The [guide](docs/GUIDE.md)
+explains how the ID database stores up to four local names separately from
+DMR contacts. Tested in the simulator only.
+
 ### Apps
 
 | ![The apps grid](docs/screenshots/apps.png) |

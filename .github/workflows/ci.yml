@@ -150,6 +150,7 @@ jobs:
           bash tools/ci/shared-tests.sh
           node --test tools/galena/channels.test.mjs
           node --test tools/galena/qdmr.test.mjs
+          node --test tools/galena/mdc-header-web.test.mjs
           node --test tools/galena/dm32-backup.test.mjs
           node --test tools/galena/channels-radio.test.mjs
 

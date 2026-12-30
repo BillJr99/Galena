@@ -176,6 +176,15 @@
       <p class="small">Shows the caller's callsign and name instead of a number. Download <b>user.csv</b> from radioid.net (Database &gt; Download), choose it here, pick which countries to keep, then write. Your own contact list works too, alone or with user.csv (choose both files together): any CSV with an ID column and a name, alias or callsign column, such as the contacts Baofeng's CPS exports. Your own names are always kept and win over RadioID's. The whole world takes about 12 minutes over the cable; one country is much quicker. Writes only WaveX's own area of the radio's flash.</p>
       <div class="row"><input type="file" id="idFile" accept=".csv,text/csv" multiple><label>Keep <select id="idKeep"><option value="us">United States</option><option value="usca">United States and Canada</option><option value="na">North America</option><option value="all">Every country</option></select></label></div>
       <p class="small" id="idInfo">No file chosen.</p>
+      <h2 style="margin-top:18px">MDC names (4 units, same ID database write)</h2>
+      <p class="small">Shown for MDC-1200 unit IDs instead of a bare number. Up to 4 units, hex 0001 to FFFF, each with a 1 to 7 character printable label that is not all spaces. Writing replaces both lists. Empty MDC rows remove old names. Writing only MDC names removes DMR contacts.</p>
+      <div class="grid" id="mdcRows">
+        <label>Unit 1 hex <input id="mdc_u0" maxlength="4" placeholder="1A2B" style="width:7em"></label><label>Label 1 <input id="mdc_n0" maxlength="7" placeholder="TOWN FIRE"></label>
+        <label>Unit 2 hex <input id="mdc_u1" maxlength="4" style="width:7em"></label><label>Label 2 <input id="mdc_n1" maxlength="7"></label>
+        <label>Unit 3 hex <input id="mdc_u2" maxlength="4" style="width:7em"></label><label>Label 3 <input id="mdc_n2" maxlength="7"></label>
+        <label>Unit 4 hex <input id="mdc_u3" maxlength="4" style="width:7em"></label><label>Label 4 <input id="mdc_n3" maxlength="7"></label>
+      </div>
+      <p class="small" id="mdcInfo">No MDC names.</p>
       <div class="row" style="margin-top:8px"><button id="idWrite" class="alt" disabled>Write ID database</button><button id="idClear" class="alt">Remove ID database</button></div>
       <div class="bar"><div id="idFill"></div></div>
 
@@ -1078,7 +1087,7 @@ function idBuild() {
     for (let k = 0; k < nm.length; k++) idRecs[o + 10 + k] = nm.charCodeAt(k); });
   const mins = Math.max(1, Math.round(idRecs.length / 9000 / 60 + idRecs.length / 4096 * 0.08 / 60));
   $("idInfo").textContent = sel.length.toLocaleString() + " IDs to write" + (idRows.own ? ", " + idRows.own.toLocaleString() + " of them your own contacts" : "") + " (" + (idRecs.length / 1048576).toFixed(1) + " MB, about " + mins + " min).";
-  $("idWrite").disabled = !sel.length;
+  $("idWrite").disabled = !sel.length && !mdcHasRows();
 }
 // 1.2: RadioID's user.csv and / or your own contacts (any CSV with an ID column and a name, alias or callsign column,
 // such as the contact list Baofeng's CPS exports: GitHub #83), several files at once. Your own contacts are kept
@@ -1104,19 +1113,52 @@ $("idFile").onchange = async () => {
       if (!seen.has(id) || seen.get(id).c !== "*") own++;
       seen.set(id, { id, call: cs || (isCall ? nm.toUpperCase() : ""), name: isCall ? "" : nm, c: "*" }); }
   }
-  if (!seen.size) { idRows = []; idRecs = null; $("idWrite").disabled = true;
+  if (!seen.size) { idRows = []; idRecs = null; $("idWrite").disabled = !mdcHasRows();
     $("idInfo").textContent = "No IDs found" + (bad.length ? " in " + bad.join(", ") + ": it needs RadioID's RADIO_ID and CALLSIGN columns, or an ID column (Call ID, DMR ID, ID) with a name (Call Alias, Name) or Callsign column." : "."); return; }
   idRows = [...seen.values()].sort((a, b) => a.id - b.id); idRows.own = own;
   idBuild();
   if (bad.length) $("idInfo").textContent += " Not used (no ID and name columns): " + bad.join(", ") + ".";
 };
 $("idKeep").onchange = () => { if (idRows.length) idBuild(); };
+// MDC names in the ID database header sector: offset 16 "MDC1", u8 count, then u16 LE unit + 7
+// NUL-padded printable label bytes each. Up to 4 unique sorted units (hex 0001 to FFFF); the header
+// sector (0) goes last like the DMR header, so the radio never uses a half-written list. With no rows
+// the extension bytes stay 0xFF: legacy uploads and old firmware behave exactly as before.
+function mdcCollect() {
+  const rows = [];
+  for (let i = 0; i < 4; i++) {
+    const u = $("mdc_u" + i).value.trim(), nm = $("mdc_n" + i).value;
+    if (!u && !nm) continue;
+    if (!/^[0-9A-Fa-f]{1,4}$/.test(u)) throw new Error("MDC unit " + (i + 1) + " is not hex (0001 to FFFF)");
+    const unit = parseInt(u, 16);
+    if (!(unit >= 1 && unit <= 0xFFFF)) throw new Error("MDC unit " + (i + 1) + " is out of range (0001 to FFFF)");
+    if (nm.length < 1 || nm.length > 7 || /[^\x20-\x7E]/.test(nm) || !/[^ ]/.test(nm)) throw new Error("MDC label " + (i + 1) + " needs 1 to 7 printable characters with something besides spaces");
+    rows.push({ unit, name: nm });
+  }
+  rows.sort((a, b) => a.unit - b.unit);
+  for (let i = 1; i < rows.length; i++) if (rows[i].unit === rows[i - 1].unit) throw new Error("MDC unit " + rows[i].unit.toString(16).toUpperCase() + " is listed twice");
+  return rows;
+}
+function mdcWriteHeader(h, rows) {
+  if (!rows.length) return h;
+  const put = (o, s) => { for (let i = 0; i < s.length; i++) h[o + i] = s.charCodeAt(i) & 0x7F; };
+  put(16, "MDC1"); h[20] = rows.length;
+  rows.forEach((r, i) => { const o = 21 + 9 * i; h[o] = r.unit & 255; h[o + 1] = (r.unit >> 8) & 255;
+    for (let k = 0; k < 7; k++) h[o + 2 + k] = k < r.name.length ? r.name.charCodeAt(k) & 0x7F : 0; });
+  return h;
+}
+function mdcHasRows() { for (let i = 0; i < 4; i++) if ($("mdc_u" + i).value.trim() || $("mdc_n" + i).value) return true; return false; }
+function mdcStatus() { let k = 0; for (let i = 0; i < 4; i++) if ($("mdc_u" + i).value.trim() || $("mdc_n" + i).value) k++; return k ? k + " MDC name" + (k > 1 ? "s" : "") : "No MDC names."; }
+document.getElementById("mdcRows").oninput = () => { $("mdcInfo").textContent = mdcStatus(); $("idWrite").disabled = !(idRecs && idRecs.length) && !mdcHasRows(); };
 $("idWrite").onclick = () => guard(async () => {
   if (!pc) throw new Error("connect first");
-  if (!idRecs || !idRecs.length) throw new Error("choose user.csv first");
-  const n = idRecs.length / 24, sectors = Math.ceil(idRecs.length / 4096), t0 = performance.now();
+  const mdcRows = mdcCollect();
+  if ((!idRecs || !idRecs.length) && !mdcRows.length) throw new Error("choose user.csv first, or fill in an MDC name below");
+  const n = idRecs ? idRecs.length / 24 : 0, sectors = Math.ceil((idRecs ? idRecs.length : 0) / 4096), t0 = performance.now();
   const send = async (s, buf) => { for (let part = 0; part < 4; part++) { const r = await pcCmd("D", [s & 255, s >> 8, part, ...buf.slice(part * 1024, part * 1024 + 1024)], 4000); if (!r[0]) throw new Error("the flash write failed at sector " + s); } };
-  await pcCmd("K", [], 4000);				// the old header away first: a cut-short write leaves no list
+  if (!confirm("Replace all contacts on the radio with " + n + " DMR contacts and " + mdcRows.length + " MDC names? Any contacts missing from this upload will be removed.")) return;
+  const cleared = await pcCmd("K", [], 4000);
+  if (!cleared[0]) throw new Error("Could not clear the old ID database. Upload stopped.");				// the old header away first: a cut-short write leaves no list
   for (let s = 0; s < sectors; s++) {
     const b = new Uint8Array(4096); b.set(idRecs.slice(s * 4096, s * 4096 + 4096));
     await send(1 + s, b);
@@ -1124,8 +1166,9 @@ $("idWrite").onclick = () => guard(async () => {
     $("idFill").style.width = (100 * done) + "%"; pcSt("Writing IDs: " + Math.round(100 * done) + "%, about " + Math.ceil(left) + " min left");
   }
   const h = new Uint8Array(4096).fill(0xFF); h.set([0x57, 0x58, 0x49, 0x44, n & 255, (n >> 8) & 255, (n >> 16) & 255, (n >>> 24) & 255, 24]);
+  mdcWriteHeader(h, mdcRows);
   await send(0, h);
-  pcSt(n.toLocaleString() + " IDs written. The radio shows callsigns and names now.", "ok");
+  pcSt(n.toLocaleString() + " IDs written" + (mdcRows.length ? " plus " + mdcRows.length + " MDC name" + (mdcRows.length > 1 ? "s" : "") : "") + ". Writing replaced the whole ID list: DMR and MDC alike. The radio shows callsigns and names now.", "ok");
 });
 $("idClear").onclick = () => guard(async () => { if (!pc) throw new Error("connect first"); const r = await pcCmd("K", [], 4000); pcSt(r[0] ? "ID database removed." : "Couldn't erase it.", r[0] ? "ok" : "bad"); });
 // iGate: KISS frames from the radio, decoded to TNC2 text; optionally posted to APRS-IS (HTTP port 8080)

@@ -963,10 +963,16 @@ static void home_info(void)
 		else if (tn) { p = put_s(p, "  T"); p = put_fix(p, tn, 1); }
 	}
 	// MDC units and DMR contacts have separate IDs. Leave the full ID on Signals if space is tight.
-	if (show_mdc() && strlen(t) + sizeof "  MDC FFFF" <= sizeof t) {
+	if (show_mdc() && strlen(t) + sizeof "  MDC " + 7 <= sizeof t) {
 		int n0 = (int)strlen(t);
 		p = put_s(t + n0, "  MDC ");
-		put_hex(p, an_heard.mdc_unit, 4);
+		if (!iddb_mdc_name(an_heard.mdc_unit, p)) put_hex(p, an_heard.mdc_unit, 4);
+		else if (gfx_text_w(&f_small, t) > 190 - gfx_text_w(&f_small, l)) {
+			// The label does not fit this line; the numeric ID is shorter, so keep MDC as hex.
+			t[n0] = 0;
+			p = put_s(t + n0, "  MDC ");
+			put_hex(p, an_heard.mdc_unit, 4);
+		}
 		if (gfx_text_w(&f_small, t) > 190 - gfx_text_w(&f_small, l)) t[n0] = 0;
 	}
 #ifdef GALENA_SIM
@@ -1490,11 +1496,14 @@ static void signals_draw(int full)
 	gfx_round(CARD_X, 122, CARD_W, 64, 14, C_CARD, C_BG);
 	gfx_text(&f_tiny, 14, 126, "MDC-1200", C_DIM, C_CARD);
 	if (an_heard.mdc_count) {
-		static const char hx[] = "0123456789ABCDEF";
-		p = put_s(t, "ID ");
-		for (int i = 12; i >= 0; i -= 4) *p++ = hx[(an_heard.mdc_unit >> i) & 15];
-		p = put_s(p, an_heard.mdc_op == 0x01 ? (an_heard.mdc_arg & 0x80 ? "  PTT start" : "  PTT end") : "  other");
-		*p = 0;
+		char label[8];
+		if (iddb_mdc_name(an_heard.mdc_unit, label)) {
+			int x = 14 + gfx_text_w(&f_tiny, "MDC-1200") + 8;
+			if (x + gfx_text_w(&f_tiny, label) <= CARD_X + CARD_W - 6)
+				gfx_text(&f_tiny, x, 126, label, C_CYAN, C_CARD);
+		}
+		p = put_hex(put_s(t, "ID "), an_heard.mdc_unit, 4);
+		put_s(p, an_heard.mdc_op == 0x01 ? (an_heard.mdc_arg & 0x80 ? "  PTT start" : "  PTT end") : "  other");
 	} else put_s(t, "-");
 	gfx_text(&f_med, 14, 142, t, C_CYAN, C_CARD);
 	gfx_round(CARD_X, 192, CARD_W, 80, 14, C_CARD, C_BG);
