@@ -381,10 +381,12 @@ int main(int argc, char **argv)
 			if (!strcmp(t, "trunk")) { int ui_demo_trunk(void); printf("%d|", ui_demo_trunk()); continue; }	// tests: Trunking row, stored row, filter set
 			if (!strcmp(t, "wxastate")) { int ui_demo_wxa(void); int v = ui_demo_wxa(); printf("%d %d %d|", v & 255, (v >> 8) & 255, (v >> 16) & 1); continue; }	// tests: the screen, the app on it, and whether an alert plays
 			if (!strcmp(t, "who")) { printf("%s|", rv.name); continue; }	// tests: the channel the radio is on
+#ifdef GALENA_SIM
 			if (!strcmp(t, "recentrows")) { void ui_sim_recent(void); ui_sim_recent(); continue; }
 			if (!strcmp(t, "nocallers")) { recent_n = 0; continue; }
 			if (!strcmp(t, "newcaller")) { recent[0].src = 123; recent[0].hz = 146520000; recent_n = 1; continue; }
 			if (!strcmp(t, "dtmfseq")) { an_heard.dtmf_count++; an_heard.seq++; continue; }
+#endif
 			if (!strcmp(t, "mdchome")) { printf("HOME[%s]|", sim_home_line); continue; }	// tests: the Home info line, MDC included when shown
 			if (!strcmp(t, "lock")) { int ui_key_locked(void); printf("%d|", ui_key_locked()); continue; }	// tests: the keys locked
 			if (!strcmp(t, "tg")) { printf("%u/%u|", (unsigned)rv.tg, (unsigned)rv.ts); continue; }	// EA7JRS: tests: the talk group and slot in use
