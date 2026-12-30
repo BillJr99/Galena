@@ -61,6 +61,35 @@ class BackupImageTest {
         assertEquals(3, parsed.zones.sumOf { it.channels.size })
     }
 
+    /** Made-up records only: the group bit on and off a DMR channel, and on an FM channel. */
+    @Test fun groupFlagShowsOnDigitalChannelsOnly() {
+        val img = area()
+        img[0] = 'W'.code.toByte(); img[1] = 'X'.code.toByte(); img[2] = 'C'.code.toByte(); img[3] = '1'.code.toByte()
+        le16(img, 4, 1)
+        le16(img, 6, 3)
+        zone(img, 0, "DMR", first = 0, count = 3)
+        le16(img, 0x1000, 0)
+        le16(img, 0x1002, 1)
+        le16(img, 0x1004, 2)
+        record(img, 0, "Grp", rx = 438_800_000, tx = 438_800_000, digital = 1, color = 1, tg = 9, flags = 0x03)
+        record(img, 1, "Priv", rx = 438_800_000, tx = 438_800_000, digital = 1, color = 1, tg = 9, flags = 0x01)
+        record(img, 2, "Ana", rx = 146_520_000, tx = 0, digital = 0, flags = 0x03)
+        val parsed = BackupImage.parse(base(), img)
+        val ch = parsed.zones.single().channels
+        assertEquals(3, ch.size)
+        assertEquals("DMR", ch[0].digitalName)
+        assertTrue(ch[0].groupCall)
+        assertEquals("DMR", ch[1].digitalName)
+        assertFalse(ch[1].groupCall)
+        assertEquals(null, ch[2].digitalName)
+        assertTrue(ch[2].groupCall)
+        val rows = Rows(parsed.zones)
+        assertEquals(5, rows.total)
+        assertTrue(rows.at(1).text, rows.at(1).text.endsWith("group call"))
+        assertTrue(rows.at(2).text, rows.at(2).text.endsWith("private call"))
+        assertFalse(rows.at(3).text, rows.at(3).text.contains("call"))
+    }
+
     @Test fun noAreaMeansUnknownRatherThanGuessed() {
         val parsed = BackupImage.parse(base(), null)
         assertFalse(parsed.hasChannels)

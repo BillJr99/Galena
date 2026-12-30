@@ -160,6 +160,19 @@ class ChannelEditViewModel(
 
     fun setScan(id: String, scan: Boolean) = edit(id) { it.put("scan", scan) }
 
+    /**
+     * Sets a digital channel's group-call flag. A request that already matches the flag as the radio sees it is a
+     * no-op: `1` stays `1`, an absent flag stays absent when clearing, and an explicit false stays false. Colour
+     * code, slot, talk group and every other field are left untouched.
+     */
+    fun setDigitalGroup(id: String, group: Boolean) = edit(id) { c ->
+        val current = c.optJSONObject("digital")?.opt("group")
+        if (jsTruthy(current) == group) return@edit
+        val digital = JSONObject(c.optJSONObject("digital")?.toString() ?: "{}")
+        digital.put("group", group)
+        c.put("digital", digital)
+    }
+
     /** Adds a channel. Its id is the first free `cN`, as CHIRP's reader names them. */
     fun addChannel(name: String, rxText: String, mode: String = "FM"): String {
         val rx = hertz(rxText) ?: throw IllegalArgumentException("$rxText is not whole hertz")
@@ -268,3 +281,7 @@ class ChannelEditViewModel(
 
     private fun List<Problem>.firstLine(): String = first().oneLine()
 }
+
+/** The group flag as the radio encoder reads it: true, a non-zero number or a non-empty string sets it. */
+internal fun digitalGroupOf(channel: JSONObject): Boolean =
+    jsTruthy(channel.optJSONObject("digital")?.opt("group"))

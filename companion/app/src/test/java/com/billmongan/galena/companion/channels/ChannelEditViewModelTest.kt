@@ -3,6 +3,7 @@ package com.billmongan.galena.companion.channels
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -281,5 +282,65 @@ class ChannelEditViewModelTest {
         assertEquals(a.optString("name"), b.optString("name"))
         assertEquals(a.optLong("rxHz"), b.optLong("rxHz"))
         assertEquals(a.optString("mode"), b.optString("mode"))
+    }
+
+    @Test
+    fun settingTheGroupFlagKeepsEveryOtherField() {
+        val c = channel("c1", "Home").put("mode", "DMR")
+            .put("digital", JSONObject().put("colorCode", 4).put("slot", 2).put("talkGroup", 9))
+        val vm = ChannelEditViewModel(Limits.DM32)
+        vm.open(file(listOf(c)).toString())
+        vm.setDigitalGroup("c1", true)
+        val out = vm.channels()[0]
+        val d = out.getJSONObject("digital")
+        assertEquals(true, d.get("group"))
+        assertEquals(4, d.get("colorCode"))
+        assertEquals(2, d.get("slot"))
+        assertEquals(9, d.get("talkGroup"))
+        assertEquals("Home", out.optString("name"))
+        assertEquals("DMR", out.optString("mode"))
+        assertEquals("high", out.optString("power"))
+        assertTrue(out.optBoolean("scan"))
+    }
+
+    @Test
+    fun numericOneIsLeftAloneWhenItAlreadyReadsTrue() {
+        val c = channel("c1", "Home").put("mode", "DMR")
+            .put("digital", JSONObject().put("colorCode", 5).put("slot", 1).put("talkGroup", 7).put("group", 1))
+        val vm = ChannelEditViewModel(Limits.DM32)
+        vm.open(file(listOf(c)).toString())
+        vm.setDigitalGroup("c1", true)
+        val d = vm.channels()[0].getJSONObject("digital")
+        assertEquals(1, d.getInt("group"))
+        assertEquals(5, d.get("colorCode"))
+        assertEquals(1, d.get("slot"))
+        assertEquals(7, d.get("talkGroup"))
+    }
+
+    @Test
+    fun clearingAnAbsentFlagLeavesItAbsent() {
+        val c = channel("c1", "Home").put("mode", "DMR")
+            .put("digital", JSONObject().put("colorCode", 6).put("slot", 1).put("talkGroup", 8))
+        val vm = ChannelEditViewModel(Limits.DM32)
+        vm.open(file(listOf(c)).toString())
+        vm.setDigitalGroup("c1", false)
+        val d = vm.channels()[0].getJSONObject("digital")
+        assertFalse(d.has("group"))
+        assertEquals(6, d.get("colorCode"))
+        assertEquals(8, d.get("talkGroup"))
+    }
+
+    @Test
+    fun clearingATrueFlagWritesFalseAndKeepsItsFields() {
+        val c = channel("c1", "Home").put("mode", "DMR")
+            .put("digital", JSONObject().put("colorCode", 7).put("slot", 2).put("talkGroup", 10).put("group", true))
+        val vm = ChannelEditViewModel(Limits.DM32)
+        vm.open(file(listOf(c)).toString())
+        vm.setDigitalGroup("c1", false)
+        val d = vm.channels()[0].getJSONObject("digital")
+        assertEquals(false, d.getBoolean("group"))
+        assertEquals(7, d.get("colorCode"))
+        assertEquals(2, d.get("slot"))
+        assertEquals(10, d.get("talkGroup"))
     }
 }

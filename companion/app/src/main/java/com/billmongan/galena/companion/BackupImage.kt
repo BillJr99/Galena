@@ -15,6 +15,10 @@ data class BackupChannel(
     val power: String,
     /** False when flags bit 6 leaves the channel out of scans. */
     val inScan: Boolean,
+    /** True when flags bit 1 marks a group call; meaningful on digital channels. */
+    val groupCall: Boolean,
+    /** The digital mode name from the record's mode byte, or null for analog. */
+    val digitalName: String?,
 )
 
 /** A zone and the channels that belong to it, in zone order. */
@@ -128,15 +132,13 @@ data class BackupImage(
                     else -> "Radio"
                 },
                 inScan = flags and 0x40 == 0,
+                groupCall = flags and 0x02 != 0,
+                digitalName = digitalName(digital),
             )
         }
 
-        private fun mode(digital: Int, flags: Int): String = when (digital) {
-            0 -> when ((flags shr 2) and 0x03) {
-                1 -> "AM"
-                2 -> "SSB"
-                else -> if (flags and 0x01 != 0) "FM" else "NFM"
-            }
+        private fun digitalName(digital: Int): String? = when (digital) {
+            0 -> null
             1 -> "DMR"
             2 -> "NXDN"
             3 -> "P25"
@@ -145,6 +147,12 @@ data class BackupImage(
             7 -> "M17"
             8 -> "D-STAR"
             else -> "Unknown"
+        }
+
+        private fun mode(digital: Int, flags: Int): String = digitalName(digital) ?: when ((flags shr 2) and 0x03) {
+            1 -> "AM"
+            2 -> "SSB"
+            else -> if (flags and 0x01 != 0) "FM" else "NFM"
         }
 
         /** A tone word as CHIRP writes it: "100.0", "D023N"/"D023I", or null when none. */

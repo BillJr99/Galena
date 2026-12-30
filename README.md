@@ -259,7 +259,9 @@ group-call flag is written to the record's flags byte (bit 1), the bit
 `src/chans.c` reads back as `group`, so a group call survives the round trip.
 For a DMR channel, select **Group** in the channel editor for a group call.
 Clear it for a private call. This leaves the color code, slot and talk group unchanged.
-The Companion channel readout labels digital channels as group or private calls.
+In Companion, open a DMR channel and tap **Group call** to switch between
+group and private calls. Both the live channel list and the backup viewer
+show the call type for digital channels.
 
 Every PC tool also ships as one folder with no network connection at all:
 `dist/galena-<version>/web/` in a release, built by `tools/galena/offline-build.sh`.
