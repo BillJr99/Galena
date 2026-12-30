@@ -124,8 +124,9 @@ With FM decoders enabled, RECENT also lists the last eight distinct MDC units be
 | The SCAN app. | Dual watch: side B shows while heard. | The band scope. |
 
 SCAN steps through channels or zones. Dual watch listens to side B
-between naps without flashing the screen. The scope shows the band
-around you; SIGNALS graphs RSSI over time.
+without flashing the screen. When side B has an analog carrier, the radio
+allows up to 400 ms to detect a CTCSS tone or 600 ms to detect a DCS code.
+The scope shows the band around you. SIGNALS graphs RSSI over time.
 
 | ![The SIGNALS app](docs/screenshots/app-a-signals.png) | ![The S-meter tool](docs/screenshots/app-a-smeter.png) |
 |---|---|

@@ -1855,7 +1855,10 @@ static void dual_tick(uint32_t dt, int busy)	// busy: the side on the receiver h
 	if (b_peek) {
 		dual_ms += dt;
 		if (rf.open && !(side_digital(&sb) && b_dry)) { b_enter(); changed = 1; return; }
-		if (dual_ms >= 60) { b_peek = 0; dual_ms = 0; tune(); }	// back to the side in use
+		// WaveX 1.7 #159. Give the analog decoder time to identify a tone or code while B has a carrier.
+		uint16_t bt = side_digital(&sb) ? 0 : side_rtone(&sb);
+		uint32_t need = rf.carrier && bt ? (bt & 0x8000 ? 600u : 400u) : 60u;
+		if (dual_ms >= need) { b_peek = 0; dual_ms = 0; tune(); }	// back to the side in use
 		return;
 	}
 	if (busy) { dual_ms = 0; return; }
