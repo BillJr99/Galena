@@ -55,9 +55,9 @@ export function encodeRecord(channel) {
   r[24] = tt & 255; r[25] = (tt >> 8) & 255;
   const wide = /NFM|NXDN/.test(channel.mode ?? "") ? 0 : 1;
   const receiveMode = channel.mode === "AM" ? 1 : (channel.mode === "USB" || channel.mode === "LSB") ? 2 : 0;
-  r[26] = (wide & 1) | (receiveMode << 2) | ((POWER_BITS[channel.power] ?? 0) << 4) | (channel.scan === false ? 0x40 : 0);
-  r[27] = DIGITAL[channel.mode] ?? 0;
   const d = channel.digital || {};
+  r[26] = (wide & 1) | (d.group ? 2 : 0) | (receiveMode << 2) | ((POWER_BITS[channel.power] ?? 0) << 4) | (channel.scan === false ? 0x40 : 0);
+  r[27] = DIGITAL[channel.mode] ?? 0;
   r[28] = ((d.colorCode ?? 1) & 15) | (d.slot === 2 ? 0x10 : 0);
   r[29] = Math.max(0, Math.min(10, channel.squelch ?? 0));
   u32(30, d.talkGroup ?? 0);

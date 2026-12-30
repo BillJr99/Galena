@@ -254,7 +254,9 @@ before applying changes.
 
 When the editor writes channels to the radio, AM stays receive-only.
 USB and LSB both use the radio's single receive-only SSB mode. The
-radio record cannot distinguish the two sidebands.
+radio record cannot distinguish the two sidebands. A digital channel's
+group-call flag is written to the record's flags byte (bit 1), the bit
+`src/chans.c` reads back as `group`, so a group call survives the round trip.
 
 Every PC tool also ships as one folder with no network connection at all:
 `dist/galena-<version>/web/` in a release, built by `tools/galena/offline-build.sh`.
