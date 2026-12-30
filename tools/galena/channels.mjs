@@ -6,6 +6,7 @@
 import { MODES, POWER, check, parse, serialize } from "../../shared/channels/channels.mjs";
 
 export { MODES, POWER };
+export { txAllowed, US_2M_70CM } from "../../shared/channels/channels.mjs";
 
 /// The names this module has always exported, now the shared rules under them.
 export const checkChannels = check;

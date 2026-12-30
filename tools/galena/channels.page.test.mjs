@@ -77,6 +77,20 @@ test("the page opens a file, edits, adds, removes, saves and reopens", async () 
     assert.equal(await page.locator("#rows tr").count(), 2, "two rows");
     assert.equal(await page.locator("#st").textContent(), "Opened page-in.json: 2 channels.");
 
+    const first = page.locator("#rows tr").first();
+    const tx = first.locator('input[type="number"]').nth(1);
+    const warning = first.getByText("Outside this radio’s transmit bands");
+    assert.equal(await warning.isVisible(), false);
+    await tx.fill("460000000");
+    await tx.blur();
+    assert.equal(await warning.isVisible(), true);
+    assert.equal(await tx.inputValue(), "460000000");
+    await tx.fill("");
+    assert.equal(await warning.isVisible(), false);
+    await tx.fill("146340000");
+    await tx.blur();
+    assert.equal(await warning.isVisible(), false);
+
     // edit the first name
     await page.locator("#rows tr").first().locator("input").first().fill("Repeater B");
     assert.match(await page.locator("#st2").textContent(), /Checked and ready: 2 channels/);

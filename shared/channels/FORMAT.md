@@ -57,8 +57,11 @@ A JSON object, UTF-8, two-space indent and a trailing newline:
 
 `check(file, limits)` returns a list of `{channel, field, message}` and writes nothing. `limits` is a radio's own:
 `maxName` (characters), `maxNameBytes` (UTF-8 bytes; `0` means no byte limit), `maxChannels`, `maxZones`, `modes`
-(a list, or `null` for every mode) and `bands` (the transmit ranges it has). The defaults allow no transmit band, so
-a caller must supply one. A radio whose name field is a fixed number of bytes sets both limits, because a name can
+(a list, or `null` for every mode) and `bands` (the transmit ranges it has). The channel list must be an array.
+A zones list, when present, must also be an array. The editor uses `txAllowed` to warn about transmit frequencies
+outside the radio's bands. A warning leaves the file editable and does not change the frequency.
+
+A radio whose name field is a fixed number of bytes sets both limits, because a name can
 fit the character count and still overflow the bytes: `Café Zürich 12` is 14 characters and 16 bytes.
 
 `txAllowed(hz, bands)` is whether a frequency is inside any band, edges included. An empty or missing list allows

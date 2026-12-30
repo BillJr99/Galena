@@ -321,6 +321,36 @@
       "ok": []
     },
     {
+      "name": "check-malformed-channels",
+      "kind": "check",
+      "args": [
+        "\u0000json:{\"format\":\"radio-channels\",\"version\":1,\"zones\":[],\"channels\":\"nope\"}",
+        "\u0000json:{\"format\":\"radio-channels\",\"version\":1,\"maxName\":20,\"maxNameBytes\":0,\"maxChannels\":2000,\"maxZones\":256,\"modes\":[\"FM\",\"NFM\",\"AM\",\"WFM\",\"USB\",\"LSB\",\"CW\",\"DMR\",\"P25\",\"NXDN48\",\"NXDN96\",\"YSF\",\"M17\",\"DSTAR\"],\"bands\":[]}"
+      ],
+      "ok": [
+        {
+          "channel": "-",
+          "field": "channels",
+          "message": "channels must be a list"
+        }
+      ]
+    },
+    {
+      "name": "check-malformed-zones",
+      "kind": "check",
+      "args": [
+        "\u0000json:{\"format\":\"radio-channels\",\"version\":1,\"zones\":\"nope\",\"channels\":[{\"id\":\"c1\",\"name\":\"Made Up A\",\"rxHz\":146940000,\"txHz\":146340000,\"mode\":\"NFM\",\"rxTone\":null,\"txTone\":null,\"power\":\"high\",\"scan\":true,\"squelch\":1,\"digital\":null,\"extra\":null}]}",
+        "\u0000json:{\"format\":\"radio-channels\",\"version\":1,\"maxName\":20,\"maxNameBytes\":0,\"maxChannels\":2000,\"maxZones\":256,\"modes\":[\"FM\",\"NFM\",\"AM\",\"WFM\",\"USB\",\"LSB\",\"CW\",\"DMR\",\"P25\",\"NXDN48\",\"NXDN96\",\"YSF\",\"M17\",\"DSTAR\"],\"bands\":[]}"
+      ],
+      "ok": [
+        {
+          "channel": "-",
+          "field": "zones",
+          "message": "zones must be a list"
+        }
+      ]
+    },
+    {
       "name": "tx-inside-2m",
       "kind": "txAllowed",
       "args": [

@@ -117,6 +117,7 @@ export function check(file, limits = LIMITS) {
   if (!isObj(file)) return [{ channel: "-", field: "file", message: "not a channel file" }];
   if (file.format !== L.format) problems.push({ channel: "-", field: "format", message: `format must be ${L.format}` });
   if (file.version !== L.version) problems.push({ channel: "-", field: "version", message: `version must be ${L.version}` });
+  if (!Array.isArray(file.channels)) problems.push({ channel: "-", field: "channels", message: "channels must be a list" });
   const channels = Array.isArray(file.channels) ? file.channels : [];
   if (channels.length > L.maxChannels) problems.push({ channel: "-", field: "channels", message: `${channels.length} channels, the limit is ${L.maxChannels}` });
   const ids = new Set();
@@ -140,6 +141,7 @@ export function check(file, limits = LIMITS) {
     if (c.scan !== undefined && typeof c.scan !== "boolean") problems.push({ channel: at, field: "scan", message: "scan must be true or false" });
     if (c.squelch !== undefined && !Number.isInteger(c.squelch)) problems.push({ channel: at, field: "squelch", message: "squelch must be a whole number" });
   }
+  if (file.zones !== undefined && !Array.isArray(file.zones)) problems.push({ channel: "-", field: "zones", message: "zones must be a list" });
   const zones = Array.isArray(file.zones) ? file.zones : [];
   if (zones.length > L.maxZones) problems.push({ channel: "-", field: "zones", message: `${zones.length} zones, the limit is ${L.maxZones}` });
   for (const z of zones) {
