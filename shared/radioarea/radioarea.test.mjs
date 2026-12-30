@@ -95,6 +95,19 @@ test("the digital byte follows chans.h and a talk group lands at offset 30", () 
   assert.equal(r[30] | r[31] << 8 | r[32] << 16 | r[33] * 2 ** 24, 9);
 });
 
+test("the shared layout vector encodes to the firmware's 40 bytes", () => {
+  // The same synthetic channel is VECTOR in tests/chans_layout_test.c.
+  // An S4 record change must update both together.
+  const r = encodeRecord({
+    id: "vec", name: "VEC-DMR-01", rxHz: 438425000, txHz: 430850000, mode: "DMR",
+    rxTone: { type: "ctcss", tenthsHz: 885 }, txTone: { type: "dcs", code: "047", inverted: false },
+    power: "mid", scan: true, squelch: 0,
+    digital: { colorCode: 1, slot: 2, talkGroup: 9 }, extra: null,
+  });
+  assert.equal(Buffer.from(r).toString("hex"),
+    "5645432d444d522d303100000000a8d5211ad03fae19750327802101110009000000000000000000");
+});
+
 test("a sector nobody read is refused, not taken for erased", () => {
   assert.throws(() => buildArea(oneZone([ch()])[0], {}), /was not read off the radio/);
   const half = blankArea();
