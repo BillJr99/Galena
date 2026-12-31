@@ -72,3 +72,37 @@ __attribute__((export_name("demo_gsv"))) void web_demo_gsv(void)
 __attribute__((export_name("chmem"))) unsigned char *web_chmem(void) { extern unsigned char *sim_ch_mem(void); extern int sim_ch_hit(unsigned, unsigned); sim_ch_hit(0xF80000u, 1); return sim_ch_mem(); }
 __attribute__((export_name("chreload"))) void web_chreload(void) { radio_channels_reload(); ui_redraw(); }
 __attribute__((export_name("demo_wxa"))) void web_demo_wxa(int hz) { void radio_demo_wx_alert(int); radio_demo_wx_alert(hz); }
+// The try page keeps this image in the browser between visits: the settings block plus the
+// channel area (48 sectors at 0xF80000), packed as magic "GXF1", version u16 1, settings length
+// u16, settings, channels. A damaged or old-format image is refused and the page starts clean.
+#define WEB_FLASH_MAGIC "GXF1"
+#define WEB_FLASH_VERSION 1u
+#define WEB_FLASH_CHLEN 0x30000u
+static unsigned char web_flash_stage[8 + sizeof(saved_t) + WEB_FLASH_CHLEN];
+__attribute__((export_name("flash_size"))) unsigned web_flash_size(void) { return (unsigned)sizeof web_flash_stage; }
+__attribute__((export_name("flash_buf"))) unsigned char *web_flash_buf(void) { return web_flash_stage; }
+__attribute__((export_name("flash_save"))) unsigned char *web_flash_save(void)
+{
+	extern unsigned char *sim_ch_mem(void); extern int sim_ch_hit(unsigned, unsigned); sim_ch_hit(0xF80000u, 1);
+	unsigned char *p = web_flash_stage;
+	unsigned sl = (unsigned)sizeof(saved_t);
+	memcpy(p, WEB_FLASH_MAGIC, 4); p[4] = WEB_FLASH_VERSION & 0xFF; p[5] = 0;
+	p[6] = (unsigned char)(sl & 0xFF); p[7] = (unsigned char)((sl >> 8) & 0xFF);
+	memcpy(p + 8, &saved, sl);
+	memcpy(p + 8 + sl, sim_ch_mem(), WEB_FLASH_CHLEN);
+	return web_flash_stage;
+}
+__attribute__((export_name("flash_apply"))) int web_flash_apply(void)
+{
+	unsigned char *p = web_flash_stage;
+	unsigned sl, n = (unsigned)sizeof web_flash_stage;
+	if (memcmp(p, WEB_FLASH_MAGIC, 4) != 0) return 0;
+	if (p[4] != (WEB_FLASH_VERSION & 0xFF) || p[5] != 0) return 0;
+	sl = (unsigned)p[6] | ((unsigned)p[7] << 8);
+	if (sl < 1 || 8u + sl + WEB_FLASH_CHLEN != n) return 0;
+	extern unsigned char *sim_ch_mem(void); extern int sim_ch_hit(unsigned, unsigned); sim_ch_hit(0xF80000u, 1);
+	memcpy(&saved, p + 8, sl < sizeof(saved_t) ? sl : sizeof(saved_t));
+	memcpy(sim_ch_mem(), p + 8 + sl, WEB_FLASH_CHLEN);
+	radio_channels_reload(); ui_redraw();
+	return 1;
+}

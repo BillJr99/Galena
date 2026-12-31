@@ -300,6 +300,22 @@ The flasher app's own screens (connect, back up, flash, restore, errors) are not
 in this gallery: they are Android views, and drawing them needs an emulator or a
 phone, which the simulator cannot do. The steps above say what each one shows.
 
+### Try-page flash image
+
+The local demo page (`local-demo/index.html`, served over HTTP next to
+`build/wavex-dm32.wasm`) keeps the emulated radio's settings and channels in the
+browser between visits. It saves the image to local storage when the page hides,
+and stages it back on the next visit. Nothing ever leaves the browser: the image
+stays in local storage unless you download it yourself.
+
+Three buttons sit under the radio. Reset to factory erases the kept image and
+starts the radio clean. Download image saves the flash image to a file. Load
+image stages a file back into the radio. A damaged file, or one from a newer
+page, starts the radio clean with one message instead of a broken screen. The
+format (magic `GXF1`, a version, the settings block, then the 192 KiB channel
+area) is defined beside the page in `tools/galena/flash-image.mjs`, with Node
+tests that pack, parse, reject and round-trip it through the real wasm exports.
+
 ## Development and tests
 
 The toolchain lives in Docker only: never install it on your machine.

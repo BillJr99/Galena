@@ -53,6 +53,10 @@
     .radio-actions { display: flex; gap: 7px; max-width: 256px; margin: 12px auto 0; }
     .radio-actions button { flex: 1; min-height: 35px; border: 1px solid #698076; border-radius: 5px; color: #edf3ee; background: #20302b; font-size: 11px; font-weight: bold; }
     .radio-actions .ptt { background: #a14c35; border-color: #d17b5c; }
+    .flash-actions { display: flex; gap: 7px; max-width: 256px; margin: 7px auto 0; }
+    .flash-actions button { flex: 1; min-height: 30px; border: 1px solid #698076; border-radius: 5px; color: #edf3ee; background: #20302b; font-size: 10px; font-weight: bold; }
+    .flash-help { max-width: 300px; margin: 7px auto 0; color: #9db3a8; font-size: 11px; }
+    .flash-help p { margin: 4px 0; }
     @media (max-width: 650px) { main { padding-top: 16px; } }
   </style>
 </head>
@@ -80,6 +84,17 @@
           <button type="button" data-key="*">*</button><button type="button" data-key="0">0</button><button type="button" data-key="#">#</button>
         </div>
         <div class="radio-actions"><button type="button" id="ptt" class="ptt" title="Hold to talk">PTT</button><button type="button" id="restart">Restart</button></div>
+        <div class="flash-actions">
+          <button type="button" id="flash-reset" title="Erase the kept image and start clean">Reset to factory</button>
+          <button type="button" id="flash-download" title="Save the flash image to a file">Download image</button>
+          <button type="button" id="flash-load" title="Load a flash image file">Load image</button>
+          <input type="file" id="flash-file" accept=".bin,application/octet-stream" hidden>
+        </div>
+        <details class="flash-help">
+          <summary>Flash image</summary>
+          <p>The page keeps the radio's settings and channels in this browser between visits. Nothing ever leaves the browser: the image stays in local storage unless you download it yourself.</p>
+          <p>Reset to factory erases the kept image and starts the radio clean. Download saves the image to a file; Load stages a file back into the radio. A damaged file, or one from a newer page, starts the radio clean with one message instead of a broken screen.</p>
+        </details>
       </section>
     </div>
   </main>
@@ -130,7 +145,92 @@
     ptt.addEventListener('pointerup', () => transmit(false));
     ptt.addEventListener('pointercancel', () => transmit(false));
     ptt.addEventListener('lostpointercapture', () => transmit(false));
-    document.getElementById('restart').addEventListener('click', () => { if (radio) { transmit(false); radio.start(); fixGps(); } });
+    document.getElementById('restart').addEventListener('click', () => { if (radio) { transmit(false); const kept = flashBytes(); flashKeep(kept); radio.start(); fixGps(); flashStage(kept); } });
+    // Flash image kept in this browser. Same layout as tools/galena/flash-image.mjs:
+    // magic "GXF1", version u16 1, settings length u16, settings, then the 192 KiB channel area.
+    const FLASH_KEY = 'galena.flash.v1';
+    const FLASH_MAGIC = 'GXF1';
+    const FLASH_VERSION = 1;
+    const FLASH_CHANNEL_LEN = 0x30000;
+    const FLASH_HEADER_LEN = 8;
+    const FLASH_MAX_SETTINGS_LEN = 8192;
+    function flashBytes() {
+      const size = radio.flash_size();
+      radio.flash_save();
+      return new Uint8Array(radio.memory.buffer, radio.flash_buf(), size).slice();
+    }
+    function flashCheck(bytes) {
+      if (!(bytes instanceof Uint8Array) || bytes.length < FLASH_HEADER_LEN) throw new Error('too short');
+      let magic = '';
+      for (let i = 0; i < 4; i++) magic += String.fromCharCode(bytes[i]);
+      if (magic !== FLASH_MAGIC) throw new Error('bad magic');
+      if ((bytes[4] | (bytes[5] << 8)) !== FLASH_VERSION) throw new Error('old version');
+      const settingsLen = bytes[6] | (bytes[7] << 8);
+      if (settingsLen < 1 || settingsLen > FLASH_MAX_SETTINGS_LEN) throw new Error('bad settings length');
+      if (bytes.length !== FLASH_HEADER_LEN + settingsLen + FLASH_CHANNEL_LEN) throw new Error('bad length');
+    }
+    function flashStage(bytes) {
+      if (bytes.length !== radio.flash_size()) throw new Error('size mismatch');
+      new Uint8Array(radio.memory.buffer, radio.flash_buf(), bytes.length).set(bytes);
+      if (radio.flash_apply() !== 1) throw new Error('refused');
+    }
+    function flashKeep(bytes) {
+      try {
+        let bin = '';
+        for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+        localStorage.setItem(FLASH_KEY, btoa(bin));
+      } catch (error) { /* private mode or full storage: next visit starts clean */ }
+    }
+    function flashSave() { if (radio) flashKeep(flashBytes()); }
+    function flashRestore() {
+      let raw = null;
+      try { raw = localStorage.getItem(FLASH_KEY); } catch (error) { raw = null; }
+      if (!raw) return;
+      try {
+        const bin = atob(raw);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        flashCheck(bytes);
+        flashStage(bytes);
+      } catch (error) {
+        message.textContent = 'The kept flash image was damaged or old, so the radio started clean.';
+        message.hidden = false;
+      }
+    }
+    document.getElementById('flash-reset').addEventListener('click', () => {
+      if (!radio) return;
+      try { localStorage.removeItem(FLASH_KEY); } catch (error) {}
+      new Uint8Array(radio.memory.buffer, radio.chmem(), FLASH_CHANNEL_LEN).fill(0xFF);
+      radio.chreload();
+    });
+    document.getElementById('flash-download').addEventListener('click', () => {
+      if (!radio) return;
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(new Blob([flashBytes()], { type: 'application/octet-stream' }));
+      link.download = 'galena-flash-v1.bin';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    });
+    document.getElementById('flash-load').addEventListener('click', () => { if (radio) document.getElementById('flash-file').click(); });
+    document.getElementById('flash-file').addEventListener('change', event => {
+      const file = event.target.files[0];
+      event.target.value = '';
+      if (!file || !radio) return;
+      file.arrayBuffer().then(buffer => {
+        try {
+          const bytes = new Uint8Array(buffer);
+          flashCheck(bytes);
+          flashStage(bytes);
+          flashKeep(bytes);
+          message.hidden = true;
+        } catch (error) {
+          message.textContent = 'That file is not a Galena flash image for this page, so nothing changed.';
+          message.hidden = false;
+        }
+      });
+    });
+    window.addEventListener('pagehide', flashSave);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) flashSave(); });
     window.addEventListener('keydown', event => {
       if (event.target.closest('input, select, textarea') || (event.target.closest('button') && (event.key === 'Enter' || event.code === 'Space'))) return;
       if (event.code === 'Space') { event.preventDefault(); transmit(true); return; }
@@ -150,6 +250,7 @@
         status.textContent = 'Local firmware running';
         status.classList.add('ready');
         message.hidden = true;
+        flashRestore();
         requestAnimationFrame(draw);
       })
       .catch(error => {
