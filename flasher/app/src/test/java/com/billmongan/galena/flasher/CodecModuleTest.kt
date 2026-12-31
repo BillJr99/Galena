@@ -42,9 +42,10 @@ class CodecModuleTest {
     }
 
     private fun zeroed(b: ByteArray, len: Int): ByteArray {
-        val o = b.copyOfRange(0, len)
-        for (i in 32..35) o[i] = 0
-        for (i in 40..71) o[i] = 0
+        val n = minOf(len, b.size)
+        val o = b.copyOfRange(0, n)
+        for (i in 32..35) if (i < n) o[i] = 0
+        for (i in 40..71) if (i < n) o[i] = 0
         return o
     }
 

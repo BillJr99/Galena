@@ -56,8 +56,8 @@ class BootRomStub(private val port: SerialPort, private val pause: (Long) -> Uni
             if (System.currentTimeMillis() >= next) { next = System.currentTimeMillis() + ROM_REPEAT; s.write(ROM_REPLY) }
             val b = s.buf
             val at = find(b, ROM_HELLO)
-            if (at >= 0) { s.take(at + ROM_HELLO.size); return true }
-            if (find(b, ROM_NAK) >= 0 || (heard > 0 && System.currentTimeMillis() - heard >= ROM_REPEAT_AFTER)) { s.take(b.size); return true }
+            if (at >= 0) { s.take(at + ROM_HELLO.size); heard = System.currentTimeMillis(); pause(1); continue }
+            if (find(b, ROM_NAK) >= 0 || (heard > 0L && System.currentTimeMillis() - heard >= ROM_REPEAT_AFTER)) { s.take(b.size); return true }
             if (heard == 0L && b.size >= 4 && gaveUp(b)) { s.take(b.size); throw NkError("the radio started its firmware", "rom-booted") }
             if (b.size > 64) s.take(b.size - 3)
             pause(1)
