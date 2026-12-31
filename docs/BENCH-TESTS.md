@@ -223,7 +223,9 @@ so a channel made before this change works as it did.
 On the PC simulator the same walk runs without a radio. `make test` builds `build/sim` and runs
 `tests/editor_rows_test.sh`, which makes a YSF channel with the simulator's `ysfch:` token, opens it
 with `#` in Channels, steps Mode with P2 through all eleven modes and back, checks each mode's row
-labels, then types P25's NAC in hex (`293`) and reads it back.
+labels, then types P25's NAC in hex (`293`) and reads it back. It also steps the TX NAC from Same to 293,
+checks the DMR Talk group's Default label, walks the YSF Voice row to VW, saves, and confirms PTT refuses with
+`YSF VW transmit is not supported`.
 
 On a radio:
 
@@ -232,6 +234,8 @@ On a radio:
 2. On a YSF channel, check Voice (VW or DN), DG-ID TX, DG-ID RX and Room. On an M17 channel, check CAN,
    Hear, Talk to and Reflector. On a D-STAR channel, check Route, To (UR) and Reflector.
 3. Type a value on a stepping row (P25's NAC, in hex) with OK, and press Back to save. Expect the saved
-   value on the next visit.
+   value on the next visit. On the P25 TX NAC row, step once from Same to give the channel its own NAC.
+4. On a YSF channel, set Voice to VW and press PTT: expect `YSF VW transmit is not supported`. Set it to DN
+   and PTT behaves as it did.
 
 Pass: the rows match the mode on a radio, and `sh tests/editor_rows_test.sh` reports 0 failed.

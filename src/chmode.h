@@ -22,6 +22,9 @@ int chm_has_rxg(int mode);			// and has a receive list
 // -1 there means "the RX NAC", which is what the encoder sends until this slice's fields are read.
 int chm_nac_rx(const chan_t *c);
 int chm_nac_tx(const chan_t *c);
+// 1 when the TX NAC field itself holds a value; 0 when it reads back as the RX one. The editor's step toggles on this,
+// not on the effective value, so a set RX NAC does not make the first step a no-op.
+int chm_nac_tx_has(const chan_t *c);
 void chm_set_nac_rx(chan_t *c, int nac);
 void chm_set_nac_tx(chan_t *c, int nac);
 // NXDN RAN: -1 the radio's, else 0-63 (RX 0: every RAN). TX is its own copy in xt[1].

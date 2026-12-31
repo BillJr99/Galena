@@ -112,7 +112,6 @@ static uint8_t ed_rows[20]; static int ed_nr;	// 1.7: the rows of this channel's
 static chan_t ed_o;		// the channel as it was opened: its mode's settings come back if the mode is stepped away and back
 static const char *ed_msg;	// a message for after the screen is drawn again (a toast drawn first would be drawn over)
 static void ed_say(const char *s) { ed_msg = s; }
-static int ed_dsk;	// the D-STAR reflector kind picked while its number isn't set yet
 static void ed_row(int i, char *a, char *b);
 static char *put_tone(char *p, uint16_t t)
 {
@@ -160,7 +159,7 @@ static int ed_shown(int f)	// a row that only matters with another's value
 	char nm[8];
 	switch (f) {
 	case EF_DSRPT: { int r = chm_ds_route(&ed_c); return r >= 1 && r <= 26; }
-	case EF_DSNUM: case EF_DSMOD: return DSREFL_KIND(chm_ds_refl(&ed_c)) != DSR_NONE || ed_dsk;
+	case EF_DSNUM: case EF_DSMOD: return DSREFL_KIND(chm_ds_refl(&ed_c)) != DSR_NONE;
 	case EF_M17MOD: return chm_m17_refl(&ed_c, nm, 0);
 	}
 	return 1;
@@ -212,7 +211,7 @@ static void ed_row(int i, char *a, char *b)
 	case EF_RXT: put_tone(b, ed_c.rx_tone); break;
 	case EF_TXT: put_tone(b, ed_c.tx_tone); break;
 	case EF_TG:
-		if (!ed_c.tg) put_s(b, m == CHM_DMR ? "-" : "Default");
+		if (!ed_c.tg) put_s(b, "Default");
 		else if (m == CHM_DPMR && ed_c.tg == 0xFFFFFF) put_s(b, "All call");
 		else if ((m == CHM_P25 || m == CHM_NXDN || m == CHM_NXDN96) && ed_c.tg == 65535 && ed_c.group) put_s(b, "All call");
 		else if (ed_c.group || m == CHM_DPMR) put_named(b, ed_kind(), ed_c.tg);
@@ -244,7 +243,7 @@ static void ed_row(int i, char *a, char *b)
 	case EF_DSROUTE: v = chm_ds_route(&ed_c); if (!v) put_s(b, "Default"); else if (v == DS_DIRECT) put_s(b, "Direct"); else { char *p = put_s(b, "Repeater "); *p++ = (char)('A' + v - 1); *p = 0; } break;
 	case EF_DSRPT: if (!chm_ds_rpt(&ed_c, nm)) put_s(b, "Default"); else put_s(b, nm); break;
 	case EF_DSUR: v = chm_ds_ur(&ed_c); put_s(b, v == DSUR_CQ ? "CQCQCQ" : v == DSUR_ECHO ? "Echo" : "Default"); break;
-	case EF_DSREF: { uint32_t r = chm_ds_refl(&ed_c); int k = r ? DSREFL_KIND(r) : ed_dsk; put_s(b, k == DSR_REF ? "REF" : k == DSR_XRF ? "XRF" : k == DSR_DCS ? "DCS" : "None"); break; }
+	case EF_DSREF: { uint32_t r = chm_ds_refl(&ed_c); int k = r ? DSREFL_KIND(r) : 0; put_s(b, k == DSR_REF ? "REF" : k == DSR_XRF ? "XRF" : k == DSR_DCS ? "DCS" : "None"); break; }
 	case EF_DSNUM: { uint32_t r = chm_ds_refl(&ed_c); if (!r) put_s(b, "-"); else put_u(b, (uint32_t)DSREFL_NUM(r), 3, '0'); break; }
 	case EF_DSMOD: { uint32_t r = chm_ds_refl(&ed_c); b[0] = r ? (char)('A' + DSREFL_MOD(r) - 1) : '-'; b[1] = 0; break; }
 	}
@@ -264,7 +263,7 @@ static const char *ched_keys(void)
 static void ched_draw(void) { list_draw(ed_i < 0 ? "New channel" : "Edit channel", ched_keys()); }
 static void ched_open(int z, int i, const chan_t *src)		// i < 0: a new channel (src: what to start from)
 {
-	ed_mz = zone_mine_index(z); ed_i = i; ed_typing = 0; ed_dsk = 0;
+	ed_mz = zone_mine_index(z); ed_i = i; ed_typing = 0;
 	ed_c = *src; ed_o = ed_c; ed_msg = 0;
 	if (i < 0) { if (!ed_c.cc) ed_c.cc = 1; if (!ed_c.ts) ed_c.ts = 1; ed_c.group = 1; }
 	open_app(A_CHEDIT);
@@ -319,9 +318,9 @@ static void ched_commit_typing(void)
 	case EF_ROOM: chm_set_room(&ed_c, v > 99999 ? 99999 : v); break;
 	case EF_CAN: chm_set_can(&ed_c, v > 15 ? 15 : (int)v); break;
 	case EF_DSNUM: {
-		uint32_t r = chm_ds_refl(&ed_c); int k = r ? DSREFL_KIND(r) : ed_dsk ? ed_dsk : DSR_REF, md = r ? DSREFL_MOD(r) : 3;
+		uint32_t r = chm_ds_refl(&ed_c); int k = r ? DSREFL_KIND(r) : DSR_REF, md = r ? DSREFL_MOD(r) : 3;
 		if (v < 1 || v > 999) { ed_say("001 to 999"); break; }
-		chm_set_ds_refl(&ed_c, DSREFL(k, v, md)); ed_dsk = 0; break; }
+		chm_set_ds_refl(&ed_c, DSREFL(k, v, md)); break; }
 	}
 }
 static void ed_mode_set(int nm)		// a new mode: the old mode's own settings go (they mean something else in the new one)
@@ -330,9 +329,9 @@ static void ed_mode_set(int nm)		// a new mode: the old mode's own settings go (
 	ed_c.digital = (uint8_t)(nm >= 100 ? 0 : nm); ed_c.am = (uint8_t)(nm == 100 ? 1 : nm == 101 ? 2 : 0);
 	if (ed_c.digital == ed_o.digital && ed_c.am == ed_o.am) {	// back on the mode it had: its settings as they were
 		ed_c.tg = ed_o.tg; ed_c.group = ed_o.group; ed_c.rxg = ed_o.rxg; ed_c.rx_tone = ed_o.rx_tone; ed_c.tx_tone = ed_o.tx_tone;
-		memcpy(ed_c.xt, ed_o.xt, sizeof ed_c.xt); memcpy(ed_c.xb, ed_o.xb, sizeof ed_c.xb); ed_c.x28 = ed_o.x28; ed_dsk = 0;
+		memcpy(ed_c.xt, ed_o.xt, sizeof ed_c.xt); memcpy(ed_c.xb, ed_o.xb, sizeof ed_c.xb); ed_c.x28 = ed_o.x28;
 	} else if (ed_c.digital != was) {
-		chm_reset(&ed_c); ed_dsk = 0;
+		chm_reset(&ed_c);
 		if (!(chm_has_tg(was) && chm_has_tg(ed_c.digital))) ed_c.tg = 0;	// (YSF's DG-ID, a DMR talk group: not the same thing)
 		if (!chm_has_rxg(ed_c.digital)) ed_c.rxg = 0;
 		if (ed_c.digital) ed_c.rx_tone = ed_c.tx_tone = 0;
@@ -366,7 +365,10 @@ static void ed_change(int f, int dir)	// OK (dir 1) and P1 / P2 on a row that st
 		break; }
 	case EF_ID: chm_set_own_id(&ed_c, 0); ed_say("Type an ID, or 0 for the radio's"); break;
 	case EF_NAC: v = chm_nac_rx(&ed_c); chm_set_nac_rx(&ed_c, v < 0 ? (dir > 0 ? 0xF7E : 0x293) : v == 0xF7E || v == 0xF7F ? (dir > 0 ? 0x293 : -1) : v == 0x293 ? (dir > 0 ? -1 : 0xF7E) : -1); break;
-	case EF_TNAC: v = chm_nac_tx(&ed_c); chm_set_nac_tx(&ed_c, v < 0 ? 0x293 : -1); break;
+	case EF_TNAC:
+		if (chm_nac_tx_has(&ed_c)) chm_set_nac_tx(&ed_c, -1);
+		else { int rx = chm_nac_rx(&ed_c); chm_set_nac_tx(&ed_c, rx >= 0 ? rx : 0x293); }
+		break;
 	case EF_SEL: chm_set_selective(&ed_c, !chm_selective(&ed_c)); break;
 	case EF_RAN: chm_set_ran_rx(&ed_c, step_r(chm_ran_rx(&ed_c), dir, 0, 63)); break;
 	case EF_TRAN: chm_set_ran_tx(&ed_c, step_r(chm_ran_tx(&ed_c), dir, 0, 63)); break;
@@ -392,8 +394,8 @@ static void ed_change(int f, int dir)	// OK (dir 1) and P1 / P2 on a row that st
 	case EF_DSRPT: chm_set_ds_rpt(&ed_c, 0); ed_say("The gateway's callsign\n(OK types one)"); break;
 	case EF_DSUR: chm_set_ds_ur(&ed_c, (chm_ds_ur(&ed_c) + dir + 3) % 3); break;
 	case EF_DSREF: {		// None, REF, XRF, DCS: a reflector of that kind (the number and module stay)
-		uint32_t r = chm_ds_refl(&ed_c); int k = r ? DSREFL_KIND(r) : ed_dsk; k = (k + dir + 4) % 4;
-		if (!k) { chm_set_ds_refl(&ed_c, 0); ed_dsk = 0; }
+		uint32_t r = chm_ds_refl(&ed_c); int k = r ? DSREFL_KIND(r) : 0; k = (k + dir + 4) % 4;
+		if (!k) { chm_set_ds_refl(&ed_c, 0); }
 		else if (r) chm_set_ds_refl(&ed_c, DSREFL(k, DSREFL_NUM(r), DSREFL_MOD(r)));
 		else { int first = k == DSR_REF ? 0 : k == DSR_XRF ? DREF_N_REF : DREF_N_REF + DREF_N_XRF; const char *s = dstar_refl[first]; int n = (s[0] - '0') * 100 + (s[1] - '0') * 10 + (s[2] - '0');
 			chm_set_ds_refl(&ed_c, DSREFL(k, n ? n : 1, 3)); }

@@ -30,5 +30,14 @@ check "Mode value after one step" "$(val "$E $M p2 rows" Mode)" "M17"
 check "Mode value at D-STAR" "$(val "$E $M p2 p2 rows" Mode)" "D-STAR"
 # a typed value: P25's NAC (step to P25, Down to NAC, type 293 in hex)
 check "typed NAC" "$(val "$E $M p2 p2 p2 p2 p2 p2 p2 p2 down ok 2 9 3 ok rows" NAC)" "293"
+# the TX NAC row steps on whether it holds a value of its own, not on the effective value: a set RX NAC does not
+# make the first step a no-op. Step to P25, Down twice (NAC, TX NAC), step once from Same to 293.
+check "TX NAC starts Same" "$(val "$E $M p2 p2 p2 p2 p2 p2 p2 p2 down down rows" "TX NAC")" "Same"
+check "TX NAC steps to 293" "$(val "$E $M p2 p2 p2 p2 p2 p2 p2 p2 down down p2 rows" "TX NAC")" "293"
+# a DMR channel with no talk group reads Default, like every other mode
+check "DMR Talk group Default" "$(val "$E $M p2 p2 p2 p2 p2 p2 rows" "Talk group")" "Default"
+# the YSF Voice row walks Default -> DN -> VW; VW is refused on PTT with the real reason, not sent as DN
+check "YSF Voice steps to VW" "$(val "$E down down down down p2 p2 rows" Voice)" "VW"
+check "YSF VW PTT refused" "$(run "$E down down down down p2 p2 back t:300 PTT t:300 why")" "YSF VW transmit is not supported|"
 echo "$n checks, $fails failed"
 [ $fails = 0 ]

@@ -74,6 +74,11 @@ int chm_nac_tx(const chan_t *c)
 	int t = nac_of(g16(c->xt + 2));
 	return t >= 0 ? t : chm_nac_rx(c);
 }
+int chm_nac_tx_has(const chan_t *c)
+{
+	if (!on(c) || c->digital != CHM_P25) return 0;
+	return nac_of(g16(c->xt + 2)) >= 0;
+}
 void chm_set_nac_rx(chan_t *c, int nac) { mark(c); p16(c->xt, nac < 0 || nac > 0xFFF ? 0 : 0x8000u | (uint32_t)nac); }
 void chm_set_nac_tx(chan_t *c, int nac) { mark(c); p16(c->xt + 2, nac < 0 || nac > 0xFFF ? 0 : 0x8000u | (uint32_t)nac); }
 
@@ -201,6 +206,9 @@ void chm_set_selective(chan_t *c, int s) { mark(c); c->xb[3] = (uint8_t)((c->xb[
 int chm_dgid_tx(const chan_t *c)
 {
 	if (c->digital != CHM_YSF || !c->tg || c->tg > 100) return -1;
+	// A pre-1.7 record has no per-channel DG-ID of its own. Its talk group 100 used to fall through to Reflectors or
+	// as-heard; only a 1.7 settings block (mark set, same mode) turns 100 into the sent 00.
+	if (!on(c) && c->tg == 100) return -1;
 	return c->tg == 100 ? 0 : (int)c->tg;
 }
 void chm_set_dgid_tx(chan_t *c, int d) { mark(c); c->tg = (uint8_t)(d < 0 || d > 99 ? 0 : d == 0 ? 100 : d); }

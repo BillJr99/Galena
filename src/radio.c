@@ -1220,6 +1220,9 @@ int radio_ptt(int down)
 	int type = t & 0x8000 ? (t & 0x4000 ? 3 : 2) : t ? 1 : 0;
 	if (dual) { b_peek = 0; dual_ms = 0; }	// 1.2: dual watch carries on after (it turned off: GitHub #25)
 	if (digital_now() == 3 && trunk_on) { why = "Talking on a trunked system needs registration"; return 0; }
+	// YSF VW transmit is outside this build (docs/FEATURES.md); the channel's Voice row still chooses DN or VW, so
+	// refuse with the real reason instead of silently sending DN.
+	if (digital_now() == 6 && radio_ysf_vw()) { gw_once = 0; why = "YSF VW transmit is not supported"; return 0; }
 	// no AMBE code in this build: P25 (IMBE), dPMR (receive only, below) and M17 (Codec 2) go on, the other digital modes stop here
 	if (!VOICE_BUILT && digital_now() && digital_now() != 3 && digital_now() != 5 && digital_now() != 7) { gw_once = 0; why = NO_VOICE; return 0; }
 	if (digital_now() && permit) permit_tone();
