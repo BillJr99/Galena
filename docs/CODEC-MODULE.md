@@ -43,8 +43,9 @@ A module is a flat byte string, little endian, whole 4 KB sectors in the slot.
 
 ### Entry table
 
-`entry_count` u32 offsets from `load_addr`, in this order. Each offset must name a
-function inside the module (`0 < off < length`).
+`entry_count` u32 offsets from `load_addr`, in this order. Each offset names a function inside the module:
+`off >= 96`, `off < length`, and bit 0 set (Thumb: a call to an even address faults, so the stored
+offset is `off | 1`). The entry table itself is 4-byte aligned.
 
 | # | Function | Signature |
 |---|---|---|
@@ -73,12 +74,17 @@ module's `codec_start()` and `codec_selftest()`. Any failure leaves no codec: th
 firmware's run-time flag `voice_ready` is 0, `radio_ptt` refuses digital voice with
 `NO_VOICE`, and the idle screens keep the `(silent)` mark, exactly as today. The
 module's own `codec_ready()` is the entry the firmware calls at run time; `voice_ready`
-is the firmware's flag, set only when the module loaded and passed.
+is the firmware's flag, set only when the module loaded and passed. `codec_start()` and
+`codec_selftest()` return 0 when they pass; anything else is a failure.
 
 A module that hangs or crashes in `codec_start()` or `codec_selftest()` must not stop
-the radio from starting. The firmware sets a mark in `.noinit` before the calls and
-clears it after. If the mark is found at the next start, the module is skipped and the
-status shows `codec did not start`. Holding SK2 at power on skips the module.
+the radio from starting. The firmware arms the watchdog around the two calls (it is off at
+that point) and puts it back after, so a module that loops restarts the radio instead of
+freezing it. A mark in `.noinit` is set before the calls and cleared after; it holds the
+module's CRC-32, so only that same module is skipped and a fixed one with a different CRC-32
+is tried. If the mark is found at the next start, the module is skipped and the status shows
+`codec did not start`. Holding SK2 at power on skips the module. An erased slot (first word
+`FF FF FF FF`) shows `none`.
 
 ## Loading, backup and remove
 
@@ -91,7 +97,12 @@ blanks the slot when the file is missing, after asking. A Galena install blanks 
 so a codec must be loaded again after one.
 
 The old slot content lives only in the backup file. The loader never writes outside the
-slot, and the firmware never writes the slot at all.
+slot, and the firmware never writes the slot at all. The radio's Settings row shows the
+name and status and offers Turn off until restart, which drops the module for this session;
+real removal (restore or blank the slot) stays in the loader.
+
+The radio page and the loader show this sentence, word for word: "Use this to side load a
+legally obtained or licensed codec." Nothing else about where to get one.
 
 ## Cost with the slot empty
 

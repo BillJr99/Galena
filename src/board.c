@@ -119,6 +119,11 @@ void wd_start(void)		// about 4 s with no wd_feed: a restart
 	wd_on = 1;
 }
 void wd_stop(void) { REG(WDT + 0x00) = WDT_KEY; REG(WDT + 0x10) = 0; REG(WDT + 0x00) = 0; wd_on = 0; }
+int wd_active(void) { return wd_on; }
+void wd_arm_tmp(void)			// a short guard around a call this code does not own (the codec module): no wd_quick, so a
+{						// module that hangs restarts once, the .noinit mark then skips it
+	wd_go(336000000u); wd_on = 1;
+}
 void wd_feed(void) { if (wd_on) { REG(WDT + 0x00) = WDT_KEY; REG(WDT + 0x14) = 0x55AADD22u; REG(WDT + 0x00) = 0; } }
 void wd_up_10s(void) { crash_log.quick = 0; crash_log.wd_quick = 0; }	// 10 s up: not a crash loop
 // 1.3: a crash restarted the radio, and on this radio a restart lets go of the power latch: it simply went dark,

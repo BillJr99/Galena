@@ -209,3 +209,24 @@ allowed frequency.
    stopped.
 
 Pass: the note matches the frequency and mode, appears once, and the radio transmits as before.
+
+## galena-codec-sideload-1231: a user-loaded voice codec module
+
+Unverified on hardware. The only step that keys a transmitter is step 3, into a dummy load on an
+allowed frequency. No real AMBE codec, source or binary is used, read or tested; a made-up module
+that puts out a tone and fixed bits stands in.
+
+1. With the slot empty, power on and open Settings > DMR & digital > Voice codec: the name is
+   `none` and the status is `none`. Key a digital voice mode: PTT refuses with "No AMBE voice in
+   this build" and the idle screens keep the "(silent)" mark.
+2. Load a module with the Companion app or the offline web page (it keeps a verified backup of the
+   old slot content first). Power on: the codec page shows the module's name and status `loaded`.
+   Power on with SK2 held: the status is `skipped` and PTT refuses as with no module.
+3. With the module loaded, key a digital voice mode into a dummy load on an allowed frequency: the
+   call goes out, and the refusal texts and the "(silent)" mark follow the module rather than the
+   no-codec texts. The band, power, timeout and encryption limits are unchanged.
+4. On the codec page choose Turn off until restart and key again: the refusal returns until the
+   next restart. The slot still holds the module, so a restart loads it again.
+
+Pass: the module is used only when it is loaded and passes its self test, nothing transmits
+without one, and the transmit limits are unchanged.

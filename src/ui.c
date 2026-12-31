@@ -4193,8 +4193,10 @@ static void codec_draw(void)
 	p = put_s(p, codec_module_status());
 	*p = 0;
 	gfx_text_c(&f_small, SAFE_W / 2, 134, t, C_DIM, C_BG);
-	gfx_text_c(&f_small, SAFE_W / 2, 190, codec_confirm ? "OK again to remove" : "OK  Remove the module", C_TEXT, C_BG);
-	gfx_text_c(&f_small, SAFE_W / 2, 216, "Back  Settings", C_DIM, C_BG);
+	gfx_text_c(&f_small, SAFE_W / 2, 190, codec_confirm ? "OK again to turn it off" : "OK  Turn off until restart", C_TEXT, C_BG);
+	gfx_text_c(&f_tiny, SAFE_W / 2, 214, "Use this to side load a legally obtained", C_DIM, C_BG);
+	gfx_text_c(&f_tiny, SAFE_W / 2, 228, "or licensed codec.", C_DIM, C_BG);
+	gfx_text_c(&f_small, SAFE_W / 2, 252, "Back  Settings", C_DIM, C_BG);
 }
 static void codec_key(int k)
 {
@@ -4204,7 +4206,7 @@ static void codec_key(int k)
 	codec_module_remove();
 	codec_confirm = 0;
 	screen = S_SETTINGS; settings_draw();
-	toast("Codec removed");
+	toast("Codec off until restart");
 }
 
 static void about_draw(void)
