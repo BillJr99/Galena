@@ -119,6 +119,11 @@ hides the tone fields for those records. Older records keep their tones.
 The cable channel list uses two settings bytes for long names, so use a
 full backup to save all channel settings.
 
+The host tests cover receive settings for P25, NXDN, dPMR, YSF and M17.
+They also check that a channel keeps its settings after a rename and reload.
+Changing a setting after switching modes clears the previous mode's settings.
+These checks run on synthetic channel records. They do not test reception on a radio.
+
 Memories, the WaveX zone and the old radio's zones
 (marked old, read only) all show here. RECENT lists what you heard last.
 With FM decoders enabled, RECENT also lists the last eight distinct MDC units below the signal list. Repeat calls move the unit to the top of that group. These rows show a saved name or hexadecimal ID and cannot place a call or change frequency. Press * in Signals to clear the list.
