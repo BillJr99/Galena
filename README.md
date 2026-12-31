@@ -66,8 +66,8 @@ DMR link control and AFC fix, the WaffleCPS codeplug layout, reflector data). Na
 Keys: **OK** opens the apps grid. **Up** and **Down** move through
 channels or steps on the VFO. **SK1** switches channel to VFO and steps
 through the modes (FM, AM, SSB, P25, DMR, NXDN, NXDN96, YSF, M17, D-STAR,
-dPMR). **SK2** is the broadcast FM radio. **#** toggles scan. **Back**
-locks the keys when held. Every screenshot below comes from the firmware
+dPMR). **SK2** is the broadcast FM radio. **#** toggles scan. On the home screen, tap **Back**
+to stop scanning on the current channel. Hold **Back** to lock the keys. Every screenshot below comes from the firmware
 simulator (`make sim`, `tools/galena/screenshots/mkshots.sh`).
 
 ### Home and VFO
