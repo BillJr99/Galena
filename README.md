@@ -376,8 +376,9 @@ bash tools/galena/screenshots/mkshots.sh build/sim docs/screenshots
 
 The Android apps live in `flasher/` (flash and restore) and `companion/`
 (read-only backup, cable readouts, a hand-entered contact log with ADIF import
-and export, a repeater list from a CHIRP or RepeaterBook CSV, net control with
-check-in selection and text and CSV export, and ICS-213 messages). Build and test either in a JDK 17 container with
+and export, a repeater list from a CHIRP or RepeaterBook CSV, a bench checklist from
+`docs/BENCH-TESTS.md`, net control with check-in selection and text and CSV export,
+and ICS-213 messages). Build and test either in a JDK 17 container with
 `bash tools/galena/flasher-build.sh test debug` or
 `bash tools/galena/companion-build.sh test debug`; see
 [docs/flasher.md](docs/flasher.md) and

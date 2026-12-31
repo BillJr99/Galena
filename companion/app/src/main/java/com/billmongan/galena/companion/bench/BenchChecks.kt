@@ -1,0 +1,182 @@
+package com.billmongan.galena.companion.bench
+
+/** What the operator recorded for one bench check. */
+enum class BenchMark(val word: String) {
+    UNRUN("UNRUN"),
+    PASS("PASS"),
+    FAIL("FAIL"),
+    SKIP("SKIP"),
+}
+
+/**
+ * One bench check. [section] is the exact `##` heading of docs/BENCH-TESTS.md the check comes from, or
+ * null for the three backup checks that come first. [needsTx] marks a check that keys the transmitter:
+ * it is done by hand into a dummy load on an amateur band, and the app never keys the radio for it.
+ */
+data class BenchCheck(
+    val id: String,
+    val title: String,
+    val needsTx: Boolean,
+    val steps: String,
+    val pass: String,
+    val section: String? = null,
+)
+
+/**
+ * The three checks that come first. Every other check stays marked Unrun with a note until these three
+ * are Pass: a bench session on a radio with no verified backup is not worth running.
+ */
+val backupChecks: List<BenchCheck> = listOf(
+    BenchCheck(
+        "BK01",
+        "Full backup from this radio",
+        false,
+        "Connect the radio over USB and tap Back up DM-32 flash; wait for Backup saved.",
+        "A backup record exists with its SHA-256 and byte count.",
+    ),
+    BenchCheck(
+        "BK02",
+        "Backup verified",
+        false,
+        "Open the saved backup and confirm its SHA-256 and size match the record.",
+        "The saved backup rereads clean and matches its record.",
+    ),
+    BenchCheck(
+        "BK03",
+        "Restore steps read",
+        false,
+        "Read the restore steps in the flasher docs and name the backup to restore.",
+        "The restore steps are read and the backup to restore is named.",
+    ),
+)
+
+/**
+ * One check per `##` section of docs/BENCH-TESTS.md, in the file's order. The test fails when a section
+ * has no check, so a new section in the file cannot ship without a card here. [section] holds the exact
+ * heading so the test can compare the two lists.
+ */
+val benchChecks: List<BenchCheck> = listOf(
+    BenchCheck(
+        "G01",
+        "Louder digital voice transmit",
+        true,
+        "Run make test (tests/dig_miclimit_test.c). On a radio, into a dummy load on an allowed frequency, key by hand and compare the reported deviation with a meter.",
+        "The reported deviation matches the meter and the clamp holds; nothing here keys the transmitter by itself.",
+        "galena-louder-voice: louder digital voice transmit",
+    ),
+    BenchCheck(
+        "G02",
+        "DMR talker alias and GPS Info on receive",
+        false,
+        "Receive only. On a local amateur DMR repeater, listen to a call with a talker alias; try 7-bit, ISO 8-bit, UTF-8 and UTF-16 senders; listen to a call with GPS Info with your own fix on; then a call with neither.",
+        "The alias replaces a bare ID when the database has no name, one ? per non-ASCII character, the sender's distance and direction appear, and a call with neither is unchanged.",
+        "galena-dmr-data-1217: DMR talker alias and GPS Info on receive",
+    ),
+    BenchCheck(
+        "G03",
+        "AFC off in FM receive",
+        false,
+        "Tune a steady FM carrier with a 100 Hz tone at 600 Hz deviation and listen 30 s on section A and B; move the carrier 1.5 kHz then 3 kHz off; lower it to a just-open squelch; switch to AM and back, then DMR and back. On a section B radio (ID 0x4829) repeat and compare against a pre-change build.",
+        "Clean audio with no buzz after about 2 s, no loss of the carrier, no more weak-signal drops, AM and DMR unchanged, and section B no worse than before.",
+        "galena-rf-fixes-1217: AFC off in FM receive (RadioFoundry #1958)",
+    ),
+    BenchCheck(
+        "G04",
+        "FM receive continuity",
+        false,
+        "Receive the same weak FM station for a minute with dual watch off and on, and count dropouts; check the tail when the other station unkeys; check false opens on an empty channel at squelch 1; key a second radio on side A just as a look at side B is due.",
+        "No noise-spike dropouts, the audio closes within about a quarter of a second with no long noise burst, no more false opens, and the call plays without a gap.",
+        "galena-nxdn-p25-rx-1217: FM receive continuity",
+    ),
+    BenchCheck(
+        "G05",
+        "Stock DM-32UV codeplug import",
+        false,
+        "Read a codeplug from a real DM-32UV with the stock CPS, save it as a .data file, import it with the host importer, and compare names, frequencies, mode, colour code, time slot and zones against the CPS. Check a channel past 84, one past 169 and a zone past 28. Try a wrong-size file and another model's file.",
+        "Everything matches; a wrong-size or wrong-model file is refused with no crash.",
+        "galena-wafflecps-import-1217: stock DM-32UV codeplug import",
+    ),
+    BenchCheck(
+        "G06",
+        "P25 control-channel monitor",
+        false,
+        "Receive only, PTT alone. Stop scanning and call following, tune the test channel, open DIGITAL > P25 trunking and press 6 for Monitor only. Supply system and site information and a voice grant; remove the signal for six seconds with a second system listed; restore it; press 6 to exit then 0 to follow calls.",
+        "Identifiers and counts are right, the receiver stays on the original frequency, loss is reported and the counters advance again, and it waits for a new grant.",
+        "P25 control-channel monitor (galena-p25-monitor-1219)",
+    ),
+    BenchCheck(
+        "G07",
+        "WaveX 1.7 receive (M17, NXDN, D-STAR)",
+        false,
+        "Receive only. Receive one real call per mode on each RF section (M17, NXDN 4800, NXDN 9600, D-STAR); an M17 call that starts while listening; a weak NXDN 9600 call; a D-STAR call that starts while listening; noise alone on each mode.",
+        "Callsigns and voice start from the first frame, NXDN 9600 decodes more with no new noise, D-STAR gives the header at once, and noise alone gives nothing.",
+        "galena-digital-rx-17: WaveX 1.7 receive (M17, NXDN, D-STAR)",
+    ),
+    BenchCheck(
+        "G08",
+        "APRS highway map",
+        false,
+        "Receive only, beacons off. Compare builds with and without the highway layer: record the untouched stack bytes, set a fix at 39.955 N 75.165 W, open the APRS list and press 0, check automatic range then 1 km, repeat at 39.955 N 75.150 W recording 30 changes between 1 and 2 km, repeat with a full station list for five minutes, and check Group radar, a missing fix, a distant fix and the coverage edges.",
+        "Roads stay inside the circle, symbols and calls stay readable, the frame rate and worst delay are no worse, the stack low and warnings are recorded, and the views that should show no roads show none.",
+        "APRS highway map",
+    ),
+    BenchCheck(
+        "G09",
+        "FM squelch tail and a digital channel's look",
+        false,
+        "Receive only, PTT alone. On a strong FM channel unkey and let the signal stop; on a weak station at the same squelch unkey; scan over a DMR channel and listen when it stops; dual-watch a digital channel on side B and enter B.",
+        "The strong station's audio shuts at once, the weak one holds briefly then stops, the digital scan stop is silent, and entering B plays its audio.",
+        "FM squelch tail and a digital channel's look (galena-rx-fixes-17)",
+    ),
+    BenchCheck(
+        "G10",
+        "A transmission that is refused",
+        true,
+        "By hand on a legal frequency into a dummy load. With VOX on, transmit and release five times and speak after each; if Radio check counts a synthesizer miss, listen on the same channel right after; try a text burst where sending is not allowed, then PTT on a disallowed digital voice channel.",
+        "VOX still keys after each release, the audio is unchanged after a synthesizer miss, and the radio refuses both disallowed transmissions.",
+        "A transmission that is refused",
+    ),
+    BenchCheck(
+        "G11",
+        "Beacon retry on a busy channel",
+        true,
+        "Key the radio on the APRS frequency so another station holds the channel; send a ?APRS? query from another radio; watch the answer retry about every 5 s; key off and time the answer; hold the channel busy for more than 60 s.",
+        "The answer retries while busy, goes out within about 5 s of the channel clearing, and stops after 60 s.",
+        "Beacon retry on a busy channel (galena-sweep-fixes-1222)",
+    ),
+    BenchCheck(
+        "G12",
+        "The last MDC-1200 unit ID on Home",
+        false,
+        "Receive only. Turn on Settings > DMR & digital > Decoders. Feed a known MDC-1200 PTT ID burst into the radio on the bench (from a second receiver's speaker or injected on the receive path). For an unlisted unit, Home shows MDC and the four hex digits; for a listed unit, its name with the hex ID as a fallback, and Signals shows the same ID. Press * in Signals and return to Home: the old ID disappears. Feed a single burst with a different ID and check Home shows the new ID on its next refresh.",
+        "The ID matches the burst sent, nothing transmits, and the DMR ID database is not consulted for the name.",
+        "galena-mdc-home: the last MDC-1200 unit ID on Home",
+    ),
+    BenchCheck(
+        "G13",
+        "FM RDS extras: programme type, traffic, the clock time and alternative frequencies",
+        false,
+        "Tune to a station with RDS and check the FM app's programme type, TP/TA, the RDS line and the RT+ artist/title; a traffic announcement turns the line orange once. Compare the programme type with what the station is (region names differ). With no GPS fix, wait for an RDS clock time and open CLOCK: it reports From FM radio (RDS) and the right time. For an alternative frequency, let the signal fade for about four seconds and watch the AF hunt: a toast, a two-second hold, and a return if the PI is another station; a manual tune cancels it for twenty seconds.",
+        "Every field matches what the station broadcasts, the radio never transmits, and no step keys a transmitter.",
+        "FM RDS extras: programme type, traffic, the clock time and alternative frequencies",
+    ),
+    BenchCheck(
+        "G14",
+        "M17 LSF META text and GNSS position",
+        false,
+        "Receive only. Receive an M17 call whose LSF carries a GNSS position (subtype 1), then a second position later in the call. Receive a call whose LSF carries a text message (subtype 0), whole or in blocks in any order. Receive a call whose TYPE marks the payload encrypted. Receive a call from a new source callsign. End a call mid-text (EOT or the stream timeout).",
+        "The position and text match what the call sent, an encrypted call reads neither, a new source drops the old text and position, a half-received text is dropped, and nothing transmits.",
+        "M17 LSF META text and GNSS position",
+    ),
+    BenchCheck(
+        "G15",
+        "The band plan note on the screen",
+        true,
+        "Receive only. Settings > Region: set Region 2. Tune the VFO to 144.100 MHz FM and look at Home: the note CW / SSB / weak signal segment / Not for FM voice in Region 2 appears once; tune to 146.520 MHz FM and it does not. Key the PTT on 144.100 MHz into a dummy load: the same two lines appear and the radio still transmits. Set a digital mode on 144.390 MHz: the note names the data segment and Not for digital voice.",
+        "The note matches the frequency and mode, appears once, and the radio transmits as before.",
+        "galena-bandplan-1231: the band plan note on the screen",
+    ),
+)
+
+/** Every card on the bench, the three backup checks first. */
+val allChecks: List<BenchCheck> = backupChecks + benchChecks
