@@ -10,14 +10,12 @@ thing that provides them at run time.
 
 | Area | Address | Size | Notes |
 |---|---|---|---|
-| Codec slot | `0x030E8000` .. `0x03100000` | 96 KB (24 sectors of 4 KB) | Program flash, executed in place. The Galena flasher blanks the whole application area after the firmware, so a Galena install leaves the slot `FF`. |
+| Codec slot | `0x030E8000` .. `0x03100000` | 96 KB (24 sectors of 4 KB) | Program flash, executed in place. The firmware ends at `0x030E8000` (`src/link.ld`: origin `0x0300C000` + `0xDC000` = 901,120 bytes), so there is no gap between the firmware and the slot. The Galena flasher blanks the whole application area (`0x0300C000` .. `0x03100000`) before it writes, so a Galena install leaves the slot `FF`. |
 | Codec RAM window | `0x00043A00` .. `0x00058000` | 83,456 bytes | Already reserved by `src/link.ld` (`__codec_window`, `__stack_top`). The module is copied here and runs here. |
-| Backup gap | `0x030DC000` .. `0x030E8000` | 114,688 bytes (28 sectors) | The space between the firmware ceiling (`tools/ci/limits.toml`, 901,120 bytes) and the slot. The firmware never links into it and the flasher blanks it. |
 
-The module's `length` must fit the RAM window (83,456 bytes) and the slot (96 KB); the
-window is the tighter limit. A module is position independent: its code and data are at
-offsets from `load_addr`, and the entry table holds those offsets. It must not reference
-the slot address or any absolute flash address.
+The module is linked for `load_addr` (`0x00043A00`); absolute addresses inside the
+window are allowed. It must not reference the slot address or any absolute flash address
+outside the window.
 
 ## File layout
 
@@ -33,13 +31,13 @@ A module is a flat byte string, little endian, whole 4 KB sectors in the slot.
 | 8 | 4 | `target` | `"DM32"` (`44 4D 33 32`). |
 | 12 | 4 | `load_addr` | `0x00043A00`, the RAM window base. |
 | 16 | 4 | `slot_addr` | `0x030E8000`, where the loader writes it. |
-| 20 | 4 | `length` | Header + code + entry table, in bytes. |
+| 20 | 4 | `length` | Header + code + entry table, the stored bytes. |
 | 24 | 4 | `entry_table` | Byte offset from `load_addr` to the entry table. |
 | 28 | 2 | `entry_count` | 10. |
 | 30 | 2 | `reserved` | 0. |
-| 32 | 4 | `crc32` | IEEE CRC-32 (poly `0xEDB88320`, as the flasher uses) over bytes `4 .. length-1`, this field read as zero. |
-| 36 | 4 | `reserved` | 0. |
-| 40 | 32 | `sha256` | SHA-256 over bytes `0 .. length-1`. For the loader's verification and the screen; the firmware checks the CRC. |
+| 32 | 4 | `crc32` | IEEE CRC-32 (poly `0xEDB88320`, as the flasher uses) over bytes `0 .. length-1`, this field and `sha256` read as zero. |
+| 36 | 4 | `mem_size` | Total RAM footprint in the window, including zeroed data. `length <= mem_size <= 83,456`. The loader copies `length` bytes and zeroes up to `mem_size`. |
+| 40 | 32 | `sha256` | SHA-256 over bytes `0 .. length-1`, this field read as zero. For the loader's verification and the screen; the firmware checks the CRC. |
 | 72 | 24 | `name` | Free text, NUL terminated, zero padded. Shown in Settings. |
 | 96 | … | code, data, entry table | |
 
@@ -68,32 +66,39 @@ call the firmware's `conceal_*` or `mini_*`.
 ## Start-up check
 
 At start-up the firmware reads the slot and, in order: the magic, the version, the
-target, `load_addr`, `slot_addr`, `length` (within the window and the slot), the entry
-table bounds and count, then the CRC. It copies `length` bytes to the window, checks
-every entry offset, calls `codec_start()` and then `codec_selftest()`. Any failure leaves
-no codec: `codec_ready()` returns 0, `radio_ptt` refuses digital voice with `NO_VOICE`,
-and the idle screens keep the `(silent)` mark, exactly as today. `codec_ready()` then
-decides at run time in place of `VOICE_BUILT`.
+target, `load_addr`, `slot_addr`, `length` (within the slot and the window), `mem_size`
+(within the window), the entry table bounds and count, then the CRC. It copies `length`
+bytes to the window, zeroes up to `mem_size`, checks every entry offset, then calls the
+module's `codec_start()` and `codec_selftest()`. Any failure leaves no codec: the
+firmware's run-time flag `voice_ready` is 0, `radio_ptt` refuses digital voice with
+`NO_VOICE`, and the idle screens keep the `(silent)` mark, exactly as today. The
+module's own `codec_ready()` is the entry the firmware calls at run time; `voice_ready`
+is the firmware's flag, set only when the module loaded and passed.
+
+A module that hangs or crashes in `codec_start()` or `codec_selftest()` must not stop
+the radio from starting. The firmware sets a mark in `.noinit` before the calls and
+clears it after. If the mark is found at the next start, the module is skipped and the
+status shows `codec did not start`. Holding SK2 at power on skips the module.
 
 ## Loading, backup and remove
 
-The loader (Companion and the offline web page) writes only the codec area. It reads the
-slot's 96 KB first and writes those bytes to the backup gap, once, before the first slot
-write. It then erases and writes the slot's sectors, reads each back and compares, and
-shows the module's name, size and SHA-256. **Remove** copies the backup gap back to the
-slot and verifies it, which restores the slot to what it held before the first load
-(blank after a Galena install, or the stock codec if the radio was re-flashed with it).
+The loader (Companion and the offline web page) writes only the codec area,
+`0x030E8000` .. `0x03100000`. It reads the slot's 96 KB first and writes those bytes to
+a verified backup file on the phone or PC, once, before the first slot write. It then
+erases and writes the slot's sectors, reads each back and compares, and shows the
+module's name, size and SHA-256. **Remove** restores the slot from that backup file, or
+blanks the slot when the file is missing, after asking. A Galena install blanks the slot,
+so a codec must be loaded again after one.
 
-The stock codec already in the slot is overwritten by the flasher's blanking and by the
-loader's write. The backup gap is what keeps it: the loader never erases the gap, so the
-pre-load slot content survives every later load and Remove.
+The old slot content lives only in the backup file. The loader never writes outside the
+slot, and the firmware never writes the slot at all.
 
 ## Cost with the slot empty
 
-No extra flash and no extra RAM. The slot and the backup gap are already reserved by the
-linker script and the firmware ceiling, and the RAM window sits above the stack top. A
-loaded module uses `length` bytes of the slot and the same `length` bytes of the window;
-the backup gap holds 96 KB. The firmware's own flash and RAM are unchanged.
+No extra flash and no extra RAM. The slot and the window are already reserved by the
+linker script and the firmware ceiling, and the window sits above the stack top. A
+loaded module uses `length` bytes of the slot and `mem_size` bytes of the window. The
+backup file lives on the phone or PC. The firmware's own flash and RAM are unchanged.
 
 ## Safety
 
