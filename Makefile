@@ -122,8 +122,14 @@ p25trunk: | build
 	gcc -O1 -w -Isrc -o build/p25_trunk_test tests/p25_trunk_test.c src/p25fec.c src/fsk4.c src/conceal.c src/mini.c
 	./build/p25_trunk_test
 
+# Check the channel records returned by the cable read command.
+.PHONY: pcreadchans
+pcreadchans: | build
+	gcc -O1 -Wall -Wextra -Isrc -o build/pcread_chans_test tests/pcread_chans_test.c src/chans.c src/pcread.c
+	./build/pcread_chans_test
+
 # The tests that run on the PC (the ones that need other projects' reference code are not here)
-test: sim ax25short p25trunk
+test: sim ax25short p25trunk pcreadchans
 	sh tests/sim_tx_key_test.sh
 	sh tests/mdc_home_test.sh
 	sh tests/mdc_recent_test.sh
