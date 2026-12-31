@@ -64,6 +64,7 @@ void bcast_tune(uint32_t khz);
 void bcast_af_tune(uint32_t khz);	// EA7JRS: an RDS alternative frequency of the same station, its name kept
 int bcast_rssi(void);			// EA7JRS: the station's level 0..63, -1 if it can't be read
 void bcast_seek(int up);
+int bcast_seeking(void);		// EA7JRS: a seek is running (an AF hunt must not retune under it)
 void bcast_volume(int v);		// 0..15
 // status: the frequency it's on (after a seek), the signal 0..127, stereo, seek done
 const char *bcast_call(void);		// the station's call letters from its RDS PI code (US), or ""

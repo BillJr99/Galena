@@ -2076,7 +2076,8 @@ static void clock_part(int full)
 		line_c(&f_small, 121, 20, 121, t, C_TEXT);
 		// where it comes from, and how long it has run by itself
 		static const char *const src[5] = { "", "From the GPS", "From another station", "Set by hand", "From FM radio (RDS)" };
-		p = put_s(t, src[gps.time_src & 7]);
+		uint8_t ts = gps.time_src;	// 0..4 only: a value outside reads as none rather than past the array
+		p = put_s(t, ts < 5 ? src[ts] : src[0]);
 		uint32_t a = gps.time_age_s;
 		if (gps.time_src == GPS_TIME_GPS && a < 3) p = put_s(p, ", in step");
 		else if (a < 90) { p = put_s(p, ", "); p = put_u(p, a, 1, ' '); p = put_s(p, " s ago"); }
@@ -2447,7 +2448,10 @@ static void fm_draw_rds(void)
 		else if (call[0]) { p = put_s(a, call); if (pss[0]) { p = put_s(p, "  "); put_s(p, pss); } }
 		else put_s(a, pss);
 		char ar[33], ti[33];		// EA7JRS: RT+ gives the artist and the title: shown as such
-		if (rds_rtplus(4, ar, sizeof ar) && rds_rtplus(1, ti, sizeof ti)) { p = put_s(b, ar); p = put_s(p, " - "); put_s(p, ti); b[47] = 0; }
+		if (rds_rtplus(4, ar, sizeof ar) && rds_rtplus(1, ti, sizeof ti)) {
+			p = put_s(b, ar); p = put_s(p, " - "); put_s(p, ti);
+			fit_dots(&f_small, b, 206);	// artist + " - " + title can reach 67 chars: clip with dots
+		}
 		else { strncpy(b, rt, 47); b[47] = 0; }
 		n = (int)strlen(b); while (n && b[n - 1] == ' ') b[--n] = 0;
 	}
@@ -2543,6 +2547,9 @@ static void fm_rds_tick(uint32_t ms)
 	    if (f) { uint32_t kz = 87500u + f * 100u; p = put_s(p, " "); p = put_u(p, kz / 1000, 1, ' '); *p++ = '.'; p = put_u(p, kz % 1000 / 100, 1, '0'); }
 	    *p = 0; toast_c(t, C_ORANGE); } }
 	fm_af_last += ms;
+	// EA7JRS: a seek owns the chip. While one runs an AF hunt must not write r03 / r07 behind it, or the
+	// seek never sees its station; it also stops once FM goes off.
+	if (bcast_seeking() || !fm_on) { fm_af_st = 0; fm_af_ms = 0; }
 	if (fm_af_st == 0) {			// listening: is it weak?
 		if (fm_rssi && fm_rssi < 25 && rds_pi()) fm_af_low += ms; else fm_af_low = 0;
 		if (fm_af_low < 4000 || fm_af_last < 20000) return;
@@ -2575,6 +2582,7 @@ static void fm_rds_tick(uint32_t ms)
 
 static void fm_toggle(void)
 {
+	fm_af_st = 0; fm_af_i = 0; fm_af_low = fm_af_last = 0;	// EA7JRS: no hunt outlives the radio being switched
 	if (fm_on) { bcast_off(); fm_on = 0; radio_hold(0); }
 	else {
 		radio_hold(1);

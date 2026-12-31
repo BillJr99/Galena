@@ -55,6 +55,7 @@ void bcast_tune(uint32_t khz) {}
 void bcast_af_tune(uint32_t khz) {}	// EA7JRS: an RDS AF tried (its name kept)
 int bcast_rssi(void) { return 42; }
 void bcast_seek(int up) {}
+int bcast_seeking(void) { return 0; }	// EA7JRS: the sim models no seek running
 void bcast_volume(int v) {}
 const char *bcast_call(void) { return "WXFM"; } uint16_t bcast_pi(void) { return 0xB205; }
 int bcast_rds(const char **ps, const char **rt) { *ps = "WXFM"; *rt = "Demo station"; return 0; }

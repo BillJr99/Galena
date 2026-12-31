@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "rds.h"
+#include "gps.h"
 static int checks, fails;
 #define CHECK(c, ...) do { checks++; if (!(c)) { fails++; printf("FAIL "); printf(__VA_ARGS__); printf("\n"); } } while (0)
 
@@ -147,6 +148,44 @@ int main(void)
 	CHECK(rds_on_traffic() == -1, "EON: no traffic yet");
 	rds_group(0, pi1, (uint16_t)(0xE800 | 1 << 3), pi1, 0xE215);
 	CHECK(rds_on_traffic() == 0, "EON: 14B, RNE 5's traffic on");
+
+	// 15. AF: a station that cycles its pairs still lists every one (the twice-alike rule must not need
+	// two ADJACENT identical block C; an encoder commonly interleaves them). Four distinct pairs, each
+	// seen twice within a short window, all four admitted.
+	rds_reset();
+	uint16_t alt[4] = { (uint16_t)(224 << 8 | 41), (uint16_t)(225 << 8 | 79),
+			    (uint16_t)(226 << 8 | 130), (uint16_t)(227 << 8 | 204) };
+	for (int i = 0; i < 2; i++) for (int k = 0; k < 4; k++) rds_group(0, pi1, (uint16_t)(k & 3), alt[k], 0x4141);
+	{ uint32_t k[8]; int n = rds_af(k, 8);
+	  // each pair's high byte is the count code (224-249), which is not a frequency; the low byte is
+	  CHECK(n == 4, "alternating AF pairs all listed: n=%d", n);
+	  CHECK(k[0] == 91600 && k[1] == 95400 && k[2] == 100500 && k[3] == 107900,
+		"the four pairs' frequencies: %.1f %.1f %.1f %.1f",
+		k[0] / 1000.0, k[1] / 1000.0, k[2] / 1000.0, k[3] / 1000.0); }
+
+	// 16. AF: a pair heard once on one frequency cannot complete on another. A retune (bcast_af_tune
+	// calls rds_retuned) drops the window, so one block there starts it again.
+	rds_reset();
+	rds_group(0, pi1, 0x0001, (uint16_t)(99 << 8 | 41), 0x4141);	// one pair, once, on this station
+	{ uint32_t k[8]; int n = rds_af(k, 8);
+	  CHECK(n == 0, "a single AF pair is not admitted yet: n=%d", n); }
+	rds_retuned();							// the hunt tunes another frequency
+	rds_group(0, pi1, 0x0002, (uint16_t)(99 << 8 | 41), 0x4141);	// the same pair once there
+	{ uint32_t k[8]; int n = rds_af(k, 8);
+	  CHECK(n == 0, "one pair across a retune is not admitted: n=%d", n); }
+	rds_group(0, pi1, 0x0003, (uint16_t)(99 << 8 | 41), 0x4141);	// twice on the new frequency: now it is
+	{ uint32_t k[8]; int n = rds_af(k, 8);
+	  CHECK(n == 2 && k[0] == 97400 && k[1] == 91600, "two pairs on the new frequency are admitted: n=%d", n); }
+
+	// 17. an AF tried keeps the PI of the station it came from until the new one reads clean:
+	// the hunt's "same station" test must not see a stale PI as the current one
+	rds_reset();
+	for (int s = 0; s < 4; s++) g0(0, pi1, s, "KXYZ FM ");
+	{ uint16_t pn = rds_pi_now(); CHECK(pn == pi1, "the station's own PI before the retune: %04X", pn); }
+	rds_retuned();
+	{ uint16_t pn = rds_pi_now(); CHECK(!pn, "a retune clears the current PI: %04X", pn); }
+	rds_group(0, pi1, 0x0001, (uint16_t)(99 << 8 | 41), 0x4141);	// a block A of the same station again
+	{ uint16_t pn = rds_pi_now(); CHECK(pn == pi1, "the same station's PI comes back: %04X", pn); }
 
 	printf("rds_test: %d checks, %d failed\n", checks, fails);
 	return fails != 0;

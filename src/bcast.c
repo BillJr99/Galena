@@ -149,6 +149,7 @@ void bcast_seek(int up)
 	seeking = 1;
 }
 
+int bcast_seeking(void) { return seeking && on; }
 void bcast_volume(int v)
 {
 	r05 = (uint16_t)((r05 & ~0xF) | (v < 0 ? 0 : v > 15 ? 15 : v));
