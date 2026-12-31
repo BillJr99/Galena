@@ -187,6 +187,11 @@ DMR talk groups come from the codeplug lists or typed in CALL. Your DMR
 ID and callsign go in Settings. The P25 app can follow calls or stay on one control channel
 with key 6. Trunking is receive only. P25 Phase 2 is not planned.
 
+For M17, the receiver also reads the LSF's META field: a text message
+(subtype 0) or a GNSS position (subtype 1), kept for the call and dropped
+when the source callsign changes. No screen shows them yet; see
+[docs/ROADMAP.md](docs/ROADMAP.md).
+
 ### APRS and satellites
 
 Press **0** in the APRS station list to open the map. At 1 km, the map

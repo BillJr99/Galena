@@ -10,8 +10,13 @@ WaveX 1.7 receive work (soft-decision Viterbi for NXDN and M17, the NXDN 9600
 RRC filter, and the D-STAR and M17 start-of-call reads) is taken from WaveX
 commits `e57b8ac9239e10d9f5f6cba9d8aaf2173eaf379c` (source) and
 `7ce3c726a298468fb05dc46bdc5aaa4939e07a28` (tests), tag v1.7, by Manuel -
-EA7JRS (WaveX #94, #113, #117, #118), and stays GPL-3.0-or-later. The M17 META
-text and position parts were not taken.
+EA7JRS (WaveX #94, #113, #117, #118), and stays GPL-3.0-or-later.
+
+WaveX 1.7 M17 LSF META and GNSS read (the callsigns, CAN, the META text
+message and the GNSS position subtype of the LSF) is taken from WaveX commit
+`e57b8ac9239e10d9f5f6cba9d8aaf2173eaf379c` (source) and
+`7ce3c726a298468fb05dc46bdc5aaa4939e07a28` (tests), tag v1.7, by Manuel -
+EA7JRS, Copyright (C) 2026 Manuel - EA7JRS, and stays GPL-3.0-or-later.
 
 The IARU band-plan note (`src/bandplan.c`, `src/bandplan.h`) is taken from WaveX
 commit `e57b8ac9239e10d9f5f6cba9d8aaf2173eaf379c`, tag v1.7, by Manuel - EA7JRS
