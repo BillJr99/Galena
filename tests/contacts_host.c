@@ -53,12 +53,14 @@ int main(void)
 	CHECK(contacts_find(2431111, &f) == 2 && !strcmp(f.name, "ZOE"), "find sees the new name (cache cleared)");
 	c = mk("AAA", 1, 0); CHECK(contacts_put(2, &c) == 0, "ZOE renamed AAA moves first");
 	CHECK(contacts_count() == 3, "a change adds nothing");
-	c = mk("DUP", 214, 1); CHECK(contacts_put(-1, &c) == -1, "a duplicate ID at another place is refused");
+	c = mk("DUP", 214, 1); CHECK(contacts_put(-1, &c) == -2, "a duplicate ID at another place is refused");
 	c = mk("BIG", CT_ID_MAX, 1); CHECK(contacts_put(-1, &c) >= 0, "16777215 is taken");
 	c = mk("TOOBIG", CT_ID_MAX + 1, 1); CHECK(contacts_put(-1, &c) == -1, "16777216 is refused");
 	c = mk("ZERO", 0, 1); CHECK(contacts_put(-1, &c) == -1, "ID 0 is refused");
 	c = mk("123456789012", 3999, 1); CHECK(contacts_put(-1, &c) >= 0, "a 12-character name goes in");
 	{ contact_t g; int at = contacts_find(3999, &g); CHECK(at >= 0 && !strcmp(g.name, "123456789012"), "a 12-character name reads back with no end byte"); }
+	c = mk("A\001B", 4242, 0); CHECK(contacts_put(-1, &c) >= 0, "an odd-byte name goes in");
+	{ contact_t g; CHECK(contacts_find(4242, &g) && !strcmp(g.name, "A?B"), "an odd-byte name reads as ?"); }
 	CHECK(contacts_del(0) && contacts_count() > 0 && strcmp(name_at(0), "ANA"), "delete the first");
 	contacts_reload(); CHECK(contacts_count() > 0, "read again from the flash");
 	// a write cut off after the erase: the sector in use is untouched, so the list survives

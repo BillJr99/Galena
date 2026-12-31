@@ -56,6 +56,7 @@ int chans_rxg(int n, char name[9], uint32_t *tg);	// 1.1.3: receive talk group l
 // 1.3: your own talk group names, in the unused end of the channel area (sectors 46-47): "WXTN", count (u16),
 // record size (u16, 16), 8 spare; then records sorted by key: key (u32) = kind << 24 | number, name (12, zero padded)
 #define CH_TGN_AT (46u * 4096u)
+#define CH_TGN_AT2 (44u * 4096u)	// 1.7: the second copy of the names table, so a power cut mid-write keeps a list
 #define CH_TGN_MAX 511
 enum { TGN_DMR = 1, TGN_P25 = 2, TGN_NXDN = 3, TGN_DPMR = 4, TGN_YSF = 5 };	// 1.7: dPMR IDs, YSF / WIRES-X rooms
 const char *chans_tg_name(int kind, uint32_t number);	// 0 if it has none

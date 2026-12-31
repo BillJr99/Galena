@@ -41,6 +41,7 @@ check "* twice deletes JOSE: LOCAL (TG 9) takes his row" "$(run "$CT $JOSE * * o
 check "a built-in one can be deleted too: CLUSTER (TG 2) is first then, also opened again" "$(run "$CT down * * $CT down ok tg")" "2/1|"
 check "* once does not delete" "$(run "$CT $JOSE * down up ok tg")" "2431111/1|"
 check "* in the editor cancels: nothing saved" "$(run "$CT ok 5 6 down 1 2 3 4 5 6 7 ok * down ok tg")" "95/1|"
+check "a duplicate ID is refused with its own message" "$(run "$CT $JOSE $CT $JOSE cttoast")" "That ID is already in the list|"
 check "no DMR ID: not saved" "$(run "$CT ok 5 6 ok back down ok tg")" "95/1|"
 check "Settings (the first row) opens your IDs; Back goes back to the contacts" "$(run "$CT up ok back down down ok tg")" "95/1|"
 check "in the DMR VFO a private contact goes there too" "$(run "vfo:438500000 vfomode:1 $CT $JOSE ok tg")" "2431111/1|"

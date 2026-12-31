@@ -98,6 +98,8 @@ static int before(const contact_t *a, const uint8_t *r)	// a sorts before record
 		int x = (unsigned char)a->name[k], y = (unsigned char)b.name[k];
 		if (x >= 'a' && x <= 'z') x -= 32;
 		if (y >= 'a' && y <= 'z') y -= 32;
+		if (x < 32 || x >= 127) x = '?';	// as decode() shows it
+		if (y < 32 || y >= 127) y = '?';
 		if (x != y) return x < y;
 		if (!x) break;
 	}
@@ -161,7 +163,7 @@ int contacts_put(int i, const contact_t *c)
 	} else if (cnt >= CT_MAX) return -1;
 	for (int j = 0; j < cnt; j++) {			// a duplicate ID at another place is refused
 		const uint8_t *r = sec + HDR + REC * (uint32_t)j;
-		if ((r[0] | r[1] << 8 | (uint32_t)r[2] << 16) == c->id) return -1;
+		if ((r[0] | r[1] << 8 | (uint32_t)r[2] << 16) == c->id) return -2;
 	}
 	int w = insert(cnt, c);
 	return write_back(cnt + 1) ? w : -1;

@@ -8,7 +8,10 @@ static unsigned char fl[0x30000];
 static unsigned record_reads;
 uint8_t port_sect[4096];
 int flash_read(uint32_t a, void *b, uint32_t n) { if (a < FLASH_CH || n > FLASH_CH_END - a) { memset(b, 0xFF, n); return 1; } if (n == CH_REC) record_reads++; memcpy(b, fl + a - FLASH_CH, n); return 1; }
-int flash_save(uint32_t a, const void *b, uint32_t n) { if (a < FLASH_CH || n > FLASH_CH_END - a || (a & 4095)) { printf("bad save %x\n", a); exit(1); } memcpy(fl + a - FLASH_CH, b, n); return 1; }
+static int cut_save = -1, save_calls;					// a write cut off after the erase (a power cut)
+int flash_save(uint32_t a, const void *b, uint32_t n) { if (a < FLASH_CH || n > FLASH_CH_END - a || (a & 4095)) { printf("bad save %x\n", a); exit(1); }
+	if (cut_save == ++save_calls) { memset(fl + a - FLASH_CH, 0xFF, n); return 0; }
+	memcpy(fl + a - FLASH_CH, b, n); return 1; }
 #define MZ 6
 static int model[MZ][3000], mn[MZ], nwhere; static unsigned id;
 unsigned drop_k, drop_m = 1;
@@ -144,6 +147,37 @@ int main(void) {
 	if (chans_tg_names() || chans_tg_name(TGN_DMR, 91)) { printf("names after the table went\n"); return 1; }
 	check("names left the channels alone");
 	printf("ok: 511 talk group names found, none where there is none\n");
+	// 1.7: the names table has two copies with a sequence and a check; a write cut at either step leaves the old list
+	{
+		unsigned char *t = fl + CH_TGN_AT;
+		memset(t, 0xFF, 8192); memcpy(t, "WXTN", 4); memset(t + 8, 0, 8);
+		unsigned char *r = t + 16;
+		uint32_t key = (uint32_t)TGN_DMR << 24 | 91;
+		r[0] = (unsigned char)key; r[1] = (unsigned char)(key >> 8); r[2] = (unsigned char)(key >> 16); r[3] = (unsigned char)(key >> 24);
+		memset(r + 4, 0, 12); sprintf((char *)r + 4, "D91");
+		t[4] = 1; t[5] = 0; t[6] = 16; t[7] = 0;
+		chans_load();
+		if (chans_tg_names() != 1 || !chans_tg_name(TGN_DMR, 91)) { printf("names cut: the old table\n"); return 1; }
+		for (int cut = 1; cut <= 2; cut++) {
+			save_calls = 0; cut_save = cut;
+			if (chans_tg_set(TGN_DMR, 999, "NEW")) { printf("names cut %d: the write went\n", cut); return 1; }
+			cut_save = -1; chans_load();
+			if (chans_tg_names() != 1 || !chans_tg_name(TGN_DMR, 91) || chans_tg_name(TGN_DMR, 999)) {
+				printf("names cut %d: the old list is gone\n", cut); return 1;
+			}
+		}
+		if (!chans_tg_set(TGN_DMR, 999, "NEW")) { printf("names cut: the good write failed\n"); return 1; }
+		chans_load();
+		if (chans_tg_names() != 2 || !chans_tg_name(TGN_DMR, 91) || strcmp(chans_tg_name(TGN_DMR, 999), "NEW")) {
+			printf("names cut: the new list\n"); return 1;
+		}
+		printf("ok: a names write cut at either step keeps the old list, a whole write the new one\n");
+	}
+	// 1.7: a kind at the top of the range counts (no next kind to mark the end)
+	if (!chans_tg_set(255, 7, "K255")) { printf("names: a kind-255 name\n"); return 1; }
+	chans_load();
+	if (chans_tg_count(255) != 1 || !chans_tg_name(255, 7)) { printf("names: the kind-255 count\n"); return 1; }
+	printf("ok: a kind-255 name counts\n");
 	// 1.3: chans_append: many channels onto the end of a new zone in one go, into the free records left between the
 	// others (some lie across two sectors), some left out by the caller; then more than fits
 	{

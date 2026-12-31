@@ -395,6 +395,7 @@ int main(int argc, char **argv)
 			if (!strcmp(t, "rows")) { int n = ui_ched_n(); for (int i = 0; i < n; i++) { char a[224], b[64]; if (ui_ched_row(i, a, b)) printf("%s=%s|", a, b); } continue; }	// 1.7: tests: the channel editor's rows
 			if (!strcmp(t, "ctdump")) { int n = contacts_count(); printf("%d|", n); for (int i = 0; i < n; i++) { contact_t c; if (contacts_get(i, &c)) printf("%s=%u%s|", c.name, c.id, c.priv ? "p" : ""); } continue; }	// 1.7: tests: the DMR contacts
 			if (!strcmp(t, "ctstate")) { extern int ui_ct_state(void); printf("%08x|", ui_ct_state()); continue; }	// 1.7: tests: the Contacts page's state
+			if (!strcmp(t, "cttoast")) { extern const char *ui_toast_text(void); printf("%s|", ui_toast_text()); continue; }	// tests: the last toast
 			if (!strcmp(t, "fmp")) { int n = fmp_count(saved.x + FMP_AT); printf("%d", n); for (int i = 0; i < n; i++) printf(":%d", fmp_get(saved.x + FMP_AT, i)); printf("|"); continue; }	// 1.5.1: the FM presets
 			if (!strcmp(t, "hz")) { printf("%u%s|", (unsigned)rv.hz, rv.scan ? "s" : ""); continue; }	// 1.5: tests: the frequency the radio is on (s: scanning)
 			if (!strncmp(t, "p25call:", 8)) {	// tests: a P25 group call heard on this talk group

@@ -1,5 +1,6 @@
 package com.billmongan.galena.flasher
 
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -37,7 +38,8 @@ class FlasherControllerTest {
         val port = programmingFake(flash)
         val c = FlasherController(wf, { Dm32Session(port, wf) { } }, { saved = it })
         assertEquals("Backup saved. Now pick a firmware image.", c.backUp())
-        assertEquals(flash.size, saved!!.size)
+        assertEquals(FlasherController.BACKUP_SIZE, saved!!.size)
+        assertArrayEquals(flash, saved!!.copyOfRange(0, flash.size))
         val img = imageFile()
         c.loadImage(img, FirmwareImage.sha256Hex(img))
         assertTrue(c.canFlash)

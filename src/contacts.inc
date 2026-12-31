@@ -342,7 +342,8 @@ static void ct_edit_leave(int save)
 	ct_v = CV_PAGE; ct_rows();
 	ct_set(at >= 0 ? ct_first() + at : 1);	// on it, or on "+ New contact"
 	contacts_draw();
-	if (save) toast(at >= 0 ? "Saved" : contacts_count() >= CT_MAX ? "Not saved: list full" : "Not saved: flash busy");
+	if (save) toast(at >= 0 ? "Saved" : at == -2 ? "That ID is already in the list" :
+		contacts_count() >= CT_MAX ? "Not saved: list full" : "Not saved: flash busy");
 	else toast(noid ? "No DMR ID: not saved" : "Not changed");
 }
 static void ct_edit_key(int k)
