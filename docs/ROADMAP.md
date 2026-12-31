@@ -46,6 +46,27 @@ The survey compares five ideas from [OpenGD77-TA8BMO](https://github.com/TA8BMO/
 | I-4 | done | The priority channel gets a check every two seconds, even outside a scan. Use key 7 or Scan settings. See file:src/radio.c file:src/ui.c file:docs/FEATURES.md |
 | I-5 | open | Battery status shows millivolts and percent. Add a runtime estimate, a net reminder and a first-start introduction. See file:src/board.c file:src/ui.c |
 
+## Receive gate gaps (WaveX 1.7 parity)
+
+The 1.7 per-channel receive gate (`src/radio.c` `dv_gate_look`, installed by `tune()`) covers
+P25, NXDN, dPMR, YSF and M17. DMR (digital 1) and D-STAR (8) have no per-channel gate, matching
+WaveX 1.7: DMR keeps its own receive-list drop (`src/dmr.c`) and D-STAR has no per-channel filter.
+The gate's receive list is reloaded when the channel changes without `tune()` (scan, priority look,
+weather look, dual-watch B). Two WaveX 1.7 edges are kept for parity and recorded here:
+
+- A selective dPMR channel plays a peer-to-peer call until the called ID's second header half
+  arrives (`!dpmr.to`); the next frame corrects it.
+- A muted YSF call drains the two voice queues one slot per poll, so they empty unevenly.
+
+The muted home-card line ("MUTED ...") has no behavioural test yet: `home_side_b` draws
+into the framebuffer, so a test needs a small accessor for the rendered line.
+
+Review lows (one line each):
+
+- The VFO and a transmitting radio short-circuit the gate (`if (!c || txing) return 1`), and the `gate:` sim command cannot select VFO, so that branch has no pin.
+- The six `gate_drop` harness builds use `-w`, not the repository's `-Wall -Wextra`.
+- The home-card redraw hashes fold `radio_gate_why() << 29` into bits the signal fields already use, so a signal change and a mute change in the same tick can cancel and skip one redraw.
+
 Deliberately out of scope (not slices): encrypted transmit, EU-only
 dPMR446 entries, shipping or using the factory AMBE codec, AMBE voice code of any kind before the patent ends, and optional
 access PINs.

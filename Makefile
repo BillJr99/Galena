@@ -128,8 +128,29 @@ pcreadchans: | build
 	gcc -O1 -Wall -Wextra -Isrc -o build/pcread_chans_test tests/pcread_chans_test.c src/chans.c src/pcread.c
 	./build/pcread_chans_test
 
+# William Mongan: the weak voice gate (src/voice.h), built weak (no definition: null, plays) and strong (a stub:
+# the channel's answer is used)
+.PHONY: gate_link
+gate_link: | build
+	gcc -O1 -w -Isrc -o build/gate_link_weak tests/gate_link_test.c
+	./build/gate_link_weak
+	gcc -O1 -w -DGATE_STRONG -Isrc -o build/gate_link_strong tests/gate_link_test.c
+	./build/gate_link_strong
+
+# The five decoder drop polls: the same harness built weak (plays everything) and strong -DGATE_DROP
+# (the channel keeps the call from the speaker). Each harness encodes its own expectation.
+.PHONY: gate_drop
+gate_drop: | build
+	gcc -O2 -w -DP25_AIRTEST -DGATE_DROP -Isrc -o build/p25_gate_drop tests/p25_air_test.c src/p25.c src/fsk4.c src/p25fec.c src/conceal.c src/mini.c -lm
+	gcc -O1 -w $(VOICEFLAGS) -DGATE_DROP -Isrc -o build/nxdn_gate_drop tests/nxdn_loop.c src/nxdn.c src/nxdntx.c src/nxdnfec.c src/fsk4.c $(V_FEC) src/conceal.c src/mini.c -lm
+	gcc -O1 -w -DGATE_DROP -Isrc -o build/m17_gate_drop tests/m17_loop.c src/m17.c src/fsk4.c src/c2/codec2_fixed_3200.c src/c2/codec2_hifi_3200_dec.c src/c2/pack.c src/mini.c -lm
+	gcc -O2 -w -DGATE_DROP -Isrc -o build/dpmr_gate_drop tests/dpmr_span_test.c src/dpmr.c src/dpmrfec.c src/fsk4.c src/conceal.c -lm
+	gcc -O1 -w -Isrc -o build/gate_drop_ysf_weak tests/gate_drop_ysf.c src/ysf_gps.c src/conceal.c src/p25fec.c
+	gcc -O1 -w -DGATE_DROP -Isrc -o build/gate_drop_ysf_strong tests/gate_drop_ysf.c src/ysf_gps.c src/conceal.c src/p25fec.c
+	sh tests/gate_drop_test.sh
+
 # The tests that run on the PC (the ones that need other projects' reference code are not here)
-test: sim ax25short p25trunk pcreadchans
+test: sim ax25short p25trunk pcreadchans gate_link gate_drop
 	sh tests/sim_tx_key_test.sh
 	sh tests/mdc_home_test.sh
 	sh tests/mdc_recent_test.sh
@@ -259,6 +280,7 @@ endif
 	sh tests/privcall_test.sh
 	sh tests/scan_test.sh
 	sh tests/chmode_test.sh
+	sh tests/gate_test.sh
 	sh tests/sim_stdout_test.sh
 	sh tests/dual_test.sh
 	sh tests/flex_test.sh

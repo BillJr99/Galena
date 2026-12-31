@@ -259,6 +259,7 @@ void ysf_poll(void)
 {
 	for (int k = 0; k < 2 && voice_room(); k++) {
 		static int16_t pcm[160];
+		if (voice_gated() && (aq_h != aq_t || iq_h != iq_t)) { if (aq_h != aq_t) aq_t++; else iq_t++; WX_SYNC(); continue; }	// 1.7: another DG-ID; WaveX parity: one slot per loop, so the two queues drain unevenly while muted
 		if (aq_h != aq_t) {
 			static uint8_t bits[49];
 			int e0 = 0, r = ambe_decode_e0(aq[aq_t % NQ], bits, &e0);
