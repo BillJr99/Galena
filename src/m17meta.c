@@ -2,7 +2,6 @@
 // Copyright (C) 2026 Manuel - EA7JRS
 // WaveX DM-32: M17's LSF META field, GNSS position and text (m17meta.h)
 #include "m17meta.h"
-#include <string.h>
 
 static int32_t s24(const uint8_t *p) { int32_t v = (int32_t)((uint32_t)p[0] << 16 | (uint32_t)p[1] << 8 | p[2]); return v & 0x800000 ? v - 0x1000000 : v; }
 static void p24(uint8_t *p, int32_t v) { uint32_t u = (uint32_t)v & 0xFFFFFF; p[0] = (uint8_t)(u >> 16); p[1] = (uint8_t)(u >> 8); p[2] = (uint8_t)u; }
@@ -46,8 +45,9 @@ int m17_text_add(m17_text_t *t, const uint8_t m[14])
 	int idx = bit == 1 ? 0 : bit == 2 ? 1 : bit == 4 ? 2 : 3;
 	char nb[13]; for (int i = 0; i < 13; i++) { uint8_t c = m[1 + i]; nb[i] = (char)(c == 0 ? ' ' : c < 32 || c > 126 ? '?' : c); }
 	if (idx == 0 && t->done) {	// a new first block restarts the text (same count, another message)
-		int n = 13; while (n > 0 && nb[n - 1] == ' ') nb[--n] = 0;	// (trimmed, like the whole text)
-		if (n > 0 && strncmp(t->text, nb, (size_t)n)) { t->have = 0; t->done = 0; }
+		int n = 13; while (n > 0 && nb[n - 1] == ' ') n--;	// (trimmed, like the whole text)
+		int same = 1; for (int i = 0; i < n; i++) if (t->text[i] != nb[i]) { same = 0; break; }
+		if (n > 0 && !same) { t->have = 0; t->done = 0; }
 	}
 	memcpy(t->text + 13 * idx, nb, 13);
 	t->have |= bit;
