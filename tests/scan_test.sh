@@ -8,6 +8,8 @@ P="v0=0,v1=4,x254=3"; M="m0=146520000,m5=446000000,m9=147000000"
 run() { SIM_FLASH=/nonexistent SIM_POKE="$1" $sim "$2" build/scan_test.rgb565; }
 check() { n=$((n+1)); if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1"; echo "  got  $2"; echo "  want $3"; fails=$((fails+1)); fi; }
 W="2M CALL|70CM CALL|APRS|ISS VOICE|MURS 1|MURS 2|MURS 3|MURS 4|MURS 5|MARINE 16|AIR GUARD|"
+check "Back stops a running scan where it is" "$(run "$P" "quiet # t:80 hz back t:80 hz")" "446000000s|446000000|"
+check "Back with no scan running changes nothing" "$(run "$P" "quiet t:80 hz back t:80 hz")" "146520000|146520000|"
 check "this zone: the WaveX zone round, its NOAA channels left out" "$(run "$P" "quiet # who $(steps 12)")" "${W}2M CALL|70CM CALL|"
 check "my zones: on from the WaveX zone into the Memories, and round them" "$(run "$P,x211=1,$M" "quiet # $(steps 16)" | cut -d'|' -f9-)" "MARINE 16|AIR GUARD|M0|M5|M9|M0|M5|M9|"
 check "my zones with nothing of yours: the zone you are in" "$(run "$P,x211=1" "quiet # $(steps 13)" | cut -d'|' -f9-)" "MARINE 16|AIR GUARD|2M CALL|70CM CALL|APRS|"
