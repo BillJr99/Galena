@@ -53,9 +53,9 @@ extern gps_t gps;
 void gps_byte(char c);		// feed one received character
 void gps_power(int on);
 void gps_poll(void);		// read whatever the module has sent
-enum { GPS_TIME_NONE, GPS_TIME_GPS, GPS_TIME_APRS, GPS_TIME_HAND };
-// A time from somewhere else, UTC. year 0: no date (the time of day only). From APRS it is only taken while the GPS has
-// given none (and a typed one stays until the GPS speaks). 1 taken.
+enum { GPS_TIME_NONE, GPS_TIME_GPS, GPS_TIME_APRS, GPS_TIME_HAND, GPS_TIME_RDS };	// RDS: WaveX 1.7 (EA7JRS), the clock time of an FM station
+// A time from somewhere else, UTC. year 0: no date (the time of day only). From APRS or an RDS clock time it is only
+// taken while the GPS has given none (and a typed one stays until the GPS speaks). 1 taken.
 int gps_set_time(int src, int year, int month, int day, int hour, int minute, int second);
 void gps_tick(uint32_t ms);	// APRS+: the fix expires when the module stops sending it
 int gps_best(int32_t *la, int32_t *lo);	// EA7JRS: the position to keep (the average when standing still a while); 0 none

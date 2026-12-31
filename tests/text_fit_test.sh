@@ -8,7 +8,7 @@ if [ ! -x "$sim" ]; then
 		src/region.c src/tonefind.c src/radio.c src/ssdv.c src/rs8.c src/chans.c src/chmode.c src/track.c src/settings.c \
 		src/repeaters.c src/aprs.c src/afsk.c src/ax25.c src/fx25.c src/il2p.c src/aprs_fmt.c src/pocsag.c \
 		src/flex.c src/same.c src/sstv.c src/sstvtx.c src/sats.c src/sgp4.c src/fmath.c src/analog.c \
-		src/wxtext.c src/t3.c src/boot.c src/iddb.c src/pcread.c src/inbox.c || exit 1
+		src/wxtext.c src/t3.c src/boot.c src/iddb.c src/pcread.c src/inbox.c src/rds.c || exit 1
 fi
 poke="gps v1=4,m0=146520000,x26=1,x230=64,x231=34,x232=62,x233=0,x234=180,x235=23,x236=143,x237=255"
 fails=0; n=0

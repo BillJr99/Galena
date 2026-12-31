@@ -33,6 +33,7 @@ The tables track 25 plan items and five ideas. Check the cited paths from the re
 | G7-7 | in progress | file-only CHIRP driver `tools/chirp/galena_dm32.py` with tests and README; cable is slice 13 |
 | G7-8 | open | no Morse decode or RSSI graph tests yet |
 | G7-9 | open | no manual grant-channel entry yet |
+| G7-10 | in progress | WaveX 1.7 (EA7JRS) FM RDS extras: PTY, TP / TA, RT+ artist and title, the clock time as a time source, EON traffic, and alternative frequencies tried when the signal is weak. file:src/rds.c file:src/ui.c file:tests/rds_test.c; bench steps file:docs/BENCH-TESTS.md; no radio check yet |
 
 ## TA8BMO ideas
 

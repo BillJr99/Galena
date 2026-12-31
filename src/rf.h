@@ -61,6 +61,8 @@ int bcast_probe(void);			// the chip's ID (0x58xx) or 0 if it doesn't answer
 int bcast_on(uint32_t khz);		// power on and tune; 0 if the chip didn't answer
 void bcast_off(void);
 void bcast_tune(uint32_t khz);
+void bcast_af_tune(uint32_t khz);	// EA7JRS: an RDS alternative frequency of the same station, its name kept
+int bcast_rssi(void);			// EA7JRS: the station's level 0..63, -1 if it can't be read
 void bcast_seek(int up);
 void bcast_volume(int v);		// 0..15
 // status: the frequency it's on (after a seek), the signal 0..127, stereo, seek done
