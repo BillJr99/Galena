@@ -61,6 +61,12 @@ weather look, dual-watch B). Two WaveX 1.7 edges are kept for parity and recorde
 The muted home-card line ("MUTED ...") has no behavioural test yet: `home_side_b` draws
 into the framebuffer, so a test needs a small accessor for the rendered line.
 
+Review lows (one line each):
+
+- The VFO and a transmitting radio short-circuit the gate (`if (!c || txing) return 1`), and the `gate:` sim command cannot select VFO, so that branch has no pin.
+- The six `gate_drop` harness builds use `-w`, not the repository's `-Wall -Wextra`.
+- The home-card redraw hashes fold `radio_gate_why() << 29` into bits the signal fields already use, so a signal change and a mute change in the same tick can cancel and skip one redraw.
+
 Deliberately out of scope (not slices): encrypted transmit, EU-only
 dPMR446 entries, shipping or using the factory AMBE codec, AMBE voice code of any kind before the patent ends, and optional
 access PINs.
