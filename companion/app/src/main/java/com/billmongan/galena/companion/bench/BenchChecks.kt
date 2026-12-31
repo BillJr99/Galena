@@ -172,7 +172,7 @@ val benchChecks: List<BenchCheck> = listOf(
         "G15",
         "The band plan note on the screen",
         true,
-        "Receive only. Settings > Region: set Region 2. Tune the VFO to 144.100 MHz FM and look at Home: the note CW / SSB / weak signal segment / Not for FM voice in Region 2 appears once; tune to 146.520 MHz FM and it does not. Key the PTT on 144.100 MHz into a dummy load: the same two lines appear and the radio still transmits. Set a digital mode on 144.390 MHz: the note names the data segment and Not for digital voice.",
+        "Settings > Region: set Region 2. Tune the VFO to 144.100 MHz FM and look at Home: the note CW / SSB / weak signal segment / Not for FM voice in Region 2 appears once; tune to 146.520 MHz FM and it does not. The PTT step keys the radio: key on 144.100 MHz into a dummy load on an allowed frequency and the same two lines appear while it still transmits. Set a digital mode on 144.390 MHz: the note names the data segment and Not for digital voice.",
         "The note matches the frequency and mode, appears once, and the radio transmits as before.",
         "galena-bandplan-1231: the band plan note on the screen",
     ),

@@ -170,8 +170,20 @@ class Dm32Session(
     /** `S`: the live status fields, 64 bytes (`src/port.c`). Read only. */
     fun status(): ByteArray = pcAsk("Status", 'S', expectLen = STATUS_BYTES)
 
-    /** `v`: the 16-byte bench telemetry record (`src/bench.h`, docs/BENCH-TELEMETRY.md). Read only. */
-    fun benchTelemetry(): ByteArray = pcAsk("Bench telemetry", 'v', expectLen = BENCH_TELEMETRY_BYTES)
+    /**
+     * `v`: the 16-byte bench telemetry record (`src/bench.h`, docs/BENCH-TELEMETRY.md). Read only, with
+     * no payload, so the clear argument is never sent. Returns null when the firmware does not answer
+     * with exactly 16 bytes, so an older firmware is told apart from a record that does not parse.
+     */
+    fun benchTelemetry(): ByteArray? {
+        val b = try {
+            pcAsk("Bench telemetry", 'v')
+        } catch (e: RadioReadException) {
+            if (e.message?.contains("refused") == true) return null
+            throw e
+        }
+        return if (b.size == BENCH_TELEMETRY_BYTES) b else null
+    }
 
     /** `R`: [len] bytes of the settings block at [offset]. The radio caps one read at 512 bytes. */
     fun settings(offset: Int, len: Int): ByteArray {

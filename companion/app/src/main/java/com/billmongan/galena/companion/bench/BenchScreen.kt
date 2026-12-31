@@ -90,9 +90,9 @@ fun BenchSection(port: () -> SerialPort? = { null }, onDisconnected: () -> Unit 
                 busy.value = false
                 r.fold(
                     onSuccess = { bytes ->
-                        val t = BenchTelemetry.parse(bytes)
+                        val t = bytes?.let { BenchTelemetry.parse(it) }
                         if (t == null) {
-                            note.value = "The radio's bench telemetry record was not recognized."
+                            note.value = "This firmware has no bench record."
                         } else {
                             if (isBefore) before[checkId] = t else after[checkId] = t
                             val b = before[checkId]; val a = after[checkId]
