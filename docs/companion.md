@@ -103,3 +103,28 @@ bash tools/galena/companion-build.sh test debug
 ```
 
 `tools/ci/galena-ci.yml` sets up JDK 17 and runs `tools/ci/gate.sh`, whose `quick` and `full` modes include the companion job after the Python unit tests.
+
+## Satellite passes
+
+Open **Satellite passes** in the Status section. Enter latitude and longitude
+in decimal degrees, with negative values for south and west. For a position
+from the radio, first tap **Read status**, then **Use radio fix** in the pass
+window. Check the coordinates before predicting. A saved fix can be old.
+
+Choose a local text file with one or more two-line element (TLE) pairs.
+Each pair may have a name line above it. Pick a satellite and tap **Predict**.
+The list covers passes that rise in the next 24 hours. Each pass shows the
+UTC date and time and the compass bearing at rise, highest point and set.
+Bearings run clockwise from true north. The peak also shows elevation above
+the horizon. A pass already in progress is omitted.
+
+The prediction assumes sea level and a clear horizon. Buildings, hills and
+refraction can change when you can see the satellite. If the elements are more
+than 14 days from the phone's own date, in either direction, the app warns you
+and names that date. Choose a newer file for better timing. A grazing pass
+shorter than about 10 seconds can be missed.
+
+The app checks both checksums and catalog numbers before replacing the list.
+A bad entry leaves the previous list and results in place. The near-Earth
+model excludes deep space orbits with periods of 225 minutes or more.
+The phone makes no network request for passes and needs no location permission.

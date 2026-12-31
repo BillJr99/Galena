@@ -32,6 +32,12 @@ android {
         isIncludeAndroidResources = true
         all {
             it.testLogging.exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+            // Robolectric fetches its android-all jar itself, past the Gradle repositories above, so point it
+            // at the same Maven Central mirror or Central's 429 stops the test run.
+            it.systemProperty(
+                "robolectric.dependency.repo.url",
+                "https://maven-central.storage-download.googleapis.com/maven2",
+            )
         }
     }
     buildFeatures {

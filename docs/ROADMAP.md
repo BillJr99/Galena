@@ -34,6 +34,7 @@ The tables track 25 plan items and five ideas. Check the cited paths from the re
 | G7-8 | open | no Morse decode or RSSI graph tests yet |
 | G7-9 | open | no manual grant-channel entry yet |
 | G7-11 | in progress | WaveX 1.7 (EA7JRS) per-channel transmit settings in file:src/chmode.c: a P25 TX NAC, an NXDN TX RAN, a YSF TX DG-ID, WIRES-X room and DN / VW choice. Setters and getters only; nothing reads them yet, so the encoder is unchanged. An unset P25 TX NAC or NXDN TX RAN reads as the receive value. file:tests/chfields_test.c |
+| G7-12 | in progress | WaveX 1.7 (EA7JRS) M17 LSF META and GNSS read: the callsigns, CAN, the META text message and the GNSS position subtype of the LSF, in file:src/m17.c file:src/m17.h file:src/m17meta.c; host test file:tests/m17_meta_test.c; bench steps file:docs/BENCH-TESTS.md; no radio check yet |
 
 ## TA8BMO ideas
 
@@ -71,3 +72,11 @@ Review lows (one line each):
 Deliberately out of scope (not slices): encrypted transmit, EU-only
 dPMR446 entries, shipping or using the factory AMBE codec, AMBE voice code of any kind before the patent ends, and optional
 access PINs.
+
+## Band plan note (WaveX 1.7 parity)
+
+`src/bandplan.[ch]` (WaveX 1.7 `e57b8ac`, Copyright (C) 2026 Manuel - EA7JRS) is wired into the home
+screen and a key-up: a transmit frequency and mode that do not fit the region's IARU segment show two
+advisory lines, and the APRS frequency picker shows the same for a data frequency. Nothing is stopped
+and no transmit path or record layout changes. Region 2 is the default. Tests: `tests/bandplan_test.c`
+for the table and `tests/bandplan_ui_test.sh` for the note on the home screen.

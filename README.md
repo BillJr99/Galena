@@ -137,6 +137,15 @@ With FM decoders enabled, RECENT also lists the last eight distinct MDC units be
 |---|
 | The RECENT app: what you heard last. |
 
+### The band plan note
+
+The home screen and a key-up show a short note when the transmit frequency and mode do not fit the
+IARU band plan of the region: two lines, the segment and what it is not for, for example
+`CW / SSB / weak signal segment` and `Not for FM voice in Region 2`. The region is the one chosen
+in Settings, or of the GPS fix, or of the time zone; with none of those it is Region 2, the
+Americas. The note is advisory only: nothing is stopped and the radio transmits as it did. In the
+United States the IARU band plan is a voluntary guideline, not a legal requirement.
+
 ### Listening: scan, dual watch, scope
 
 | ![The SCAN app](docs/screenshots/app-a-scan.png) | ![Dual watch](docs/screenshots/app-a-dual.png) | ![The spectrum scope](docs/screenshots/app-a-scope.png) |
@@ -186,6 +195,11 @@ DMR talk groups come from the codeplug lists or typed in CALL. Your DMR
 ID and callsign go in Settings. The P25 app can follow calls or stay on one control channel
 with key 6. Trunking is receive only. P25 Phase 2 is not planned.
 
+For M17, the receiver also reads the LSF's META field: a text message
+(subtype 0) or a GNSS position (subtype 1), kept for the call and dropped
+when the source callsign changes. No screen shows them yet; see
+[docs/ROADMAP.md](docs/ROADMAP.md).
+
 ### APRS and satellites
 
 Press **0** in the APRS station list to open the map. At 1 km, the map
@@ -206,6 +220,15 @@ APRS decodes packets, shows distances and beacons your callsign, and has
 its own map. SAT tracks satellites with the built-in SGP4, alarms on
 passes and tunes Doppler. GPS gives position and time; the track logger
 exports GPX.
+
+In [Companion](docs/companion.md#satellite-passes), open **Satellite passes**
+to predict the next 24 hours from a local TLE file. Enter coordinates or use
+the last radio fix. The phone calculates passes offline using the near-Earth
+SGP4 model described by Hoots and Roehrich in [Spacetrack Report No. 3](https://celestrak.org/NORAD/documentation/spacetrk.pdf)
+and [Vallado, Crawford, Hujsak and Kelso](https://celestrak.org/publications/AIAA/2006-6753/).
+The tests use their Vanguard verification data and a pass checked with
+[Skyfield](https://rhodesmill.org/skyfield/earth-satellites.html). A grazing
+pass shorter than about 10 seconds can be missed.
 
 ### Broadcast FM, weather, pager
 
