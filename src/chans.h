@@ -10,8 +10,11 @@
 //             0 name (14, zero padded)   14 rx Hz (u32)   18 tx Hz (u32, 0 = receive only)
 //             22 rx tone (u16)   24 tx tone (u16)   (0 none; CTCSS 0.1 Hz; DCS 0x8000 | octal, 0x4000 inverted)
 //             26 flags: bit 0 wide, bit 1 group call, bits 4-5 power (0 the radio's setting, 1 low, 2 mid, 3 high)
-//             27 digital: 0 FM, 1 DMR, 2 NXDN, 3 P25, 4 NXDN 9600, 6 YSF, 7 M17, 8 D-STAR
-//             28 DMR color code (low 4 bits), timeslot 2 (bit 4)   29 spare   30 talk group or ID (u32)   34-39 spare
+//             27 digital: 0 FM, 1 DMR, 2 NXDN, 3 P25, 4 NXDN 9600, 5 dPMR, 6 YSF, 7 M17, 8 D-STAR
+//             28 DMR color code (low 4 bits), timeslot 2 (bit 4)   29 squelch   30 talk group or ID (u32)   34 receive list
+//   WaveX 1.7 digital records with byte 28 bit 7 set and byte 28 different from FF
+//   use bytes 22-25, 35-39 and bits 5-6 of byte 28 for mode settings. The cable
+//   channel list replaces bytes 35-36 with the last two name characters.
 //   1.1.3: flags bits 2-3 receive AM (1) / SSB (2) on an FM channel; byte 29 squelch (0 the radio's setting, 1-10 = SQ 0-9);
 //   1.3: flags bit 6: left out of scans.
 //             byte 34 receive talk group list (0 none: every group plays; 1-16). Sector 0 from 0xC20: the 16 lists, 56 bytes

@@ -81,6 +81,13 @@ static void decode(const uint8_t *r, chan_t *c)
 	if (c->am == 3) c->am = 0;
 	c->sq = r[29] <= 10 ? r[29] : 0;
 	c->rxg = r[34] <= CH_RXG ? r[34] : 0;
+	// Older records can contain tones even on digital channels. Only a marked
+	// digital record uses these bytes for settings. An erased byte reads as FF.
+	if (c->digital && r[28] != 0xFF && (r[28] & 0x80)) {
+		c->settings_mode = c->digital;
+		memcpy(c->xt, r + 22, 4); memcpy(c->xb, r + 35, 5); c->x28 = (uint8_t)(r[28] >> 5);
+		c->rx_tone = c->tx_tone = 0;
+	}
 	if (!c->name[0]) strcpy(c->name, "Channel");
 }
 void chans_decode(const uint8_t *r, chan_t *c) { decode(r, c); }	// EA7JRS: the repeater list's 48-byte records start with one
@@ -96,9 +103,12 @@ static void encode(const chan_t *c, uint8_t *r)
 	r[29] = c->sq <= 10 ? c->sq : 0;
 	wr32(r + 30, c->tg);
 	r[34] = c->rxg <= CH_RXG ? c->rxg : 0;
+	if (c->digital && c->digital == c->settings_mode && (c->x28 & 4)) {	// 1.7: the mode's own settings (chans.h); only then are bytes 22-25 not tones
+		memcpy(r + 22, c->xt, 4); memcpy(r + 35, c->xb, 5); r[28] |= (uint8_t)((c->x28 & 7) << 5);
+	}
 }
 void chans_encode(const chan_t *c, uint8_t *r) { encode(c, r); }	// 1.4.1: any zone's channel as a record (pcread.c)
-static chan_t blank = { "-", 0, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0 };
+static chan_t blank = { "-", 0, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, {0}, {0}, 0, 0 };
 const chan_t *chans_get(int z, int i)
 {
 	int rec = chans_rec_of(z, i);

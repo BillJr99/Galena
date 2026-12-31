@@ -257,6 +257,7 @@ data class RadioChannel(
             2 -> "NXDN"
             3 -> "P25"
             4 -> "NXDN 9600"
+            5 -> "dPMR"
             6 -> "YSF"
             7 -> "M17"
             8 -> "D-STAR"
@@ -296,6 +297,12 @@ internal fun parseChannels(b: ByteArray): ChannelPage {
         val flags = b[r + 26].toInt() and 0xFF
         val tx = u32(b, r + 18)
         val tg = u32(b, r + 30)
+        val digital = b[r + 27].toInt() and 0xFF
+        val b28 = b[r + 28].toInt() and 0xFF
+        // 1.7: byte 28 bit 7 (x28 bit 2) says bytes 22-25 are the mode's own settings, not analog
+        // tones. A byte of FF is an old record's filler, not a marker. The cable answer's 35-36
+        // name tail is read either way (src/pcread.c writes it there for this answer only).
+        val settings = digital in 1..8 && b28 != 0xFF && (b28 and 0x80) != 0
         // The old radio's 16-character names do not fit the 14-byte field; this answer puts the last two in 35..36.
         val tail = if (b[r + 35].toInt() != 0) ascii(b, r + 35, 2) else ""
         RadioChannel(
@@ -303,9 +310,9 @@ internal fun parseChannels(b: ByteArray): ChannelPage {
             name = ascii(b, r, 14) + tail,
             rxHz = u32(b, r + 14),
             txHz = if (tx == 0L || tx == 0xFFFFFFFFL) null else tx,
-            digital = b[r + 27].toInt() and 0xFF,
-            rxTone = u16(b, r + 22),
-            txTone = u16(b, r + 24),
+            digital = digital,
+            rxTone = if (settings) 0 else u16(b, r + 22),
+            txTone = if (settings) 0 else u16(b, r + 24),
             colorCode = b[r + 28].toInt() and 0x0F,
             timeslot = if (b[r + 28].toInt() and 0x10 != 0) 2 else 1,
             squelch = b[r + 29].toInt() and 0xFF,
