@@ -213,7 +213,15 @@ int main(void)
 		CHECK(chm_dgid_tx(&d) == -1, "YSF TX DG-ID back to the radio's");
 		chm_set_dgid_tx(&c, 100); CHECK(chm_dgid_tx(&c) == -1, "YSF TX DG-ID refuses 100, not cut");
 		chm_set_dgid_tx(&c, 1000); CHECK(chm_dgid_tx(&c) == -1, "YSF TX DG-ID refuses 1000");
-		chm_set_room(&c, 12345); d = round_trip(&c, r);
+		// an UNMARKED 1.6 record keeps its talk group as the TX DG-ID (radio.c's ch_dgid: 1-99)
+		for (int tg = 0; tg <= 102; tg++) {
+			chan_t raw = mk(CHM_YSF); raw.tg = (uint8_t)tg; uint8_t rawr[CH_REC]; chans_encode(&raw, rawr); chan_t u; chans_decode(rawr, &u);
+			int got = chm_dgid_tx(&u), want = tg >= 1 && tg <= 100 ? (tg == 100 ? 0 : tg) : -1;
+			CHECK(got == want, "unmarked YSF tg %d reads %d, wants %d", tg, got, want);
+		}
+		c = mk(CHM_DMR); c.tg = 7; chans_encode(&c, r); { chan_t o; chans_decode(r, &o); CHECK(chm_dgid_tx(&o) == -1, "a non-YSF mode never reads a TX DG-ID"); }
+		c = mk(CHM_FM); c.tg = 7; chans_encode(&c, r); { chan_t o; chans_decode(r, &o); CHECK(chm_dgid_tx(&o) == -1, "FM never reads a TX DG-ID"); }
+		c = mk(CHM_YSF); chm_set_dgid_tx(&c, 42); chm_set_room(&c, 12345); d = round_trip(&c, r);
 		CHECK(chm_room(&d) == 12345, "YSF room %u", chm_room(&d));
 		CHECK(r[35] == (12345 & 255) && r[36] == ((12345 >> 8) & 255) && r[37] == ((12345 >> 16) & 255), "YSF room bytes");
 		chm_set_room(&c, 100000); CHECK(chm_room(&c) == 0, "YSF room refuses 100000, not cut");

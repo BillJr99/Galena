@@ -172,10 +172,11 @@ void chm_set_selective(chan_t *c, int s) { mark(c); c->xb[3] = (uint8_t)((c->xb[
 
 // ---- YSF ----
 // TX DG-ID is the talk group field, as 1.6 kept it: 1-99 that one, 100 shown as 00. It has no "set" bit,
-// so an old record (tg 0, or over 100) reads as the radio's setting.
+// so an old record keeps its talk group (radio.c's ch_dgid reads 1-99 with no mark check); only tg 0 or over
+// 100 reads as the radio's setting.
 int chm_dgid_tx(const chan_t *c)
 {
-	if (!on(c) || c->digital != CHM_YSF || !c->tg || c->tg > 100) return -1;
+	if (c->digital != CHM_YSF || !c->tg || c->tg > 100) return -1;
 	return c->tg == 100 ? 0 : (int)c->tg;
 }
 void chm_set_dgid_tx(chan_t *c, int d) { mark(c); c->tg = (uint8_t)(d < 0 || d > 99 ? 0 : d == 0 ? 100 : d); }
