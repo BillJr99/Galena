@@ -16,8 +16,13 @@
 #include "../src/radio.h"
 #include "../src/rf.h"
 #include "../src/chans.h"
+#include "../src/chmode.h"
 #include "../src/settings.h"
 #include "../src/p25.h"
+#include "../src/nxdn.h"
+#include "../src/dpmr.h"
+#include "../src/ysf.h"
+#include "../src/m17.h"
 #include "../src/dmr.h"
 #include "../src/aprs.h"
 #include "../src/ax25.h"
@@ -68,6 +73,55 @@ static int key_of(const char *s)
 int sim_no_roads;
 
 char sim_home_line[80];
+
+// tests: gate:<zone>,<idx>,<digital>,<setcode>,<deccode>,<ctg>,<dtg>,<group>,<selective>,<rxg>,<own>,<canly>,<fmt>
+// tune 1 selects the channel first (as a real tune does); 0 changes it behind tune()'s back.
+static void gate_apply(const char *t, int tune)
+{
+	extern p25_state_t p25; extern nxdn_state_t nxdn; extern dpmr_state_t dpmr; extern ysf_state_t ysf; extern m17_state_t m17;
+	int z = atoi(t);
+	const char *a = strchr(t, ','); int i = a ? atoi(a + 1) : 0;
+	const char *b = a ? strchr(a + 1, ',') : 0; int dig = b ? atoi(b + 1) : 0;
+	const char *c2 = b ? strchr(b + 1, ',') : 0; int set = c2 ? atoi(c2 + 1) : -1;
+	const char *d2 = c2 ? strchr(c2 + 1, ',') : 0; int dec = d2 ? atoi(d2 + 1) : -1;
+	const char *e2 = d2 ? strchr(d2 + 1, ',') : 0; int ctg = e2 ? atoi(e2 + 1) : 0;
+	const char *f2 = e2 ? strchr(e2 + 1, ',') : 0; int dtg = f2 ? atoi(f2 + 1) : 0;
+	const char *g2 = f2 ? strchr(f2 + 1, ',') : 0; int grp = g2 ? atoi(g2 + 1) : 0;
+	const char *h2 = g2 ? strchr(g2 + 1, ',') : 0; int sel = h2 ? atoi(h2 + 1) : 0;
+	const char *j2 = h2 ? strchr(h2 + 1, ',') : 0; int rxg = j2 ? atoi(j2 + 1) : 0;
+	const char *k2 = j2 ? strchr(j2 + 1, ',') : 0; int own = k2 ? atoi(k2 + 1) : 0;
+	const char *l2 = k2 ? strchr(k2 + 1, ',') : 0; int canly = l2 ? atoi(l2 + 1) : 0;
+	const char *m2 = l2 ? strchr(l2 + 1, ',') : 0; int fmt = m2 ? atoi(m2 + 1) : 1;
+	if (tune) radio_select(z, i);
+	chan_t c; memset(&c, 0, sizeof c); c.rx = 446000000; c.tx = 446000000; c.wide = 1;
+	c.digital = (uint8_t)dig; c.tg = (uint32_t)ctg; c.group = (uint8_t)grp; c.rxg = (uint8_t)rxg;
+	if (own) chm_set_own_id(&c, (uint32_t)own);
+	if (sel) chm_set_selective(&c, 1);
+	if (dig == 7 && set >= 0) chm_set_can_only(&c, canly);
+	if (set >= 0) {
+		switch (dig) {
+		case 3: chm_set_nac_rx(&c, set); break;
+		case 2: case 4: chm_set_ran_rx(&c, set); break;
+		case 5: chm_set_dpmr_cc(&c, set); break;
+		case 6: chm_set_dgid_rx(&c, set); break;
+		case 7: chm_set_can(&c, set); break;
+		}
+	}
+	chans_set(z >= 3 ? z - 3 : z, i, &c);	// chans_set takes the user zone (radio.c's zone is 3 + it)
+	switch (dig) {
+		case 3: p25.nac = dec >= 0 ? dec : 0; p25.group = (uint8_t)grp; p25.tg = (uint16_t)dtg;
+			p25.dst = grp ? 3101234 : (dtg ? (uint32_t)dtg : (own ? (uint32_t)own : 3101234)); p25.lc_ok = 1; break;
+		case 2: case 4: nxdn.ran = (uint8_t)(dec >= 0 ? dec : 0); nxdn.group = (uint8_t)grp;
+			nxdn.dst = (uint16_t)(grp ? dtg : (dtg ? (uint32_t)dtg : (own ? (uint32_t)own : 123456))); nxdn.src = 123456; nxdn.ids = 1; break;
+		case 5: dpmr.cc = dec >= 0 ? dec : -1; dpmr.fmt = (uint8_t)fmt;
+			dpmr.to = dtg ? dpmr_id_air((uint32_t)dtg) : (own ? dpmr_id_air((uint32_t)own) : 1); dpmr.id = (uint32_t)dtg; break;
+		case 6: ysf.dgid = (uint8_t)(dec >= 0 ? dec : 0); break;
+		case 7: m17.can = (uint8_t)(dec >= 0 ? dec : 0); break;
+	}
+	rv.rx = 1; ui_redraw();
+	radio_gate_check();	// set gate_why directly, not as a side effect of the redraw
+	printf("%d %d|", radio_gate_look(), radio_gate_why());
+}
 
 int main(int argc, char **argv)
 {
@@ -344,6 +398,8 @@ int main(int argc, char **argv)
 				rv.rx = 1; ui_redraw(); for (int ms = 0; ms < 300; ms += 10) ui_tick(10);
 				continue;
 			}
+			if (!strncmp(t, "gate:", 5)) { gate_apply(t + 5, 1); continue; }
+			if (!strncmp(t, "gatedirect:", 11)) { gate_apply(t + 11, 0); continue; }
 			if (!strncmp(t, "theme:", 6)) { void ui_demo_theme(int); ui_demo_theme(atoi(t + 6)); continue; }	// pictures: a theme by its number
 			if (!strncmp(t, "ssdvair:", 8)) {	// APRS+ (EA7JRS): SSDV packets (a file of 256-byte ones) sent as the APRS LoRa+
 				// tracker sends them in FSK (preamble, 2D D4, the packet without its 0x55; 4800 Bd, ramps of about a bit),

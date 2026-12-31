@@ -13,6 +13,10 @@
 #include "../src/dpmrfec.h"
 #include "../src/fsk4.h"
 #include "../src/digivoice.h"
+#ifdef GATE_DROP	// the channel keeps this call from the speaker: build the same source with a strong gate
+static int gate_block(void) { return 0; }
+int (*voice_gate)(void) = gate_block;
+#endif
 
 #define NAIR 60000
 #define NAU 400000
@@ -21,6 +25,7 @@ static uint8_t aon[NAIR];	// 1: carrier present on this symbol
 static int nair;
 
 static int fails, checks;
+static int vout;	// voice_out frames: the gate drop test counts them
 static void check(int ok, const char *what) { checks++; printf("%s %s\n", ok ? "ok  " : "FAIL", what); if (!ok) fails++; }
 
 static uint8_t dib(int8_t lv) { return lv == 3 ? 1 : lv == 1 ? 0 : lv == -1 ? 2 : 3; }
@@ -117,7 +122,7 @@ static void render(double sd)	// a symbol is 10/3 samples at 8 kHz; the RRC reac
 // ---- what dpmr.c calls besides fsk4 and the coder ----
 static uint32_t tk;
 uint32_t board_ticks(void) { return tk; }
-void voice_out(const int16_t *pcm) { (void)pcm; }
+void voice_out(const int16_t *pcm) { (void)pcm; vout++; }
 int voice_room(void) { return 1; }
 void voice_idle_check(void) {}
 
@@ -191,6 +196,11 @@ int main(void)
 	check(dpmr.heads == 1 && r.first.to == called && r.first.id == own && r.first.cc == cc, "after the false syncs the real call still locks and reads its header");
 	check(dpmr.ends == 1 && !dpmr.active && !dpmr.to && !dpmr.id, "the real call's end frame is still found");
 	check(r.calls == 1, "the false syncs did not become a call");
+#ifdef GATE_DROP
+	check(vout == 0, "a gated call plays nothing");
+#else
+	check(vout > 0, "the call's voice plays");
+#endif
 
 	printf("%d checks, %s\n", checks, fails ? "FAILED" : "all passed");
 	return fails != 0;

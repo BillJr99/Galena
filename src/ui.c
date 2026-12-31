@@ -1079,6 +1079,17 @@ static int text_fit(const font_t *f, int x, int y, const char *s, color_t fg, co
 	return gfx_text(f, x, y, t, fg, bg);
 }
 
+// 1.7 test2: a call heard that the channel keeps from the speaker: "MUTED  DG-ID 15" (another code: its DG-ID, NAC,
+// RAN, colour code or CAN) or "MUTED  not for this channel" (a talk group, list or ID not its own), in grey. It showed
+// as a call playing, green, so two YSF radios on DG-ID 12 and 15 seemed to hear each other (the owner's test)
+static void mute_text(char *t, int why, const char *code, uint32_t v, int hex)
+{
+	char *p = put_s(t, "MUTED  ");
+	if (why != 1 || !code) { put_s(p, "not for this channel"); return; }
+	p = put_s(p, code); *p++ = ' ';
+	if (hex) { static const char hx[] = "0123456789ABCDEF"; for (int i = 8; i >= 0; i -= 4) *p++ = hx[(v >> i) & 15]; *p = 0; }
+	else put_u(p, v, code[0] == 'D' ? 2 : 1, '0');
+}
 static void home_side_b(void)
 {
 	char t[80], *p;
@@ -1086,23 +1097,28 @@ static void home_side_b(void)
 	gfx_item_t it[3]; char bf[3][64]; int ni = 0;	// issue #74: the three lines are drawn in one go at the end
 #define SB_FIT(f_, x_, y_, s_, c_) do { if (ni < 3) { fit_item(&it[ni], bf[ni], f_, x_, y_, s_, c_, 206); ni++; } } while (0)
 	int sm = rv.dual == 1 && !rv.rx && !rv.tx ? 0 : rv.mode;	// dual watch on and nothing heard: the other side's card, whatever the mode in use
+	int mu = rv.rx && sm == rv.mode && voice_gated() ? radio_gate_why() : 0;	// 1.7 test2: muted by the channel (mute_text)
 	if (sm == 2) {				// P25: the call from the link control (the vocoder is built in)
 		static const char hx[] = "0123456789ABCDEF";
-		p = put_s(t, rv.rx ? "P25 CALL   NAC " : "P25   NAC ");
-		for (int i = 8; i >= 0; i -= 4) *p++ = hx[(p25.nac >> i) & 15];
-		*p = 0;
-		SB_FIT(&f_small, 14, B_Y + 6, t, rv.rx ? C_GREEN : C_DIM);
+		if (mu) mute_text(t, mu, "NAC", (uint32_t)p25.nac, 1);
+		else {
+			p = put_s(t, rv.rx ? "P25 CALL   NAC " : "P25   NAC ");
+			for (int i = 8; i >= 0; i -= 4) *p++ = hx[(p25.nac >> i) & 15];
+			*p = 0;
+		}
+		SB_FIT(&f_small, 14, B_Y + 6, t, rv.rx && !mu ? C_GREEN : C_DIM);
 		if (!p25.lc_ok) put_s(t, rv.rx ? "Voice" : "Listening");
 		else if (p25.group) { p = put_s(t, "TG "); put_tg(p, TGN_P25, p25.tg); }
 		else { p = put_s(t, "Private "); put_u(p, p25.dst, 1, ' '); }
-		SB_FIT(&f_med, 14, B_Y + 24, t, rv.rx ? C_CYAN : C_TEXT);
+		SB_FIT(&f_med, 14, B_Y + 24, t, rv.rx && !mu ? C_CYAN : C_TEXT);
 		if (p25.es_ok && p25.alg != 0x80) { p = put_s(t, "Encrypted, algorithm "); *p++ = hx[p25.alg >> 4]; *p++ = hx[p25.alg & 15]; *p = 0; }
 		else if (p25.lc_ok && p25.src) { p = put_s(t, "From "); put_u(p, p25.src, 1, ' '); }
 		else put_s(t, "P25 app: calls and details");
 		SB_FIT(&f_small, 14, B_Y + 46, t, p25.es_ok && p25.alg != 0x80 ? C_ORANGE : rv.rx ? C_TEXT : C_DIM);
 	} else if (sm == 6) {			// YSF: callsigns from the header / DN data channel
-		SB_FIT(&f_small, 14, B_Y + 6, rv.rx ? (ysf.dt == 3 ? "YSF CALL  VW" : "YSF CALL  DN" NO_VOICE_MARK) : "YSF", rv.rx ? C_GREEN : C_DIM);
-		SB_FIT(&f_med, 14, B_Y + 24, ysf.src[0] ? ysf.src : rv.rx ? "Voice" : "Listening", rv.rx ? C_CYAN : C_TEXT);
+		if (mu) { mute_text(t, mu, "DG-ID", ysf.dgid, 0); SB_FIT(&f_small, 14, B_Y + 6, t, C_DIM); }
+		else SB_FIT(&f_small, 14, B_Y + 6, rv.rx ? (ysf.dt == 3 ? "YSF CALL  VW" : "YSF CALL  DN" NO_VOICE_MARK) : "YSF", rv.rx ? C_GREEN : C_DIM);	// 1.7: idle, the voice sent
+		SB_FIT(&f_med, 14, B_Y + 24, ysf.src[0] ? ysf.src : rv.rx ? "Voice" : "Listening", rv.rx && !mu ? C_CYAN : C_TEXT);
 		if (ysf.dst[0]) { p = put_s(t, "To "); put_s(p, ysf.dst); } else if (!codec_ready()) put_s(t, NO_VOICE_DN); else put_s(t, "DN and VW voice");
 		if (ysf.src[0] && gps.fix)	// EA7JRS: as a Yaesu's real-time navigation: where the talker is, from its GPS
 			for (int i = 0; i < nstations; i++) if (stations[i].kind == RXK_C4FM && stations[i].lat_e5 != 0x7FFFFFFF && call_is(stations[i].call, ysf.src)
@@ -1114,9 +1130,10 @@ static void home_side_b(void)
 			}
 		SB_FIT(&f_small, 14, B_Y + 46, t, rv.rx ? C_TEXT : C_DIM);
 	} else if (sm == 7) {			// M17: callsigns from the LSF (by the LICH)
-		p = put_s(t, rv.rx ? "M17 CALL   CAN " : "M17   CAN "); put_u(p, m17.can, 1, ' ');
-		SB_FIT(&f_small, 14, B_Y + 6, t, rv.rx ? C_GREEN : C_DIM);
-		SB_FIT(&f_med, 14, B_Y + 24, m17.src[0] ? m17.src : rv.rx ? "Voice" : "Listening", rv.rx ? C_CYAN : C_TEXT);
+		if (mu) mute_text(t, mu, "CAN", m17.can, 0);
+		else { p = put_s(t, rv.rx ? "M17 CALL   CAN " : "M17   CAN "); put_u(p, m17.can, 1, ' '); }		// 1.7: idle, the one sent
+		SB_FIT(&f_small, 14, B_Y + 6, t, rv.rx && !mu ? C_GREEN : C_DIM);
+		SB_FIT(&f_med, 14, B_Y + 24, m17.src[0] ? m17.src : rv.rx ? "Voice" : "Listening", rv.rx && !mu ? C_CYAN : C_TEXT);
 		if (m17.dst[0]) { p = put_s(t, "To "); put_s(p, m17.dst); } else { p = put_s(t, "Codec 2, my call "); put_s(p, saved.call[0] ? saved.call : "not set"); }
 		SB_FIT(&f_small, 14, B_Y + 46, t, rv.rx ? C_TEXT : C_DIM);
 	} else if (sm == 8) {			// D-STAR: MY / UR from the slow data, the text message
@@ -1125,19 +1142,22 @@ static void home_side_b(void)
 		if (dstar.text[0]) put_s(t, dstar.text); else if (dstar.ur[0]) { p = put_s(t, "UR "); put_s(p, dstar.ur); } else if (!VOICE_BUILT) put_s(t, NO_VOICE_CARD); else { p = put_s(t, "My call "); put_s(p, saved.call[0] ? saved.call : "not set"); }
 		SB_FIT(&f_small, 14, B_Y + 46, t, rv.rx ? C_TEXT : C_DIM);
 	} else if (sm == 5) {			// dPMR (receive only): the caller's ID from the header
-		SB_FIT(&f_small, 14, B_Y + 6, rv.rx ? "dPMR CALL" NO_VOICE_MARK : "dPMR", rv.rx ? C_GREEN : C_DIM);
+		if (mu) mute_text(t, mu, "CC", (uint32_t)(dpmr.cc >= 0 ? dpmr.cc : 0), 0);
+		else put_s(t, rv.rx ? "dPMR CALL" NO_VOICE_MARK : "dPMR");		// (the colour code heard: the line above)
+		SB_FIT(&f_small, 14, B_Y + 6, t, rv.rx && !mu ? C_GREEN : C_DIM);
 		if (dpmr.id) { p = put_s(t, "From "); put_u(p, dpmr.id, 1, ' '); } else put_s(t, rv.rx ? "Voice" : "Listening");
-		SB_FIT(&f_med, 14, B_Y + 24, t, rv.rx ? C_CYAN : C_TEXT);
+		SB_FIT(&f_med, 14, B_Y + 24, t, rv.rx && !mu ? C_CYAN : C_TEXT);
 		if (!codec_ready() && (VOICE_BUILT || !dpmr.to)) put_s(t, NO_VOICE_CARD);	// 1.5 (#83): the called ID too, once both halves are in
 		else if (dpmr.to) { p = put_s(t, "To "); p = put_u(p, dpmr.to, 1, ' '); put_s(p, "   receive only"); }
 		else put_s(t, "Receive only");
 		SB_FIT(&f_small, 14, B_Y + 46, t, C_DIM);
 	} else if (sm == 3 || sm == 4) {	// NXDN: the caller from the VCALL
-		p = put_s(t, rv.rx ? (VOICE_BUILT ? "NXDN CALL   RAN " : "NXDN" NO_VOICE_MARK "  RAN ") : "NXDN   RAN "); put_u(p, nxdn.ran, 1, ' ');
-		SB_FIT(&f_small, 14, B_Y + 6, t, rv.rx ? C_GREEN : C_DIM);
+		if (mu) mute_text(t, mu, "RAN", nxdn.ran, 0);
+		else { p = put_s(t, rv.rx ? (VOICE_BUILT ? "NXDN CALL   RAN " : "NXDN" NO_VOICE_MARK "  RAN ") : "NXDN   RAN "); put_u(p, nxdn.ran, 1, ' '); }		// 1.7: idle, the one sent
+		SB_FIT(&f_small, 14, B_Y + 6, t, rv.rx && !mu ? C_GREEN : C_DIM);
 		if (nxdn.ids) { p = put_s(t, nxdn.group ? "TG " : "To "); if (nxdn.group) put_tg(p, TGN_NXDN, nxdn.dst); else put_u(p, nxdn.dst, 1, ' '); }
 		else put_s(t, rv.rx ? "Voice" : "Listening");
-		SB_FIT(&f_med, 14, B_Y + 24, t, rv.rx ? C_CYAN : C_TEXT);
+		SB_FIT(&f_med, 14, B_Y + 24, t, rv.rx && !mu ? C_CYAN : C_TEXT);
 		if (nxdn.ids) { p = put_s(t, "From "); put_u(p, nxdn.src, 1, ' '); }
 		else if (!codec_ready()) put_s(t, NO_VOICE_CARD);
 		else { p = put_s(t, "My NXDN ID "); put_u(p, saved.nxdn_id ? saved.nxdn_id : 1, 1, ' '); }
@@ -4880,14 +4900,15 @@ void ui_tick(uint32_t ms)
 		{ static uint32_t ts1, ts2; if (screen == S_APP && app_id == A_TEXT && (wxt.seq != ts1 || dmr_msg_seq != ts2)) { ts1 = wxt.seq; ts2 = dmr_msg_seq; text_draw(0); } }
 		{ static uint32_t sig_seen; if (screen == S_APP && app_id == A_SIGNALS && an_heard.seq != sig_seen) { sig_seen = an_heard.seq; signals_draw(0); } }
 		{ static uint32_t mdc_seen; if (screen == S_HOME && show_mdc() && an_heard.seq != mdc_seen) { mdc_seen = an_heard.seq; home_info(); } }
+		uint32_t gmu = screen == S_HOME && rv.rx && voice_gated() ? (uint32_t)radio_gate_why() << 29 : 0;	// 1.7 test2: muted or playing redraws the card
 		if (screen == S_HOME && rv.mode == 6 && !entry[0] && !chn_entry[0] && !toast_ms) {
 			static uint32_t ysig;
-			uint32_t s = ysf.ids ^ (rv.rx ? 0x80000000u : 0) ^ ((uint32_t)ysf.dt << 24) ^ ((uint32_t)ysf.dgid << 16);
+			uint32_t s = ysf.ids ^ (rv.rx ? 0x80000000u : 0) ^ ((uint32_t)ysf.dt << 24) ^ ((uint32_t)ysf.dgid << 16) ^ gmu;
 			if (s != ysig) { ysig = s; home_side_b(); home_info(); }
 		}
 		if (screen == S_HOME && (rv.mode == 3 || rv.mode == 4) && !entry[0] && !chn_entry[0] && !toast_ms) {
 			static uint32_t nsig;
-			uint32_t s = nxdn.src ^ ((uint32_t)nxdn.dst << 16) ^ nxdn.ids ^ (rv.rx ? 0x80000000u : 0) ^ ((uint32_t)nxdn.ran << 24);
+			uint32_t s = nxdn.src ^ ((uint32_t)nxdn.dst << 16) ^ nxdn.ids ^ (rv.rx ? 0x80000000u : 0) ^ ((uint32_t)nxdn.ran << 24) ^ gmu;
 			if (s != nsig) { nsig = s; home_side_b(); }
 		}
 		if (screen == S_HOME && (rv.mode == 5 || rv.mode == 7 || rv.mode == 8) && !entry[0] && !chn_entry[0] && !toast_ms) {	// dPMR, M17, D-STAR
@@ -4896,12 +4917,12 @@ void ui_tick(uint32_t ms)
 			const char *ss = rv.mode == 7 ? m17.src : rv.mode == 8 ? dstar.my : "";
 			for (; *ss; ss++) h = h * 33 + (uint8_t)*ss;
 			if (rv.mode == 8) for (ss = dstar.text; *ss; ss++) h = h * 33 + (uint8_t)*ss;
-			uint32_t s2 = h ^ (rv.rx ? 0x80000000u : 0) ^ (rv.mode == 5 ? dpmr.id ^ dpmr.to << 8 : 0) ^ (rv.mode == 7 ? (uint32_t)m17.can << 24 : 0) ^ (uint32_t)rv.mode << 28;
+			uint32_t s2 = h ^ (rv.rx ? 0x80000000u : 0) ^ (rv.mode == 5 ? dpmr.id ^ dpmr.to << 8 : 0) ^ (rv.mode == 7 ? (uint32_t)m17.can << 24 : 0) ^ (uint32_t)rv.mode << 28 ^ gmu;
 			if (s2 != osig) { osig = s2; home_side_b(); }
 		}
 		if (screen == S_HOME && rv.mode == 2 && !entry[0] && !chn_entry[0] && !toast_ms) {
 			static uint32_t sig;
-			uint32_t s = p25.tg ^ (p25.src << 3) ^ ((uint32_t)p25.nac << 20) ^ ((uint32_t)p25.alg << 12) ^ (rv.rx ? 0x80000000u : 0) ^ p25.lc_ok;
+			uint32_t s = p25.tg ^ (p25.src << 3) ^ ((uint32_t)p25.nac << 20) ^ ((uint32_t)p25.alg << 12) ^ (rv.rx ? 0x80000000u : 0) ^ p25.lc_ok ^ gmu;
 			if (s != sig) { sig = s; home_side_b(); }
 		}
 		if (fm_on) {

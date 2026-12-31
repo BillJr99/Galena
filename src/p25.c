@@ -423,6 +423,7 @@ void p25_poll(void)
 		// the voice mutes until good frames come (TIA-102.BABA's frame repeat and mute, conceal.c). Until 1.3.1 this
 		// looked for Golay words "beyond correction", which a perfect code never shows, so bad frames played as noise
 		int16_t *f = vf[vf_tail % NVF];
+		if (voice_gated()) { WX_SYNC(); vf_tail++; continue; }	// 1.7: not for this channel (NAC, talk group)
 		int what = conceal_imbe(&p25_conceal, f, vf_e0[vf_tail % NVF], vf_et[vf_tail % NVF]);
 		// 1.5 (Discord): an encrypted call (no P25 keys here) is silence, not the noise its frames decode to
 		if (what == CONCEAL_MUTE || vf_enc[vf_tail % NVF]) memset(pcm, 0, sizeof pcm); else imbe_decode(f, pcm);
