@@ -17,7 +17,7 @@ Record layout, little-endian, no padding:
 | 9 | 1 | `cause` | last start cause: 0 unknown, 1 power-on, 2 watchdog, 3 crash |
 | 10 | 1 | `vec` | last crash vector (`crash_log.vec`; 0 none) |
 | 11 | 1 | `crashes` | crash entries kept since power-on (`crash_log.count`, low byte) |
-| 12 | 2 | `batt_mv` | supply millivolts (`battery_mv()`; 0xFFFF not yet read) |
+| 12 | 2 | `batt_mv` | supply millivolts (`rv.battery_mv`, set from `battery_mv()`; 0xFFFF not yet read) |
 | 14 | 1 | `satfix` | bit 0 GPS fix now, bit 1 had a fix, bits 2-3 quality (`gps.quality`) |
 | 15 | 1 | `crc_bad` | low byte of digital frames with a bad CRC since power-on |
 
@@ -40,3 +40,10 @@ code rather than zero, so a missing reading is distinguishable from a real zero.
 `src/bench.c` collects and clears the record, `src/port.c` writes it out on cable command `v`
 (alongside `pcread.h`'s reads), and `docs/BENCH-TELEMETRY.md` is this document. The Android app and
 the web flasher page render the same fields.
+
+## Size
+
+CI run `53051735957` on `351246d`: `flash_bytes=808520 limit=901120 headroom=92600`.
+`csky-elf-size build/wavex-dm32.elf` reports `data 2888 + bss 204684 = 207572` of the 211456-byte RAM
+region (`src/link.ld`), leaving 3884 bytes for the stack's spare. The record itself is 16 bytes and
+the gather code is small; the `v` case adds no table or buffer of its own.
