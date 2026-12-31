@@ -49,7 +49,7 @@ int m17_text_add(m17_text_t *t, const uint8_t m[14])
 		int same = 1; for (int i = 0; i < n; i++) if (t->text[i] != nb[i]) { same = 0; break; }
 		if (n > 0 && !same) { t->have = 0; t->done = 0; }
 	}
-	memcpy(t->text + 13 * idx, nb, 13);
+	for (int i = 0; i < 13; i++) t->text[13 * idx + i] = nb[i];
 	t->have |= bit;
 	int n = want == 1 ? 13 : want == 3 ? 26 : want == 7 ? 39 : 52;
 	if (t->done || t->have == want) {		// (blocks are padded: the end trimmed again after each one)
