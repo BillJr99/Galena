@@ -358,7 +358,7 @@ fun ChannelEditorSection() {
 }
 
 @Composable
-private fun EditChannelDialog(
+internal fun EditChannelDialog(
     channel: JSONObject,
     onDismiss: () -> Unit,
     onApply: (name: String, rx: String, tx: String, mode: String, power: String, scan: Boolean, group: Boolean) -> String?,
