@@ -9,7 +9,7 @@
 //   0 name (14, zero padded)   14 rx Hz (u32)   18 tx Hz (u32, 0 = receive only)
 //   22 rx tone (u16)   24 tx tone (u16)   (0 none; CTCSS 0.1 Hz; DCS 0x8000 | octal, 0x4000 inverted)
 //   26 flags: bit 0 wide, bit 1 group call, bits 2-3 AM/SSB on FM, bits 4-5 power, bit 6 left out of scans
-//   27 digital: 0 FM, 1 DMR, 2 NXDN, 3 P25, 4 NXDN 9600, 6 YSF, 7 M17, 8 D-STAR
+//   27 digital: 0 FM, 1 DMR, 2 NXDN, 3 P25, 4 NXDN 9600, 5 dPMR, 6 YSF, 7 M17, 8 D-STAR
 //   28 DMR color code (low 4 bits), timeslot 2 (bit 4)   29 squelch   30 talk group or ID (u32)
 //   34 receive talk group list
 // A free record starts FF FF FF FF at its receive frequency, offset 14 (src/chans.h:9).
@@ -32,7 +32,7 @@ export const RECORDS = 4000;
 /// The last sector a record can touch: 4000 records of 40 bytes start at sector 3.
 export const LAST_RECORD_SECTOR = RECS + Math.ceil(RECORDS * RECORD / SECTOR) - 1;
 
-const DIGITAL = { FM: 0, DMR: 1, NXDN48: 2, P25: 3, NXDN96: 4, YSF: 6, M17: 7, DSTAR: 8 };
+const DIGITAL = { FM: 0, DMR: 1, NXDN48: 2, P25: 3, NXDN96: 4, dPMR: 5, YSF: 6, M17: 7, DSTAR: 8 };
 const POWER_BITS = { radio: 0, low: 1, mid: 2, high: 3 };
 
 /// Every sector a plan needs: the header, both member sectors and all the record sectors. About 172 KB.
@@ -111,6 +111,16 @@ function firstFreeRecord(read, used, claimed) {
   return -1;
 }
 
+// Compare only fields the channel file can express. A marked digital record
+// stores settings where legacy records store tones. Match it to an empty tone
+// pair, but keep the original record intact when writing the plan.
+function channelKey(record) {
+  const key = record.slice(0, 34);
+  if (key[27] >= 1 && key[27] <= 8 && key[28] !== 0xFF && (key[28] & 0x80)) key.fill(0, 22, 26);
+  key[28] &= 0x1F;
+  return String.fromCharCode(...key);
+}
+
 /// Zone entries already in a header sector: [{name, first, n}], in the radio's own reading: the count in the header
 /// is taken at its word (chans_load), a name byte of 0xFF ends it, and an entry with no name becomes "Zone". A
 /// range the radio itself would reject (chans.c:45) reads as no members.
@@ -158,36 +168,22 @@ export function buildArea(file, sectors = {}, options = {}) {
   const read = {};
   for (const s of areaSectors()) read[s] = Uint8Array.from(sectors[s]);
 
-  // Every channel into a record, the file's order kept. A record already holding exactly this channel is reused,
-  // so planning the same file onto a radio that has it changes nothing; otherwise the first free record goes to
-  // the next channel. Refuse before anything is written when they do not all fit: a half-written file is worse
-  // than no write.
+  // Reuse exact matches anywhere. Only a replacement can keep extra settings
+  // from an existing member of the same zone.
   const indexOf = new Map(channels.map((c, i) => [String(c && c.id), i]));
   const enc = channels.map((c) => encodeRecord(c));
   const used = new Uint8Array(RECORDS);      // the radio is using this record
   const claimed = new Uint8Array(RECORDS);   // this plan has given it to a channel
   const byBytes = new Map();
+  const records = [];
   for (let r = 0; r < RECORDS; r++) {
     const sp = recordSpan(r);
-    if (u32At(read, sp.at + 14) === 0xFFFFFFFF) continue;   // free
+    if (u32At(read, sp.at + 14) === 0xFFFFFFFF) continue;
     used[r] = 1;
-    const key = String.fromCharCode(...bytesAt(read, sp.at, RECORD));
+    records[r] = bytesAt(read, sp.at, RECORD);
+    const key = String.fromCharCode(...records[r]);
     if (!byBytes.has(key)) byBytes.set(key, []);
     byBytes.get(key).push(r);
-  }
-  const recOf = new Array(channels.length).fill(-1);
-  for (let i = 0; i < channels.length; i++) {
-    let rec = -1;
-    const held = byBytes.get(String.fromCharCode(...enc[i]));
-    if (held) for (const r of held) if (!claimed[r]) { rec = r; break; }
-    if (rec < 0) rec = firstFreeRecord(read, used, claimed);
-    if (rec < 0) {
-      let inUse = 0;
-      for (let r = 0; r < RECORDS; r++) if (used[r]) inUse++;
-      throw new Error(`${channels.length - i} of ${channels.length} channels did not fit: the radio holds ${RECORDS} records and ${inUse} are in use`);
-    }
-    claimed[rec] = 1;
-    recOf[i] = rec;
   }
 
   // Two zones with one name in the same file are the file's own mistake, not a name the radio already has: say so
@@ -221,6 +217,7 @@ export function buildArea(file, sectors = {}, options = {}) {
     }
     wanted.push({ name, entry, replace, members: Array.isArray(z.members) ? z.members : [] });
   }
+  for (const w of wanted) if (w.replace) { w.oldFirst = w.entry.first; w.oldN = w.entry.n; }
 
   // Where each of the file's zones starts in the member list. A zone added beside the ones there goes after the
   // highest first+n of every zone, so no existing member list is walked over (chans.c: a zone's members must be
@@ -229,6 +226,53 @@ export function buildArea(file, sectors = {}, options = {}) {
   // zone's list, or the whole file is refused before a byte is written.
   let base = 0;
   for (const e of entries) if (e.first + e.n > base) base = e.first + e.n;
+  const memberValue = (src, k) => {
+    const at = MEMB * SECTOR + 2 * k;
+    return src[Math.floor(at / SECTOR)][at % SECTOR] | src[Math.floor((at + 1) / SECTOR)][(at + 1) % SECTOR] << 8;
+  };
+
+  const candidates = new Map();
+  for (const w of wanted) {
+    if (!w.replace) continue;
+    const local = new Map();
+    for (let k = w.oldFirst; k < w.oldFirst + w.oldN; k++) {
+      const r = memberValue(read, k);
+      if (!used[r]) continue;
+      const key = channelKey(records[r]);
+      if (!local.has(key)) local.set(key, []);
+      local.get(key).push(r);
+    }
+    for (const id of w.members) {
+      const i = indexOf.get(String(id));
+      if (i === undefined) continue;
+      const matches = local.get(channelKey(enc[i]));
+      if (!matches) continue;
+      if (!candidates.has(i)) candidates.set(i, new Set());
+      for (const r of matches) candidates.get(i).add(r);
+    }
+  }
+
+  const recOf = new Array(channels.length).fill(-1);
+  for (let i = 0; i < channels.length; i++) {
+    const matches = Array.from(candidates.get(i) || []).filter((r) => !claimed[r]);
+    let rec = matches[0] ?? -1;
+    if (matches.some((r) => !records[r].every((v, j) => v === records[rec][j]))) {
+      throw new Error(`channel ${channels[i].id} matches more than one record (${matches.join(", ")}) with different settings`);
+    }
+    if (rec < 0) {
+      const held = byBytes.get(String.fromCharCode(...enc[i]));
+      if (held) for (const r of held) if (!claimed[r]) { rec = r; break; }
+    }
+    if (rec < 0) rec = firstFreeRecord(read, used, claimed);
+    if (rec < 0) {
+      let inUse = 0;
+      for (let r = 0; r < RECORDS; r++) if (used[r]) inUse++;
+      throw new Error(`${channels.length - i} of ${channels.length} channels did not fit: the radio holds ${RECORDS} records and ${inUse} are in use`);
+    }
+    claimed[rec] = 1;
+    recOf[i] = rec;
+  }
+
   const memberAt = [];
   for (const w of wanted) {
     const recs = [];
@@ -251,7 +295,6 @@ export function buildArea(file, sectors = {}, options = {}) {
         throw new Error(`the zones need ${start + recs.length} member entries; the radio holds ${MEMBERS}`);
       }
     }
-    if (w.replace) { w.oldFirst = w.entry.first; w.oldN = w.entry.n; }
     w.entry.first = start;
     w.entry.n = recs.length;
     memberAt.push({ start, recs });
@@ -261,9 +304,11 @@ export function buildArea(file, sectors = {}, options = {}) {
   const img = {};
   for (const s of areaSectors()) img[s] = Uint8Array.from(read[s]);
 
-  // The records, a byte at a time so one that straddles two sectors lands whole.
+  // A reused record already has the right bytes, including any settings
+  // the channel file cannot express.
   for (let i = 0; i < channels.length; i++) {
-    const r = encodeRecord(channels[i]);
+    if (used[recOf[i]]) continue;
+    const r = enc[i];
     const a = recordSpan(recOf[i]).at;
     for (let b = 0; b < RECORD; b++) img[Math.floor((a + b) / SECTOR)][(a + b) % SECTOR] = r[b];
   }
@@ -279,10 +324,6 @@ export function buildArea(file, sectors = {}, options = {}) {
   // firmware's chans_remove does: otherwise every replace leaves its records behind until all 4000 are used. A
   // member entry names a record, so `first`/`n` are read as the list they index; a record another zone still
   // holds, or one this file's channels now occupies, is left exactly as it was.
-  const memberValue = (src, k) => {
-    const at = MEMB * SECTOR + 2 * k;
-    return src[Math.floor(at / SECTOR)][at % SECTOR] | src[Math.floor((at + 1) / SECTOR)][(at + 1) % SECTOR] << 8;
-  };
   const heldAfter = new Uint8Array(RECORDS);
   for (const e of entries) {
     for (let k = e.first; k < e.first + e.n; k++) {

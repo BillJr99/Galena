@@ -211,6 +211,7 @@ object ChannelFile {
             val mode = c.opt("mode")
             val modeOk = mode is String && MODES.contains(mode) && (l.modes?.contains(mode) ?: true)
             if (!modeOk) problems += Problem(at, "mode", "mode ${jsText(c, "mode")} is not allowed")
+            if (mode == "dPMR" && !isJsonNull(c.opt("txHz"))) problems += Problem(at, "txHz", "dPMR is receive only; txHz must be null")
             val power = c.opt("power")
             if (power !is String || !POWER.contains(power)) {
                 problems += Problem(at, "power", "power ${jsText(c, "power")} must be radio, low, mid or high")

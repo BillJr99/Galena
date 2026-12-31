@@ -6,7 +6,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  encodeRecord, buildArea, sectorCrc, areaSectors, RECORD, SECTOR, RECS, MEMBERS, RECORDS,
+  encodeRecord, buildArea, sectorCrc, areaSectors, RECORD, SECTOR, RECS, MEMB, MEMBERS, RECORDS,
 } from "./radioarea.mjs";
 import { crc32 } from "./crc32.mjs";
 
@@ -93,6 +93,10 @@ test("the digital byte follows chans.h and a talk group lands at offset 30", () 
   assert.equal(r[28] & 15, 5);
   assert.equal(r[28] & 0x10, 0x10);
   assert.equal(r[30] | r[31] << 8 | r[32] << 16 | r[33] * 2 ** 24, 9);
+});
+
+test("dPMR is digital mode 5", () => {
+  assert.equal(encodeRecord(ch({ mode: "dPMR" }))[27], 5);
 });
 
 test("the shared layout vector encodes to the firmware's 40 bytes", () => {
@@ -373,4 +377,206 @@ test("byte 26 bit 1 carries digital.group and leaves the other flag bits alone",
     "wide + group + AM + low power + skip");
   assert.equal(flag({ mode: "DMR", digital: { group: true, colorCode: 1, slot: 2, talkGroup: 9 } }), 0x33,
     "DMR wide + group + high power");
+});
+
+
+/// A one-zone radio whose only record is `record`, as a legacy image would hold it.
+function legacyRadio(record) {
+  const area = blankArea();
+  putRecord(area, 0, record);
+  const h = area[0];
+  h.set([0x57, 0x58, 0x43, 0x31, 1, 0]);
+  for (let i = 0; i < 4; i++) h[16 + i] = "Home".charCodeAt(i);
+  h.set([0, 0, 1, 0, 3], 32);       // first 0, one member, channel mode
+  area[1][0] = 0; area[1][1] = 0;   // member 0 -> record 0
+  return area;
+}
+
+/// The record the plan gave to file channel `i`, resolved through the plan's own zone and
+/// member list rather than assumed to be record 0.
+function plannedRecord(plan, i = 0) {
+  const at = MEMB * SECTOR + 2 * (plan.zones[0].first + i);
+  const rec = plan.sectors[Math.floor(at / SECTOR)][at % SECTOR] |
+    plan.sectors[Math.floor((at + 1) / SECTOR)][(at + 1) % SECTOR] << 8;
+  return recordAt(plan.sectors, rec);
+}
+
+test("an unchanged legacy analog record keeps byte 34 and its spare bytes", () => {
+  // A pre-1.7 record: no settings marker, bytes 22-25 are analog tones, byte 34 is the
+  // receive talk group list and bytes 35-39 are spare. The file describes the same channel.
+  const legacy = encodeRecord(ch({ name: "LEGACY", mode: "FM", rxTone: { type: "ctcss", tenthsHz: 885 }, txTone: null, power: "high", squelch: 3 }));
+  legacy[34] = 3;
+  legacy[35] = 0x01; legacy[36] = 0x02; legacy[37] = 0x03; legacy[38] = 0x04; legacy[39] = 0x05;
+  const [f] = oneZone([ch({ name: "LEGACY", mode: "FM", rxTone: { type: "ctcss", tenthsHz: 885 }, txTone: null, power: "high", squelch: 3 })]);
+  const plan = buildArea(f, legacyRadio(legacy), { duplicate: () => "replace" });
+  const planned = plannedRecord(plan);
+  assert.deepEqual(planned, legacy, "the file channel's record keeps byte 34 and the spare bytes");
+  assert.equal(planned[34], 3, "the receive talk group list survives");
+  assert.ok(!plan.changed.includes(RECS), "an unchanged record is not rewritten");
+});
+
+test("an unchanged 1.7 record keeps its settings block and byte 34", () => {
+  const rec = encodeRecord(ch({ name: "VEC-17", mode: "DMR", power: "high", squelch: 0, digital: { colorCode: 5, slot: 2, talkGroup: 9 } }));
+  rec[22] = 0x11; rec[23] = 0x22; rec[24] = 0x33; rec[25] = 0x44;
+  // x28 = 4: byte 28 bit 7 is the "set" marker, bits 5-7 are x28 (chans.h 1.7).
+  rec[28] = (rec[28] & ~0x80) | 0x80;
+  rec[34] = 2;
+  rec[35] = 0xAA; rec[36] = 0xBB; rec[37] = 0xCC; rec[38] = 0xDD; rec[39] = 0xEE;
+  const [f] = oneZone([ch({ name: "VEC-17", mode: "DMR", power: "high", squelch: 0, digital: { colorCode: 5, slot: 2, talkGroup: 9 } })]);
+  const plan = buildArea(f, legacyRadio(rec), { duplicate: () => "replace" });
+  const planned = plannedRecord(plan);
+  assert.deepEqual(planned, rec, "the file channel's record keeps the settings block and byte 34");
+  assert.equal(planned[28] & 0x80, 0x80, "the settings marker survives");
+  assert.equal(planned[34], 2, "the receive talk group list survives");
+  assert.ok(!plan.changed.includes(RECS), "an unchanged record is not rewritten");
+});
+
+
+/// A radio from explicit zones and records: zones are {name, first, members:[record numbers]},
+/// records maps a record number to its 40 bytes.
+function radioWith(zones, records) {
+  const area = blankArea();
+  const h = area[0];
+  h.set([0x57, 0x58, 0x43, 0x31, zones.length, 0]);
+  zones.forEach((z, zi) => {
+    const at = 16 + 24 * zi;
+    h.fill(0, at, at + 24);
+    for (let i = 0; i < z.name.length; i++) h[at + i] = z.name.charCodeAt(i) & 0x7F;
+    h.set([z.first & 255, z.first >> 8, z.members.length & 255, z.members.length >> 8, 3], at + 16);
+    z.members.forEach((recNo, i) => {
+      const atM = SECTOR + 2 * (z.first + i);
+      area[Math.floor(atM / SECTOR)][atM % SECTOR] = recNo & 255;
+      area[Math.floor((atM + 1) / SECTOR)][(atM + 1) % SECTOR] = recNo >> 8;
+    });
+  });
+  for (const [recNo, bytes] of Object.entries(records)) putRecord(area, Number(recNo), bytes);
+  return area;
+}
+
+test("two same-zone records identical on modeled fields but different extras refuse, not guess", () => {
+  const modeled = encodeRecord(ch({ name: "DUP", mode: "FM", power: "high" }));
+  const a = Uint8Array.from(modeled); a[34] = 3; a[35] = 1;
+  const b = Uint8Array.from(modeled); b[34] = 5; b[35] = 2;
+  const area = radioWith([{ name: "Home", first: 0, members: [0, 1] }], { 0: a, 1: b });
+  const [f] = oneZone([ch({ name: "DUP", mode: "FM", power: "high" })]);
+  assert.throws(() => buildArea(f, area, { duplicate: () => "replace" }),
+    (e) => /ambiguous|more than one|multiple/i.test(e.message) && /0/.test(e.message) && /1/.test(e.message),
+    "an ambiguous same-zone duplicate must be refused, naming both records");
+});
+
+test("a replacement resolves to the target zone's record and leaves an unrelated zone alone", () => {
+  const modeled = encodeRecord(ch({ name: "SHARED", mode: "FM", power: "high" }));
+  const home = Uint8Array.from(modeled); home[34] = 3;
+  const away = Uint8Array.from(modeled); away[34] = 5;
+  const area = radioWith([
+    { name: "Home", first: 0, members: [0] },
+    { name: "Away", first: 1, members: [1] },
+  ], { 0: home, 1: away });
+  const [f] = oneZone([ch({ name: "SHARED", mode: "FM", power: "high" })]);
+  const plan = buildArea(f, area, { duplicate: () => "replace" });
+  const planned = plannedRecord(plan);
+  assert.deepEqual(planned, home, "the file channel keeps the target zone's record bytes");
+  assert.equal(planned[34], 3, "it does not inherit the unrelated zone's byte 34");
+  assert.deepEqual(recordAt(plan.sectors, 1), away, "the unrelated zone's record is untouched");
+  assert.equal(memberAt(plan.sectors, 1), 1, "the unrelated zone's member is untouched");
+});
+
+test("a record shared by two zones keeps its extras and is not freed while the other zone holds it", () => {
+  const shared = encodeRecord(ch({ name: "SHARED", mode: "FM", power: "high" }));
+  shared[34] = 3; shared[35] = 7;
+  const area = radioWith([
+    { name: "Home", first: 0, members: [0] },
+    { name: "Away", first: 1, members: [0] },
+  ], { 0: shared });
+  const [f] = oneZone([ch({ name: "SHARED", mode: "FM", power: "high" })]);
+  const plan = buildArea(f, area, { duplicate: () => "replace" });
+  const planned = plannedRecord(plan);
+  assert.deepEqual(planned, shared, "the unchanged channel keeps the shared record's bytes");
+  assert.equal(planned[34], 3, "the shared record's byte 34 survives");
+  assert.deepEqual(recordAt(plan.sectors, 0), shared, "the shared record is not freed or rewritten");
+  assert.equal(memberAt(plan.sectors, 1), 0, "the other zone still names the shared record");
+});
+
+test("a changed legacy tone takes a fresh record and does not inherit the old extras", () => {
+  const legacy = encodeRecord(ch({ name: "TONE", mode: "FM", power: "high", rxTone: { type: "ctcss", tenthsHz: 885 } }));
+  legacy[34] = 3; legacy[35] = 9;
+  const area = radioWith([{ name: "Home", first: 0, members: [0] }], { 0: legacy });
+  const [f] = oneZone([ch({ name: "TONE", mode: "FM", power: "high", rxTone: { type: "ctcss", tenthsHz: 1000 } })]);
+  const plan = buildArea(f, area, { duplicate: () => "replace" });
+  const planned = plannedRecord(plan);
+  assert.equal(planned[22] | planned[23] << 8, 1000, "the new tone is written");
+  assert.equal(planned[34], 0, "the old record's byte 34 is not inherited");
+  assert.equal(planned[35], 0, "the old record's spare is not inherited");
+  const old = recordAt(plan.sectors, 0);
+  assert.equal((old[14] | old[15] << 8 | old[16] << 16 | old[17] * 2 ** 24) >>> 0, 0xFFFFFFFF,
+    "the replaced record is free");
+});
+
+
+test("an unmarked digital record's own tones are compared, not read as settings", () => {
+  // Pre-1.7 DMR: byte 28 bit 7 clear, so bytes 22-25 still hold the channel's tones even though the file
+  // has no field for them. A file channel asking for the same tone must reuse the record; asking for a
+  // different one must not inherit it.
+  const stored = encodeRecord(ch({ name: "DGT", mode: "DMR", power: "high",
+    digital: { colorCode: 3, slot: 1, talkGroup: 9 } }));
+  stored[22] = 0x75; stored[23] = 0x03;              // rxTone 885, as a pre-1.7 encoder wrote it
+  stored[28] = stored[28] & ~0x80;                    // marker clear
+  stored[34] = 5;                                     // an unmodeled byte, to prove the record was kept
+  const area = radioWith([{ name: "Home", first: 0, members: [0] }], { 0: stored });
+
+  const sameTone = buildArea(oneZone([ch({ name: "DGT", mode: "DMR", power: "high",
+    rxTone: { type: "ctcss", tenthsHz: 885 }, digital: { colorCode: 3, slot: 1, talkGroup: 9 } })])[0],
+    area, { duplicate: () => "replace" });
+  assert.equal(plannedRecord(sameTone)[34], 5, "the same tone reuses the stored record");
+  assert.deepEqual(recordAt(sameTone.sectors, 0), stored, "and leaves it byte for byte");
+
+  const otherTone = buildArea(oneZone([ch({ name: "DGT", mode: "DMR", power: "high",
+    rxTone: { type: "ctcss", tenthsHz: 1000 }, digital: { colorCode: 3, slot: 1, talkGroup: 9 } })])[0],
+    area, { duplicate: () => "replace" });
+  const planned = plannedRecord(otherTone);
+  assert.equal(planned[22] | planned[23] << 8, 1000, "a different tone is written, not absorbed");
+  assert.equal(planned[34], 0, "and it does not inherit the stored record's byte 34");
+});
+
+for (const [field, colorCode, slot] of [["color code", 7, 2], ["timeslot", 4, 1]]) {
+  test(`changing only the DMR ${field} takes a fresh record`, () => {
+    const original = ch({ name: "CC", mode: "DMR", power: "high",
+      digital: { colorCode: 4, slot: 2, talkGroup: 9 } });
+    const stored = encodeRecord(original);
+    stored[34] = 6;
+    const area = radioWith([{ name: "Home", first: 0, members: [0] }], { 0: stored });
+    const changed = { ...original, digital: { colorCode, slot, talkGroup: 9 } };
+    const plan = buildArea(oneZone([changed])[0], area, { duplicate: () => "replace" });
+    const fresh = plannedRecord(plan);
+    assert.equal(fresh[28], colorCode | (slot === 2 ? 0x10 : 0));
+    assert.equal(fresh[34], 0);
+  });
+}
+
+test("clearing a legacy DMR tone writes zero", () => {
+  const channel = ch({ name: "DGT", mode: "DMR", power: "high", rxTone: null, txTone: null,
+    digital: { colorCode: 3, slot: 1, talkGroup: 9 } });
+  const stored = encodeRecord(channel);
+  stored[22] = 0x75;
+  stored[23] = 0x03;
+  const area = radioWith([{ name: "Home", first: 0, members: [0] }], { 0: stored });
+  const plan = buildArea(oneZone([channel])[0], area, { duplicate: () => "replace" });
+  const record = plannedRecord(plan);
+  assert.equal(record[22] | record[23] << 8, 0);
+});
+test("two byte-identical records left by a zone are one candidate, not an ambiguity", () => {
+  // An earlier double-write can leave the same channel twice. Both agree on every byte, so there is no
+  // choice to make: take the first and keep its extras.
+  const stored = encodeRecord(ch({ name: "DUP", mode: "FM", power: "high" }));
+  stored[34] = 4; stored[35] = 1;
+  const copy = Uint8Array.from(stored);
+  const area = radioWith([{ name: "Home", first: 0, members: [0, 1] }], { 0: stored, 1: copy });
+  const [f] = oneZone([ch({ name: "DUP", mode: "FM", power: "high" })]);
+  const plan = buildArea(f, area, { duplicate: () => "replace" });
+  const planned = plannedRecord(plan);
+  assert.equal(planned[34], 4, "the kept record's unmodeled byte survives");
+  assert.deepEqual(recordAt(plan.sectors, 0), stored, "record 0 is reused as it stood");
+  const twin = recordAt(plan.sectors, 1);
+  assert.equal((twin[14] | twin[15] << 8 | twin[16] << 16 | twin[17] * 2 ** 24) >>> 0, 0xFFFFFFFF,
+    "the unreferenced twin is reclaimed, as any replaced zone's unused record is");
 });

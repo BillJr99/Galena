@@ -235,11 +235,49 @@
       "ok": "{\n  \"format\": \"radio-channels\",\n  \"version\": 1,\n  \"zones\": [\n    {\n      \"name\": \"Home\",\n      \"members\": [\n        \"c1\"\n      ]\n    }\n  ],\n  \"channels\": [\n    {\n      \"id\": \"c1\",\n      \"name\": \"Made Up A\",\n      \"rxHz\": 146940000,\n      \"txHz\": 146340000,\n      \"mode\": \"DMR\",\n      \"rxTone\": null,\n      \"txTone\": null,\n      \"power\": \"high\",\n      \"scan\": true,\n      \"squelch\": 1,\n      \"digital\": {\n        \"colorCode\": 1,\n        \"slot\": 1,\n        \"talkGroup\": 1,\n        \"group\": true\n      },\n      \"extra\": null\n    }\n  ]\n}\n"
     },
     {
+      "name": "parse-dpmr",
+      "kind": "parse",
+      "args": [
+        "\u0000json:{\"format\":\"radio-channels\",\"version\":1,\"zones\":[],\"channels\":[{\"id\":\"c1\",\"name\":\"Made Up A\",\"rxHz\":146940000,\"txHz\":null,\"mode\":\"dPMR\",\"rxTone\":null,\"txTone\":null,\"power\":\"high\",\"scan\":true,\"squelch\":1,\"digital\":null,\"extra\":null}]}"
+      ],
+      "ok": "{\n  \"format\": \"radio-channels\",\n  \"version\": 1,\n  \"zones\": [],\n  \"channels\": [\n    {\n      \"id\": \"c1\",\n      \"name\": \"Made Up A\",\n      \"rxHz\": 146940000,\n      \"txHz\": null,\n      \"mode\": \"dPMR\",\n      \"rxTone\": null,\n      \"txTone\": null,\n      \"power\": \"high\",\n      \"scan\": true,\n      \"squelch\": 1,\n      \"digital\": null,\n      \"extra\": null\n    }\n  ]\n}\n"
+    },
+    {
+      "name": "check-dpmr-missing-tx",
+      "kind": "check",
+      "args": [
+        "\u0000json:{\"format\":\"radio-channels\",\"version\":1,\"zones\":[],\"channels\":[{\"id\":\"c1\",\"name\":\"Made Up A\",\"rxHz\":146940000,\"mode\":\"dPMR\",\"rxTone\":null,\"txTone\":null,\"power\":\"high\",\"scan\":true,\"squelch\":1,\"digital\":null,\"extra\":null}]}",
+        "\u0000json:{\"format\":\"radio-channels\",\"version\":1,\"maxName\":20,\"maxNameBytes\":0,\"maxChannels\":2000,\"maxZones\":256,\"modes\":[\"FM\",\"NFM\",\"AM\",\"WFM\",\"USB\",\"LSB\",\"CW\",\"DMR\",\"P25\",\"NXDN48\",\"NXDN96\",\"dPMR\",\"YSF\",\"M17\",\"DSTAR\"],\"bands\":[]}"
+      ],
+      "ok": [
+        {
+          "channel": "c1",
+          "field": "txHz",
+          "message": "txHz must be whole hertz or null"
+        }
+      ]
+    },
+    {
+      "name": "check-dpmr-tx",
+      "kind": "check",
+      "args": [
+        "\u0000json:{\"format\":\"radio-channels\",\"version\":1,\"zones\":[],\"channels\":[{\"id\":\"c1\",\"name\":\"Made Up A\",\"rxHz\":146940000,\"txHz\":146340000,\"mode\":\"dPMR\",\"rxTone\":null,\"txTone\":null,\"power\":\"high\",\"scan\":true,\"squelch\":1,\"digital\":null,\"extra\":null}]}",
+        "\u0000json:{\"format\":\"radio-channels\",\"version\":1,\"maxName\":20,\"maxNameBytes\":0,\"maxChannels\":2000,\"maxZones\":256,\"modes\":[\"FM\",\"NFM\",\"AM\",\"WFM\",\"USB\",\"LSB\",\"CW\",\"DMR\",\"P25\",\"NXDN48\",\"NXDN96\",\"dPMR\",\"YSF\",\"M17\",\"DSTAR\"],\"bands\":[]}"
+      ],
+      "ok": [
+        {
+          "channel": "c1",
+          "field": "txHz",
+          "message": "dPMR is receive only; txHz must be null"
+        }
+      ]
+    },
+    {
       "name": "check-problems",
       "kind": "check",
       "args": [
         "\u0000json:{\"format\":\"radio-channels\",\"version\":1,\"zones\":[{\"name\":\"Z\",\"members\":[\"c1\",\"gone\"]}],\"channels\":[{\"id\":\"c1\",\"name\":\"Made Up A\",\"rxHz\":146940000,\"txHz\":146340000,\"mode\":\"NFM\",\"rxTone\":null,\"txTone\":null,\"power\":\"high\",\"scan\":true,\"squelch\":1,\"digital\":null,\"extra\":null},{\"id\":\"c2\",\"name\":\"\",\"rxHz\":0,\"txHz\":146340000,\"mode\":\"XX\",\"rxTone\":null,\"txTone\":null,\"power\":\"max\",\"scan\":\"yes\",\"squelch\":1,\"digital\":null,\"extra\":null}]}",
-        "\u0000json:{\"format\":\"radio-channels\",\"version\":1,\"maxName\":20,\"maxNameBytes\":0,\"maxChannels\":2000,\"maxZones\":256,\"modes\":[\"FM\",\"NFM\",\"AM\",\"WFM\",\"USB\",\"LSB\",\"CW\",\"DMR\",\"P25\",\"NXDN48\",\"NXDN96\",\"YSF\",\"M17\",\"DSTAR\"],\"bands\":[]}"
+        "\u0000json:{\"format\":\"radio-channels\",\"version\":1,\"maxName\":20,\"maxNameBytes\":0,\"maxChannels\":2000,\"maxZones\":256,\"modes\":[\"FM\",\"NFM\",\"AM\",\"WFM\",\"USB\",\"LSB\",\"CW\",\"DMR\",\"P25\",\"NXDN48\",\"NXDN96\",\"dPMR\",\"YSF\",\"M17\",\"DSTAR\"],\"bands\":[]}"
       ],
       "ok": [
         {
@@ -333,7 +371,7 @@
       "kind": "check",
       "args": [
         "\u0000json:{\"format\":\"radio-channels\",\"version\":1,\"zones\":[],\"channels\":\"nope\"}",
-        "\u0000json:{\"format\":\"radio-channels\",\"version\":1,\"maxName\":20,\"maxNameBytes\":0,\"maxChannels\":2000,\"maxZones\":256,\"modes\":[\"FM\",\"NFM\",\"AM\",\"WFM\",\"USB\",\"LSB\",\"CW\",\"DMR\",\"P25\",\"NXDN48\",\"NXDN96\",\"YSF\",\"M17\",\"DSTAR\"],\"bands\":[]}"
+        "\u0000json:{\"format\":\"radio-channels\",\"version\":1,\"maxName\":20,\"maxNameBytes\":0,\"maxChannels\":2000,\"maxZones\":256,\"modes\":[\"FM\",\"NFM\",\"AM\",\"WFM\",\"USB\",\"LSB\",\"CW\",\"DMR\",\"P25\",\"NXDN48\",\"NXDN96\",\"dPMR\",\"YSF\",\"M17\",\"DSTAR\"],\"bands\":[]}"
       ],
       "ok": [
         {
@@ -348,7 +386,7 @@
       "kind": "check",
       "args": [
         "\u0000json:{\"format\":\"radio-channels\",\"version\":1,\"zones\":\"nope\",\"channels\":[{\"id\":\"c1\",\"name\":\"Made Up A\",\"rxHz\":146940000,\"txHz\":146340000,\"mode\":\"NFM\",\"rxTone\":null,\"txTone\":null,\"power\":\"high\",\"scan\":true,\"squelch\":1,\"digital\":null,\"extra\":null}]}",
-        "\u0000json:{\"format\":\"radio-channels\",\"version\":1,\"maxName\":20,\"maxNameBytes\":0,\"maxChannels\":2000,\"maxZones\":256,\"modes\":[\"FM\",\"NFM\",\"AM\",\"WFM\",\"USB\",\"LSB\",\"CW\",\"DMR\",\"P25\",\"NXDN48\",\"NXDN96\",\"YSF\",\"M17\",\"DSTAR\"],\"bands\":[]}"
+        "\u0000json:{\"format\":\"radio-channels\",\"version\":1,\"maxName\":20,\"maxNameBytes\":0,\"maxChannels\":2000,\"maxZones\":256,\"modes\":[\"FM\",\"NFM\",\"AM\",\"WFM\",\"USB\",\"LSB\",\"CW\",\"DMR\",\"P25\",\"NXDN48\",\"NXDN96\",\"dPMR\",\"YSF\",\"M17\",\"DSTAR\"],\"bands\":[]}"
       ],
       "ok": [
         {

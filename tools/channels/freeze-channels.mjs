@@ -76,6 +76,9 @@ answered("parse-float-hz", "parse", [j(file({ channels: [chan({ rxHz: 146.5 })] 
 answered("parse-unknown-zone-member", "parse", [j(file({ zones: [{ name: "Z", members: ["nope"] }] }))], (f) => serialize(parse(serialize(f))));
 answered("parse-bad-tone", "parse", [j(file({ channels: [chan({ rxTone: { type: "dcs", code: "999" } })] }))], (f) => serialize(parse(serialize(f))));
 answered("parse-digital-group", "parse", [j(file({ zones: [{ name: "Home", members: ["c1"] }], channels: [chan({ mode: "DMR", digital: { colorCode: 1, slot: 1, talkGroup: 1, group: true } })] }))], (f) => serialize(parse(serialize(f))));
+answered("parse-dpmr", "parse", [j(file({ channels: [chan({ mode: "dPMR", txHz: null })] }))], (f) => serialize(parse(serialize(f))));
+answered("check-dpmr-missing-tx", "check", [j(file({ channels: [chan({ mode: "dPMR", txHz: undefined })] })), j(LIMITS)], (f, l) => check(f, l));
+answered("check-dpmr-tx", "check", [j(file({ channels: [chan({ mode: "dPMR" })] })), j(LIMITS)], (f, l) => check(f, l));
 
 // ---- check ---------------------------------------------------------------
 {
