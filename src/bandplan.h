@@ -10,4 +10,6 @@ enum { BP_FM = 1, BP_DV = 2, BP_DATA = 4, BP_TONE = 8 };	// FM voice, digital vo
 // A note, not a refusal: where the band plan says this kind does not go, two lines, the segment and what it is not
 // for ("CW / SSB / beacons segment\nNot for FM voice in Region 1"); 0 when it goes there or the frequency is outside
 // the plan. Nothing is stopped by it: in the United States the IARU band plan is a voluntary guideline, not a legal requirement
+#define BANDPLAN_NOTE_MAX 96	// a two-line note plus the NUL; every copy of a note is cut here
+void bandplan_note_join(char *dst, const char *l1, const char *l2, int region);	// join the two lines, cut and terminated (tests)
 const char *bandplan_note(int region, uint32_t hz, int kind, int wide);

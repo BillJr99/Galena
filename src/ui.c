@@ -4274,12 +4274,12 @@ static const char *plan_note_of(void)
 }
 static void plan_note(void)
 {
-	static char told[96];
+	static char told[BANDPLAN_NOTE_MAX];
 	if (rv.scan || rv.tx || screen != S_HOME || toast_ms) return;
 	const char *n = plan_note_of();
 	if (!n) { told[0] = 0; return; }
 	if (!strcmp(n, told)) return;
-	strcpy(told, n);
+	{ size_t k = strlen(n); if (k > BANDPLAN_NOTE_MAX - 1) k = BANDPLAN_NOTE_MAX - 1; memcpy(told, n, k); told[k] = 0; }
 	toast(n);
 }
 const char *ui_demo_plan(void) { return plan_note_of(); }	// tests: the note for the current frequency and mode

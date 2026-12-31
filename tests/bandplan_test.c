@@ -49,6 +49,27 @@ int main(void)
 	CHECK(bandplan_note(0, 146520000, BP_FM, 0) == 0, "region 0: no note");
 	CHECK(bandplan_note(4, 146520000, BP_FM, 0) == 0, "region 4: no note");
 
+	// A note one byte too long is cut and terminated: 60 + 1 + 34 + 1 + 1 would be 97.
+	{
+		char l1[61], l2[35], dst[BANDPLAN_NOTE_MAX];
+		memset(l1, 'A', 60); l1[60] = 0;
+		memset(l2, 'B', 34); l2[34] = 0;
+		bandplan_note_join(dst, l1, l2, 2);
+		CHECK(strlen(dst) == BANDPLAN_NOTE_MAX - 1, "one byte too long is cut: %u", (unsigned)strlen(dst));
+		CHECK(dst[BANDPLAN_NOTE_MAX - 1] == 0, "the cut note is terminated");
+		CHECK(memcmp(dst, l1, 60) == 0 && dst[60] == '\n', "the first line survives the cut");
+		CHECK(memcmp(dst + 61, l2, 33) == 0 && dst[93] == 'B' && dst[94] == '2', "the cut keeps the head, not the tail");
+	}
+	// An exact fit keeps every byte: 60 + 1 + 33 + 1 + 1 is 96.
+	{
+		char l1[61], l2[34], dst[BANDPLAN_NOTE_MAX];
+		memset(l1, 'A', 60); l1[60] = 0;
+		memset(l2, 'B', 33); l2[33] = 0;
+		bandplan_note_join(dst, l1, l2, 2);
+		CHECK(strlen(dst) == BANDPLAN_NOTE_MAX - 1, "an exact fit keeps every byte");
+		CHECK(memcmp(dst + 61, l2, 33) == 0 && dst[94] == '2' && dst[95] == 0, "the digit and the NUL end an exact fit");
+	}
+
 	printf("%d checks, %s\n", checks, fails ? "FAILED" : "all passed");
 	return fails != 0;
 }

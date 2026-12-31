@@ -84,6 +84,16 @@ static const seg_t r3[] = {
 };
 #define NR3 ((int)(sizeof r3 / sizeof r3[0]))
 
+// Join the two note lines and the region digit into dst, cut at BANDPLAN_NOTE_MAX - 1 plus the NUL.
+void bandplan_note_join(char *dst, const char *l1, const char *l2, int region)
+{
+	char *p = dst;
+	while (*l1 && p < dst + 60) *p++ = *l1++;
+	*p++ = '\n';
+	while (*l2 && p < dst + BANDPLAN_NOTE_MAX - 2) *p++ = *l2++;
+	*p++ = (char)('0' + region); *p = 0;
+}
+
 const char *bandplan_note(int region, uint32_t hz, int kind, int wide)
 {
 	if (region < 1 || region > 3) return 0;
@@ -91,7 +101,7 @@ const char *bandplan_note(int region, uint32_t hz, int kind, int wide)
 	for (int i = 0; i < nt; i++) {
 		const seg_t *s = &t[i];
 		if (hz < s->lo || hz >= s->hi) continue;
-		static char o[96];
+		static char o[BANDPLAN_NOTE_MAX];
 		const char *l1 = 0, *l2 = 0;
 		if (!(s->kinds & kind)) {
 			l1 = s->what;
@@ -99,11 +109,7 @@ const char *bandplan_note(int region, uint32_t hz, int kind, int wide)
 				: kind & BP_TONE ? "Not for FM tones in Region " : "Not for FM voice in Region ";
 		} else if (wide && (kind & (BP_FM | BP_TONE)) && s->bw_khz && s->bw_khz < 16) { l1 = "FM wide (25 kHz)"; l2 = "12 kHz channels here in Region "; }
 		if (!l1) return 0;
-		char *p = o;
-		while (*l1 && p < o + 60) *p++ = *l1++;
-		*p++ = '\n';
-		while (*l2) *p++ = *l2++;
-		*p++ = (char)('0' + region); *p = 0;
+		bandplan_note_join(o, l1, l2, region);
 		return o;
 	}
 	return 0;
