@@ -163,6 +163,14 @@ int main(void)
 		"the four pairs' frequencies: %.1f %.1f %.1f %.1f",
 		k[0] / 1000.0, k[1] / 1000.0, k[2] / 1000.0, k[3] / 1000.0); }
 
+	// 15b. The longest list a station may send is 13 blocks, one after the other. Each comes round again only
+	// after the 12 others, and the list must still fill.
+	rds_reset();
+	for (int i = 0; i < 2; i++) for (int k = 0; k < 13; k++)
+		rds_group(0, pi1, (uint16_t)(k & 3), (uint16_t)((k ? 2 * k : 249) << 8 | (2 * k + 1)), 0x4141);
+	{ uint32_t k[RDS_NAF]; int n = rds_af(k, RDS_NAF);
+	  CHECK(n == (RDS_NAF < 25 ? RDS_NAF : 25), "a full 25 frequency list fills: n=%d", n); }
+
 	// 16. AF: a pair heard once on one frequency cannot complete on another. A retune (bcast_af_tune
 	// calls rds_retuned) drops the window, so one block there starts it again.
 	rds_reset();

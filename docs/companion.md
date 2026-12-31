@@ -85,6 +85,8 @@ is renamed over. Nothing here reads from or writes to a radio, and no network is
 
 **ICS-213 messages** follows the [FEMA General Message form](https://training.fema.gov/emiweb/is/icsresource/assets/ics%20forms/ics%20form%20213%2C%20general%20message%20%28v3%29.pdf). Choose **New message** to enter the incident, sender, recipient, subject and message. The date and time start in UTC. Record the approver and position, then save. Use **Edit** to add the reply, respondent, position and reply time. The app stores the messages on the phone in `galena-messages.json`. **Export all** writes every saved message and reply to a plain text file you choose. The app never transmits the form over the radio.
 
+Slice 3d adds a repeater list. **Import repeater CSV** picks a CHIRP or RepeaterBook CSV through the system file picker. A CHIRP file is read with the same reader as the channel editor; a RepeaterBook file's columns are read with the same names and aliases as `tools/repeaters.html`, in any letter case, so the page's own export and a lower-case header both import. The list is kept in the app's own file (`galena-repeaters.json`) under the same saved-file rules as the contact log and the net sheet. **Import** replaces the whole list, so importing the same file again never duplicates a row. A row whose receive or transmit is outside US 2 m (144-148 MHz) or 70 cm (420-450 MHz) is skipped and counted, and the status line names the first skipped row. A file that cannot be read, or that keeps no usable row, leaves the saved list unchanged and says why. A row's latitude and longitude must be finite and within -90 to 90 and -180 to 180; a row with a bad position is kept but follows the positioned ones, and a typed position outside those ranges is refused with a reason. A position typed as latitude and longitude, or read once from the radio's own status answer, sorts the list nearest first; a row with no position follows the positioned ones. Nothing here uses the network or the phone's location permission, and nothing is written to the radio.
+
 ## Scope
 
 The companion deliberately has no write path:
@@ -103,3 +105,28 @@ bash tools/galena/companion-build.sh test debug
 ```
 
 `tools/ci/galena-ci.yml` sets up JDK 17 and runs `tools/ci/gate.sh`, whose `quick` and `full` modes include the companion job after the Python unit tests.
+
+## Satellite passes
+
+Open **Satellite passes** in the Status section. Enter latitude and longitude
+in decimal degrees, with negative values for south and west. For a position
+from the radio, first tap **Read status**, then **Use radio fix** in the pass
+window. Check the coordinates before predicting. A saved fix can be old.
+
+Choose a local text file with one or more two-line element (TLE) pairs.
+Each pair may have a name line above it. Pick a satellite and tap **Predict**.
+The list covers passes that rise in the next 24 hours. Each pass shows the
+UTC date and time and the compass bearing at rise, highest point and set.
+Bearings run clockwise from true north. The peak also shows elevation above
+the horizon. A pass already in progress is omitted.
+
+The prediction assumes sea level and a clear horizon. Buildings, hills and
+refraction can change when you can see the satellite. If the elements are more
+than 14 days from the phone's own date, in either direction, the app warns you
+and names that date. Choose a newer file for better timing. A grazing pass
+shorter than about 10 seconds can be missed.
+
+The app checks both checksums and catalog numbers before replacing the list.
+A bad entry leaves the previous list and results in place. The near-Earth
+model excludes deep space orbits with periods of 225 minutes or more.
+The phone makes no network request for passes and needs no location permission.

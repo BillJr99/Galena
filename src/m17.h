@@ -6,8 +6,11 @@
 // interleaved (QPP 45 i + 92 i^2 mod 368) and randomized.
 #pragma once
 #include <stdint.h>
+#include "m17meta.h"
+// EA7JRS: gps and gps_seq: the GNSS position in the LSF's META (a new one counts gps_seq up)
 typedef struct { uint32_t frames, voice, lsf_ok, lich_ok, bad; uint8_t active, can; char src[10], dst[10]; uint16_t fn;
-			 uint32_t lsf_frames; } m17_state_t;	// (EA7JRS: lsf_frames: LSF frames read at the start)
+			 m17_gnss_t gps; uint32_t gps_seq, lsf_frames; } m17_state_t;	// (EA7JRS: lsf_frames: LSF frames read at the start)
+const char *m17_meta_text(void);		// EA7JRS: the META text message of the call ("" none yet)
 extern m17_state_t m17;
 // the codec layer (FEC independent)
 int m17_call_encode(const char *call, uint8_t out[6]);	// base-40; "@ALL" or "" = broadcast

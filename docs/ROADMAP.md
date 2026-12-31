@@ -1,7 +1,8 @@
 # Galena Roadmap Status (2026-12-29)
 
 One row per plan slice. `done` names the commit or file that proves it;
-`open` means not started or incomplete; `excluded` means deliberately not a
+`open` means not started or incomplete; `deferred` means waiting for the
+condition named in the row; `excluded` means deliberately not a
 lane. `file:` paths exist in this tree.
 
 The tables track 25 plan items and five ideas. Check the cited paths from the repository root.
@@ -19,8 +20,8 @@ The tables track 25 plan items and five ideas. Check the cited paths from the re
 | G4-1 | open | file:src/cal.c baseline only; no startup self-calibration |
 | G4-2 | open | file:src/analog.c baseline only; no SSB receive expansion |
 | G4-3 | open | related NXDN/P25 and DMR receive landings; audit, ports and loopback suite still open |
-| G5-1 | open | AMBE voice: left out of this repository until the US patent on it ends, listed as May 2028; file:src/digivoice.h is where a codec would connect |
-| G5-2 | open | AMBE voice: as G5-1 |
+| G5-1 | deferred | AMBE voice: left out of this repository until the US patent on it ends, listed as May 2028; file:src/digivoice.h is where a codec would connect |
+| G5-2 | deferred | Compatible open codec: deferred until the patent date in G5-1. In a host comparison on 2026-12-31 with four openly licensed speech samples, the IMBE core in file:src/mbe/ had a mean log-spectral distance of 8.25 dB and Codec 2 in file:src/c2/ had 9.78 dB (lower is closer to the original). An estimate puts a 49-bit front end for the IMBE core at 10 to 15 KB of flash. Reopen when the patent has ended and independent 49-bit test frames with matching audio are available; time it on the radio's processor before use |
 | G6-1 | done | companion/ tree present: channel, backup, contact/log, net, message and update screens with tests (file:companion/app/src/main/java/com/billmongan/galena/companion/channels/ChannelEditorScreen.kt file:companion/app/src/main/java/com/billmongan/galena/companion/net/NetScreen.kt) |
 | G6-2 | done | companion backup, channel (codeplug) and messaging screens present with tests; auto-update stays open (see G6-3) |
 | G6-3 | open | no companion auto-update yet |
@@ -34,6 +35,8 @@ The tables track 25 plan items and five ideas. Check the cited paths from the re
 | G7-8 | open | no Morse decode or RSSI graph tests yet |
 | G7-9 | open | no manual grant-channel entry yet |
 | G7-10 | in progress | WaveX 1.7 (EA7JRS) FM RDS extras: PTY, TP / TA, RT+ artist and title, the clock time as a time source, EON traffic, and alternative frequencies tried when the signal is weak. file:src/rds.c file:src/ui.c file:tests/rds_test.c; bench steps file:docs/BENCH-TESTS.md; no radio check yet |
+| G7-11 | in progress | WaveX 1.7 (EA7JRS) per-channel transmit settings in file:src/chmode.c: a P25 TX NAC, an NXDN TX RAN, a YSF TX DG-ID, WIRES-X room and DN / VW choice. Setters and getters only; nothing reads them yet, so the encoder is unchanged. An unset P25 TX NAC or NXDN TX RAN reads as the receive value. file:tests/chfields_test.c |
+| G7-12 | in progress | WaveX 1.7 (EA7JRS) M17 LSF META and GNSS read: the callsigns, CAN, the META text message and the GNSS position subtype of the LSF, in file:src/m17.c file:src/m17.h file:src/m17meta.c; host test file:tests/m17_meta_test.c; bench steps file:docs/BENCH-TESTS.md; no radio check yet |
 
 ## TA8BMO ideas
 
@@ -71,3 +74,11 @@ Review lows (one line each):
 Deliberately out of scope (not slices): encrypted transmit, EU-only
 dPMR446 entries, shipping or using the factory AMBE codec, AMBE voice code of any kind before the patent ends, and optional
 access PINs.
+
+## Band plan note (WaveX 1.7 parity)
+
+`src/bandplan.[ch]` (WaveX 1.7 `e57b8ac`, Copyright (C) 2026 Manuel - EA7JRS) is wired into the home
+screen and a key-up: a transmit frequency and mode that do not fit the region's IARU segment show two
+advisory lines, and the APRS frequency picker shows the same for a data frequency. Nothing is stopped
+and no transmit path or record layout changes. Region 2 is the default. Tests: `tests/bandplan_test.c`
+for the table and `tests/bandplan_ui_test.sh` for the note on the home screen.

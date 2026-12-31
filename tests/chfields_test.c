@@ -156,6 +156,123 @@ int main(void)
 	c = mk(CHM_NXDN); chm_set_ran_rx(&c, 5); c.xt[0] = 200; CHECK(chm_ran_rx(&c) == -1, "RAN 199 out of range");
 	c = mk(CHM_P25); chm_set_nac_rx(&c, 1); c.xt[1] = 0x90; CHECK(chm_nac_rx(&c) == -1, "NAC with stray bits");
 
+	// ---- the transmit half (S5c). Nothing outside chmode.[ch] reads these bytes yet, so what the
+	// encoder sends is unchanged; what these check is that each field round-trips through the record,
+	// that an old record and a cleared field read as "the radio's", that a refused value leaves the
+	// field at the radio's rather than cut, and that no other byte of the record moves.
+	{
+		uint8_t before[CH_REC];
+		// P25: TX NAC is its own copy (xt[2..3]), distinct from the RX NAC
+		c = mk(CHM_P25); c.tg = 10200; chm_set_nac_rx(&c, 0x293); chans_encode(&c, before);
+		CHECK(chm_nac_tx(&c) == 0x293, "P25 TX NAC follows the RX NAC while unset: %d", chm_nac_tx(&c));
+		chm_set_nac_tx(&c, 0x321); d = round_trip(&c, r);
+		CHECK(chm_nac_rx(&d) == 0x293 && chm_nac_tx(&d) == 0x321, "P25 TX NAC set: rx %d tx %d", chm_nac_rx(&d), chm_nac_tx(&d));
+		CHECK(r[24] == 0x21 && r[25] == 0x83, "P25 TX NAC bytes %02x %02x", r[24], r[25]);
+		{ uint8_t after[CH_REC]; memcpy(after, r, CH_REC);
+		  CHECK(!memcmp(before + 22, after + 22, 2) && !memcmp(before + 26, after + 26, CH_REC - 26),
+			"P25 TX NAC leaves the RX bytes and every later byte alone"); }
+		chm_set_nac_tx(&c, -1); d = round_trip(&c, r);
+		CHECK(chm_nac_tx(&d) == 0x293 && chm_nac_rx(&d) == 0x293, "P25 clearing the TX NAC leaves it at the RX one");
+		chm_set_nac_tx(&c, 0x1000); chans_encode(&c, r); chans_decode(r, &d);
+		CHECK(chm_nac_tx(&d) == 0x293 && !(r[24] & 0x80), "P25 TX NAC refuses 0x1000, not cut: %d", chm_nac_tx(&d));
+		chm_set_nac_tx(&c, 0xFFFF); chans_encode(&c, r); chans_decode(r, &d);
+		CHECK(chm_nac_tx(&d) == 0x293, "P25 TX NAC refuses 0xFFFF");
+	}
+	{
+		// NXDN: TX RAN in xt[1], its own copy
+		uint8_t before[CH_REC];
+		c = mk(CHM_NXDN96); c.tg = 65000; chm_set_ran_rx(&c, 7); chans_encode(&c, before);
+		CHECK(chm_ran_tx(&c) == 7, "NXDN TX RAN follows the RX RAN while unset: %d", chm_ran_tx(&c));
+		chm_set_ran_tx(&c, 33); d = round_trip(&c, r);
+		CHECK(chm_ran_rx(&d) == 7 && chm_ran_tx(&d) == 33, "NXDN TX RAN set: rx %d tx %d", chm_ran_rx(&d), chm_ran_tx(&d));
+		CHECK(r[23] == 34, "NXDN TX RAN byte %02x", r[23]);
+		{ uint8_t after[CH_REC]; memcpy(after, r, CH_REC);
+		  CHECK(!memcmp(before + 22, after + 22, 1) && !memcmp(before + 24, after + 24, CH_REC - 24),
+			"NXDN TX RAN leaves the RX byte and every later byte alone"); }
+		chm_set_ran_tx(&c, -1); d = round_trip(&c, r);
+		CHECK(chm_ran_tx(&d) == 7 && chm_ran_rx(&d) == 7, "NXDN clearing the TX RAN leaves it at the RX one");
+		chm_set_ran_tx(&c, 64); chans_encode(&c, r); chans_decode(r, &d);
+		CHECK(chm_ran_tx(&d) == 7 && !r[23], "NXDN TX RAN refuses 64, not cut: %d", chm_ran_tx(&d));
+		chm_set_ran_tx(&c, 200); chans_encode(&c, r); chans_decode(r, &d);
+		CHECK(chm_ran_tx(&d) == 7, "NXDN TX RAN refuses 200");
+	}
+	{
+		// YSF: TX DG-ID (tg, 100 = 00), the WIRES-X room (xb) and the VW flag (xt[1])
+		uint8_t before[CH_REC];
+		c = mk(CHM_YSF); chm_set_dgid_rx(&c, 42); chans_encode(&c, before);
+		CHECK(chm_dgid_tx(&c) == -1, "YSF TX DG-ID the radio's on an old record: %d", chm_dgid_tx(&c));
+		CHECK(chm_room(&c) == 0 && chm_ysf_vw(&c) == -1, "YSF room and voice the radio's on an old record");
+		chm_set_dgid_tx(&c, 42); d = round_trip(&c, r);
+		CHECK(chm_dgid_tx(&d) == 42, "YSF TX DG-ID %d", chm_dgid_tx(&d));
+		CHECK(d.tg == 42, "YSF TX DG-ID kept in the talk group field: %u", d.tg);
+		chm_set_dgid_tx(&c, 0); d = round_trip(&c, r);
+		CHECK(chm_dgid_tx(&d) == 0 && d.tg == 100, "YSF TX DG-ID 00 kept as 100: tg %u", d.tg);
+		chm_set_dgid_tx(&c, 99); d = round_trip(&c, r);
+		CHECK(chm_dgid_tx(&d) == 99, "YSF TX DG-ID 99");
+		chm_set_dgid_tx(&c, -1); d = round_trip(&c, r);
+		CHECK(chm_dgid_tx(&d) == -1, "YSF TX DG-ID back to the radio's");
+		chm_set_dgid_tx(&c, 100); CHECK(chm_dgid_tx(&c) == -1, "YSF TX DG-ID refuses 100, not cut");
+		chm_set_dgid_tx(&c, 1000); CHECK(chm_dgid_tx(&c) == -1, "YSF TX DG-ID refuses 1000");
+		// an UNMARKED 1.6 record keeps its talk group as the TX DG-ID (radio.c's ch_dgid: 1-99)
+		for (int tg = 0; tg <= 102; tg++) {
+			chan_t raw = mk(CHM_YSF); raw.tg = (uint8_t)tg; uint8_t rawr[CH_REC]; chans_encode(&raw, rawr); chan_t u; chans_decode(rawr, &u);
+			int got = chm_dgid_tx(&u), want = tg >= 1 && tg <= 100 ? (tg == 100 ? 0 : tg) : -1;
+			CHECK(got == want, "unmarked YSF tg %d reads %d, wants %d", tg, got, want);
+		}
+		c = mk(CHM_DMR); c.tg = 7; chans_encode(&c, r); { chan_t o; chans_decode(r, &o); CHECK(chm_dgid_tx(&o) == -1, "a non-YSF mode never reads a TX DG-ID"); }
+		c = mk(CHM_FM); c.tg = 7; chans_encode(&c, r); { chan_t o; chans_decode(r, &o); CHECK(chm_dgid_tx(&o) == -1, "FM never reads a TX DG-ID"); }
+		c = mk(CHM_YSF); chm_set_dgid_tx(&c, 42); chm_set_room(&c, 12345); d = round_trip(&c, r);
+		CHECK(chm_room(&d) == 12345, "YSF room %u", chm_room(&d));
+		CHECK(r[35] == (12345 & 255) && r[36] == ((12345 >> 8) & 255) && r[37] == ((12345 >> 16) & 255), "YSF room bytes");
+		chm_set_room(&c, 100000); CHECK(chm_room(&c) == 0, "YSF room refuses 100000, not cut");
+		chm_ysf_vw_set(&c, 1); d = round_trip(&c, r);
+		CHECK(chm_ysf_vw(&d) == 1, "YSF VW flag %d", chm_ysf_vw(&d));
+		CHECK(r[23] == 2, "YSF VW byte %02x", r[23]);
+		chm_ysf_vw_set(&c, 0); d = round_trip(&c, r);
+		CHECK(chm_ysf_vw(&d) == 0, "YSF DN");
+		chm_ysf_vw_set(&c, -1); d = round_trip(&c, r);
+		CHECK(chm_ysf_vw(&d) == -1, "YSF voice back to the radio's");
+		chm_ysf_vw_set(&c, 2); CHECK(chm_ysf_vw(&c) == -1, "YSF voice refuses 2, not cut");
+		chm_ysf_vw_set(&c, 9); CHECK(chm_ysf_vw(&c) == -1, "YSF voice refuses 9");
+		// the three YSF fields together, and the record otherwise the same
+		c = mk(CHM_YSF); chm_set_dgid_tx(&c, 7); chm_set_room(&c, 654321 % 100000); chm_ysf_vw_set(&c, 1);
+		chm_set_dgid_rx(&c, 8); chans_encode(&c, before);
+		d = round_trip(&c, r);
+		CHECK(chm_dgid_tx(&d) == 7 && chm_room(&d) == 654321 % 100000 && chm_ysf_vw(&d) == 1 && chm_dgid_rx(&d) == 8,
+		      "YSF all four fields together");
+		{ uint8_t after[CH_REC]; memcpy(after, r, CH_REC);
+		  CHECK(!memcmp(before + 26, after + 26, CH_REC - 26), "YSF fields leave every later byte alone"); }
+	}
+	{
+		// dPMR, M17, DMR and FM have no TX-only field of their own in this slice
+		c = mk(CHM_DPMR); c.tg = 1234567; chm_set_own_id(&c, 1234567);
+		CHECK(chm_nac_tx(&c) == -1 && chm_ran_tx(&c) == -1 && chm_dgid_tx(&c) == -1 && chm_room(&c) == 0 && chm_ysf_vw(&c) == -1,
+		      "dPMR has none of the TX fields");
+		c = mk(CHM_M17); chm_set_can(&c, 3);
+		CHECK(chm_nac_tx(&c) == -1 && chm_ran_tx(&c) == -1 && chm_dgid_tx(&c) == -1, "M17 has none of the TX fields");
+		c = mk(CHM_DMR); chm_set_own_id(&c, 310);
+		CHECK(chm_nac_tx(&c) == -1 && chm_ran_tx(&c) == -1 && chm_dgid_tx(&c) == -1, "DMR has none of the TX fields");
+		c = mk(CHM_FM); c.rx_tone = 885;
+		CHECK(chm_nac_tx(&c) == -1 && chm_ran_tx(&c) == -1 && chm_dgid_tx(&c) == -1, "FM has none of the TX fields");
+	}
+	{
+		// an old record: the new fields read as the radio's, and the record is untouched
+		c = mk(CHM_P25); c.tg = 10200; chm_set_nac_rx(&c, 0x293); chans_encode(&c, r);
+		r[24] = 0xAA; r[25] = 0xAA;				// a foreign byte in the TX NAC place
+		chan_t o; chans_decode(r, &o);
+		CHECK(chm_nac_tx(&o) == 0x293, "a byte that is no NAC reads as the RX one, not a number: %d", chm_nac_tx(&o));
+		CHECK(chm_nac_rx(&o) == 0x293, "old record RX NAC still read");
+		c = mk(CHM_YSF); chans_encode(&c, r); chan_t y; chans_decode(r, &y);
+		CHECK(chm_dgid_tx(&y) == -1 && chm_room(&y) == 0 && chm_ysf_vw(&y) == -1, "unmarked YSF record: all the radio's");
+		// a mode change clears the TX fields too, and one mode's bytes never read as another's
+		c = mk(CHM_P25); chm_set_nac_tx(&c, 0x321); c.digital = CHM_NXDN;
+		CHECK(chm_nac_tx(&c) == -1 && chm_ran_tx(&c) == -1, "P25 TX NAC does not leak to NXDN");
+		chm_set_ran_tx(&c, 5);
+		CHECK(chm_ran_tx(&c) == 5 && chm_nac_tx(&c) == -1, "NXDN RAN set after the change");
+		c = mk(CHM_YSF); chm_set_dgid_tx(&c, 9); chm_ysf_vw_set(&c, 1); chm_set_room(&c, 777); c.digital = CHM_M17;
+		CHECK(chm_dgid_tx(&c) == -1 && chm_ysf_vw(&c) == -1 && chm_room(&c) == 0, "YSF TX fields do not leak to M17");
+	}
+
 	printf(fails ? "chfields: %d FAILED\n" : "chfields: all passed\n", fails);
 	return fails != 0;
 }

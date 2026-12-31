@@ -12,6 +12,7 @@
 #include "tonefind.h"
 #include "same.h"
 #include "region.h"
+#include "bandplan.h"
 #include "fmath.h"
 #include "fonts.h"
 #include "icons.h"
@@ -360,6 +361,10 @@ static setting_t settings[NSET] = {
 	[SET_TXTFMT] = { "Text format", IC_CHAT, C_PURPLE, 3, v_txtfmt, 0 },	// 1.5 (#75): DMR standard (UTF-16LE), ETSI (BE, as 1.4) or Motorola TMS texts (x[168])
 	[SET_ABOUT] = { "About", IC_RADIO, C_GRAY, 0, 0, 0 },
 };
+#if defined(WASM) || !defined(__csky__)
+static setting_t settings_default[NSET];	// the compiled row defaults, kept for the web demo's Reset to factory
+static int settings_default_saved;
+#endif
 // The IARU region for the band plan of what sends by itself: the one chosen, or (Auto) the one of the GPS position,
 // of the last position known, or of the time zone chosen in Settings while there has been no position
 static const uint8_t tz_region[] = { 2, 2, 2, 2, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 3, 3, 3, 3, 3, 3, 3, 3, 3, 2, 2, 1, 1, 0 };
@@ -430,7 +435,10 @@ static void settings_apply(int i)	// a row's value to the radio, and kept for th
 	case SET_TZ: if (v == TZ_CUSTOM && !restoring) nument_want = 3; region_update(); break;	// 1.3: type the offset
 	case SET_APRSF:					// 1.1.3; 1.5.1 (#111): Custom, a typed frequency
 		if (v == APRS_CUSTOM) { uint32_t k = aprs_custom_khz(); if (k) radio_set_aprs_hz(k * 1000); if (!restoring) nument_want = 4; }	// (none yet: the one in use stays while it is typed)
-		else { radio_set_aprs_hz(aprs_hz_of[v < 11 ? v : 0]); aprsf_last = (uint8_t)v; }
+		else {
+			radio_set_aprs_hz(aprs_hz_of[v < 11 ? v : 0]); aprsf_last = (uint8_t)v;
+			if (!restoring) { const char *n = bandplan_note(ui_region(), aprs_hz_of[v < 11 ? v : 0], BP_DATA, 0); if (n) toast(n); }	// the band plan: a note
+		}
 		break;
 	case SET_APATH: aprs_set_path(v); break;	// 1.2
 	case SET_REGION: region_update(); break;
@@ -1315,6 +1323,17 @@ void ui_demo_setting(int i, int v)	// the website's Studio preview: a Settings r
 #endif
 void ui_demo_theme(int v) { settings[SET_THEME].v = (uint8_t)v; *slot(SET_THEME) = (uint8_t)v; settings_apply(SET_THEME); theme_redraw = 0; ui_redraw(); }	// pictures: a theme
 void ui_demo_tz(int v) { settings[SET_TZ].v = (uint8_t)v; *slot(SET_TZ) = (uint8_t)v; }	// the web demo: New York time
+#if defined(WASM) || !defined(__csky__)
+void ui_demo_reset(void)	// the try page's Reset to factory: the compiled row defaults, then a clean start
+{
+	settings_load();
+	memcpy(settings, settings_default, sizeof settings);
+	ui_init();
+	ui_demo_tz(6);
+	radio_init();
+	ui_redraw();
+}
+#endif
 static void about_draw(void);
 int ui_demo_offs(void) { return settings[SET_OFFS].v; }	// tests: the Offset row (the automatic offset)
 int ui_demo_trunk(void) { return settings[SET_TRUNK].v | (*slot(SET_TRUNK) << 8) | ((radio_trunk_filter_tg() ? 1 : 0) << 16); }	// tests: Trunking row, stored row, filter set
@@ -4270,6 +4289,9 @@ static void about_draw(void)
 // ---- dispatch ----
 void ui_init(void)
 {
+#if defined(WASM) || !defined(__csky__)
+	if (!settings_default_saved) { memcpy(settings_default, settings, sizeof settings); settings_default_saved = 1; }
+#endif
 	memset(&rv, 0, sizeof rv);
 	rv.ts = 1; rv.cc = 1; rv.tg = 91; strcpy(rv.tg_name, "WORLDWIDE");
 	settings_restore();
@@ -4308,6 +4330,7 @@ void ui_redraw(void)
 static void fm_toggle(void);
 static void scope_off_for_tx(void);
 static void home_live(void);
+static const char *plan_note_of(void);
 // PTT latch (Settings): one press starts, the next stops; only with a TX limit set, so it never talks for ever
 static int latch_on(void) { return settings[SET_LATCH].v && settings[SET_TOT].v; }
 void ui_ptt(int down)
@@ -4326,6 +4349,7 @@ void ui_ptt(int down)
 	}
 	if (screen == S_HOME) { home_live(); }
 	else if (down && !(screen == S_APP && (app_id == A_CALL || app_id == A_DMRCHK))) toast("Transmitting");
+	if (down) { const char *n = plan_note_of(); if (n) toast(n); }	// the band plan: a note, it goes anyway
 }
 // 1.3: the first time a signal shows up muted by the tone or code on a frequency: what that is and how to hear it
 static void blocked_note(void)
@@ -4338,7 +4362,38 @@ static void blocked_note(void)
 	put_s(p, "\nHold * to hear it");
 	toast(t);
 }
-static void home_live(void) { home_name(); home_freq(); home_pills(); home_meter(); home_info(); blocked_note(); }
+// The IARU band plan of the region as a note (bandplan.c; Copyright (C) 2026 Manuel - EA7JRS): once each time the
+// transmit frequency comes into a segment that is not for this mode (FM voice, or digital voice on a digital channel),
+// on the home screen, and again on PTT. Nothing is stopped: in the US the band plan is a voluntary guideline, not law.
+static const char *plan_note_of(void)
+{
+	if (!rv.tx_hz || rv.am || rv.mode == 9) return 0;		// receive only, AM, SSB
+	return bandplan_note(ui_region(), rv.tx_hz, radio_digital() ? BP_DV : BP_FM, radio_digital() ? 0 : rv.wide);
+}
+static void plan_note(void)
+{
+	static char told[BANDPLAN_NOTE_MAX];
+	if (rv.scan || rv.tx || screen != S_HOME || toast_ms) return;
+	const char *n = plan_note_of();
+	if (!n) { told[0] = 0; return; }
+	if (!strcmp(n, told)) return;
+	{ size_t k = strlen(n); if (k > BANDPLAN_NOTE_MAX - 1) k = BANDPLAN_NOTE_MAX - 1; memcpy(told, n, k); told[k] = 0; }
+	toast(n);
+}
+const char *ui_demo_plan(void) { return plan_note_of(); }	// tests: the note for the current frequency and mode
+int ui_demo_plan_w(void)	// tests: the widest line of that note in tiny-type pixels
+{
+	const char *n = plan_note_of();
+	if (!n) return 0;
+	char a[80], b[80];
+	const char *nl = n;
+	while (*nl && *nl != '\n') nl++;
+	if (*nl) { size_t k = (size_t)(nl - n); if (k > 79) k = 79; memcpy(a, n, k); a[k] = 0; strncpy(b, nl + 1, 79); b[79] = 0; }
+	else { strncpy(a, n, 79); a[79] = 0; b[0] = 0; }
+	int wa = gfx_text_w(&f_tiny, a), wb = b[0] ? gfx_text_w(&f_tiny, b) : 0;
+	return wa > wb ? wa : wb;
+}
+static void home_live(void) { home_name(); home_freq(); home_pills(); home_meter(); home_info(); blocked_note(); plan_note(); }
 
 // ---- which mode a signal is (after Hunt finds it): each digital mode tried for 0.8 s while the signal is on, the
 // first whose frames are found is kept; none: FM ----

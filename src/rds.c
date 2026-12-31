@@ -20,7 +20,7 @@ static uint32_t ct_prev; static uint8_t ct_new; static uint32_t ct_mjd; static u
 static uint8_t af[RDS_NAF], n_af; static uint16_t af_cand;
 // The last few AF blocks C (RDS AF window): a station cycles its pairs rather than repeating one, so an AF
 // is admitted once the same pair has come twice anywhere in this window, not only twice running.
-#define AF_WINDOW 4
+#define AF_WINDOW 13	// a full list: a count with one frequency, then 12 pairs
 static uint16_t af_seen[AF_WINDOW]; static uint8_t af_seen_n;
 static uint8_t rtp_grp; static uint16_t rtp_c, rtp_d; static uint8_t rtp_tag[2][3];	// the RT+ group type; [type, start, length] x2
 static uint16_t pi_now;			// the last PI read clean since the last retune (an AF's check)
