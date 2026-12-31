@@ -165,14 +165,17 @@ int main(void)
 		// P25: TX NAC is its own copy (xt[2..3]), distinct from the RX NAC
 		c = mk(CHM_P25); c.tg = 10200; chm_set_nac_rx(&c, 0x293); chans_encode(&c, before);
 		CHECK(chm_nac_tx(&c) == 0x293, "P25 TX NAC follows the RX NAC while unset: %d", chm_nac_tx(&c));
+		CHECK(!chm_nac_tx_has(&c), "P25 TX NAC has no value of its own while unset");
 		chm_set_nac_tx(&c, 0x321); d = round_trip(&c, r);
 		CHECK(chm_nac_rx(&d) == 0x293 && chm_nac_tx(&d) == 0x321, "P25 TX NAC set: rx %d tx %d", chm_nac_rx(&d), chm_nac_tx(&d));
+		CHECK(chm_nac_tx_has(&d), "P25 TX NAC has a value once set");
 		CHECK(r[24] == 0x21 && r[25] == 0x83, "P25 TX NAC bytes %02x %02x", r[24], r[25]);
 		{ uint8_t after[CH_REC]; memcpy(after, r, CH_REC);
 		  CHECK(!memcmp(before + 22, after + 22, 2) && !memcmp(before + 26, after + 26, CH_REC - 26),
 			"P25 TX NAC leaves the RX bytes and every later byte alone"); }
 		chm_set_nac_tx(&c, -1); d = round_trip(&c, r);
 		CHECK(chm_nac_tx(&d) == 0x293 && chm_nac_rx(&d) == 0x293, "P25 clearing the TX NAC leaves it at the RX one");
+		CHECK(!chm_nac_tx_has(&d), "P25 cleared TX NAC has no value of its own");
 		chm_set_nac_tx(&c, 0x1000); chans_encode(&c, r); chans_decode(r, &d);
 		CHECK(chm_nac_tx(&d) == 0x293 && !(r[24] & 0x80), "P25 TX NAC refuses 0x1000, not cut: %d", chm_nac_tx(&d));
 		chm_set_nac_tx(&c, 0xFFFF); chans_encode(&c, r); chans_decode(r, &d);
@@ -213,12 +216,15 @@ int main(void)
 		CHECK(chm_dgid_tx(&d) == -1, "YSF TX DG-ID back to the radio's");
 		chm_set_dgid_tx(&c, 100); CHECK(chm_dgid_tx(&c) == -1, "YSF TX DG-ID refuses 100, not cut");
 		chm_set_dgid_tx(&c, 1000); CHECK(chm_dgid_tx(&c) == -1, "YSF TX DG-ID refuses 1000");
-		// an UNMARKED 1.6 record keeps its talk group as the TX DG-ID (radio.c's ch_dgid: 1-99)
+		// an UNMARKED 1.6 record keeps its talk group as the TX DG-ID (radio.c's ch_dgid: 1-99). A pre-1.7
+		// tg 100 is not a 1.7 DG-ID 00: it keeps the old as-heard behaviour.
 		for (int tg = 0; tg <= 102; tg++) {
 			chan_t raw = mk(CHM_YSF); raw.tg = (uint8_t)tg; uint8_t rawr[CH_REC]; chans_encode(&raw, rawr); chan_t u; chans_decode(rawr, &u);
-			int got = chm_dgid_tx(&u), want = tg >= 1 && tg <= 100 ? (tg == 100 ? 0 : tg) : -1;
+			int got = chm_dgid_tx(&u), want = tg == 100 ? -1 : (tg >= 1 && tg <= 99 ? tg : -1);
 			CHECK(got == want, "unmarked YSF tg %d reads %d, wants %d", tg, got, want);
 		}
+		{ chan_t m = mk(CHM_YSF); chm_set_dgid_tx(&m, 0); uint8_t mr[CH_REC]; chans_encode(&m, mr); chan_t md; chans_decode(mr, &md);
+		  CHECK(chm_dgid_tx(&md) == 0 && md.tg == 100, "a marked 1.7 DG-ID 00 still sends 00: %d", chm_dgid_tx(&md)); }
 		c = mk(CHM_DMR); c.tg = 7; chans_encode(&c, r); { chan_t o; chans_decode(r, &o); CHECK(chm_dgid_tx(&o) == -1, "a non-YSF mode never reads a TX DG-ID"); }
 		c = mk(CHM_FM); c.tg = 7; chans_encode(&c, r); { chan_t o; chans_decode(r, &o); CHECK(chm_dgid_tx(&o) == -1, "FM never reads a TX DG-ID"); }
 		c = mk(CHM_YSF); chm_set_dgid_tx(&c, 42); chm_set_room(&c, 12345); d = round_trip(&c, r);

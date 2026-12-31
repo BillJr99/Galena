@@ -19,6 +19,7 @@
 #include "ui.h"
 #include "track.h"
 #include "boot.h"
+#include "bench.h"
 
 extern uint32_t __data_start, __data_end, __data_load, __bss_start, __bss_end, __noinit_end;
 int main(void);
@@ -69,6 +70,7 @@ static void read_battery(void)
 int main(void)
 {
 	board_init();
+	bench_start();
 	dbg_puts("\nWaveX DM-32 " WAVEX_VERSION "\n");
 	disp_init();
 	int own_pic = boot_screen();	// your own picture, if the PC page put one in

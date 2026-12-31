@@ -1,0 +1,72 @@
+package com.billmongan.galena.companion.bench
+
+import android.content.Context
+import com.billmongan.galena.companion.log.SavedListStore
+import org.json.JSONObject
+import java.io.File
+
+/** Where the bench marks, notes and telemetry live on the phone, beside the app's other saved files. */
+internal fun benchFile(context: Context): File = File(context.filesDir, "galena-bench.json")
+
+/** One check's saved bench state: its mark, its note and its telemetry pair. The check's own text is static. */
+data class BenchRow(
+    val id: String,
+    val mark: BenchMark,
+    val note: String,
+    val before: BenchTelemetry?,
+    val after: BenchTelemetry?,
+)
+
+/**
+ * The bench marks, notes and telemetry, kept in the app's own file under [SavedListStore]'s rules: an
+ * unreadable file is copied aside and saving refuses until that copy exists, one lock guards every
+ * change, and each write goes to a temp file and is renamed over. Nothing here touches a radio.
+ */
+class BenchStore(file: File) : SavedListStore(file) {
+
+    /** The saved rows keyed by check id. A check with no saved row is simply absent. */
+    fun rows(): Map<String, BenchRow> = loadedRows().map { it.toRow() }.associateBy { it.id }
+
+    /** Replaces the saved rows. */
+    fun save(rows: List<BenchRow>) {
+        synchronized(writeLock) { store(rows.map { it.toJson() }) }
+    }
+
+    private fun JSONObject.toRow(): BenchRow = BenchRow(
+        id = optString("id"),
+        mark = runCatching { BenchMark.valueOf(optString("mark")) }.getOrDefault(BenchMark.UNRUN),
+        note = optString("note"),
+        before = optJSONObject("before")?.toTelemetry(),
+        after = optJSONObject("after")?.toTelemetry(),
+    )
+
+    private fun BenchRow.toJson(): JSONObject = JSONObject()
+        .put("id", id)
+        .put("mark", mark.name)
+        .put("note", note)
+        .put("before", before?.toJson() ?: JSONObject.NULL)
+        .put("after", after?.toJson() ?: JSONObject.NULL)
+
+    private fun JSONObject.toTelemetry(): BenchTelemetry = BenchTelemetry(
+        uptimeS = optInt("uptimeS"),
+        stackFree = optInt("stackFree"),
+        resets = optInt("resets"),
+        cause = optInt("cause"),
+        vec = optInt("vec"),
+        crashes = optInt("crashes"),
+        battMv = optInt("battMv"),
+        satfix = optInt("satfix"),
+        crcBad = optInt("crcBad"),
+    )
+
+    private fun BenchTelemetry.toJson(): JSONObject = JSONObject()
+        .put("uptimeS", uptimeS)
+        .put("stackFree", stackFree)
+        .put("resets", resets)
+        .put("cause", cause)
+        .put("vec", vec)
+        .put("crashes", crashes)
+        .put("battMv", battMv)
+        .put("satfix", satfix)
+        .put("crcBad", crcBad)
+}
