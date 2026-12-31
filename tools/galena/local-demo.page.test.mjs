@@ -58,6 +58,39 @@ const settingsOf = (page) => page.evaluate((channelLen) => {
   return Array.from(bytes.slice(8, size - channelLen));
 }, FLASH_CHANNEL_LEN);
 
+// src/settings.h: in saved_t (2120 bytes) last_lat is at 1848, last_lon at 1852, the GPS date
+// (ui.c x[43..44], year/month/day) at 1904 and the check word at 2116. A factory reset clears the
+// position and the date; the page stores its GPS fix again on the next animation frame, so a
+// factory comparison must ignore those fields and the check word, which depends on them.
+const POS_LAT = 1848;
+const POS_LON = 1852;
+const GPS_DATE = 1904;
+const CHECK = 2116;
+const NO_POSITION = [255, 255, 255, 127];
+const FACTORY_IGNORED = [[POS_LAT, POS_LAT + 8], [GPS_DATE, GPS_DATE + 2], [CHECK, CHECK + 4]];
+const factoryExceptGps = (bytes) => bytes.filter(
+  (_, i) => !FACTORY_IGNORED.some(([a, b]) => i >= a && i < b));
+
+// The page stores its fix on a later frame; wait until both the position and the GPS date are
+// set, so a settings block read after this is stable.
+const waitForFix = (page) => page.waitForFunction(({ lat, lon, date, noPosition }) => {
+  radio.flash_save();
+  const size = radio.flash_size();
+  const bytes = new Uint8Array(radio.memory.buffer, radio.flash_buf(), size);
+  const position = Array.from(bytes.slice(8 + lat, 8 + lon + 4));
+  const storedDate = Array.from(bytes.slice(8 + date, 8 + date + 2));
+  return !position.every((b, j) => b === noPosition[j]) && storedDate[0] !== 0;
+}, { lat: POS_LAT, lon: POS_LON, date: GPS_DATE, noPosition: NO_POSITION }, { timeout: 20000, polling: 100 });
+
+// Wait until the whole settings block matches the baseline again.
+const waitForBaseline = (page, baseline) => page.waitForFunction(([base, channelLen]) => {
+  radio.flash_save();
+  const size = radio.flash_size();
+  const bytes = new Uint8Array(radio.memory.buffer, radio.flash_buf(), size);
+  const settings = bytes.slice(8, size - channelLen);
+  return base.length === settings.length && base.every((b, i) => settings[i] === b);
+}, [baseline, FLASH_CHANNEL_LEN], { timeout: 20000, polling: 100 });
+
 const keptBytes = (page) => page.evaluate((key) => {
   const raw = localStorage.getItem(key);
   return raw ? Array.from(Uint8Array.from(atob(raw), c => c.charCodeAt(0))) : null;
@@ -68,15 +101,70 @@ test("Reset to factory returns the settings to factory and erases the kept image
   const { server, url } = await serveRoot();
   try {
     const page = await openPage(browser, url);
+    await waitForFix(page);
     const baseline = await settingsOf(page);
 
     // Change a Settings row the way the page's own setting control does, then save: the image carries it.
     await page.evaluate(() => radio.setting(2, 1));
     assert.notDeepEqual(await settingsOf(page), baseline, "the changed row did not reach the image");
 
-    await page.locator("#flash-reset").click();
-    await page.waitForFunction(() => localStorage.getItem("galena.flash.v1") === null, null, { timeout: 5000 });
-    assert.deepEqual(await settingsOf(page), baseline, "Reset left the changed settings in place");
+    // Click and read in one task. The page stores its GPS fix on the next animation frame, so
+    // this is the factory state with no position yet; no frame can run between the two calls.
+    const after = await page.evaluate((channelLen) => {
+      document.getElementById("flash-reset").click();
+      radio.flash_save();
+      const size = radio.flash_size();
+      const bytes = new Uint8Array(radio.memory.buffer, radio.flash_buf(), size);
+      return Array.from(bytes.slice(8, size - channelLen));
+    }, FLASH_CHANNEL_LEN);
+    assert.deepEqual(after.slice(POS_LAT, POS_LAT + 4), NO_POSITION, "Reset kept the old latitude");
+    assert.deepEqual(after.slice(POS_LON, POS_LON + 4), NO_POSITION, "Reset kept the old longitude");
+    assert.deepEqual(after.slice(GPS_DATE, GPS_DATE + 2), [0, 0], "Reset kept the old GPS date");
+    assert.deepEqual(factoryExceptGps(after), factoryExceptGps(baseline),
+      "Reset left the changed settings in place");
+
+    // The page stores its fix again on a later frame; then the whole block matches the baseline.
+    await waitForBaseline(page, baseline);
+    assert.deepEqual(await settingsOf(page), baseline, "the page did not store its fix again");
+  } finally {
+    await browser.close();
+    server.close();
+  }
+});
+
+test("Reset clears the position even when the GPS step is delayed", async () => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || "/usr/bin/chromium", args: ["--no-sandbox"] });
+  const { server, url } = await serveRoot();
+  try {
+    const page = await browser.newPage();
+    // Delay the draw loop, which is the step that stores the GPS fix after a reset.
+    await page.addInitScript(() => {
+      const original = window.requestAnimationFrame.bind(window);
+      window.requestAnimationFrame = (callback) => setTimeout(() => callback(performance.now()), 500);
+    });
+    await page.goto(url);
+    await page.waitForFunction(
+      () => document.getElementById("status").textContent.includes("Local firmware running"),
+      null, { timeout: 20000 });
+    await waitForFix(page);
+    const baseline = await settingsOf(page);
+    await page.evaluate(() => radio.setting(2, 1));
+
+    const after = await page.evaluate((channelLen) => {
+      document.getElementById("flash-reset").click();
+      radio.flash_save();
+      const size = radio.flash_size();
+      const bytes = new Uint8Array(radio.memory.buffer, radio.flash_buf(), size);
+      return Array.from(bytes.slice(8, size - channelLen));
+    }, FLASH_CHANNEL_LEN);
+    assert.deepEqual(after.slice(POS_LAT, POS_LAT + 4), NO_POSITION, "Reset kept the old latitude");
+    assert.deepEqual(after.slice(POS_LON, POS_LON + 4), NO_POSITION, "Reset kept the old longitude");
+    assert.deepEqual(after.slice(GPS_DATE, GPS_DATE + 2), [0, 0], "Reset kept the old GPS date");
+    assert.deepEqual(factoryExceptGps(after), factoryExceptGps(baseline),
+      "Reset left the changed settings in place");
+
+    await waitForBaseline(page, baseline);
+    assert.deepEqual(await settingsOf(page), baseline, "the delayed fix was not stored again");
   } finally {
     await browser.close();
     server.close();
@@ -89,6 +177,7 @@ test("Download image writes a GXF1 image and Load stages it back", async () => {
   const dir = mkdtempSync(join(tmpdir(), "galena-local-demo-"));
   try {
     const page = await openPage(browser, url);
+    await waitForFix(page);
     const live = await settingsOf(page);
 
     const [download] = await Promise.all([page.waitForEvent("download"), page.locator("#flash-download").click()]);
