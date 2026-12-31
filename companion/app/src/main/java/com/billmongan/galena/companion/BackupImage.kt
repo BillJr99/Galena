@@ -117,14 +117,18 @@ data class BackupImage(
             val tx = u32(img, at + 18)
             val flags = img[at + 26].toInt() and 0xFF
             val digital = img[at + 27].toInt() and 0xFF
+            val b28 = img[at + 28].toInt() and 0xFF
+            // 1.7: byte 28 bit 7 (x28 bit 2) says bytes 22-25 are the mode's own settings, not
+            // analog tones. A byte of FF is an old record's filler, not a marker.
+            val settings = digital in 1..8 && b28 != 0xFF && (b28 and 0x80) != 0
             return BackupChannel(
                 recordNumber = index,
                 name = text(img, at, 14),
                 rxHz = rx,
                 txHz = if (tx == 0L) null else tx,
                 mode = mode(digital, flags),
-                rxTone = tone(u16(img, at + 22)),
-                txTone = tone(u16(img, at + 24)),
+                rxTone = if (settings) null else tone(u16(img, at + 22)),
+                txTone = if (settings) null else tone(u16(img, at + 24)),
                 power = when ((flags shr 4) and 0x03) {
                     1 -> "Low"
                     2 -> "Mid"
@@ -143,6 +147,7 @@ data class BackupImage(
             2 -> "NXDN"
             3 -> "P25"
             4 -> "NXDN96"
+            5 -> "dPMR"
             6 -> "YSF"
             7 -> "M17"
             8 -> "D-STAR"

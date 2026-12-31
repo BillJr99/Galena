@@ -113,7 +113,13 @@ MESSAGES holds the text inbox. The bottom dock holds CALL, TEXT, RADIO and SETUP
 | The ZONES app: your zones and the radio's old ones. | The CHANNELS app: edit, add and move channels. | The CONTACTS app: DMR IDs and talk groups. |
 
 Zones hold up to 128 lists and 4,000 channels (FM, DMR, NXDN, P25, YSF,
-M17, D-STAR). Memories, the WaveX zone and the old radio's zones
+M17, D-STAR and receive-only dPMR). Galena preserves WaveX 1.7 digital
+settings when it reads and rewrites a channel in the same mode. Companion
+hides the tone fields for those records. Older records keep their tones.
+The cable channel list uses two settings bytes for long names, so use a
+full backup to save all channel settings.
+
+Memories, the WaveX zone and the old radio's zones
 (marked old, read only) all show here. RECENT lists what you heard last.
 With FM decoders enabled, RECENT also lists the last eight distinct MDC units below the signal list. Repeat calls move the unit to the top of that group. These rows show a saved name or hexadecimal ID and cannot place a call or change frequency. Press * in Signals to clear the list.
 

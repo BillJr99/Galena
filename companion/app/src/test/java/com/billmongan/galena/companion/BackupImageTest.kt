@@ -2,6 +2,7 @@ package com.billmongan.galena.companion
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -127,6 +128,50 @@ class BackupImageTest {
         assertEquals(64, parsed.zones[0].channels.size)
     }
 
+    /** 1.7: byte 28 bit 7 on a digital record means bytes 22-25 are mode settings, not tones. */
+    @Test fun aDigitalRecordWithTheSettingsMarkerHidesItsTones() {
+        val img = area()
+        img[0] = 'W'.code.toByte(); img[1] = 'X'.code.toByte(); img[2] = 'C'.code.toByte(); img[3] = '1'.code.toByte()
+        le16(img, 4, 1)
+        le16(img, 6, 1)
+        zone(img, 0, "DG", first = 0, count = 1)
+        le16(img, 0x1000, 0)
+        record(img, 0, "DG-17", rx = 438_800_000, tx = 438_800_000, digital = 1, color = 5, timeslot2 = true, tg = 9, settings = true)
+        val ch = BackupImage.parse(base(), img).zones.single().channels.single()
+        assertNull(ch.rxTone)
+        assertNull(ch.txTone)
+        assertEquals("DMR", ch.digitalName)
+    }
+
+    /** A digital record whose byte 28 is FF is an old record: bytes 22-25 are still tones. */
+    @Test fun aDigitalRecordWithFFByte28KeepsItsTones() {
+        val img = area()
+        img[0] = 'W'.code.toByte(); img[1] = 'X'.code.toByte(); img[2] = 'C'.code.toByte(); img[3] = '1'.code.toByte()
+        le16(img, 4, 1)
+        le16(img, 6, 1)
+        zone(img, 0, "LEG", first = 0, count = 1)
+        le16(img, 0x1000, 0)
+        record(img, 0, "LEG", rx = 438_800_000, tx = 438_800_000, rxTone = 885, digital = 1, ff28 = true)
+        val ch = BackupImage.parse(base(), img).zones.single().channels.single()
+        assertEquals("88.5 Hz", ch.rxTone)
+    }
+
+    /** The radio uses mode 5 for dPMR. */
+    @Test fun digitalFiveIsDpmr() {
+        val img = area()
+        img[0] = 'W'.code.toByte(); img[1] = 'X'.code.toByte(); img[2] = 'C'.code.toByte(); img[3] = '1'.code.toByte()
+        le16(img, 4, 1)
+        le16(img, 6, 1)
+        zone(img, 0, "DPMR", first = 0, count = 1)
+        le16(img, 0x1000, 0)
+        record(img, 0, "DPMR", rx = 438_800_000, tx = 438_800_000, digital = 5, settings = true)
+        assertEquals("dPMR", BackupImage.parse(base(), img).zones.single().channels.single().digitalName)
+        record(img, 0, "DPMR", rx = 438_800_000, tx = 438_800_000, digital = 5)
+        assertEquals("dPMR", BackupImage.parse(base(), img).zones.single().channels.single().digitalName)
+        record(img, 0, "UNKNOWN", rx = 438_800_000, tx = 438_800_000, digital = 9, settings = true)
+        assertEquals("872.1 Hz", BackupImage.parse(base(), img).zones.single().channels.single().rxTone)
+    }
+
     private fun zone(img: ByteArray, index: Int, name: String, first: Int, count: Int) {
         val at = 16 + index * 24
         name.forEachIndexed { i, c -> img[at + i] = c.code.toByte() }
@@ -149,6 +194,8 @@ class BackupImageTest {
         timeslot2: Boolean = false,
         tg: Int = 0,
         flags: Int = 0,
+        settings: Boolean = false,
+        ff28: Boolean = false,
     ) {
         val at = 3 * 4096 + index * 40
         val rxToneWord = if (dcsRx >= 0) 0x8000 or dcsRx else rxTone
@@ -159,7 +206,13 @@ class BackupImageTest {
         le16(img, at + 24, txTone)
         img[at + 26] = flags.toByte()
         img[at + 27] = digital.toByte()
-        img[at + 28] = ((color and 0x0F) or if (timeslot2) 0x10 else 0).toByte()
+        val b28 = when {
+            ff28 -> 0xFF
+            settings -> (color and 0x0F) or (if (timeslot2) 0x10 else 0) or 0x80
+            else -> (color and 0x0F) or (if (timeslot2) 0x10 else 0)
+        }
+        img[at + 28] = b28.toByte()
+        if (settings) { le16(img, at + 22, 0x2211); le16(img, at + 24, 0x4433) }
         le32(img, at + 30, tg)
     }
 

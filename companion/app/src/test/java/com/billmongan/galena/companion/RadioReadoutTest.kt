@@ -226,6 +226,56 @@ class RadioReadoutTest {
         assertNull(c.txHz)
     }
 
+    /** 1.7: byte 28 bit 7 on a digital record means bytes 22-25 are mode settings, not tones. */
+    @Test fun aDigitalRecordWithTheSettingsMarkerHidesItsTones() {
+        val b = ByteArray(4 + 40)
+        b[3] = 1
+        putText(b, 4, "DG-17")
+        put32(b, 4 + 14, 438_800_000L)
+        put32(b, 4 + 18, 438_800_000L)
+        put16(b, 4 + 22, 0x2211)          // a setting, not a tone
+        put16(b, 4 + 24, 0x4433)
+        b[4 + 27] = 1                      // DMR
+        b[4 + 28] = 0x95.toByte()          // cc 5, slot 2, bit 7 set
+        b[4 + 35] = 'X'.code.toByte()      // the cable answer's name tail
+        b[4 + 36] = 'Y'.code.toByte()
+        val c = parseChannels(b).channels[0]
+        assertNull(c.rxToneText)
+        assertNull(c.txToneText)
+        assertEquals("DG-17XY", c.name)
+        assertEquals("DMR", c.digitalName)
+    }
+
+    /** A digital record whose byte 28 is FF is an old record: bytes 22-25 are still tones. */
+    @Test fun aDigitalRecordWithFFByte28KeepsItsTones() {
+        val b = ByteArray(4 + 40)
+        b[3] = 1
+        putText(b, 4, "LEG")
+        put32(b, 4 + 14, 438_800_000L)
+        put32(b, 4 + 18, 438_800_000L)
+        put16(b, 4 + 22, 885)
+        b[4 + 27] = 1
+        b[4 + 28] = 0xFF.toByte()
+        val c = parseChannels(b).channels[0]
+        assertEquals("88.5", c.rxToneText)
+    }
+
+    /** The radio uses mode 5 for dPMR. */
+    @Test fun digitalFiveIsDpmr() {
+        val b = ByteArray(4 + 40)
+        b[3] = 1
+        put32(b, 4 + 14, 438_800_000L)
+        b[4 + 27] = 5
+        b[4 + 28] = 0x95.toByte()
+        assertEquals("dPMR", parseChannels(b).channels[0].digitalName)
+        b[4 + 28] = 0
+        assertEquals("dPMR", parseChannels(b).channels[0].digitalName)
+        b[4 + 27] = 9
+        b[4 + 28] = 0x80.toByte()
+        put16(b, 4 + 22, 885)
+        assertEquals("88.5", parseChannels(b).channels[0].rxToneText)
+    }
+
     // ---- 'L' and 'r': a raw 1 KB part ----
 
     @Test fun aReadPartKeepsItsBytesAndSaysWhereTheyCameFrom() {
