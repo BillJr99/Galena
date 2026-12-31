@@ -3,18 +3,20 @@ package com.billmongan.galena.companion.channels
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
-import android.os.Bundle
+import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivityResultRegistryOwner
-import androidx.activity.result.ActivityResultContract
 import androidx.activity.result.ActivityResultRegistry
 import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.contract.ActivityResultContract
+import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.core.app.ActivityOptionsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.json.JSONArray
 import org.json.JSONObject
@@ -36,7 +38,7 @@ import java.io.ByteArrayOutputStream
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [34], qualifiers = "h1000dp")
 class ChannelEditorSectionApplyTest {
-    @get:Rule val rule = createComposeRule()
+    @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
 
     /** Answers the file picker with [uri] the moment the section asks for a file. */
     private class UriResultRegistry(private val uri: Uri) : ActivityResultRegistry() {
@@ -44,9 +46,9 @@ class ChannelEditorSectionApplyTest {
             requestCode: Int,
             contract: ActivityResultContract<I, O>,
             input: I,
-            options: Bundle?,
+            options: ActivityOptionsCompat?,
         ) {
-            dispatchResult(requestCode, contract.parseResult(Activity.RESULT_OK, Intent().setData(uri)))
+            dispatchResult(requestCode, Activity.RESULT_OK, Intent().setData(uri))
         }
     }
 
@@ -77,7 +79,7 @@ class ChannelEditorSectionApplyTest {
         }
         rule.setContent {
             CompositionLocalProvider(LocalActivityResultRegistryOwner provides owner) {
-                ChannelEditorSection()
+                Column { ChannelEditorSection() }
             }
         }
         rule.onNodeWithText("Open channel file").performClick()
@@ -87,13 +89,11 @@ class ChannelEditorSectionApplyTest {
         return OpenedFile(saved)
     }
 
-    /** Opens the channel, optionally toggles its group call, optionally makes it FM, then applies and saves. */
-    private fun applyAndSave(opened: OpenedFile, toggleGroup: Boolean, makeFm: Boolean) {
-        rule.onNodeWithText("Edit c1").performScrollTo().performClick()
-        if (toggleGroup) {
-            rule.onNodeWithText("Group call: false").performScrollTo().performClick()
-            rule.onNodeWithText("Group call: true").assertIsDisplayed()
-        }
+    /** Opens the channel, toggles its group call, optionally makes it FM, then applies and saves. */
+    private fun applyAndSave(makeFm: Boolean) {
+        rule.onNodeWithText("Edit c1").performClick()
+        rule.onNodeWithText("Group call: false").performScrollTo().performClick()
+        rule.onNodeWithText("Group call: true").assertIsDisplayed()
         if (makeFm) {
             rule.onNodeWithText("Mode: DMR").performScrollTo().performClick()
             rule.onNodeWithText("FM").performScrollTo().performClick()
@@ -113,7 +113,7 @@ class ChannelEditorSectionApplyTest {
     @Test fun dmrApplyStoresTheGroupAndKeepsTheTalkGroup() {
         val digital = JSONObject().put("colorCode", 4).put("slot", 2).put("talkGroup", 9)
         val opened = openSection(fileText("DMR", digital))
-        applyAndSave(opened, toggleGroup = true, makeFm = false)
+        applyAndSave(makeFm = false)
         val digitalSaved = savedChannel(opened).getJSONObject("digital")
         assertTrue("DMR must store the group flag", digitalSaved.getBoolean("group"))
         assertEquals("the talk group is kept", 9, digitalSaved.getInt("talkGroup"))
@@ -124,7 +124,7 @@ class ChannelEditorSectionApplyTest {
         val digital = JSONObject().put("colorCode", 4).put("slot", 2).put("talkGroup", 9)
         val opened = openSection(fileText("DMR", digital))
         // The group call is set while the channel is still DMR, then the mode becomes FM before Apply.
-        applyAndSave(opened, toggleGroup = true, makeFm = true)
+        applyAndSave(makeFm = true)
         val channel = savedChannel(opened)
         assertEquals("FM", channel.getString("mode"))
         val digitalSaved = channel.optJSONObject("digital")
