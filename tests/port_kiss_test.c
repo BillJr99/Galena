@@ -14,9 +14,12 @@
 #include "wxtext.h"
 #include "sats.h"
 #include "pcread.h"
+#include "board.h"
+#include "bench.h"
 
 // ---- everything port.c links against that isn't under test (as tests/port_bench.c) ----
 saved_t saved; radio_view_t rv; rf_status_t rf; gps_t gps; wxtext_t wxt; dmr_msg_t dmr_msgs[DMR_NMSG]; int dmr_nmsg; uint32_t dmr_msg_seq; int nsats;
+dmr_stats_t dmr_stats;
 uint32_t host_dummy;
 static uint8_t flash[0x1000000];
 void settings_dirty(void) {} void settings_flush(void) {} int settings_state(uint32_t *c) { *c = 1; return 1; }
@@ -54,6 +57,12 @@ int pcread_crcs(int a, uint8_t *w, uint8_t *o) { (void)a; (void)w; (void)o; retu
 int pcread_chans(int z, int first, uint8_t *o) { (void)z; (void)first; (void)o; return 0; }
 int sats_from_web(void) { return 0; } void sats_init(void) {} void track_clear(void) {} void track_flush(void) {}
 
+// ---- bench telemetry (src/bench.c): the cable command is exercised here, so only the inputs it reads are stubbed ----
+static uint32_t fake_ms = 3721000u;
+uint32_t millis(void) { return fake_ms; }
+uint32_t board_stack_free(void) { return 1480u; }
+crash_t crash_log;
+
 // ---- the cable: a byte FIFO, and the firmware's own interrupt handler draining it ----
 static uint32_t tk;
 uint32_t board_ticks(void) { tk += 84000; return tk; }
@@ -71,6 +80,34 @@ static void feed(const uint8_t *p, int n)
 }
 static int fails, checks;
 static void ok(const char *what, int c) { checks++; if (!c) { fails++; printf("FAIL %s\n", what); } }
+
+static void send_pc_frame(uint8_t cmd, const uint8_t *payload, int len)
+{
+	uint8_t hdr[5] = { 0xAB, 0xCD, cmd, (uint8_t)len, (uint8_t)(len >> 8) };
+	uint8_t sum = (uint8_t)(hdr[2] + hdr[3] + hdr[4]);
+	for (int i = 0; i < len; i++) sum = (uint8_t)(sum + payload[i]);
+	out_n = 0;
+	feed(hdr, 5);
+	port_poll();
+	for (int off = 0; off < len; ) {
+		int chunk = len - off;
+		if (chunk > 128) chunk = 128;
+		feed(payload + off, chunk);
+		port_poll();
+		off += chunk;
+	}
+	feed(&sum, 1);
+	port_poll();
+}
+
+static int reply_checksum_ok(int len)
+{
+	if (out_n != len + 6 || out[0] != 0xAB || out[1] != 0xCD) return 0;
+	if ((out[3] | (out[4] << 8)) != len) return 0;
+	uint8_t s = 0;
+	for (int i = 2; i < 5 + len; i++) s = (uint8_t)(s + out[i]);
+	return s == out[5 + len];
+}
 
 int main(void)
 {
@@ -115,6 +152,60 @@ int main(void)
 	feed(kiss, (int)sizeof kiss);
 	port_poll();
 	ok("NMEA mode: a C0-framed frame does not reach the APRS parser", fr_n == -1);
+
+	// ---- bench telemetry ('v'): 16-byte LE record byte by byte, 'c' clears, unknown refused, 'H' unchanged ----
+	port_set_mode(PORT_PC);
+	crash_log.magic = CRASH_MAGIC;
+	crash_log.fresh = 1;
+	crash_log.wd_quick = 0;
+	crash_log.vec = 7;
+	crash_log.count = 3;
+	bench_clear();
+	bench_start();
+	bench_start();					// 2 resets
+	rv.battery_mv = 0;				// unread -> 0xFFFF
+	gps.fix = 1; gps.had_fix = 1; gps.quality = 2;	// 0x01 | 0x02 | (2<<2) = 0x0B
+	dmr_stats.bad_data = 4; dmr_stats.bad_frames = 5;	// 9
+
+	send_pc_frame('v', 0, 0);
+	ok("telemetry: empty 'v' returns valid 22-byte frame", reply_checksum_ok(16) && out[2] == ('v' | 0x80));
+	const uint8_t *r = out + 5;
+	// Little-endian layout matching docs/BENCH-TELEMETRY.md and BenchTelemetry.kt
+	ok("telemetry: bytes 0..3 magic 0x47425431 LE", r[0] == 0x31 && r[1] == 0x54 && r[2] == 0x42 && r[3] == 0x47);
+	ok("telemetry: bytes 4..5 uptime_s 3721 LE", r[4] == (3721 & 0xFF) && r[5] == (3721 >> 8));
+	ok("telemetry: bytes 6..7 stack_free 1480 LE", r[6] == (1480 & 0xFF) && r[7] == (1480 >> 8));
+	ok("telemetry: byte 8 resets == 2", r[8] == 2);
+	ok("telemetry: byte 9 cause == 3 (crash)", r[9] == 3);
+	ok("telemetry: byte 10 vec == 7", r[10] == 7);
+	ok("telemetry: byte 11 crashes == 3", r[11] == 3);
+	ok("telemetry: bytes 12..13 unread batt_mv == 0xFFFF", r[12] == 0xFF && r[13] == 0xFF);
+	ok("telemetry: byte 14 satfix == 0x0B", r[14] == 0x0B);
+	ok("telemetry: byte 15 crc_bad == 9", r[15] == 9);
+
+	rv.battery_mv = 4180;
+	send_pc_frame('v', 0, 0);
+	ok("telemetry: bytes 12..13 batt_mv 4180 LE", reply_checksum_ok(16) && r[12] == (4180 & 0xFF) && r[13] == (4180 >> 8));
+
+	uint8_t arg_c = 'c';
+	send_pc_frame('v', &arg_c, 1);
+	ok("telemetry: 'v c' clears resets and returns 16 bytes", reply_checksum_ok(16) && out[2] == ('v' | 0x80) && r[8] == 0);
+	send_pc_frame('v', 0, 0);
+	ok("telemetry: resets stays 0 after clear", reply_checksum_ok(16) && r[8] == 0);
+
+	uint8_t arg_x = 'x';
+	send_pc_frame('v', &arg_x, 1);
+	ok("telemetry: unknown 1-byte arg refused", reply_checksum_ok(1) && out[2] == ('v' | 0x80) && out[5] == 0);
+	uint8_t arg_xy[2] = { 'x', 'y' };
+	send_pc_frame('v', arg_xy, 2);
+	ok("telemetry: 2-byte arg refused", reply_checksum_ok(1) && out[2] == ('v' | 0x80) && out[5] == 0);
+
+	// 'H' stays "your channels", unchanged: short payload refused, valid 1027-byte part 0 accepted.
+	send_pc_frame('H', 0, 0);
+	ok("channels 'H': empty payload refused as on main", reply_checksum_ok(1) && out[2] == ('H' | 0x80) && out[5] == 0);
+	static uint8_t ch_part[3 + 1024];
+	ch_part[0] = 0; ch_part[1] = 0; ch_part[2] = 0;	// sector 0, part 0
+	send_pc_frame('H', ch_part, (int)sizeof ch_part);
+	ok("channels 'H': valid part 0 accepted as on main", reply_checksum_ok(1) && out[2] == ('H' | 0x80) && out[5] == 1);
 
 	printf("port_kiss_test: %d of %d checks passed\n", checks - fails, checks);
 	return fails != 0;

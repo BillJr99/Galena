@@ -1,8 +1,10 @@
 # Bench telemetry: one record, fixed layout
 
-The bench writes one 16-byte record per session into a scratch file that the Android app and the web
-flasher page read. It exists so the `galena-bench-*` steps in this file can be checked afterwards on
-a workbench, without a serial console and without adding a cable protocol command.
+The bench writes one 16-byte record per session and serves it over the cable command `v` (an empty
+payload returns the 16-byte record; `c` clears the reset count and returns the cleared record; any
+other payload is refused). Command `H` stays "your channels", unchanged. The Android app and the web
+flasher page read the same 16-byte layout so the `galena-bench-*` steps can be checked on a workbench
+without a serial console.
 
 Record layout, little-endian, no padding:
 
@@ -35,6 +37,6 @@ code rather than zero, so a missing reading is distinguishable from a real zero.
 
 ## Where it lands
 
-`src/bench.c` collects and clears the record, `src/port.c` writes it out on a new cable command
+`src/bench.c` collects and clears the record, `src/port.c` writes it out on cable command `v`
 (alongside `pcread.h`'s reads), and `docs/BENCH-TELEMETRY.md` is this document. The Android app and
 the web flasher page render the same fields.
