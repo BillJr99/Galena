@@ -331,6 +331,25 @@ The flasher app's own screens (connect, back up, flash, restore, errors) are not
 in this gallery: they are Android views, and drawing them needs an emulator or a
 phone, which the simulator cannot do. The steps above say what each one shows.
 
+### Try-page flash image
+
+The local demo page (`local-demo/index.html`, served over HTTP next to
+`build/wavex-dm32.wasm`) keeps the emulated radio's settings and channels in the
+browser between visits. It saves the image to local storage when the page hides,
+and stages it back on the next visit. Nothing ever leaves the browser: the image
+stays in local storage unless you download it yourself.
+
+Three buttons sit under the radio. Reset to factory erases the kept image,
+returns the settings to factory and starts the radio clean. Download image
+saves the flash image to a file. Load image stages a file back into the radio.
+A damaged file, or one from a newer page, starts the radio clean with one
+message instead of a broken screen. The format (magic `GXF1`, a version, the
+settings block, then the 192 KiB channel area) is defined beside the page in
+`tools/galena/flash-image.mjs`, with Node tests that pack, parse, reject and
+round-trip it through the real wasm exports. CI builds the wasm and runs that
+round trip on every push, and opens the page in a browser to click Reset,
+Download and Load.
+
 ## Development and tests
 
 The toolchain lives in Docker only: never install it on your machine.
@@ -346,7 +365,8 @@ bash tools/galena/screenshots/mkshots.sh build/sim docs/screenshots
 
 The Android apps live in `flasher/` (flash and restore) and `companion/`
 (read-only backup, cable readouts, a hand-entered contact log with ADIF import
-and export, net control with check-in selection and text and CSV export, and ICS-213 messages). Build and test either in a JDK 17 container with
+and export, a repeater list from a CHIRP or RepeaterBook CSV, net control with
+check-in selection and text and CSV export, and ICS-213 messages). Build and test either in a JDK 17 container with
 `bash tools/galena/flasher-build.sh test debug` or
 `bash tools/galena/companion-build.sh test debug`; see
 [docs/flasher.md](docs/flasher.md) and

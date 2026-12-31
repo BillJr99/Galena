@@ -37,6 +37,9 @@ import com.billmongan.galena.companion.channels.ChannelEditorSection
 import com.billmongan.galena.companion.log.ContactLogSection
 import com.billmongan.galena.companion.log.ContactStore
 import com.billmongan.galena.companion.log.contactLogFile
+import com.billmongan.galena.companion.repeaters.RepeaterSection
+import com.billmongan.galena.companion.repeaters.RepeaterStore
+import com.billmongan.galena.companion.repeaters.repeaterLogFile
 import com.billmongan.galena.companion.net.NetSection
 import com.billmongan.galena.companion.net.MessageSection
 import com.billmongan.galena.companion.update.UpdateSection
@@ -140,6 +143,7 @@ fun CompanionScreen() {
     val ctx = LocalContext.current
     val contactStore = remember { ContactStore(contactLogFile(ctx)) }
     var contactRevision by remember { mutableStateOf(0) }
+    val repeaterStore = remember { RepeaterStore(repeaterLogFile(ctx)) }
     val usb = remember { ctx.getSystemService(Context.USB_SERVICE) as UsbManager }
     var port by remember { mutableStateOf<SerialPort?>(null) }
     val connector = remember {
@@ -318,6 +322,8 @@ fun CompanionScreen() {
             item { OutlinedButton(onClick = { openLast() }, modifier = Modifier.fillMaxWidth()) { Text("Open last backup") } }
 
             item { ChannelEditorSection() }
+
+            item { RepeaterSection(repeaterStore, port = { port }, onDisconnected = { connector.closePort() }) }
 
             item { ContactLogSection(contactStore, contactRevision) { contactRevision++ } }
 
