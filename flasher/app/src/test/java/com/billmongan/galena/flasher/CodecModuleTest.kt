@@ -25,7 +25,7 @@ class CodecModuleTest {
         u32(20, length); u32(24, entryTable); u16(28, CodecModule.ENTRIES); u16(30, reserved)
         u32(36, length)
         "made-up test module".forEachIndexed { i, c -> b[72 + i] = c.code.toByte() }
-        if (entryTable <= modlen - CodecModule.ENTRIES * 4) {
+        if (entryTable in 0..(modlen - CodecModule.ENTRIES * 4)) {
             for (i in 0 until CodecModule.ENTRIES) {
                 val off = when (offMode) {
                     1 -> CodecModule.HEADER_LEN + i * 4
@@ -65,7 +65,7 @@ class CodecModuleTest {
             { build(flags = 0) } to "flags",
             { build(reserved = 7) } to "flags",
             { build(length = modlen + 1) } to "length",
-            { build(entryTable = 0xFFFFFFE0.toInt()) } to "table-end",
+            { build(entryTable = CodecModule.HEADER_LEN + 4) } to "table-end",
             { build(entryTable = CodecModule.HEADER_LEN + 2) } to "table",
             { build(offMode = 1) } to "entry",
             { build(offMode = 2) } to "entry",
