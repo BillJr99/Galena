@@ -77,9 +77,30 @@ test("the page opens a file, edits, adds, removes, saves and reopens", async () 
     assert.equal(await page.locator("#rows tr").count(), 2, "two rows");
     assert.equal(await page.locator("#st").textContent(), "Opened page-in.json: 2 channels.");
 
+    const first = page.locator("#rows tr").first();
+    const tx = first.locator('input[type="number"]').nth(1);
+    const warning = first.getByText("Outside this radio’s transmit bands");
+    assert.equal(await warning.isVisible(), false);
+    await tx.fill("460000000");
+    await tx.blur();
+    assert.equal(await warning.isVisible(), true);
+    assert.equal(await tx.inputValue(), "460000000");
+    await tx.fill("");
+    assert.equal(await warning.isVisible(), false);
+    await tx.fill("146340000");
+    await tx.blur();
+    assert.equal(await warning.isVisible(), false);
+
     // edit the first name
     await page.locator("#rows tr").first().locator("input").first().fill("Repeater B");
     assert.match(await page.locator("#st2").textContent(), /Checked and ready: 2 channels/);
+
+    await page.getByText("Move down").first().click();
+    const [moved] = await Promise.all([page.waitForEvent("download"), page.locator("#save").click()]);
+    const reordered = JSON.parse(readFileSync(await moved.path(), "utf8"));
+    assert.deepEqual(reordered.channels.map(c => c.id), ["c2", "c1"]);
+    assert.deepEqual(reordered.zones, file.zones);
+    await page.locator("#undo").click();
 
     // add, then remove it
     await page.locator("#add").click();
@@ -104,6 +125,19 @@ test("the page opens a file, edits, adds, removes, saves and reopens", async () 
       null, { timeout: 5000 });
     assert.equal(await page.locator("#st").textContent(), "Opened page-out.json: 2 channels.");
     assert.equal(await page.locator("#rows tr").count(), 2, "the saved file reopens");
+    const yaml = member => Buffer.from("channels:\n  - fm: {id: test, name: Local, rxFrequency: 146.52 MHz, txFrequency: 146.52 MHz}\nzones:\n  - {name: Nearby, A: [" + member + "]}\n");
+    const choose = async buffer => page.locator("#qdmr").setInputFiles({ name: "test.yaml", mimeType: "text/yaml", buffer });
+    await choose(yaml("missing"));
+    await page.getByText(/zone member missing/).waitFor();
+    assert.ok(await page.locator("#apply").isDisabled());
+    assert.equal(await page.locator("#rows tr").count(), 2);
+    await choose(yaml("test"));
+    await page.getByText(/channel.txFrequency/).waitFor();
+    assert.equal(await page.locator("#rows tr").count(), 2);
+    await page.locator("#apply").click();
+    assert.equal(await page.locator("#rows tr").count(), 1);
+    assert.equal(await page.locator("#rows input").nth(1).inputValue(), "146520000");
+    assert.equal(await page.locator("#rows input").nth(2).inputValue(), "");
   } finally {
     await browser.close();
     server.close();
@@ -210,17 +244,8 @@ async function openPageWithFakeRadio(page, fixture) {
     () => document.getElementById("st").textContent.startsWith("Opened radio-page-in.json"),
     null, { timeout: 5000 });
   await page.locator("#connect").click();
-  try {
-    await page.waitForFunction(
-      () => document.getElementById("st3").textContent.startsWith("Connected"), null, { timeout: 5000 });
-  } catch (e) {
-    console.log("DIAG serial:", await page.evaluate(() => {
-      const d = Object.getOwnPropertyDescriptor(navigator, "serial");
-      return JSON.stringify({ inNavigator: "serial" in navigator, own: !!d, desc: d && { get: !!d.get, value: typeof d.value }, fake: !!window.__fake });
-    }));
-    console.log("DIAG st3:", await page.locator("#st3").textContent());
-    throw e;
-  }
+  await page.waitForFunction(
+    () => document.getElementById("st3").textContent.startsWith("Connected"), null, { timeout: 5000 });
 }
 
 test("a channel edited on the radio after the plan is seen, and nothing is written until a new tap", async () => {

@@ -177,6 +177,7 @@ object ChannelFile {
         if (intValue(file.opt("version")) != l.version) {
             problems += Problem("-", "version", "version must be ${l.version}")
         }
+        if (file.opt("channels") !is JSONArray) problems += Problem("-", "channels", "channels must be a list")
         val channels = if (file.opt("channels") is JSONArray) file.getJSONArray("channels") else JSONArray()
         if (channels.length() > l.maxChannels) {
             problems += Problem("-", "channels", "${channels.length()} channels, the limit is ${l.maxChannels}")
@@ -210,6 +211,7 @@ object ChannelFile {
             val mode = c.opt("mode")
             val modeOk = mode is String && MODES.contains(mode) && (l.modes?.contains(mode) ?: true)
             if (!modeOk) problems += Problem(at, "mode", "mode ${jsText(c, "mode")} is not allowed")
+            if (mode == "dPMR" && !isJsonNull(c.opt("txHz"))) problems += Problem(at, "txHz", "dPMR is receive only; txHz must be null")
             val power = c.opt("power")
             if (power !is String || !POWER.contains(power)) {
                 problems += Problem(at, "power", "power ${jsText(c, "power")} must be radio, low, mid or high")
@@ -221,6 +223,7 @@ object ChannelFile {
                 problems += Problem(at, "squelch", "squelch must be a whole number")
             }
         }
+        if (file.has("zones") && file.opt("zones") !is JSONArray) problems += Problem("-", "zones", "zones must be a list")
         val zones = if (file.opt("zones") is JSONArray) file.getJSONArray("zones") else JSONArray()
         if (zones.length() > l.maxZones) {
             problems += Problem("-", "zones", "${zones.length()} zones, the limit is ${l.maxZones}")

@@ -117,6 +117,14 @@ test("a frequency that is not a whole hertz is an error", () => {
   assert.equal(check(file([CH({ txHz: null })]), GALENA).length, 0, "null is receive only");
 });
 
+test("dPMR is receive only", () => {
+  assert.equal(check(file([CH({ mode: "dPMR", txHz: null })]), GALENA).length, 0, "dPMR with no transmit is accepted");
+  const problems = check(file([CH({ mode: "dPMR", txHz: 146_340_000 })]), GALENA);
+  assert.equal(problems.length, 1, "one problem, named");
+  assert.equal(problems[0].field, "txHz");
+  assert.match(problems[0].message, /dPMR is receive only/);
+});
+
 test("the limits a radio supplies are enforced", () => {
   const short = { ...GALENA, maxName: 4 };
   assert.equal(check(file([CH({ name: "Too Long" })]), short)[0].field, "name");
@@ -432,20 +440,6 @@ test("L3 the digital shape agrees between FORMAT.md and check()", () => {
                "FORMAT.md must say the digital block's contents are the radio's own and unchecked");
 });
 
-test("L2 shared-tests.sh searches more than one directory level", () => {
-  const sh = readFileSync(new URL("../../tools/ci/shared-tests.sh", import.meta.url), "utf8");
-  assert.match(sh, /shopt -s globstar|find /,
-               "**/*.test.mjs needs globstar, or a test nested deeper is never run");
-});
-
-test("L4 the browser page test runs in CI rather than being skipped silently", () => {
-  const yml = readFileSync(new URL("../../.github/workflows/ci.yml", import.meta.url), "utf8");
-  assert.match(yml, /channels\.page\.test\.mjs/,
-               "the page's wiring test must be part of GitHub Actions");
-  assert.doesNotMatch(yml, /channel page skipped/,
-                      "CI must not carry the gate's local skip line as its route");
-});
-
 // ---- claude check for 8bc49c0 ----
 
 test("H1 a TSQL row whose cToneFreq is CHIRP's 88.5 placeholder means that tone both ways", () => {
@@ -458,6 +452,12 @@ test("H1 a TSQL row whose cToneFreq is CHIRP's 88.5 placeholder means that tone 
 
 test("H2 every mode in MODES round-trips to CHIRP and back", () => {
   for (const mode of MODES) {
+    if (mode === "dPMR") {
+      const csv = toChirpCsv(file([CH({ mode, txHz: null })]));
+      assert.match(csv, /,off,/);
+      assert.throws(() => fromChirpCsv(csv), /Mode/i);
+      continue;
+    }
     const c = CH({ mode });
     const back = fromChirpCsv(toChirpCsv(file([c]))).channels[0];
     assert.equal(back.mode, mode, `${mode} must come back as itself`);
@@ -479,35 +479,17 @@ test("M3 an empty Power reads as the radio's own", () => {
   assert.equal(c.extra, null);
 });
 
-test("H4 the page's module uses the shared format name and re-exports the shared rules", async () => {
-  const mod = await import("../../tools/galena/channels.mjs");
-  for (const name of ["checkChannels", "parseChannels", "serializeChannels"]) {
-    assert.equal(typeof mod[name], "function", `${name} is re-exported from shared`);
+test("transmit warnings leave a valid channel editable", () => {
+  const f = file([CH({ txHz: 460_000_000 })]);
+  assert.deepEqual(check(f, GALENA), []);
+  assert.equal(txAllowed(f.channels[0].txHz, GALENA.bands), false);
+  assert.equal(f.channels[0].txHz, 460_000_000);
+});
+
+test("check rejects malformed lists instead of silently dropping their contents", () => {
+  for (const field of ["channels", "zones"]) {
+    const f = { ...file([]), [field]: "nope" };
+    assert.deepEqual(check(f).map(p => p.field), [field]);
+    assert.throws(() => parse(JSON.stringify(f)), new RegExp(field));
   }
-  const json = serialize(file([CH()]));
-  // one format name: the page reads what the shared writer writes, and the shared reader reads what the page writes
-  const shared = parse(json);
-  assert.equal(shared.format, "radio-channels");
-  assert.deepEqual(mod.parseChannels(json), shared, "the page parses the shared writer's output");
-  // and a CHIRP import goes through the same rules the shared module uses
-  const chirp = fromChirpCsv(toChirpCsv(file([CH({ mode: "NXDN96" })])));
-  assert.doesNotThrow(() => mod.checkChannels(chirp), "the page accepts a file the shared importer produced");
-});
-
-test("L5 the page gives a clear message for a null file or one with no channels", async () => {
-  const mod = await import("../../tools/galena/channels.mjs");
-  assert.throws(() => mod.parseChannels("null"), /channels|channel file/,
-                "JSON null must be explained, not opened as an empty page");
-  assert.throws(() => mod.parseChannels(JSON.stringify({ format: "radio-channels", version: 1 })),
-                /channels|channel file/,
-                "a file with no channels list must say so");
-});
-
-test("L6 the gate leaves the browser step to Actions, and Actions runs it", () => {
-  const gate = readFileSync(new URL("../../tools/ci/gate.sh", import.meta.url), "utf8");
-  assert.match(gate, /runs in Actions/,
-               "a host with no image should say the test runs in Actions rather than naming an unpullable default");
-  assert.doesNotMatch(gate, /docker run/, "a local gate starts no container");
-  const ci = readFileSync(new URL("../../.github/workflows/ci.yml", import.meta.url), "utf8");
-  for (const page of ["channels", "offline-file"]) assert.ok(ci.includes(`node --test tools/galena/${page}.page.test.mjs`), page);
 });

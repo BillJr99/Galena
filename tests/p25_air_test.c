@@ -13,11 +13,18 @@
 #include "p25fec.h"
 #include "conceal.h"
 #include "p25_bits.h"
+#ifdef GATE_DROP	// the channel keeps this call from the speaker: build the same source with a strong gate
+static int gate_block(void) { return 0; }
+int (*voice_gate)(void) = gate_block;
+#endif
 const uint16_t *p25_test_lc_pos(void);	// src/p25.c (P25_AIRTEST): the decoder's own lc_pos
 
 // what p25.c needs around it
 uint32_t board_ticks(void) { return 0; }
-void voice_out(const int16_t *p) { (void)p; } int voice_room(void) { return 0; } void voice_idle_check(void) {}
+static int vout;	// voice_out frames: the gate drop test counts them
+void voice_out(const int16_t *p) { (void)p; vout++; }
+int voice_room(void) { return 1; }
+void voice_idle_check(void) {}
 void imbe_decode(const int16_t *f, int16_t *p) { (void)f; (void)p; } void imbe_init(void) {}
 uint32_t rf_rx_max(void) { return 0xFFFFFFFFu; }
 
@@ -139,7 +146,7 @@ static double r_play, r_right; static int r_wrongplay, r_sent;
 static void run(double cn_db, double doppler, int seconds, int seed)
 {
 	srand(seed);
-	nsent = nout = ngood = nwrong = played = wplayed = at = 0; conceal_reset(&cc);
+	nsent = nout = ngood = nwrong = played = wplayed = at = 0; conceal_reset(&cc); vout = 0;
 	memset(&p25, 0, sizeof p25);
 	p25_start();
 	const double fs = 48000, sps = 10;
@@ -183,6 +190,7 @@ static void run(double cn_db, double doppler, int seconds, int seed)
 			}
 		}
 	}
+	for (int k = 0; k < 200; k++) p25_poll();	// the guard is in p25_poll, which the sweep does not otherwise call
 	printf("  C/N %5.1f dB%s: %6d sent, %6d right (%5.1f %%), %5d wrong, %5d lost; played %5.1f %% (%d wrong)\n",
 	       cn_db, doppler > 0 ? " fading" : "", nsent, ngood, 100.0 * ngood / nsent, nwrong, nsent - nout,
 	       100.0 * played / nsent, wplayed);
@@ -203,6 +211,11 @@ int main(int argc, char **argv)
 	fec_init(); c4fm_make();
 	if (argc > 1 && !strcmp(argv[1], "-c")) {	// make test: what the soft decoding, the table and the flywheel give (EA7JRS)
 		run(30, 0, 20, 1); CHECK(r_play > 98 && !r_wrongplay, "a clean signal: every frame after the first plays");
+#ifdef GATE_DROP
+		CHECK(vout == 0, "a gated call plays nothing");
+#else
+		CHECK(vout > 0, "the call's voice plays");
+#endif
 		run(9, 0, 60, 2); CHECK(r_play > 93 && r_wrongplay * 100 <= r_sent, "C/N 9 dB: over 93 %% plays (79 %% by hard decision), under 1 %% of it wrong");
 		run(8, 0, 60, 3); CHECK(r_play > 80 && r_wrongplay * 100 <= r_sent, "C/N 8 dB: over 80 %% plays (57 %% by hard decision), under 1 %% of it wrong");
 		run(7, 0, 60, 5); CHECK(r_play > 85 && r_wrongplay * 100 <= r_sent, "C/N 7 dB: over 85 %% plays (70 %% sampling the symbol centre), under 1 %% of it wrong");

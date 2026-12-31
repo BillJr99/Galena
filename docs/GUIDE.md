@@ -228,7 +228,7 @@ The [zone editor](https://wavexradio.com/dm32/zones) makes zones and channels, i
 <tr><td align="center" valign="top" width="220"><img src="guide/home_scan.png" width="200" alt="Scanning: the SCAN pill."><br><sub>Scanning: the SCAN pill.</sub></td><td align="center" valign="top" width="220"><img src="guide/chlist_skip.png" width="200" alt="A channel left out of scans: skip."><br><sub>A channel left out of scans: skip.</sub></td></tr>
 </table>
 
-<kbd>&#35;</kbd> on the home screen starts and stops the scan (or the SCAN app, <kbd>OK</kbd>). It stops on a signal.
+<kbd>&#35;</kbd> on the home screen starts and stops the scan (or the SCAN app, <kbd>OK</kbd>). It stops on a signal. Tap <kbd>Back</kbd> on the home screen to stop scanning and stay on the current channel. If you are entering a frequency or channel number, <kbd>Back</kbd> deletes a digit.
 
 - <kbd>Up</kbd> / <kbd>Down</kbd>: on to the next one, that way.
 - <kbd>&#42;</kbd>: skip this channel until the radio is turned off ("Skipped. \* again: for good"); <kbd>&#42;</kbd> again within 3 s leaves it out for good.
@@ -362,6 +362,16 @@ Conventional P25 (Phase 1) receives and transmits on the ham bands; set your rad
 - <kbd>OK</kbd>: on or off. <kbd>SK2</kbd>: stop, back to the radio.
 - <kbd>&#35;</kbd>: save the station as a preset (up to 10). <kbd>&#42;</kbd>: the presets (<kbd>Up</kbd> / <kbd>Down</kbd> pick, <kbd>OK</kbd> or a digit tunes, <kbd>&#42;</kbd> deletes, <kbd>Back</kbd> closes).
 
+The app also reads what the station sends with RDS (RBDS in the US): its name and
+radio text, the programme type (the US or European names), PI code, and TP or TA
+when it carries traffic. RT+ shows the artist and title as their own line. With no
+GPS time, an RDS clock time sets the radio's clock; CLOCK then says "From FM radio
+(RDS)". A traffic announcement is announced once, and another network's traffic by
+name and frequency. If the signal has been weak for four seconds, the radio tries
+each of the station's alternative frequencies in turn and stays on the strongest
+when it is clearly better and confirms the same PI there; otherwise it returns.
+It does not try again for twenty seconds, and a manual tune cancels it.
+
 <a id="apps"></a>
 
 ## The apps
@@ -486,7 +496,11 @@ The time and date from the GPS, and a stopwatch. The radio has no clock battery:
 <tr><td align="center" valign="top" width="220"><img src="guide/signals.png" width="200" alt="SIGNALS."><br><sub>SIGNALS.</sub></td></tr>
 </table>
 
-What the FM decoders heard: DTMF, MDC-1200 and Morse. Turn on Settings \> DMR & digital \> Decoders first. <kbd>&#42;</kbd>: clear.
+What the FM decoders heard: DTMF, MDC-1200 and Morse. Turn on Settings \> DMR & digital \> Decoders first. Press <kbd>&#42;</kbd> to clear the history. The first new MDC-1200 burst after clearing updates Home on its next refresh. Home shows the last MDC-1200 unit ID it heard on its bottom status line while Settings \> DMR & digital \> Decoders is on, the screen is on FM receive and nothing is being typed, shown as a message or transmitted. Home shows a matching local name if it fits. Otherwise it tries the four hex digits, then omits the suffix if the line is still too wide. Signals keeps the numeric ID and operation and shows the name beside the heading when it fits.
+
+The PC page has four optional MDC name rows in the ID database section. Each row pairs a unique hexadecimal unit from `0001` through `FFFF` with a label of up to seven printable ASCII characters. A DMR contact with the same number is independent. The names live in the database header, outside the settings file.
+
+**Writing the ID database replaces both lists.** An upload with only MDC names removes DMR contacts. Leaving all four rows empty, using an older uploader, or clearing the database removes MDC names. Keep the original contact files and a separate copy of the names. Older firmware ignores the names. This feature has only been tested in simulation.
 
 ### HUNT
 

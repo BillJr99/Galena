@@ -42,7 +42,7 @@
 - [x] SSTV transmit: Robot 36/72, Martin M1/M2, Scottie S1/S2 with the VIS code, the start-up picture (whole or filling the frame) or a test card, the callsign in a bar and in Morse; FM, ham bands, not the satellite sub-bands; PC loopback test through the receiver
 - [x] SSTV receive starts on the VIS code in its mode; a Morse ID is no line sync; SSTV keeps the radio in FM while open (EA7JRS, #90, #88)
 - [x] FLEX pager 1600 bps 2-level (P2000), capcode filter, Pager mode and Page alert rows (remko janse, #60)
-- [x] FM radio presets: 10, # saves, * lists (remko janse, #65); RDS name piece by piece, PI from corrected blocks, 2B radio text
+- [x] FM radio presets: 10, # saves, * lists (remko janse, #65); RDS name piece by piece, PI from corrected blocks, 2B radio text; WaveX 1.7 (EA7JRS): programme type, TP/TA, RT+ artist and title, the clock time as a time source, EON traffic by network, and alternative frequencies tried when the signal is weak
 - [x] Weather: SAME alerts for up to four counties, an alerts page, the NOAA channels with S-meters, APRS weather (EA7JRS, #56)
 - [x] Satellites: sorted by the next pass, pass to the second, sky and pointing pages, Doppler on both links, SO-50's 74.4 Hz (EA7JRS, #48)
 - [x] APRS by satellite (145.825, ARISS path), Japan 1200, South Korea (EA7JRS, #52); APRS QSY (#70); APRS+ themes (#58)

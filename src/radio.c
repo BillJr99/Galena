@@ -14,6 +14,7 @@
 #include "board.h"
 #include "settings.h"
 #include "chans.h"
+#include "chmode.h"
 #include "c7000.h"
 #include "voice.h"
 #include "p25tx.h"
@@ -832,6 +833,77 @@ void radio_hotspot(int on, uint32_t hz, int cc)	// the MMDVM hotspot owns the re
 	tune();
 }
 int radio_power(void) { return power; }
+// 1.7: what a channel lets through (chmode.h): the NAC, RAN, DG-ID or CAN it listens on and, on a selective channel,
+// only its talk group, the all call, calls to this radio and its receive list. The decoders ask before each voice
+// frame (voice_gated, voice.h); a call that doesn't pass shows on the card but stays silent. The VFO lets all through
+static const chan_t *dch(void) { return vfo ? 0 : zone_chan(zone, idx);	}  // the channel's own settings (0: the VFO)
+static uint32_t dpmr_me(const chan_t *c) { uint32_t id = c ? chm_own_id(c) : 0; return (id ? id : saved.dmr_id) % 10000000u; }
+int (*voice_gate)(void);
+static uint32_t dv_rx[CH_RXG_N]; static int dv_rx_n;	// the channel's receive list, loaded when it's tuned
+static uint32_t dv_rxg = 0xFFFFFFFFu; static int dv_dig = -1;	// the channel whose list is loaded
+static int dv_in_list(uint32_t tg) { for (int i = 0; i < dv_rx_n; i++) if (dv_rx[i] == tg) return 1; return 0; }
+static void dv_load(void)
+{
+	const chan_t *c = dch();
+	dv_rx_n = c && c->rxg && chm_has_rxg(c->digital) ? chans_rxg(c->rxg, 0, dv_rx) : 0;
+	dv_rxg = c ? c->rxg : 0xFFFFFFFFu;
+	dv_dig = c ? c->digital : -1;
+}
+// 1 plays, 0 not for this channel (its talk group, receive list or ID), -1 sent with another code (NAC, RAN, colour
+// code, DG-ID, CAN)
+static int dv_gate_look(void)
+{
+	const chan_t *c = dch();
+	if (!c || txing) return 1;
+	if (c->rxg != dv_rxg || c->digital != dv_dig) dv_load();	// a scan/peek/priority/weather look changed the receiver without tune()
+	switch (digital_now()) {
+	case 3: {
+		int n = chm_nac_rx(c);
+		if (n >= 0 && n < 0xF7E && p25.nac != n) return -1;
+		if (!chm_selective(c)) return 1;
+		uint32_t tg = ch_tg(), me = chm_own_id(c);
+		if (!tg) tg = p25_tx_tg;
+		if (p25.group) return p25.tg && (p25.tg == tg || p25.tg == 0xFFFF || dv_in_list(p25.tg));	// (0: not known yet)
+		return p25.dst == (me ? me : saved.dmr_id);
+	}
+	case 2: case 4: {
+		int r = chm_ran_rx(c);
+		if (r > 0 && nxdn.ran != r) return -1;
+		if (!chm_selective(c)) return 1;
+		uint32_t tg = ch_tg(), me = chm_own_id(c);
+		if (!tg || tg > 65535) tg = saved.nxdn_tg ? saved.nxdn_tg : 1;
+		if (!me) me = saved.nxdn_id ? saved.nxdn_id : 1;
+		if (nxdn.group) return nxdn.dst && (nxdn.dst == tg || nxdn.dst == 0xFFFF || dv_in_list(nxdn.dst));
+		return nxdn.dst == me;
+	}
+	case 5: {	// 1.7: dPMR: the channel's colour code (when it sets one); IDs as a dPMR radio has them (chmode.h)
+		int cc = chm_dpmr_cc(c);
+		if (cc >= 0 && dpmr.cc >= 0 && dpmr.cc != cc) return -1;
+		if (!chm_selective(c) || !dpmr.to) return 1;	// (the called ID: once both halves are in; WaveX 1.7 parity: a peer call plays until then)
+		uint32_t to = dpmr_id_of_air(dpmr.to), tg = ch_tg();
+		// a call to all (format 00, or to every radio or a talk group whose digits fit ours: annex A.1.3.3), to us, to
+		// the channel's Talk to when that is a group (Call: Group), or to one on its receive list
+		return !dpmr.fmt || dpmr_id_hits(to, dpmr_me(c)) || (tg && to == tg && ch_group()) || dv_in_list(to);
+	}
+	case 6: { int d = chm_dgid_rx(c); return !d || ysf.dgid == d ? 1 : -1; }
+	case 7: return !chm_can_only(c) || m17.can == chm_can(c) ? 1 : -1;
+	}
+	// DMR (1) and D-STAR (8) have no gate, as in WaveX 1.7: DMR keeps its own receive-list drop (dmr.c) and
+	// D-STAR has no per-channel filter. docs/ROADMAP.md holds the gap.
+	return 1;
+}
+int radio_gate_look(void) { return dv_gate_look(); }	// tests: the decision without installing the gate
+// 1.7 test2 (the owner's YSF test: DG-ID 12 and 15 seemed to hear each other): a call kept from the speaker looked like
+// one playing. Why the last look kept it, for the home card: 1 another code, 2 not for this channel
+static uint8_t gate_why;
+static int dv_gate_fn(void)
+{
+	int r = dv_gate_look();
+	gate_why = (uint8_t)(r > 0 ? 0 : r < 0 ? 1 : 2);
+	return r > 0;
+}
+int radio_gate_check(void) { return dv_gate_fn(); }	// tests: run the gate (sets gate_why) and return play/drop
+int radio_gate_why(void) { return gate_why; }
 static void tune(void)
 {
 	if (dg_over && dg_over_at != dg_here()) dg_over = 0;	// another channel: the typed DG-ID goes
@@ -898,6 +970,7 @@ static void tune(void)
 		c7_tap(1);
 		voice_init();
 		tap_mode = digital_now() == 7 ? 8 : digital_now() == 8 ? 9 : digital_now();	// (tap 7 is WaveX TEXT)
+		dv_load(); voice_gate = dv_gate_fn;	// 1.7
 		if (tap_mode == 3) p25_start(); else if (tap_mode == 5) dpmr_start(); else if (tap_mode == 6) ysf_start();
 		else if (tap_mode == 8) m17_start(); else if (tap_mode == 9) dstar_start(); else nxdn_start_rate(tap_mode == 4);
 		rf.hz = hz;
@@ -1855,7 +1928,10 @@ static void dual_tick(uint32_t dt, int busy)	// busy: the side on the receiver h
 	if (b_peek) {
 		dual_ms += dt;
 		if (rf.open && !(side_digital(&sb) && b_dry)) { b_enter(); changed = 1; return; }
-		if (dual_ms >= 60) { b_peek = 0; dual_ms = 0; tune(); }	// back to the side in use
+		// WaveX 1.7 #159. Give the analog decoder time to identify a tone or code while B has a carrier.
+		uint16_t bt = side_digital(&sb) ? 0 : side_rtone(&sb);
+		uint32_t need = rf.carrier && bt ? (bt & 0x8000 ? 600u : 400u) : 60u;
+		if (dual_ms >= need) { b_peek = 0; dual_ms = 0; tune(); }	// back to the side in use
 		return;
 	}
 	if (busy) { dual_ms = 0; return; }

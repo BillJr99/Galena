@@ -7,6 +7,7 @@ upstream notices.
 
 | Part | Licence | Licence text |
 |---|---|---|
+| [Capsule+ Flasher](docs/capsule-plus-flasher.md), The RadioFoundry Authors, via W5ADH. Galena uses parts of the YAML reader, frequency conversion and protected range check. | MIT | [Capsule+ licence](LICENSES/Capsule-Plus-MIT.txt) |
 | WaveX (`uv32-wavex/wavex-dm32`), the upstream firmware this fork builds on; its AMBE voice source is left out (see NOTICE) | GPL-3.0-or-later | LICENSE |
 | OP25 Phase 2 framing code and ISCH table (`tests/op25/p25p2_framer.*`, `tests/op25/p25p2_isch.*`, `check_frame_sync.h`, `frame_sync_magics.h`; also the ISCH codeword table in `tests/p25p2_isch_table.inc`) | GPL-3.0-or-later | the OP25 files (see NOTICE) |
 | WaveX 1.7 receive work (soft-decision Viterbi for NXDN and M17, the NXDN 9600 RRC filter, the D-STAR and M17 start-of-call reads; `src/nxdnfec.c`, `src/nxdn.c`, `src/m17.c`, `src/dstar.c`, `src/fsk4.c`, `tests/dig_air_test.c`, `local-voice/dstar_air_test.c`, `tests/m17_loop.c`; from WaveX `e57b8ac9239e10d9f5f6cba9d8aaf2173eaf379c` and `7ce3c726a298468fb05dc46bdc5aaa4939e07a28`, tag v1.7; and the P25/AX.25/IL2P/RF receive fixes in `src/p25.c`, `src/ax25.c`, `src/il2p.c`, `src/rf.c`, `src/radio.c` with their tests; WaveX #94 #113 #117 #118; Manuel - EA7JRS, Alex Harvey and contributors) | GPL-3.0-or-later | LICENSE |

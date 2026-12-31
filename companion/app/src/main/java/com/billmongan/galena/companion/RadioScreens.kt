@@ -81,7 +81,7 @@ private fun zoneLines(p: ZonePage): List<String> =
             ", shown ${it.shown}, ticked ${it.ticked}"
     }
 
-private fun channelLines(p: ChannelPage): List<String> =
+internal fun channelLines(p: ChannelPage): List<String> =
     listOf("Zone ${p.zone}, from channel ${p.first}: ${p.channels.size} sent") + p.channels.map { c ->
         val tones = listOfNotNull(c.rxToneText, c.txToneText).joinToString("/")
         "${c.index}. ${c.name.ifEmpty { "(no name)" }} ${mhz(c.rxHz)} MHz" +
@@ -92,7 +92,8 @@ private fun channelLines(p: ChannelPage): List<String> =
             (c.talkGroup?.let { " TG $it" } ?: "") +
             " power ${POWER_WORDS.getOrElse(c.power) { "?" }}" +
             (if (c.skipped) " skipped" else "") +
-            (if (c.receiveGroup > 0) " rx group ${c.receiveGroup}" else "")
+            (if (c.receiveGroup > 0) " rx group ${c.receiveGroup}" else "") +
+            (if (c.digitalName == null) "" else " " + (if (c.groupCall) "group call" else "private call"))
     }
 
 private fun partLines(p: ReadPart): List<String> {
@@ -142,6 +143,8 @@ fun RadioReadoutSection(port: () -> SerialPort?, onDisconnected: () -> Unit = {}
     var lines by remember { mutableStateOf<List<String>>(emptyList()) }
     var offset by remember { mutableStateOf("0") }
     var length by remember { mutableStateOf("64") }
+    var fix by remember(port()) { mutableStateOf<Pair<Double, Double>?>(null) }
+    var passesOpen by remember { mutableStateOf(false) }
     var zone by remember { mutableStateOf("0") }
     var first by remember { mutableStateOf("0") }
     var sector by remember { mutableStateOf("0") }
@@ -203,10 +206,23 @@ fun RadioReadoutSection(port: () -> SerialPort?, onDisconnected: () -> Unit = {}
 
     ReadoutGroup("Status") {
         OutlinedButton(
-            onClick = { read("Status") { statusLines(parseStatus(it.status())) } },
+            onClick = {
+                fix = null
+                read("Status") {
+                    val snapshot = parseStatus(it.status())
+                    if (snapshot.lat != null && snapshot.lon != null) {
+                        Handler(Looper.getMainLooper()).post { fix = snapshot.lat to snapshot.lon }
+                    }
+                    statusLines(snapshot)
+                }
+            },
             enabled = !busy,
             modifier = Modifier.fillMaxWidth(),
         ) { Text("Read status") }
+        OutlinedButton(onClick = { passesOpen = true }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+            Text("Satellite passes")
+        }
+        if (passesOpen) SatelliteDialog(fix) { passesOpen = false }
     }
 
     ReadoutGroup("Settings block") {

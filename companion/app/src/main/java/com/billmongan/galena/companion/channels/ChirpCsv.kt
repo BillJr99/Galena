@@ -324,6 +324,12 @@ object ChirpCsv {
         if (v.contains(',') || v.contains('"') || v.contains('\n')) "\"" + v.replace("\"", "\"\"") + "\"" else v
 
     /**
+     * The CSV rows by header name, for a reader that also needs the columns the channel file drops (a
+     * repeater's position, for example). It shares [splitCsv], so there is one CSV reader.
+     */
+    internal fun rows(text: String): List<Map<String, String>> = splitCsv(text)
+
+    /**
      * Splits CSV by its header names, taking any subset in any order. A BOM is dropped, quoted commas and doubled
      * quotes are read as CHIRP writes them, and a row with no non-blank cell is skipped.
      */

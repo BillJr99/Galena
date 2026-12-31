@@ -8,6 +8,8 @@ P="v0=0,v1=4,x254=3"; M="m0=146520000,m5=446000000,m9=147000000"
 run() { SIM_FLASH=/nonexistent SIM_POKE="$1" $sim "$2" build/scan_test.rgb565; }
 check() { n=$((n+1)); if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1"; echo "  got  $2"; echo "  want $3"; fails=$((fails+1)); fi; }
 W="2M CALL|70CM CALL|APRS|ISS VOICE|MURS 1|MURS 2|MURS 3|MURS 4|MURS 5|MARINE 16|AIR GUARD|"
+check "Back stops a running scan where it is" "$(run "$P" "quiet # t:80 hz back t:80 hz")" "446000000s|446000000|"
+check "Back with no scan running changes nothing" "$(run "$P" "quiet t:80 hz back t:80 hz")" "146520000|146520000|"
 check "this zone: the WaveX zone round, its NOAA channels left out" "$(run "$P" "quiet # who $(steps 12)")" "${W}2M CALL|70CM CALL|"
 check "my zones: on from the WaveX zone into the Memories, and round them" "$(run "$P,x211=1,$M" "quiet # $(steps 16)" | cut -d'|' -f9-)" "MARINE 16|AIR GUARD|M0|M5|M9|M0|M5|M9|"
 check "my zones with nothing of yours: the zone you are in" "$(run "$P,x211=1" "quiet # $(steps 13)" | cut -d'|' -f9-)" "MARINE 16|AIR GUARD|2M CALL|70CM CALL|APRS|"
@@ -22,6 +24,8 @@ check "4 in the channel list puts a NOAA channel back in" "$(run "$P" "quiet ope
 V="vfo:156000000 vfomode:3 quiet st:0,156000000,-60 t:500 # t:500 hz p25call:100 t:500 hz"
 check "P25 scan: an encrypted call is passed over" "$(run "$P" "$V p25enc:132 t:40 hz")" "156000000s|156000000s|156002500s|"
 check "P25 scan: a call in the clear holds it" "$(run "$P" "$V p25enc:128 t:40 hz t:4000 hz")" "156000000s|156000000s|156000000s|156000000s|"
+# 1.7 (#178): a new frequency forgets a finished protected call. The simulator stub must clear p25.prot like src/p25.c.
+check "P25 reset: a protected call is forgotten on a new frequency" "$(run "$P" "vfo:156000000 vfomode:3 quiet p25prot")" "0 0|"
 check "P25 scan: no call found, on after 3 s (as before)" "$(run "$P" "vfo:156000000 vfomode:3 quiet st:0,156000000,-60 t:500 # t:500 hz t:2000 hz t:1000 hz")" "156000000s|156000000s|156002500s|"
 CC="vfo:146520000 vfomode:3 quiet t:500 open:200"
 check "P25 follow still takes a grant" "$(run "$P" "$CC 0 p25grant t:100 p25state")" "1 146600000 1 0 0|"

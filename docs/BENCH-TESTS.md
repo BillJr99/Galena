@@ -177,3 +177,76 @@ The APRS query answer retries while the channel is busy, and gives up after 60 s
 5. Hold the channel busy for more than 60 s: the answer gives up and no retry goes out.
 
 Pass: the answer retries while busy, goes out when the channel clears, and stops after 60 s.
+
+## galena-mdc-home: the last MDC-1200 unit ID on Home
+
+Receive only. Unverified on hardware. Nothing here keys the radio.
+
+1. Turn on Settings > DMR & digital > Decoders.
+2. Feed a known MDC-1200 PTT ID burst into the radio on the bench: play it from a second receiver's speaker beside the radio, or inject the generated audio on the receive path. The radio only receives.
+3. For an unlisted unit, Home shows `MDC` and the four hex digits of that unit ID. For a listed unit, check that its name appears when space permits, with the hex ID as a fallback. The Signals app shows the same ID with its PTT start/end mark. Home shows the line only on FM receive, while Decoders is on, and not while typing, a toast or a transmission; when the line is too wide beside the mode text it is left out there and stays on Signals.
+4. Press `*` in Signals and return to Home. The old ID should disappear.
+5. Feed a single burst with a different ID into the receive path. Without pressing a key or feeding another burst, check that Home displays the new ID on its next refresh.
+
+Pass: the ID matches the burst sent, nothing transmits, and the DMR ID database is not consulted for the name.
+
+## FM RDS extras: programme type, traffic, the clock time and alternative frequencies
+
+Unverified on hardware.
+
+`tests/rds_test.c` drives `src/rds.c` with synthetic groups on the host and checks PTY, TP / TA, the AF list,
+the clock time (taken only when two groups a minute apart agree), RT+ items and EON. It cannot check what a real
+station sends or that the radio hears it. On a radio:
+
+1. Tune to a station with RDS. The FM app's second line shows its programme type (the US names in Region 2),
+   and TP or TA when it carries them; the RDS line shows the name, text or the artist / title pair from RT+.
+   A traffic announcement turns the line orange and says "Traffic news" once.
+2. Compare the programme type against what the station actually is: a music station must not read News. Names
+   differ between regions, so the same station reads its European name outside Region 2.
+3. With no GPS fix, wait for an RDS clock time and open CLOCK: it should report "From FM radio (RDS)" as the
+   source and show the right time. Nothing here sets the time zone from RDS; the radio uses its own setting.
+4. For an alternative frequency, tune a station that lists one, let the signal fade until it is weak for about
+   four seconds, then watch it move: a toast "AF <frequency>" appears, the new frequency holds for two seconds,
+   and the radio goes back if the PI there is another station. A manual tune cancels the hunt, and it does not
+   start again for twenty seconds.
+
+Pass: every field matches what the station broadcasts, the radio never transmits, and no step keys a transmitter.
+
+## M17 LSF META text and GNSS position
+
+Unverified on hardware. Receive only: nothing here keys a transmitter.
+
+`tests/m17_meta_test.c` drives `src/m17meta.c` and the LSF read in `src/m17.c` on the host: OpenRTX's GNSS
+bit-field layout and its META text blocks read back right, and a voice LSF with subtype 1 or 0 applied to the
+receiver sets `m17.gps`, `m17.gps_seq` and `m17_meta_text()`. It cannot check what a real call sends or that the
+radio hears it. On a radio:
+
+1. Receive an M17 call whose LSF carries a GNSS position (subtype 1). Expect the decoder to take the position
+   from the first LSF, and a second position later in the call to replace it. No screen shows it in this slice.
+2. Receive an M17 call whose LSF carries a text message (subtype 0), whole or in blocks. Expect the text to be
+   assembled block by block in any order and read whole only when its last block arrives. A first block that
+   differs from a finished text restarts it. No screen shows it.
+3. Receive a call whose TYPE field marks the payload encrypted. Expect no text and no position to be read from
+   its META.
+4. Receive a call from a new source callsign after a text or position call. Expect the old text and the old
+   position to be dropped.
+5. End a call mid-text (EOT or the stream timeout). Expect the half-received text to be dropped while a finished
+   text and position stay until the next station.
+
+Pass: the position and text match what the call sent, an encrypted call reads neither, and nothing transmits.
+
+## galena-bandplan-1231: the band plan note on the screen
+
+Unverified on hardware. Nothing here keys the radio except step 2, which is into a dummy load on an
+allowed frequency.
+
+1. Receive only. Settings > Region: set Region 2. Tune the VFO to 144.100 MHz FM and look at Home:
+   the note `CW / SSB / weak signal segment` / `Not for FM voice in Region 2` appears once. Tune to
+   146.520 MHz FM: no note.
+2. Key the PTT on 144.100 MHz into a dummy load: the same two lines appear and the radio still
+   transmits. The note is advisory.
+3. Set a digital mode on 144.390 MHz: the note names the data segment and `Not for digital voice`.
+4. The note is the IARU band plan, a voluntary guideline and not a legal requirement; nothing is
+   stopped.
+
+Pass: the note matches the frequency and mode, appears once, and the radio transmits as before.

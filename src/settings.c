@@ -17,6 +17,15 @@ static uint32_t sum(const saved_t *s)
 	return h;
 }
 
+#ifdef WASM
+// The same magic and check settings_load accepts, for a block a caller holds: the web emulator stages a
+// settings image and must not copy a corrupted block over the live one.
+int settings_block_ok(const saved_t *s) { return s->magic == MAGIC && s->check == sum(s); }
+#endif
+
+// (Re)write the check over the live block, so an image saved now carries the same seal settings_load accepts.
+void settings_seal(void) { saved.check = sum(&saved); }
+
 // Two 4 KB sectors used in turn (flash.h FLASH_SETTINGS, FLASH_SETTINGS2), each holding the block and a save count;
 // the newer good one wins at power-on, so a save cut short by the power can't lose everything. Every save is read back.
 // Before 0.6.5 the block lived at 0xFFF000 (FLASH_SETTINGS_OLD): read once if neither new sector has one.
@@ -73,7 +82,7 @@ void settings_dirty(void) { dirty = 1; wait_ms = 0; }
 void settings_flush(void)
 {
 	if (!dirty) return;
-	saved.check = sum(&saved);
+	settings_seal();
 	rec.s = saved; rec.seq = seq + 1; rec.seq_check = ~rec.seq;
 	int ok = 0;
 	for (int tries = 0; tries < 2 && !ok; tries++) {

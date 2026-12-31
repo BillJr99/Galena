@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
+import * as shared from "../../shared/channels/channels.mjs";
 
 // The page carries the same logic through this module, so the test imports it directly.
 const mod = await import("./channels.mjs");
@@ -14,6 +15,32 @@ test("the page exports the channel logic", () => {
   assert.equal(typeof mod.parseChannels, "function");
   assert.equal(typeof mod.serializeChannels, "function");
   assert.equal(typeof mod.checkChannels, "function");
+  assert.equal(typeof mod.setDigitalGroup, "function");
+});
+
+test("setting a digital channel's group flag leaves every other field alone", () => {
+  const make = () => ({
+    id: "c1", name: "Parrot", rxHz: 446_006_250, txHz: 446_006_250, mode: "DMR",
+    rxTone: null, txTone: null, power: "high", scan: true, squelch: 3,
+    digital: { colorCode: 4, slot: 2, talkGroup: 9 }, extra: { chirpPower: "5.0W" },
+  });
+  for (const group of [true, 1, false, 0]) {
+    const channel = make();
+    channel.digital.group = group;
+    assert.equal(mod.isDigitalGroup(channel), group === true || group === 1);
+  }
+  assert.equal(mod.isDigitalGroup({ digital: null }), false);
+  const on = mod.setDigitalGroup(make(), true);
+  assert.deepEqual(on.digital, { colorCode: 4, slot: 2, talkGroup: 9, group: true });
+  assert.equal(on.name, "Parrot");
+  assert.equal(on.mode, "DMR");
+  assert.deepEqual(on.extra, { chirpPower: "5.0W" });
+
+  const off = mod.setDigitalGroup(on, false);
+  assert.deepEqual(off.digital, { colorCode: 4, slot: 2, talkGroup: 9, group: false });
+
+  const plain = mod.setDigitalGroup({ ...make(), digital: null }, true);
+  assert.deepEqual(plain.digital, { group: true });
 });
 
 test("a written file round-trips", () => {
@@ -103,4 +130,63 @@ test("the page's file uses the shared format name", () => {
   const html = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "channels.html"), "utf8");
   assert.doesNotMatch(html, /"galena-channels"/,
                       "the page must not carry its own format name; it reads the shared one");
+});
+
+// ---- shared-format checks that only make sense in this repository ----
+// These lived in shared/channels/channels.test.mjs, which Lodestone copies byte for byte into
+// third_party/radio-shared/. The files they read (tools/ci/*, .github/workflows/ci.yml,
+// tools/galena/channels.mjs) exist only here, so the assertions moved to this Galena-only file: the shared
+// test file stays runnable as a standalone copy, and a missing repository file fails the test instead of
+// being skipped.
+
+const channel = (over = {}) => ({
+  id: "c1", name: "Made Up", rxHz: 146_940_000, txHz: 146_340_000, mode: "NFM",
+  rxTone: null, txTone: null, power: "high", scan: true, squelch: 1, digital: null, extra: null, ...over,
+});
+
+const page = (channels) => ({ format: "radio-channels", version: 1, zones: [], channels });
+
+test("L2 shared-tests.sh searches more than one directory level", () => {
+  const sh = readFileSync(new URL("../../tools/ci/shared-tests.sh", import.meta.url), "utf8");
+  assert.match(sh, /shopt -s globstar|find /,
+               "**/*.test.mjs needs globstar, or a test nested deeper is never run");
+});
+
+test("L4 the browser page test runs in CI rather than being skipped silently", () => {
+  const yml = readFileSync(new URL("../../.github/workflows/ci.yml", import.meta.url), "utf8");
+  assert.match(yml, /channels\.page\.test\.mjs/,
+               "the page's wiring test must be part of GitHub Actions");
+  assert.doesNotMatch(yml, /channel page skipped/,
+                      "CI must not carry the gate's local skip line as its route");
+});
+
+test("H4 the page's module uses the shared format name and re-exports the shared rules", () => {
+  for (const name of ["checkChannels", "parseChannels", "serializeChannels"]) {
+    assert.equal(typeof mod[name], "function", `${name} is re-exported from shared`);
+  }
+  const json = shared.serialize(page([channel()]));
+  // one format name: the page reads what the shared writer writes, and the shared reader reads what the page writes
+  const parsed = shared.parse(json);
+  assert.equal(parsed.format, "radio-channels");
+  assert.deepEqual(mod.parseChannels(json), parsed, "the page parses the shared writer's output");
+  // and a CHIRP import goes through the same rules the shared module uses
+  const chirp = shared.fromChirpCsv(shared.toChirpCsv(page([channel({ mode: "NXDN96" })])));
+  assert.doesNotThrow(() => mod.checkChannels(chirp), "the page accepts a file the shared importer produced");
+});
+
+test("L5 the page gives a clear message for a null file or one with no channels", () => {
+  assert.throws(() => mod.parseChannels("null"), /channels|channel file/,
+                "JSON null must be explained, not opened as an empty page");
+  assert.throws(() => mod.parseChannels(JSON.stringify({ format: "radio-channels", version: 1 })),
+                /channels|channel file/,
+                "a file with no channels list must say so");
+});
+
+test("L6 the gate leaves the browser step to Actions, and Actions runs it", () => {
+  const gate = readFileSync(new URL("../../tools/ci/gate.sh", import.meta.url), "utf8");
+  assert.match(gate, /runs in Actions/,
+               "a host with no image should say the test runs in Actions rather than naming an unpullable default");
+  assert.doesNotMatch(gate, /docker run/, "a local gate starts no container");
+  const ci = readFileSync(new URL("../../.github/workflows/ci.yml", import.meta.url), "utf8");
+  for (const name of ["channels", "offline-file"]) assert.ok(ci.includes(`node --test tools/galena/${name}.page.test.mjs`), name);
 });

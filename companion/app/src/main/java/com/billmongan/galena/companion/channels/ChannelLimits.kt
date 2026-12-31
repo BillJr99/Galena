@@ -6,7 +6,7 @@ import org.json.JSONObject
 /** The modes the shared channel file allows, in the order the format lists them. */
 val MODES = listOf(
     "FM", "NFM", "AM", "WFM", "USB", "LSB", "CW", "DMR", "P25",
-    "NXDN48", "NXDN96", "YSF", "M17", "DSTAR",
+    "NXDN48", "NXDN96", "dPMR", "YSF", "M17", "DSTAR",
 )
 
 /** The power levels the shared channel file allows. */

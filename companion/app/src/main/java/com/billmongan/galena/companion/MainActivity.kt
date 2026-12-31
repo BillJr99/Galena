@@ -34,6 +34,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.billmongan.galena.companion.channels.ChannelEditorSection
+import com.billmongan.galena.companion.log.ContactLogSection
+import com.billmongan.galena.companion.log.ContactStore
+import com.billmongan.galena.companion.log.contactLogFile
+import com.billmongan.galena.companion.repeaters.RepeaterSection
+import com.billmongan.galena.companion.repeaters.RepeaterStore
+import com.billmongan.galena.companion.repeaters.repeaterLogFile
+import com.billmongan.galena.companion.net.NetSection
+import com.billmongan.galena.companion.net.MessageSection
 import com.billmongan.galena.companion.update.UpdateSection
 import java.io.File
 import kotlin.concurrent.thread
@@ -48,13 +56,13 @@ private const val MAX_RAW_BACKUP = 0x1000000L + 512L
 private const val USB_PERMISSION = "com.billmongan.galena.companion.USB_PERMISSION"
 
 /** One line of the opened backup's list: a zone header or a channel. */
-private data class BackupRow(val text: String, val header: Boolean)
+internal data class BackupRow(val text: String, val header: Boolean)
 
 /**
  * The list's lines, addressed by index so a large backup is never composed all at once. A zone's header takes one
  * slot and its channels follow it.
  */
-private class Rows(private val zones: List<BackupZone>, private val hasChannels: Boolean = true) {
+internal class Rows(private val zones: List<BackupZone>, private val hasChannels: Boolean = true) {
     private val starts: IntArray
     val total: Int
 
@@ -85,7 +93,8 @@ private class Rows(private val zones: List<BackupZone>, private val hasChannels:
                     val hz = ch.rxHz?.let { mhz(it) } ?: "unknown"
                     val tone = listOfNotNull(ch.rxTone, ch.txTone).joinToString("/")
                     return BackupRow(
-                        "%d. %s %s MHz %s %s".format(i - starts[m], ch.name.ifEmpty { "(no name)" }, hz, ch.mode, tone),
+                        "%d. %s %s MHz %s %s".format(i - starts[m], ch.name.ifEmpty { "(no name)" }, hz, ch.mode, tone) +
+                            (if (ch.digitalName == null) "" else " " + (if (ch.groupCall) "group call" else "private call")),
                         false,
                     )
                 }
@@ -132,6 +141,9 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun CompanionScreen() {
     val ctx = LocalContext.current
+    val contactStore = remember { ContactStore(contactLogFile(ctx)) }
+    var contactRevision by remember { mutableStateOf(0) }
+    val repeaterStore = remember { RepeaterStore(repeaterLogFile(ctx)) }
     val usb = remember { ctx.getSystemService(Context.USB_SERVICE) as UsbManager }
     var port by remember { mutableStateOf<SerialPort?>(null) }
     val connector = remember {
@@ -310,6 +322,14 @@ fun CompanionScreen() {
             item { OutlinedButton(onClick = { openLast() }, modifier = Modifier.fillMaxWidth()) { Text("Open last backup") } }
 
             item { ChannelEditorSection() }
+
+            item { RepeaterSection(repeaterStore, port = { port }, onDisconnected = { connector.closePort() }) }
+
+            item { ContactLogSection(contactStore, contactRevision) { contactRevision++ } }
+
+            item { Text("Net", style = MaterialTheme.typography.titleMedium) }
+            item { NetSection(contactStore) { contactRevision++ } }
+            item { MessageSection() }
 
             item { Text("Read-only readouts", style = MaterialTheme.typography.titleMedium) }
             item { RadioReadoutSection(port = { port }, onDisconnected = { connector.closePort() }) }

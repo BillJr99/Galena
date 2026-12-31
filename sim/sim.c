@@ -16,8 +16,13 @@
 #include "../src/radio.h"
 #include "../src/rf.h"
 #include "../src/chans.h"
+#include "../src/chmode.h"
 #include "../src/settings.h"
 #include "../src/p25.h"
+#include "../src/nxdn.h"
+#include "../src/dpmr.h"
+#include "../src/ysf.h"
+#include "../src/m17.h"
 #include "../src/dmr.h"
 #include "../src/aprs.h"
 #include "../src/ax25.h"
@@ -66,6 +71,57 @@ static int key_of(const char *s)
 }
 
 int sim_no_roads;
+
+char sim_home_line[80];
+
+// tests: gate:<zone>,<idx>,<digital>,<setcode>,<deccode>,<ctg>,<dtg>,<group>,<selective>,<rxg>,<own>,<canly>,<fmt>
+// tune 1 selects the channel first (as a real tune does); 0 changes it behind tune()'s back.
+static void gate_apply(const char *t, int tune)
+{
+	extern p25_state_t p25; extern nxdn_state_t nxdn; extern dpmr_state_t dpmr; extern ysf_state_t ysf; extern m17_state_t m17;
+	int z = atoi(t);
+	const char *a = strchr(t, ','); int i = a ? atoi(a + 1) : 0;
+	const char *b = a ? strchr(a + 1, ',') : 0; int dig = b ? atoi(b + 1) : 0;
+	const char *c2 = b ? strchr(b + 1, ',') : 0; int set = c2 ? atoi(c2 + 1) : -1;
+	const char *d2 = c2 ? strchr(c2 + 1, ',') : 0; int dec = d2 ? atoi(d2 + 1) : -1;
+	const char *e2 = d2 ? strchr(d2 + 1, ',') : 0; int ctg = e2 ? atoi(e2 + 1) : 0;
+	const char *f2 = e2 ? strchr(e2 + 1, ',') : 0; int dtg = f2 ? atoi(f2 + 1) : 0;
+	const char *g2 = f2 ? strchr(f2 + 1, ',') : 0; int grp = g2 ? atoi(g2 + 1) : 0;
+	const char *h2 = g2 ? strchr(g2 + 1, ',') : 0; int sel = h2 ? atoi(h2 + 1) : 0;
+	const char *j2 = h2 ? strchr(h2 + 1, ',') : 0; int rxg = j2 ? atoi(j2 + 1) : 0;
+	const char *k2 = j2 ? strchr(j2 + 1, ',') : 0; int own = k2 ? atoi(k2 + 1) : 0;
+	const char *l2 = k2 ? strchr(k2 + 1, ',') : 0; int canly = l2 ? atoi(l2 + 1) : 0;
+	const char *m2 = l2 ? strchr(l2 + 1, ',') : 0; int fmt = m2 ? atoi(m2 + 1) : 1;
+	if (tune) radio_select(z, i);
+	chan_t c; memset(&c, 0, sizeof c); c.rx = 446000000; c.tx = 446000000; c.wide = 1;
+	c.digital = (uint8_t)dig; c.tg = (uint32_t)ctg; c.group = (uint8_t)grp; c.rxg = (uint8_t)rxg;
+	if (own) chm_set_own_id(&c, (uint32_t)own);
+	if (sel) chm_set_selective(&c, 1);
+	if (dig == 7 && set >= 0) chm_set_can_only(&c, canly);
+	if (set >= 0) {
+		switch (dig) {
+		case 3: chm_set_nac_rx(&c, set); break;
+		case 2: case 4: chm_set_ran_rx(&c, set); break;
+		case 5: chm_set_dpmr_cc(&c, set); break;
+		case 6: chm_set_dgid_rx(&c, set); break;
+		case 7: chm_set_can(&c, set); break;
+		}
+	}
+	chans_set(z >= 3 ? z - 3 : z, i, &c);	// chans_set takes the user zone (radio.c's zone is 3 + it)
+	switch (dig) {
+		case 3: p25.nac = dec >= 0 ? dec : 0; p25.group = (uint8_t)grp; p25.tg = (uint16_t)dtg;
+			p25.dst = grp ? 3101234 : (dtg ? (uint32_t)dtg : (own ? (uint32_t)own : 3101234)); p25.lc_ok = 1; break;
+		case 2: case 4: nxdn.ran = (uint8_t)(dec >= 0 ? dec : 0); nxdn.group = (uint8_t)grp;
+			nxdn.dst = (uint16_t)(grp ? dtg : (dtg ? (uint32_t)dtg : (own ? (uint32_t)own : 123456))); nxdn.src = 123456; nxdn.ids = 1; break;
+		case 5: dpmr.cc = dec >= 0 ? dec : -1; dpmr.fmt = (uint8_t)fmt;
+			dpmr.to = dtg ? dpmr_id_air((uint32_t)dtg) : (own ? dpmr_id_air((uint32_t)own) : 1); dpmr.id = (uint32_t)dtg; break;
+		case 6: ysf.dgid = (uint8_t)(dec >= 0 ? dec : 0); break;
+		case 7: m17.can = (uint8_t)(dec >= 0 ? dec : 0); break;
+	}
+	rv.rx = 1; ui_redraw();
+	radio_gate_check();	// set gate_why directly, not as a side effect of the redraw
+	printf("%d %d|", radio_gate_look(), radio_gate_why());
+}
 
 int main(int argc, char **argv)
 {
@@ -180,6 +236,8 @@ int main(int argc, char **argv)
 				ui_tick(300); ui_redraw(); continue;
 			}
 			if (!strncmp(t, "heard:", 6)) { extern an_heard_t an_heard; strncpy(an_heard.cw, t + 6, sizeof an_heard.cw - 1); for (char *q = an_heard.cw; *q; q++) if (*q == '_') *q = ' '; an_heard.seq++; ui_tick(400); ui_redraw(); continue; }	// tests: what the Morse decoder heard (_ for a space)
+			if (!strcmp(t, "clearheard")) { an_clear(); ui_redraw(); continue; }	// clear Signals and return to Home
+			if (!strncmp(t, "mdc:", 4)) { extern an_heard_t an_heard; an_heard.mdc_unit = (uint16_t)strtol(t + 4, 0, 16); an_heard.mdc_op = 0x01; an_heard.mdc_arg = 0x80; an_heard.mdc_count++; an_heard.seq++; continue; }	// tests: a synthetic MDC-1200 PTT ID heard (Home shows it on FM)
 			if (!strncmp(t, "same:", 5)) {	// tests: a SAME header heard three times on NOAA WX1 (_ for a space)
 				static char h[260]; static int16_t au[8000 * 6]; strncpy(h, t + 5, sizeof h - 1); for (char *q = h; *q; q++) if (*q == '_') *q = ' ';
 				radio_select(0, 4); for (int ms = 0; ms < 300; ms += 10) { radio_tick(10); ui_tick(10); }
@@ -203,6 +261,12 @@ int main(int argc, char **argv)
 			if (!strcmp(t, "dgid")) { int f, d = radio_dgid_sent(&f); printf("%d %d %d|", d, f, radio_dgid_cmd()); continue; }	// tests: the DG-ID sent, from where, a command's
 			if (!strncmp(t, "vfo:", 4)) { radio_vfo((uint32_t)atol(t + 4)); ui_redraw(); continue; }	// tests: the VFO on a frequency, Hz
 			if (!strcmp(t, "vfodcs")) { radio_vfo(146520000); radio_set_tone(0x8000 | 023); radio_set_rtone(0x8000 | 023); ui_redraw(); continue; }	// the VFO with DCS 023, for ARTS
+			if (!strncmp(t, "bchan:", 6)) {	// tests: side B an FM channel on hz with receive tone/code rtone (0 none)
+				uint32_t hz = 0; uint16_t rt = 0; sscanf(t + 6, "%u,%hu", &hz, &rt);
+				int z = chans_zones() ? 0 : chans_new_zone("TONE");
+				chan_t c; memset(&c, 0, sizeof c); strncpy(c.name, "TONEB", 14); c.rx = c.tx = hz; c.wide = 1; c.rx_tone = rt;
+				chans_add(z, -1, &c); radio_set_b_side(0, 3 + z, chans_zone_len(z) - 1, 0, 0); ui_redraw(); continue;
+			}
 			if (!strcmp(t, "logo")) { void boot_logo(void); void boot_jingle(int, int); boot_logo(); boot_jingle(0, 1); continue; }
 			if (!strncmp(t, "sig:", 4)) { void sim_sig(char k); sim_sig(t[4]); continue; }
 			if (!strncmp(t, "gpswalk:", 8) || !strncmp(t, "gpsstill:", 9)) {	// EA7JRS: so many seconds walking NE at 4.3 km/h (the module's course wandering) or standing still near New York, a fix a second
@@ -289,6 +353,9 @@ int main(int argc, char **argv)
 				continue;
 			}
 			if (!strncmp(t, "p25enc:", 7)) { extern p25_state_t p25; p25.alg = (uint8_t)atoi(t + 7); p25.es_ok++; continue; }	// 1.5: tests: the call's encryption sync heard (128 clear)
+			if (!strcmp(t, "p25prot")) {	// tests: a protected call (link control), then p25_rx_reset as on a new frequency
+				p25.prot = 1; p25.es_ok = 0; p25_rx_reset(); printf("%d %d|", p25.prot, p25_encrypted()); continue;
+			}
 			if (!strcmp(t, "why")) { printf("%s|", radio_tx_why()); continue; }	// tests: why the last PTT was refused
 			if (!strcmp(t, "txst")) { printf("%d|", rv.tx); continue; }	// 1.5: tests: transmitting (1) or not
 			if (!strncmp(t, "vox:", 4)) {	// 1.5: tests: the mic level VOX reads (ADC channel 1), vox:<level>:<ms>, 10 ms ticks
@@ -331,6 +398,8 @@ int main(int argc, char **argv)
 				rv.rx = 1; ui_redraw(); for (int ms = 0; ms < 300; ms += 10) ui_tick(10);
 				continue;
 			}
+			if (!strncmp(t, "gate:", 5)) { gate_apply(t + 5, 1); continue; }
+			if (!strncmp(t, "gatedirect:", 11)) { gate_apply(t + 11, 0); continue; }
 			if (!strncmp(t, "theme:", 6)) { void ui_demo_theme(int); ui_demo_theme(atoi(t + 6)); continue; }	// pictures: a theme by its number
 			if (!strncmp(t, "ssdvair:", 8)) {	// APRS+ (EA7JRS): SSDV packets (a file of 256-byte ones) sent as the APRS LoRa+
 				// tracker sends them in FSK (preamble, 2D D4, the packet without its 0x55; 4800 Bd, ramps of about a bit),
@@ -377,6 +446,17 @@ int main(int argc, char **argv)
 			if (!strcmp(t, "trunk")) { int ui_demo_trunk(void); printf("%d|", ui_demo_trunk()); continue; }	// tests: Trunking row, stored row, filter set
 			if (!strcmp(t, "wxastate")) { int ui_demo_wxa(void); int v = ui_demo_wxa(); printf("%d %d %d|", v & 255, (v >> 8) & 255, (v >> 16) & 1); continue; }	// tests: the screen, the app on it, and whether an alert plays
 			if (!strcmp(t, "who")) { printf("%s|", rv.name); continue; }	// tests: the channel the radio is on
+#ifdef GALENA_SIM
+			if (!strcmp(t, "recentrows")) { void ui_sim_recent(void); ui_sim_recent(); continue; }
+			if (!strcmp(t, "nocallers")) { recent_n = 0; continue; }
+			if (!strcmp(t, "newcaller")) { recent[0].src = 123; recent[0].hz = 146520000; recent_n = 1; continue; }
+			if (!strcmp(t, "dtmfseq")) { an_heard.dtmf_count++; an_heard.seq++; continue; }
+#endif
+			if (!strcmp(t, "mdchome")) { printf("HOME[%s]|", sim_home_line); continue; }	// tests: the Home info line, MDC included when shown
+			if (!strcmp(t, "plannote")) { const char *ui_demo_plan(void); const char *n = ui_demo_plan();
+				if (!n) printf("|"); else { for (const char *q = n; *q; q++) putchar(*q == '\n' ? '|' : *q); putchar('|'); }
+				continue; }	// tests: the band-plan note, its two lines separated, or none
+			if (!strcmp(t, "planfit")) { int ui_demo_plan_w(void); printf("%d|", ui_demo_plan_w()); continue; }	// tests: the widest note line in pixels
 			if (!strcmp(t, "lock")) { int ui_key_locked(void); printf("%d|", ui_key_locked()); continue; }	// tests: the keys locked
 			if (!strcmp(t, "tg")) { printf("%u/%u|", (unsigned)rv.tg, (unsigned)rv.ts); continue; }	// EA7JRS: tests: the talk group and slot in use
 			if (!strncmp(t, "st:", 3)) {	// EA7JRS: tests: a signal on the air, st:<slot 0-11>,<Hz>,<dBm> (slots past the last are added)

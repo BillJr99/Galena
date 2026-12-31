@@ -132,6 +132,26 @@ test("a second write of the same file changes nothing", async () => {
   assert.deepEqual(after.changed, [], "nothing differs once the radio holds the file");
 });
 
+for (const group of [true, 1]) {
+  test(`a digital group call (${group}) writes record byte 26 bit 1 and an absent group leaves it clear`, async () => {
+    const radio = fakeRadio();
+    const file = {
+      format: "radio-channels", version: 1,
+      channels: [
+        { ...FILE.channels[0], mode: "DMR", digital: { colorCode: 1, slot: 1, talkGroup: 9, group } },
+        { ...FILE.channels[1], mode: "DMR", digital: { colorCode: 1, slot: 1, talkGroup: 9 } },
+      ],
+      zones: [{ name: "Home", members: ["c1", "c2"] }],
+    };
+    const plan = await planForRadio(file, radio.cmd);
+    await writeToRadio(plan, radio.cmd);
+    const recs = radio.snapshot()[RECS];
+    assert.equal(recs[26] & 2, 2, "digital.group sets byte 26 bit 1");
+    assert.equal(recs[RECORD + 26] & 2, 0, "an absent digital.group leaves byte 26 bit 1 clear");
+    assert.equal(recs[26], 0x33, "wide + group + high power, the other flag bits untouched");
+  });
+}
+
 test("a write that stops part way is put back exactly from the backup", async () => {
   const radio = fakeRadio({ failAt: 2 });   // the third stored part fails
   const plan = await planForRadio(FILE, radio.cmd);

@@ -54,6 +54,10 @@ What changes from WaveX:
   build". Voice in P25 (IMBE), YSF VW (receive), M17 (Codec 2) and FM works as in
   WaveX.
 
+The dPMR receiver reads both IDs from a valid call header. If it misses
+the header, it can still assemble the IDs from the following frames.
+A valid end frame clears the IDs and starts the search for the next call.
+
 ## License
 
 GPL-3.0, see [LICENSE](LICENSE). The pieces keep their authors' licences;
@@ -66,8 +70,8 @@ DMR link control and AFC fix, the WaffleCPS codeplug layout, reflector data). Na
 Keys: **OK** opens the apps grid. **Up** and **Down** move through
 channels or steps on the VFO. **SK1** switches channel to VFO and steps
 through the modes (FM, AM, SSB, P25, DMR, NXDN, NXDN96, YSF, M17, D-STAR,
-dPMR). **SK2** is the broadcast FM radio. **#** toggles scan. **Back**
-locks the keys when held. Every screenshot below comes from the firmware
+dPMR). **SK2** is the broadcast FM radio. **#** toggles scan. On the home screen, tap **Back**
+to stop scanning on the current channel. Hold **Back** to lock the keys. Every screenshot below comes from the firmware
 simulator (`make sim`, `tools/galena/screenshots/mkshots.sh`).
 
 ### Home and VFO
@@ -81,6 +85,11 @@ pin, signal bars and battery. Below are the channel or VFO name, the
 frequency, side A or B, squelch level, mode, S-meter, and a detail line
 (FM width, repeater offset and tone; talk group and color code in digital
 modes). A second card shows the other side, or the current call.
+
+On FM receive, Home can show a short name for the last MDC-1200 unit.
+Signals keeps the numeric ID and PTT indication. The [guide](docs/GUIDE.md)
+explains how the ID database stores up to four local names separately from
+DMR contacts. Tested in the simulator only.
 
 ### Apps
 
@@ -104,12 +113,38 @@ MESSAGES holds the text inbox. The bottom dock holds CALL, TEXT, RADIO and SETUP
 | The ZONES app: your zones and the radio's old ones. | The CHANNELS app: edit, add and move channels. | The CONTACTS app: DMR IDs and talk groups. |
 
 Zones hold up to 128 lists and 4,000 channels (FM, DMR, NXDN, P25, YSF,
-M17, D-STAR). Memories, the WaveX zone and the old radio's zones
+M17, D-STAR and receive-only dPMR). Galena preserves WaveX 1.7 digital
+settings when it reads and rewrites a channel in the same mode. Companion
+hides the tone fields for those records. Older records keep their tones.
+The cable channel list uses two settings bytes for long names, so use a
+full backup to save all channel settings.
+
+The host tests cover receive settings for P25, NXDN, dPMR, YSF and M17.
+They also check that a channel keeps its settings after a rename and reload.
+Changing a setting after switching modes clears the previous mode's settings.
+These checks run on synthetic channel records. They do not test reception on a radio.
+
+The 1.7 receive gate (a channel's NAC, RAN, colour code, DG-ID, CAN and its
+selective talk group, own ID and receive list) covers P25, NXDN, dPMR, YSF and M17.
+DMR and D-STAR have no per-channel gate, as in WaveX 1.7: DMR keeps its own
+receive-list drop and D-STAR has no per-channel filter. See docs/ROADMAP.md.
+
+Memories, the WaveX zone and the old radio's zones
 (marked old, read only) all show here. RECENT lists what you heard last.
+With FM decoders enabled, RECENT also lists the last eight distinct MDC units below the signal list. Repeat calls move the unit to the top of that group. These rows show a saved name or hexadecimal ID and cannot place a call or change frequency. Press * in Signals to clear the list.
 
 | ![The RECENT app](docs/screenshots/app-a-recent.png) |
 |---|
 | The RECENT app: what you heard last. |
+
+### The band plan note
+
+The home screen and a key-up show a short note when the transmit frequency and mode do not fit the
+IARU band plan of the region: two lines, the segment and what it is not for, for example
+`CW / SSB / weak signal segment` and `Not for FM voice in Region 2`. The region is the one chosen
+in Settings, or of the GPS fix, or of the time zone; with none of those it is Region 2, the
+Americas. The note is advisory only: nothing is stopped and the radio transmits as it did. In the
+United States the IARU band plan is a voluntary guideline, not a legal requirement.
 
 ### Listening: scan, dual watch, scope
 
@@ -118,8 +153,9 @@ M17, D-STAR). Memories, the WaveX zone and the old radio's zones
 | The SCAN app. | Dual watch: side B shows while heard. | The band scope. |
 
 SCAN steps through channels or zones. Dual watch listens to side B
-between naps without flashing the screen. The scope shows the band
-around you; SIGNALS graphs RSSI over time.
+without flashing the screen. When side B has an analog carrier, the radio
+allows up to 400 ms to detect a CTCSS tone or 600 ms to detect a DCS code.
+The scope shows the band around you. SIGNALS graphs RSSI over time.
 
 | ![The SIGNALS app](docs/screenshots/app-a-signals.png) | ![The S-meter tool](docs/screenshots/app-a-smeter.png) |
 |---|---|
@@ -145,11 +181,24 @@ The "no" entries need AMBE, which this build does not have (see
 [What Galena is](#what-galena-is)). Gateway commands that work by keying up
 a voice call (reflector links on DMR, NXDN and D-STAR) are refused too.
 Each mode has its own detail line (talk group, color code, NAC). Bad voice frames are repeated
-or muted, not squawked. CTCSS (51 tones) and DCS (104 codes) both ways,
+or muted, not squawked.
+
+WaveX 1.7's per-channel transmit settings are kept in the channel record (src/chmode.c): a P25
+NAC and an NXDN RAN of their own, a YSF DG-ID, WIRES-X room and DN / VW choice. A P25 TX NAC or
+NXDN TX RAN that is not set reads as the receive value, so a channel from before 1.7 and a
+cleared field both send the receive setting. Nothing outside src/chmode.c reads them yet, so what
+the radio sends is unchanged; the channel editor and Contacts are the next slices.
+
+CTCSS (51 tones) and DCS (104 codes) both ways,
 any repeater offset, 1750 Hz burst on SK1 while transmitting, roger beep.
 DMR talk groups come from the codeplug lists or typed in CALL. Your DMR
 ID and callsign go in Settings. The P25 app can follow calls or stay on one control channel
 with key 6. Trunking is receive only. P25 Phase 2 is not planned.
+
+For M17, the receiver also reads the LSF's META field: a text message
+(subtype 0) or a GNSS position (subtype 1), kept for the call and dropped
+when the source callsign changes. No screen shows them yet; see
+[docs/ROADMAP.md](docs/ROADMAP.md).
 
 ### APRS and satellites
 
@@ -172,14 +221,34 @@ its own map. SAT tracks satellites with the built-in SGP4, alarms on
 passes and tunes Doppler. GPS gives position and time; the track logger
 exports GPX.
 
+In [Companion](docs/companion.md#satellite-passes), open **Satellite passes**
+to predict the next 24 hours from a local TLE file. Enter coordinates or use
+the last radio fix. The phone calculates passes offline using the near-Earth
+SGP4 model described by Hoots and Roehrich in [Spacetrack Report No. 3](https://celestrak.org/NORAD/documentation/spacetrk.pdf)
+and [Vallado, Crawford, Hujsak and Kelso](https://celestrak.org/publications/AIAA/2006-6753/).
+The tests use their Vanguard verification data and a pass checked with
+[Skyfield](https://rhodesmill.org/skyfield/earth-satellites.html). A grazing
+pass shorter than about 10 seconds can be missed.
+
 ### Broadcast FM, weather, pager
 
 | ![The FM app](docs/screenshots/app-a-fm.png) | ![Weather](docs/screenshots/app-a-weather.png) | ![The PAGER app](docs/screenshots/app-a-pager.png) |
 |---|---|---|
 | The FM app: broadcast radio (SK2). | The WEATHER app: NOAA with alert watch. | The PAGER app: POCSAG. |
 
-SK2 jumps straight to broadcast FM. WEATHER covers NOAA with a 1050 Hz
-alert watch. PAGER decodes POCSAG on the DAPNET frequency or your own.
+SK2 jumps straight to broadcast FM. The FM app shows the station's RDS
+name and text, its programme type (the US or European names), PI code,
+and TP / TA when the station carries traffic; RT+ gives the artist and
+title as their own line. With no GPS time, an RDS clock time sets the
+radio's clock, which CLOCK then reports as "From FM radio (RDS)". A
+traffic announcement is announced once, and another network's traffic
+(EON) by name and frequency. When the signal has been weak for four
+seconds the radio tries each alternative frequency in turn, stays on the
+strongest if it is clearly better and confirms the same PI there, and
+gives up otherwise, at most once every twenty seconds.
+
+WEATHER covers NOAA with a 1050 Hz alert watch. PAGER decodes POCSAG on
+the DAPNET frequency or your own.
 
 ### Pictures, games, clock
 
@@ -240,6 +309,23 @@ install. If a flash fails halfway, start again at step 2.
 
 ### The offline web folder
 
+The channel editor previews qdmr YAML imports as receive-only channels.
+Use explicit names and receive frequencies. A bare frequency means MHz, and
+the editor rounds to the nearest 10 Hz. Resolve any tagged defaults in
+required fields before importing. Review the preview and omitted fields
+before applying changes.
+
+When the editor writes channels to the radio, AM stays receive-only.
+USB and LSB both use the radio's single receive-only SSB mode. The
+radio record cannot distinguish the two sidebands. A digital channel's
+group-call flag is written to the record's flags byte (bit 1), the bit
+`src/chans.c` reads back as `group`, so a group call survives the round trip.
+For a DMR channel, select **Group** in the channel editor for a group call.
+Clear it for a private call. This leaves the color code, slot and talk group unchanged.
+In Companion, open a DMR channel and tap **Group call** to switch between
+group and private calls. Both the live channel list and the backup viewer
+show the call type for digital channels.
+
 Every PC tool also ships as one folder with no network connection at all:
 `dist/galena-<version>/web/` in a release, built by `tools/galena/offline-build.sh`.
 It holds a start page (`index.html`), the channel editor, the backup page, the
@@ -256,6 +342,25 @@ The flasher app's own screens (connect, back up, flash, restore, errors) are not
 in this gallery: they are Android views, and drawing them needs an emulator or a
 phone, which the simulator cannot do. The steps above say what each one shows.
 
+### Try-page flash image
+
+The local demo page (`local-demo/index.html`, served over HTTP next to
+`build/wavex-dm32.wasm`) keeps the emulated radio's settings and channels in the
+browser between visits. It saves the image to local storage when the page hides,
+and stages it back on the next visit. Nothing ever leaves the browser: the image
+stays in local storage unless you download it yourself.
+
+Three buttons sit under the radio. Reset to factory erases the kept image,
+returns the settings to factory and starts the radio clean. Download image
+saves the flash image to a file. Load image stages a file back into the radio.
+A damaged file, or one from a newer page, starts the radio clean with one
+message instead of a broken screen. The format (magic `GXF1`, a version, the
+settings block, then the 192 KiB channel area) is defined beside the page in
+`tools/galena/flash-image.mjs`, with Node tests that pack, parse, reject and
+round-trip it through the real wasm exports. CI builds the wasm and runs that
+round trip on every push, and opens the page in a browser to click Reset,
+Download and Load.
+
 ## Development and tests
 
 The toolchain lives in Docker only: never install it on your machine.
@@ -270,7 +375,9 @@ bash tools/galena/screenshots/mkshots.sh build/sim docs/screenshots
 ```
 
 The Android apps live in `flasher/` (flash and restore) and `companion/`
-(read-only backup). Build and test either in a JDK 17 container with
+(read-only backup, cable readouts, a hand-entered contact log with ADIF import
+and export, a repeater list from a CHIRP or RepeaterBook CSV, net control with
+check-in selection and text and CSV export, and ICS-213 messages). Build and test either in a JDK 17 container with
 `bash tools/galena/flasher-build.sh test debug` or
 `bash tools/galena/companion-build.sh test debug`; see
 [docs/flasher.md](docs/flasher.md) and

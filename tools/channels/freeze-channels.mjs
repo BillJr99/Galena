@@ -75,6 +75,10 @@ answered("parse-missing-name", "parse", [j(file({ channels: [chan({ name: "" })]
 answered("parse-float-hz", "parse", [j(file({ channels: [chan({ rxHz: 146.5 })] }))], (f) => serialize(parse(serialize(f))));
 answered("parse-unknown-zone-member", "parse", [j(file({ zones: [{ name: "Z", members: ["nope"] }] }))], (f) => serialize(parse(serialize(f))));
 answered("parse-bad-tone", "parse", [j(file({ channels: [chan({ rxTone: { type: "dcs", code: "999" } })] }))], (f) => serialize(parse(serialize(f))));
+answered("parse-digital-group", "parse", [j(file({ zones: [{ name: "Home", members: ["c1"] }], channels: [chan({ mode: "DMR", digital: { colorCode: 1, slot: 1, talkGroup: 1, group: true } })] }))], (f) => serialize(parse(serialize(f))));
+answered("parse-dpmr", "parse", [j(file({ channels: [chan({ mode: "dPMR", txHz: null })] }))], (f) => serialize(parse(serialize(f))));
+answered("check-dpmr-missing-tx", "check", [j(file({ channels: [chan({ mode: "dPMR", txHz: undefined })] })), j(LIMITS)], (f, l) => check(f, l));
+answered("check-dpmr-tx", "check", [j(file({ channels: [chan({ mode: "dPMR" })] })), j(LIMITS)], (f, l) => check(f, l));
 
 // ---- check ---------------------------------------------------------------
 {
@@ -93,6 +97,10 @@ answered("parse-bad-tone", "parse", [j(file({ channels: [chan({ rxTone: { type: 
   const bytes = { maxName: 20, maxNameBytes: 14, maxChannels: 2000, maxZones: 256, modes: null, bands: [] };
   answered("check-name-bytes-over", "check", [j(file({ channels: [chan({ name: "Café Zürich 12" })] })), j(bytes)], (x, l) => check(x, l));
   answered("check-name-bytes-edge", "check", [j(file({ channels: [chan({ name: "Café Zürich1" })] })), j(bytes)], (x, l) => check(x, l));
+}
+
+for (const field of ["channels", "zones"]) {
+  answered(`check-malformed-${field}`, "check", [j(file({ [field]: "nope" })), j(LIMITS)], (f, l) => check(f, l));
 }
 
 // ---- transmit bands ------------------------------------------------------

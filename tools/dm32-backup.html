@@ -88,6 +88,7 @@
       <label><input type="checkbox" id="rsContacts"> Also the contact list (whole-chip backups only, about 25 minutes more)</label>
       <label id="rsCalBox" style="display:none"><input type="checkbox" id="rsCal"> Also put back this backup's <b>factory calibration</b>: only if this backup was made on <b>this</b> radio and another radio's calibration got onto it (it transmits off frequency). Never with another radio's backup.</label>
     </div>
+    <p class="meta" id="rsPlan" aria-live="polite"></p>
     <div class="row">
       <button id="btnRestore" disabled>Connect and restore</button>
       <button id="btnRsSim" class="alt" disabled>Practice without a radio</button>
@@ -99,12 +100,12 @@
 
   <div class="card">
     <h2>Your radio</h2>
-    <div class="facts" id="facts"><span>Model</span><span>—</span><span>Password</span><span>—</span><span>Calibration</span><span>—</span><span>Radio ID</span><span>—</span><span>Read size</span><span>—</span></div>
+    <div class="facts" id="facts"><span>Model</span><span>Unknown</span><span>Password</span><span>Unknown</span><span>Calibration</span><span>Unknown</span><span>Radio ID</span><span>Unknown</span><span>Read size</span><span>Unknown</span></div>
   </div>
 
   <div class="card">
     <h2>If something goes wrong</h2>
-    <p class="meta">You can save the log of what happened. Stopping or unplugging mid-way is safe: the radio is only read.</p>
+    <p class="meta">Save a diagnostic summary without the detailed messages below. Keep this page open and the radio connected until the transfer ends. A restore writes to the radio.</p>
     <div class="row"><button id="btnLog" class="alt">Save log</button></div>
     <pre id="log" aria-label="Log"></pre>
   </div>
@@ -128,9 +129,15 @@ const FULL_END = 0x1000000;
 
 const $ = id => document.getElementById(id);
 const logLines = [];
+function diagnostic(stage, outcome, bytes = 0) {
+  logLines.push([stage, outcome, bytes + " bytes"].join(" | "));
+}
+function failureCategory(error) {
+  return ["LOST", "NO_READ", "STOPPED", "STOPPED_RS", "OTHER_RADIO", "WRITE_LOST"].includes(error.message)
+    ? error.message : "connection or file error";
+}
 function log(s) {
   const line = new Date().toISOString().slice(11, 23) + "  " + s;
-  logLines.push(line);
   const el = $("log"); el.textContent += line + "\n"; el.scrollTop = el.scrollHeight;
 }
 const hex = (b, n = 32) => Array.from(b.slice(0, n), x => x.toString(16).padStart(2, "0")).join(" ") + (b.length > n ? " …" : "");
@@ -222,6 +229,11 @@ const CHUNK = 0x40000;	// saved every 256 KB
 
 // ---- the backup ----
 let stopFlag = false, busy = false;
+window.addEventListener("beforeunload", event => {
+  if (!busy) return;
+  event.preventDefault();
+  event.returnValue = true;
+});
 
 async function word(link, w, expect, ms = 800) {
   link.drop();
@@ -273,7 +285,8 @@ async function readBlock(link, addr, n) {
     link.drop();
     await link.write(cmd);
     const r = await link.read(n + 6, 3000 + n * 3, 400);	// "57" + the request's address and length + data
-    if (r.length === n + 6 && r[0] === 0x57 && r[1] === cmd[1] && r[2] === cmd[2] && r[3] === cmd[3]) return r.subarray(6);
+    if (r.length === n + 6 && r[0] === 0x57 && r[1] === cmd[1] && r[2] === cmd[2] && r[3] === cmd[3] &&
+        r[4] === cmd[4] && r[5] === cmd[5]) return r.subarray(6);
     log("read 0x" + addr.toString(16) + " len " + n + " try " + t + ": got " + r.length + " bytes " + hex(r, 12));
     await sleep(300);
   }
@@ -300,8 +313,8 @@ async function backup(link, end, simulate) {
   let start = 0, prog = null;
   if (DB.db && !simulate) {	// continue a backup that was cut off (never a practice run's chunks)
     prog = await dbGet("progress");
-    if (prog && prog.end === end && prog.done > 0) {
-      for (let a = 0; a < prog.done; a += CHUNK) { const c = await dbGet("c" + a); if (!c) { start = a; break; } img.set(new Uint8Array(c), a); start = a + CHUNK; }
+    if (prog && prog.end === end && Number.isInteger(prog.done) && prog.done > 0 && prog.done <= end && prog.done % CHUNK === 0) {
+      for (let a = 0; a < prog.done; a += CHUNK) { const c = await dbGet("c" + a); if (!c || c.byteLength !== CHUNK) { start = a; break; } img.set(new Uint8Array(c), a); start = a + CHUNK; }
       start = Math.min(start, prog.done);
     }
   }
@@ -311,7 +324,7 @@ async function backup(link, end, simulate) {
   // 1.2: a saved backup belongs to one radio; continue only when the connected radio's calibration identity is the saved one
   if (prog && start) {
     let same = false;
-    if (prog.id && prog.cal >= 0) {
+    if (prog.id && prog.cal >= 0 && findCalibration(img, start) === prog.cal && radioId(img, prog.cal) === prog.id) {
       const page = await readBlock(link, prog.cal, 0x1000);
       same = !!page && radioId(page, 0) === prog.id;
     }
@@ -320,18 +333,27 @@ async function backup(link, end, simulate) {
   }
   fact("Read size", size + " bytes");
   status("Reading the memory chip. Don't touch the radio.", "ask");
+  // Never overwrite an earlier radio's chunks while its progress record can still refer to them.
+  let saved = start, storageOK = true;
+  if (DB.db && !simulate && !start) storageOK = await dbPut("progress", null);
   const t0 = performance.now();
   for (let a = start; a < end; a += size) {
-    if (stopFlag) throw new Error("STOPPED");
     const n = Math.min(size, end - a);
-    const r = await readBlock(link, a, n);
-    if (!r) throw Object.assign(new Error("LOST"), { at: a });
+    let r;
+    try {
+      if (stopFlag) throw new Error("STOPPED");
+      r = await readBlock(link, a, n);
+      if (!r) throw new Error("LOST");
+    } catch (error) {
+      throw Object.assign(new Error(stopFlag ? "STOPPED" : "LOST"), { at: a, saved });
+    }
     img.set(r, a);
-    if (DB.db && !simulate && (a + n) % CHUNK === 0) {
+    if (DB.db && !simulate && storageOK && (a + n) % CHUNK === 0) {
       const c0 = a + n - CHUNK;
-      await dbPut("c" + c0, img.slice(c0, c0 + CHUNK).buffer);
+      storageOK = await dbPut("c" + c0, img.slice(c0, c0 + CHUNK).buffer);
       const c = findCalibration(img, a + n);
-      await dbPut("progress", { end, done: a + n, cal: c, id: c >= 0 ? radioId(img, c) : "" });
+      storageOK = storageOK && await dbPut("progress", { end, done: a + n, cal: c, id: c >= 0 ? radioId(img, c) : "" });
+      if (storageOK && c >= 0 && radioId(img, c)) saved = a + n;
     }
     await sleep(20);
     const done = a + n, pct = done / end, secs = (performance.now() - t0) / 1000, rate = (done - start) / Math.max(secs, 0.1);
@@ -393,6 +415,7 @@ async function run(simulate) {
   $("btnStart").disabled = $("btnSim").disabled = true; $("btnStop").disabled = false;
   $("fill").style.width = "0"; $("meta").textContent = "Starting…";
   const end = $("scope").value === "quick" ? QUICK_END : FULL_END;
+  diagnostic(simulate ? "practice backup" : "backup", "started", end);
   let link = null;
   if (!simulate) await stayAwake(true);
   try {
@@ -413,6 +436,7 @@ async function run(simulate) {
       save(base + ".sha256", serializeManifest({ name, size: img.length, sha256: sum, date: stamp }), "text/plain");
       await dbClear();
     }
+    diagnostic("backup", "complete", img.length);
     log("saved " + name + " sha256 " + sum);
     if (!simulate) try { localStorage.setItem("wx-dm32-backup", new Date().toISOString()); if (id) localStorage.setItem("wx-dm32-backup-id", id); } catch (e) {}	// the installer page sees it
     status(simulate ? "Practice run finished. With your radio, this saves " + name + "." :
@@ -420,8 +444,13 @@ async function run(simulate) {
   } catch (e) {
     const m = String(e && e.message || e);
     log("error: " + m + (e && e.at !== undefined ? " at 0x" + e.at.toString(16) : ""));
-    status(MESSAGES[m] || (e && e.name === "NotFoundError" ? "No port picked. Click again and choose the cable's port." :
-      "Something went wrong: " + m + ". Save the log (it says what happened)."), "bad");
+    diagnostic("backup", failureCategory(e), e.at || 0);
+    const recovery = e.at === undefined ? "" : " Read stopped at 0x" + e.at.toString(16) +
+      (e.saved ? ". Last saved chunk ends before 0x" + e.saved.toString(16) +
+        ". Reconnect the same radio and select the same size. The page checks its identity before continuing." :
+        ". No reusable chunk. Start again from the beginning.");
+    status((MESSAGES[m] || (e && e.name === "NotFoundError" ? "No port picked. Click again and choose the cable's port." :
+      "Something went wrong: " + m + ". Save the log (it says what happened).")) + recovery, "bad");
   } finally {
     if (link) await link.close();
     await stayAwake(false);
@@ -431,17 +460,50 @@ async function run(simulate) {
 
 // ---- 1.1.3: restore ----
 let rsImg = null;
+// Adapted from The RadioFoundry Authors, Capsule+ Flasher static/js/flasher/protect.js.
+// Copyright (c) 2026 The RadioFoundry Authors. MIT, see LICENSES/Capsule-Plus-MIT.txt.
+function overlaps(start, end, protectedStart, protectedEnd) {
+  return protectedStart < end && start < protectedEnd;
+}
+function restorePages(cal, fixCal, contacts) {
+  const pages = [];
+  for (let p = 0x1000; p < 0xC9000; p += 0x1000)
+    if (fixCal || !overlaps(p, p + 0x1000, cal, cal + 0x1000)) pages.push(p);
+  if (contacts) for (let p = 0x278000; p < 0x6DC000; p += 0x1000) pages.push(p);
+  return pages;
+}
+function showPlan() {
+  const el = $("rsPlan");
+  if (!rsImg) { el.textContent = ""; return; }
+  const cal = findCalibration(rsImg, rsImg.length);
+  const contacts = $("rsContacts").checked && rsImg.length === FULL_END;
+  const fix = $("rsCal").checked;
+  const pages = restorePages(cal, fix, contacts);
+  el.textContent = "Size and calibration header checked. No checksum verified. " +
+    pages.length + " candidate pages. Channels 0x1000–0xC8FFF. Calibration at 0x" + cal.toString(16) +
+    (fix ? " will be replaced. Radio identity override selected." : " stays protected. Radio match pending.") +
+    (contacts ? " Contacts 0x278000–0x6DBFFF included." : " Contacts skipped.") +
+    " All other ranges skipped.";
+}
+$("rsContacts").onchange = $("rsCal").onchange = showPlan;
 const rsSt = (t, cls) => { $("rsSt").textContent = t; $("rsSt").className = "status " + (cls || ""); };
 $("rsFile").onchange = async () => {
-  rsImg = null; $("btnRestore").disabled = $("btnRsSim").disabled = true;
+  rsImg = null; showPlan(); $("rsSt").textContent = ""; $("btnRestore").disabled = $("btnRsSim").disabled = true;
+  $("rsContacts").checked = false; $("rsContacts").disabled = true;
   $("rsCal").checked = false; $("rsCalBox").style.display = "none";	// the consent belongs to the last file
   const f = $("rsFile").files[0]; if (!f) return;
-  const b = new Uint8Array(await f.arrayBuffer());
+  let b;
+  try { b = new Uint8Array(await f.arrayBuffer()); }
+  catch {
+    if ($("rsFile").files[0] === f) rsSt("Cannot read this file. Choose a readable backup.", "bad");
+    return;
+  }
   if ($("rsFile").files[0] !== f) return;	// a newer selection superseded this read
   if (b.length !== QUICK_END && b.length !== FULL_END) { rsSt("That isn't a backup from this page (it should be 1.25 MB or 16 MB).", "bad"); return; }
   const cal = findCalibration(b, b.length);
   if (cal < 0 || b[cal] !== 0x00 || b[cal + 1] !== 0x40 || b[cal + 2] !== 0x00 || b[cal + 3] !== 0x47) { rsSt("That file has no DM-32 calibration page: it doesn't look like a DM-32 backup.", "bad"); return; }
   rsImg = b; $("rsContacts").disabled = b.length < FULL_END; if (b.length < FULL_END) $("rsContacts").checked = false;
+  showPlan();
   $("btnRestore").disabled = !("serial" in navigator); $("btnRsSim").disabled = false;
   rsSt(f.name + ": " + (b.length === FULL_END ? "whole chip" : "calibration and channels") + " of the radio with ID " + radioId(b, cal) + " (WaveX shows a radio's ID in Settings > About). It only goes back on that radio. Ready.", "ok");
 };
@@ -458,6 +520,9 @@ async function writePage(link, addr, data) {
 async function restore(simulate) {
   if (busy || !rsImg) return;
   busy = true; stopFlag = false;
+  $("rsContacts").disabled = $("rsCal").disabled = true;
+  showPlan();
+  diagnostic(simulate ? "practice restore" : "restore", "started", rsImg.length);
   $("rsFile").disabled = true;	// the file cannot change under the write loop
   $("btnRestore").disabled = $("btnRsSim").disabled = $("btnStart").disabled = $("btnSim").disabled = true; $("btnStop").disabled = false;
   $("rsFill").style.width = "0";
@@ -480,9 +545,8 @@ async function restore(simulate) {
     let same = true; for (let i = 0; i < radioCal.length; i++) if (radioCal[i] !== rsImg[calB + i]) same = false;
     if (!same && !fixCal) throw new Error("OTHER_RADIO");
     if (fixCal) log("putting back the backup's calibration page 0x" + calB.toString(16) + " (radio ID " + radioId(rsImg, calB) + ")" + (same ? ": it already matches" : ""));
-    const pages = [];
-    for (let p = 0x1000; p < 0xC9000; p += 0x1000) if (p !== calB || fixCal) pages.push(p);
-    if ($("rsContacts").checked && rsImg.length >= 0x6DC000) for (let p = 0x278000; p < 0x6DC000; p += 0x1000) pages.push(p);
+    const pages = restorePages(calB, fixCal, $("rsContacts").checked && rsImg.length === FULL_END);
+    $("rsPlan").textContent += fixCal ? " Calibration override active." : " Connected calibration matched.";
     // and never a page the radio itself marks as calibration (its ID byte, read now)
     const t0 = performance.now(); let done = 0;
     rsSt("Writing your channels back. Don't touch the radio.", "ask");
@@ -495,20 +559,24 @@ async function restore(simulate) {
       $("rsFill").style.width = (pct * 100).toFixed(1) + "%";
       $("rsMeta").textContent = done + " of " + pages.length + " pages · about " + Math.max(0, Math.round(secs / pct * (1 - pct) / 60)) + " min left";
     }
+    diagnostic("restore", "complete", done * 4096);
     log("restore: " + done + " pages written" + (simulate ? " (practice: " + (link.writes || 0) + ")" : ""));
     rsSt(simulate ? "Practice restore finished: " + done + " pages would be written." : "Done. Turn the radio off and on: your channels are back.", "ok");
   } catch (e) {
     const m = String(e && e.message || e);
+    diagnostic("restore", failureCategory(e));
     log("restore error: " + m + (e && e.at !== undefined ? " at 0x" + e.at.toString(16) : ""));
     const RM = { OTHER_RADIO: "This backup's calibration (radio ID " + radioId(rsImg, findCalibration(rsImg, rsImg.length)) + ") isn't the one on the radio now, so nothing was written. Use the backup made on this radio. If it is this radio's own backup and another radio's calibration was put on it (it transmits off frequency), tick \"Also put back this backup's factory calibration\" and restore again.",
       WRITE_LOST: "The radio stopped taking pages partway. Check the cable and battery and restore again: it writes every page again.",
       STOPPED_RS: "Stopped partway. Restore again to write every page." };
-    if (m === "OTHER_RADIO") $("rsCalBox").style.display = "";
+    if (m === "OTHER_RADIO") { $("rsCalBox").style.display = ""; $("rsPlan").textContent = "Blocked. Connected calibration differs."; }
     rsSt(RM[m] || MESSAGES[m] || (e && e.name === "NotFoundError" ? "No port picked. Click again and choose the cable's port." : "Something went wrong: " + m + ". Save the log (it says what happened)."), "bad");
   } finally {
     if (link) await link.close();
     await stayAwake(false);
     busy = false; $("btnStart").disabled = $("btnSim").disabled = false; $("btnStop").disabled = true;
+    $("rsContacts").disabled = rsImg.length !== FULL_END;
+    $("rsCal").disabled = false;
     $("rsFile").disabled = false;
     $("btnRestore").disabled = !rsImg || !("serial" in navigator); $("btnRsSim").disabled = !rsImg;
   }
@@ -519,7 +587,7 @@ $("btnRsSim").onclick = () => restore(true);
 dbOpen().then(async ok => {
   if (!ok) return;
   const p = await dbGet("progress");
-  if (p && p.done) status("A backup was cut off at " + (p.done / 1048576).toFixed(2) + " MB. Start again (same choice) and it continues from there.", "ask");
+  if (!busy && p && p.done && p.id) status("Saved " + (p.done / 1048576).toFixed(2) + " MB. Choose the same size and reconnect the same radio to check for a match.", "ask");
 });
 if (!("serial" in navigator)) { $("unsupported").style.display = "block"; $("btnStart").disabled = true; }
 $("btnStart").onclick = () => run(false);

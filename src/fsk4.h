@@ -9,7 +9,8 @@ typedef struct {
 	int frame_syms;			// symbols per frame, the sync included
 	fsk4_frame_fn frame;
 	// Optional, for modes whose frames differ in length (P25): once head_syms symbols of a frame are in, head()
-	// says how long the frame is (symbols), or 0 to hunt for the next sync from here (it has used the frame)
+	// says how long the frame is (symbols), or 0 to hunt for the next sync from here (it has used the frame).
+	// 1.7 (dPMR): -1, it was no sync: the hunt goes over again from a symbol after it, the samples since included
 	int (*head)(const int8_t *sym, int n);
 	int head_syms;
 	int rrc5;			// the RRC matched filter at 5 samples a symbol: 1 M17's (0.5), 2 NXDN 9600's (0.2)
@@ -26,9 +27,12 @@ void fsk4_resync(void);
 extern uint32_t fsk4_syncs, fsk4_lost;
 extern int fsk4_next_ok;
 extern int fsk4_pol;
-const uint8_t *fsk4_rel_of(const int8_t *s);	// EA7JRS: each symbol's sureness (sign bit high nibble, size bit low)
 // EA7JRS: what came before the first sync of a lock: fsk4_pre_syms symbols, sliced back from it at its level and
 // timing, handed to fsk4_pre (D-STAR: its radio header and the first voice frame; M17: its LSF frame). Set after
-// fsk4_start (which clears it). It returns 1 when this was no sync after all: the hunt goes on
+// fsk4_start (which clears it). It returns 1 when this was no sync after all (M17: its LSF sync, the stream's upside
+// down, right after the preamble): the hunt goes on
 extern int (*fsk4_pre)(const int8_t *sym, int n);
 extern int fsk4_pre_syms;
+const uint8_t *fsk4_rel_of(const int8_t *s);	// EA7JRS: each symbol's sureness (sign bit high nibble, size bit low)
+int fsk4_span(int8_t *out, int from, int n, const int8_t *sync, int ns);	// 1.7 (dPMR): from the frame or head callback, n symbols
+				// from `from` (negative: before the frame), timed and levelled on a sync of the caller's there

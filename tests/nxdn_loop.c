@@ -6,6 +6,10 @@
 #include "../src/nxdn.h"
 #include "../src/nxdntx.h"
 #include "../src/digivoice.h"
+#ifdef GATE_DROP	// the channel keeps this call from the speaker: build the same source with a strong gate
+static int gate_block(void) { return 0; }
+int (*voice_gate)(void) = gate_block;
+#endif
 static int vout, loud, fails;
 int voice_room(void) { return 1; }
 void voice_out(const int16_t *p) { vout++; for (int i = 0; i < 160; i++) loud += p[i] != 0; }
@@ -44,7 +48,11 @@ int main(void)
 	printf("     sent: %u frames, %u voice + %u silence VCH\n", nxdntx_stats.frames, nxdntx_stats.voice, nxdntx_stats.silence);
 	printf("     NXDN loopback: %u frames, %u voice, %d out, VCALL/TX_REL seen %u, src %u dst %u ran %u\n", nxdn.frames, nxdn.voice, vout, nxdn.ids, nxdn.src, nxdn.dst, nxdn.ran);
 	CHECK(nxdn.voice >= 120 && nxdn.src == 1234 && nxdn.dst == 31672 && nxdn.ran == 1, "a call comes through with its IDs, RAN and voice");
+#ifdef GATE_DROP
+	CHECK(vout == 0, "a gated call plays nothing");
+#else
 	CHECK(vout >= 120 && !loud, "with no codec its voice is silence");
+#endif
 	// a minute of noise only: no call, no voice, nothing shown
 	nxdn_start(); vout = 0;
 	nxdn.ran = 0; uint32_t calls = 0; int was = 0;

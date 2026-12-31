@@ -7,10 +7,21 @@
 #   make VOICE_DIR=folder [sim | test | wasm]   the same with the AMBE voice source, which is not in this repository, taken
 #                   from a folder of your own (DEVELOPING.md). A folder local-voice/ here is used by itself;
 #                   VOICE_DIR= (empty) builds without it
+#   make VOICE_DIR=folder local-voice-install   firmware plus a standalone installer page for your own use only
+#                   (local-install.html, never a release); VOICE_DIR must be named on the command line
 TC     ?= $(HOME)/tc/csky-elf/bin/csky-elf-
 DEMO_PORT ?= 8766
 VOICE_DIR ?= $(if $(wildcard local-voice/ambe.c),local-voice)
 export VOICE_DIR
+ifneq ($(filter local-voice-install,$(MAKECMDGOALS)),)
+ifneq ($(origin VOICE_DIR),command line)
+$(error local-voice-install needs VOICE_DIR=path/to/folder on the command line)
+endif
+ifeq ($(strip $(VOICE_DIR)),)
+$(error local-voice-install needs VOICE_DIR=path/to/folder on the command line)
+endif
+endif
+
 ifneq ($(VOICE_DIR),)
 ifeq ($(wildcard $(VOICE_DIR)/ambe.c),)
 $(error VOICE_DIR=$(VOICE_DIR) holds no voice source)
@@ -29,14 +40,14 @@ SIZE    = $(TC)size
 CFLAGS  = $(EXTRA) $(VOICEFLAGS) -mcpu=ck803s -Os -g -ffunction-sections -fdata-sections -Wall -Wextra -Wno-unused-parameter \
           -ffreestanding -fno-builtin -std=gnu11
 LDFLAGS = -nostdlib -nostartfiles -Wl,--gc-sections -Wl,-Map=$(@:.elf=.map) -T src/link.ld
-SRC     = src/start.S src/irq.S src/mini.c src/main.c src/led.c src/boot.c src/board.c src/lcd.c src/keys.c src/gfx.c src/ui.c src/gps.c src/geo.c src/region.c src/tonefind.c src/rf.c src/bcast.c src/rds.c src/radio.c src/ssdv.c src/rs8.c src/chans.c src/track.c src/flash.c src/cal.c src/c7000.c src/settings.c src/repeaters.c src/aprs.c src/afsk.c src/ax25.c src/fx25.c src/il2p.c src/aprs_fmt.c src/pocsag.c src/flex.c src/same.c src/sstv.c src/sstvtx.c src/sats.c src/sgp4.c src/fmath.c $(V_CODEC) src/dmr.c src/voice.c src/fsk4.c src/nxdn.c src/p25.c src/p25fec.c src/p25tx.c src/phy.c src/nxdnfec.c src/nxdntx.c src/analog.c src/dpmr.c src/ysf.c src/ysf_gps.c src/ysftx.c src/conceal.c src/wxtext.c src/iddb.c src/net.c src/port.c src/pcread.c src/hotspot.c src/rf/dmrFec.c src/rf/dmr_lc.c src/rf/dmrDataFrame.c src/t3.c src/m17.c src/dstar.c src/c2/codec2_fixed_3200.c src/c2/codec2_hifi_3200_dec.c src/c2/pack.c $(V_TAB) src/mbe/mbe_dsp.c src/mbe/mbe_est.c src/mbe/mbe_q.c src/mbe/mbe_synth.c src/mbe/mbe_tab.c src/mbe/imbe_enc.c src/mbe/imbe_tab.c src/mbe/imbe_dec.c src/inbox.c
+SRC     = src/start.S src/irq.S src/mini.c src/main.c src/led.c src/boot.c src/board.c src/lcd.c src/keys.c src/gfx.c src/ui.c src/gps.c src/geo.c src/region.c src/bandplan.c src/tonefind.c src/rf.c src/bcast.c src/rds.c src/radio.c src/ssdv.c src/rs8.c src/chans.c src/chmode.c src/track.c src/flash.c src/cal.c src/c7000.c src/settings.c src/repeaters.c src/aprs.c src/afsk.c src/ax25.c src/fx25.c src/il2p.c src/aprs_fmt.c src/pocsag.c src/flex.c src/same.c src/sstv.c src/sstvtx.c src/sats.c src/sgp4.c src/fmath.c $(V_CODEC) src/dmr.c src/voice.c src/fsk4.c src/nxdn.c src/p25.c src/p25fec.c src/p25tx.c src/phy.c src/nxdnfec.c src/nxdntx.c src/analog.c src/dpmr.c src/ysf.c src/ysf_gps.c src/ysftx.c src/conceal.c src/wxtext.c src/iddb.c src/net.c src/port.c src/pcread.c src/hotspot.c src/rf/dmrFec.c src/rf/dmr_lc.c src/rf/dmrDataFrame.c src/t3.c src/m17.c src/m17meta.c src/dstar.c src/c2/codec2_fixed_3200.c src/c2/codec2_hifi_3200_dec.c src/c2/pack.c $(V_TAB) src/mbe/mbe_dsp.c src/mbe/mbe_est.c src/mbe/mbe_q.c src/mbe/mbe_synth.c src/mbe/mbe_tab.c src/mbe/imbe_enc.c src/mbe/imbe_tab.c src/mbe/imbe_dec.c src/inbox.c
 IMBE    = $(wildcard src/imbe/*.c)
 # EA7JRS: the signal path built for speed (-O2) and the rest for size (-Os). The demodulators, the FEC and the
 # vocoders run all the time in the digital modes (Radio check's DSP %: half the CPU on P25), and the flash has room
 # (+12 KB). Loops are not turned into calls to mini.c's byte-at-a-time memset / memcpy
 # (1.5: not the DMR path, which stays built as in 1.4: dmr.c, rf/dmrFec.c and the speaker side, voice.c)
 FAST    = src/fsk4.c src/p25.c src/p25fec.c src/p25tx.c src/phy.c src/nxdn.c src/nxdnfec.c src/nxdntx.c \
-          src/conceal.c src/m17.c src/dstar.c src/ysf.c src/ysftx.c src/dpmr.c src/afsk.c \
+          src/conceal.c src/m17.c src/m17meta.c src/dstar.c src/ysf.c src/ysftx.c src/dpmr.c src/dpmrfec.c src/afsk.c \
           src/analog.c src/gfx.c src/c2/codec2_fixed_3200.c src/c2/codec2_hifi_3200_dec.c \
           $(V_MBE) src/mbe/mbe_dsp.c src/mbe/mbe_est.c src/mbe/mbe_q.c \
           src/mbe/mbe_synth.c $(V_GOLAY) src/mbe/imbe_enc.c src/mbe/imbe_dec.c
@@ -82,10 +93,19 @@ build/wavex-dm32-baofeng.bin: build/wavex-dm32.bin
 	python3 -c "import sys; h=bytearray(b'\xff'*256); h[0:9]=b'BFUV32-V2'; h[0xFD:0x100]=b'END'; \
 	open('$@','wb').write(bytes(h)+open('$<','rb').read())"
 
+# Local-only voice build and installer page: VOICE_DIR must be named on the command
+# line (the local-voice/ default does not count, so an unattended `make` can never
+# take this route). The installer lands at local-install.html, which git ignores;
+# releases always build without voice (release/README.md).
+local-voice-install: build/wavex-dm32.bin
+	python3 tools/make_flasher.py local
+	cp build/wavex-dm32-installer.html local-install.html
+	@echo "Local voice installer: local-install.html (your own use only, not for release)"
+
 # The hosted sim uses libc's string/stdio: src/mini.c is the freestanding firmware's own, and its
 # no-op printf would silence every SIM_* test report (rows_test, chmode_test) on a PC build.
 sim: | build
-	gcc $(EXTRA) $(VOICEFLAGS) -DGALENA_SIM -O1 -Wall -Wextra -Wno-unused-parameter -o build/sim sim/sim.c sim/sim_hw.c src/gfx.c src/ui.c src/gps.c src/geo.c src/region.c src/tonefind.c src/radio.c src/ssdv.c src/rs8.c src/chans.c src/track.c src/settings.c src/repeaters.c src/aprs.c src/afsk.c src/ax25.c src/fx25.c src/il2p.c src/aprs_fmt.c src/pocsag.c src/flex.c src/same.c src/sstv.c src/sstvtx.c src/sats.c src/sgp4.c src/fmath.c src/analog.c src/wxtext.c src/t3.c src/boot.c src/iddb.c src/pcread.c src/inbox.c
+	gcc $(EXTRA) $(VOICEFLAGS) -DGALENA_SIM -O1 -Wall -Wextra -Wno-unused-parameter -o build/sim sim/sim.c sim/sim_hw.c src/gfx.c src/ui.c src/gps.c src/geo.c src/region.c src/bandplan.c src/tonefind.c src/radio.c src/ssdv.c src/rs8.c src/chans.c src/chmode.c src/track.c src/settings.c src/repeaters.c src/aprs.c src/afsk.c src/ax25.c src/fx25.c src/il2p.c src/aprs_fmt.c src/pocsag.c src/flex.c src/same.c src/sstv.c src/sstvtx.c src/sats.c src/sgp4.c src/fmath.c src/analog.c src/wxtext.c src/t3.c src/boot.c src/iddb.c src/pcread.c src/inbox.c src/rds.c
 
 APRS_TEST = src/ax25.c src/fx25.c src/il2p.c src/afsk.c src/aprs_fmt.c
 # EA7JRS: the WA8LMF TNC Test CD through the APRS receiver (tests/tnc_cd_test.c says how to make its tracks)
@@ -102,9 +122,39 @@ p25trunk: | build
 	gcc -O1 -w -Isrc -o build/p25_trunk_test tests/p25_trunk_test.c src/p25fec.c src/fsk4.c src/conceal.c src/mini.c
 	./build/p25_trunk_test
 
+# Check the channel records returned by the cable read command.
+.PHONY: pcreadchans
+pcreadchans: | build
+	gcc -O1 -Wall -Wextra -Isrc -o build/pcread_chans_test tests/pcread_chans_test.c src/chans.c src/pcread.c
+	./build/pcread_chans_test
+
+# William Mongan: the weak voice gate (src/voice.h), built weak (no definition: null, plays) and strong (a stub:
+# the channel's answer is used)
+.PHONY: gate_link
+gate_link: | build
+	gcc -O1 -w -Isrc -o build/gate_link_weak tests/gate_link_test.c
+	./build/gate_link_weak
+	gcc -O1 -w -DGATE_STRONG -Isrc -o build/gate_link_strong tests/gate_link_test.c
+	./build/gate_link_strong
+
+# The five decoder drop polls: the same harness built weak (plays everything) and strong -DGATE_DROP
+# (the channel keeps the call from the speaker). Each harness encodes its own expectation.
+.PHONY: gate_drop
+gate_drop: | build
+	gcc -O2 -w -DP25_AIRTEST -DGATE_DROP -Isrc -o build/p25_gate_drop tests/p25_air_test.c src/p25.c src/fsk4.c src/p25fec.c src/conceal.c src/mini.c -lm
+	gcc -O1 -w $(VOICEFLAGS) -DGATE_DROP -Isrc -o build/nxdn_gate_drop tests/nxdn_loop.c src/nxdn.c src/nxdntx.c src/nxdnfec.c src/fsk4.c $(V_FEC) src/conceal.c src/mini.c -lm
+	gcc -O1 -w -DGATE_DROP -Isrc -o build/m17_gate_drop tests/m17_loop.c src/m17.c src/m17meta.c src/fsk4.c src/c2/codec2_fixed_3200.c src/c2/codec2_hifi_3200_dec.c src/c2/pack.c src/mini.c -lm
+	gcc -O2 -w -DGATE_DROP -Isrc -o build/dpmr_gate_drop tests/dpmr_span_test.c src/dpmr.c src/dpmrfec.c src/fsk4.c src/conceal.c -lm
+	gcc -O1 -w -Isrc -o build/gate_drop_ysf_weak tests/gate_drop_ysf.c src/ysf_gps.c src/conceal.c src/p25fec.c
+	gcc -O1 -w -DGATE_DROP -Isrc -o build/gate_drop_ysf_strong tests/gate_drop_ysf.c src/ysf_gps.c src/conceal.c src/p25fec.c
+	sh tests/gate_drop_test.sh
+
 # The tests that run on the PC (the ones that need other projects' reference code are not here)
-test: sim ax25short p25trunk
+test: sim ax25short p25trunk pcreadchans gate_link gate_drop
 	sh tests/sim_tx_key_test.sh
+	sh tests/mdc_home_test.sh
+	sh tests/mdc_recent_test.sh
+	python3 -I tests/mdc_display_test.py
 	gcc -O2 -Wall -Wextra -Wno-unused-parameter -Isrc -o build/aprs_test tests/aprs_test.c tests/aprs_fmt_test.c $(APRS_TEST) -lm
 	./build/aprs_test
 	gcc -O2 -Wall -Wextra -Wno-unused-parameter -Isrc -o build/aprs_core_test tests/aprs_core_test.c src/aprs.c src/gps.c src/geo.c src/fmath.c $(APRS_TEST) -lm
@@ -117,6 +167,8 @@ test: sim ax25short p25trunk
 	./build/gps_test
 	gcc -O2 -Wall -Wextra -Isrc -o build/geo_test tests/geo_test.c src/geo.c -lm
 	./build/geo_test
+	gcc -O2 -Wall -Wextra -Wno-unused-parameter -Isrc -o build/iddb_mdc_test tests/iddb_mdc_test.c src/iddb.c
+	./build/iddb_mdc_test
 	gcc -O2 -Wall -Wextra -Isrc -o build/theme_test tests/theme_test.c src/gfx.c -lm
 	./build/theme_test
 	gcc -O2 -Wall -Wextra $(VOICEFLAGS) -Isrc -o build/dstar_gw_test tests/dstar_gw_test.c src/dstar.c src/fsk4.c -lm
@@ -131,6 +183,8 @@ test: sim ax25short p25trunk
 	./build/fmpre_test
 	gcc -O2 -Wall -Wextra -Isrc -o build/rds_test tests/rds_test.c src/rds.c
 	./build/rds_test
+	gcc -O2 -Wall -Wextra -Isrc -o build/bandplan_test tests/bandplan_test.c src/bandplan.c
+	./build/bandplan_test
 	gcc -O2 -Wall -Wextra -Isrc -o build/inbox_test tests/inbox_test.c src/inbox.c
 	./build/inbox_test
 	gcc -O2 -Wall -Wextra -Isrc -o build/vor_test tests/vor_test.c -lm
@@ -175,10 +229,12 @@ endif
 	./build/cps_import_test
 	gcc -O2 -Wall -Wextra -Isrc -o build/dig_miclimit_test tests/dig_miclimit_test.c
 	./build/dig_miclimit_test
-	gcc -O1 -w -Isrc -o build/m17_loop tests/m17_loop.c src/m17.c src/fsk4.c src/c2/codec2_fixed_3200.c src/c2/codec2_hifi_3200_dec.c src/c2/pack.c src/mini.c -lm
+	gcc -O1 -w -Isrc -o build/m17_loop tests/m17_loop.c src/m17.c src/m17meta.c src/fsk4.c src/c2/codec2_fixed_3200.c src/c2/codec2_hifi_3200_dec.c src/c2/pack.c src/mini.c -lm
 	./build/m17_loop
+	gcc -O1 -w -DM17_TEST -Isrc -o build/m17_meta_test tests/m17_meta_test.c src/m17meta.c src/m17.c src/fsk4.c src/c2/codec2_fixed_3200.c src/c2/codec2_hifi_3200_dec.c src/c2/pack.c src/mini.c -lm
+	./build/m17_meta_test
 	# -O1 for the chans tests: at -O2 gcc turns src/mini.c's own memset/memcpy loops into calls to memset/memcpy, so they recurse until the stack is full (-O2 -fno-tree-loop-distribute-patterns -fno-builtin passes)
-	gcc -O1 -w -Isrc -o build/chans_test tests/chans_test.c src/chans.c src/mini.c
+	gcc -O1 -w -Isrc -o build/chans_test tests/chans_test.c src/chans.c
 	./build/chans_test
 	gcc -O1 -w -Isrc -o build/chans_fault_test tests/chans_fault_test.c src/chans.c src/mini.c
 	./build/chans_fault_test
@@ -190,6 +246,12 @@ endif
 	./build/dmr_host
 	gcc -O1 -w $(VOICEFLAGS) -Isrc -o build/conceal_test tests/conceal_test.c tests/conceal_stubs.c src/conceal.c src/p25.c src/p25fec.c $(V_FEC) src/mini.c
 	./build/conceal_test
+	gcc -O1 -w -Isrc -o build/mdc_test tests/mdc_test.c src/analog.c src/mini.c -lm
+	./build/mdc_test
+	gcc -O1 -w -Isrc -o build/chans_layout_test tests/chans_layout_test.c src/chans.c
+	./build/chans_layout_test
+	gcc -O1 -Wall -Wextra -Isrc -o build/chfields_test tests/chfields_test.c src/chans.c src/chmode.c
+	./build/chfields_test
 	gcc -O1 -w $(VOICEFLAGS) -Isrc -o build/txpace_test tests/txpace_test.c src/p25tx.c src/p25fec.c src/mbe/*.c src/mini.c -lm
 	./build/txpace_test
 	gcc -O2 -Wall -Wextra -Isrc -o build/cat_test tests/cat_test.c
@@ -206,7 +268,7 @@ endif
 	gcc -O1 -w $(VOICEFLAGS) -Isrc -o build/nxdn_loop tests/nxdn_loop.c src/nxdn.c src/nxdntx.c src/nxdnfec.c src/fsk4.c $(V_FEC) src/conceal.c src/mini.c -lm
 	./build/nxdn_loop
 ifneq ($(VOICE_DIR),)
-	gcc -O1 -w -DM17_TEST $(VOICEFLAGS) -Isrc -o build/dig_air_test tests/dig_air_test.c src/m17.c src/nxdn.c src/nxdntx.c src/nxdnfec.c src/fsk4.c $(V_FEC) src/conceal.c src/c2/codec2_fixed_3200.c src/c2/codec2_hifi_3200_dec.c src/c2/pack.c src/mini.c -lm
+	gcc -O1 -w -DM17_TEST $(VOICEFLAGS) -Isrc -o build/dig_air_test tests/dig_air_test.c src/m17.c src/m17meta.c src/nxdn.c src/nxdntx.c src/nxdnfec.c src/fsk4.c $(V_FEC) src/conceal.c src/c2/codec2_fixed_3200.c src/c2/codec2_hifi_3200_dec.c src/c2/pack.c src/mini.c -lm
 	./build/dig_air_test -c
 else
 	@echo "dig_air_test: not run, it needs the voice source (make VOICE_DIR=... test)"
@@ -222,6 +284,7 @@ endif
 	sh tests/privcall_test.sh
 	sh tests/scan_test.sh
 	sh tests/chmode_test.sh
+	sh tests/gate_test.sh
 	sh tests/sim_stdout_test.sh
 	sh tests/dual_test.sh
 	sh tests/flex_test.sh
@@ -231,6 +294,7 @@ endif
 	sh tests/text_fit_test.sh
 	sh tests/roam_test.sh
 	sh tests/novoice_test.sh
+	sh tests/voice_dir_test.sh
 	sh tests/keylock_test.sh
 	sh tests/call_test.sh
 	sh tests/hunt_test.sh
@@ -239,6 +303,7 @@ endif
 	sh tests/wxalert_test.sh
 	sh tests/pager_test.sh
 	sh tests/entry_test.sh
+	sh tests/bandplan_ui_test.sh
 	sh tests/irq_test.sh
 	sh tests/vox_test.sh
 	sh tests/autooffs_test.sh
@@ -248,8 +313,12 @@ endif
 	sh tests/dstar_refl_test.sh
 	gcc -O2 -w -Isrc -o build/sstv_test tests/sstv_test.c src/sstv.c -lm
 	./build/sstv_test
-	gcc -O2 -Wall -Wextra -Wno-unused-parameter $(VOICEFLAGS) -Isrc -o build/dpmr_test tests/dpmr_test.c
+	gcc -O2 -Wall -Wextra -Wno-unused-parameter $(VOICEFLAGS) -Isrc -o build/dpmr_test tests/dpmr_test.c src/dpmrfec.c
 	./build/dpmr_test
+	gcc -O2 -Wall -Wextra -Wno-unused-parameter $(VOICEFLAGS) -Isrc -o build/dpmr_rx_test tests/dpmr_rx_test.c src/dpmrfec.c
+	./build/dpmr_rx_test
+	gcc -O2 -Wall -Wextra -Wno-unused-parameter -Isrc -o build/dpmr_span_test tests/dpmr_span_test.c src/dpmr.c src/dpmrfec.c src/fsk4.c src/conceal.c -lm
+	./build/dpmr_span_test
 	gcc -O2 -w -DP25_AIRTEST -Isrc -o build/p25_air_test tests/p25_air_test.c src/p25.c src/fsk4.c src/p25fec.c src/conceal.c src/mini.c -lm
 	./build/p25_air_test -c
 	gcc -O2 -Wall -Wextra -Isrc -o build/sim_range_test tests/sim_range_test.c sim/sim_hw.c
@@ -269,7 +338,7 @@ build:
 
 clean:
 	rm -rf build
-.PHONY: FORCE all sim test demo asan clean tnccd p25p2-offline
+.PHONY: FORCE all sim test wasm demo asan clean tnccd p25p2-offline local-voice-install
 p25p2-offline: | build
 	gcc -Os -c tests/p25p2_rx.c -o build/p25p2_rx.o
 	size build/p25p2_rx.o

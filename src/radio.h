@@ -18,6 +18,11 @@ typedef struct {
 	uint8_t am;		// 1.1.3: an FM channel received as 1 AM, 2 SSB
 	uint8_t rxg;		// 1.1.3: DMR receive talk group list (0 none)
 	uint8_t skip;		// 1.3: left out of scans
+	// WaveX 1.7 stores per-channel settings when x28 bit 2 is set. See chans.h.
+	uint8_t xt[4];		// record bytes 22-25 on a digital channel (an FM channel's tones are rx_tone / tx_tone)
+	uint8_t xb[5];		// record bytes 35-39
+	uint8_t x28;		// record byte 28 bits 5-7
+	uint8_t settings_mode;	// digital mode that owns the settings, in memory only
 } chan_t;
 
 #define MAX_ZONES 12
@@ -222,6 +227,9 @@ uint32_t radio_duty_ms(void);		// ms on the air in the last 6 minutes
 void radio_duty_add(uint32_t ms);
 void radio_hotspot(int on, uint32_t hz, int cc);	// hotspot mode: DMR receive on hz (0: back to the channel)
 int radio_power(void);
+int radio_gate_look(void);			// 1.7: what the channel in use lets through (tests: the decision without installing the gate)
+int radio_gate_check(void);			// 1.7: run the gate (sets gate_why) and return play/drop, for tests
+int radio_gate_why(void);			// 1.7: why the call heard is muted: 1 another code (DG-ID, NAC, RAN, colour code, CAN), 2 not for this channel
 // 1.1
 void radio_set_scan_all(int on);		// the scan goes through every one of your zones (and the codeplug's)
 void radio_set_prio_watch(int on);		// a look at the priority channel every 2 s (scanning or not)

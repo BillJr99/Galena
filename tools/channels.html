@@ -33,17 +33,21 @@
     <div class="row">
       <label>Channel file <input type="file" id="file" accept=".json,application/json"></label>
     </div>
+    <label>Preview qdmr YAML <input type="file" id="qdmr" accept=".yaml,.yml"></label>
+    <p id="preview" role="status"></p>
+    <button id="apply" disabled>Replace channels and zones</button>
     <p class="status" id="st" role="status"></p>
   </div>
 
   <div class="card" id="edit" hidden>
     <h2>Channels</h2>
     <table>
-      <thead><tr><th>Name</th><th>Receive Hz</th><th>Transmit Hz</th><th>Mode</th><th>Power</th><th></th></tr></thead>
+      <thead><tr><th>Name</th><th>Receive Hz</th><th>Transmit Hz</th><th>Mode</th><th>Power</th><th>Group</th><th></th></tr></thead>
       <tbody id="rows"></tbody>
     </table>
     <div class="row">
       <button id="add" class="alt">Add channel</button>
+      <button id="undo" class="alt" disabled>Undo last move</button>
       <button id="save">Save a copy</button>
     </div>
     <p class="status" id="st2" role="status"></p>
@@ -64,7 +68,7 @@
 </main>
 
 <script type="module">
-import { MODES, POWER, checkChannels, serializeChannels, parseChannels } from "./galena/channels.mjs";
+import { MODES, POWER, txAllowed, US_2M_70CM, checkChannels, serializeChannels, parseChannels, isDigitalGroup, setDigitalGroup } from "./galena/channels.mjs";
 import { planForRadio, writeToRadio, planStillHolds, restoreBackup, checkBackup, BACKUP_SECTORS } from "./galena/channels-radio.mjs";
 // The page: it reads the file, checks it, saves a copy, or sends the file to the radio over the cable. The channel
 // rules live in galena/channels.mjs, the radio layout in galena/channels-radio.mjs.
@@ -96,57 +100,135 @@ function render() {
       const inp = document.createElement("input"); inp.type = t; inp.value = c[k] === null ? "" : c[k];
       inp.onchange = () => { c[k] = inp.value === "" && k === "txHz" ? null : Number(inp.value); save(); };
       const td = document.createElement("td"); td.appendChild(inp); tr.appendChild(td);
+      if (k === "txHz") {
+        const notice = document.createElement("small");
+        notice.textContent = "Outside this radio’s transmit bands";
+        td.appendChild(notice);
+        const update = () => { notice.hidden = inp.value === "" || txAllowed(inp.valueAsNumber, US_2M_70CM); };
+        inp.addEventListener("input", update);
+        update();
+      }
     }
     const sel = document.createElement("select");
     for (const m of MODES) { const o = document.createElement("option"); o.textContent = m; sel.appendChild(o); }
-    sel.value = c.mode; sel.onchange = () => { c.mode = sel.value; save(); };
+    sel.value = c.mode; sel.onchange = () => { c.mode = sel.value; render(); save(); };
     const tm = document.createElement("td"); tm.appendChild(sel); tr.appendChild(tm);
     const pw = document.createElement("select");
     for (const m of POWER) { const o = document.createElement("option"); o.textContent = m; pw.appendChild(o); }
     pw.value = c.power; pw.onchange = () => { c.power = pw.value; save(); };
     const pm = document.createElement("td"); pm.appendChild(pw); tr.appendChild(pm);
+    const gm = document.createElement("td");
+    if (c.mode === "DMR") {
+      const grp = document.createElement("input"); grp.type = "checkbox";
+      grp.setAttribute("aria-label", "Group call for channel " + (i + 1));
+      grp.checked = isDigitalGroup(c);
+      grp.onchange = () => { setDigitalGroup(c, grp.checked); save(); };
+      gm.appendChild(grp);
+    }
+    tr.appendChild(gm);
     const del = document.createElement("button"); del.textContent = "Remove"; del.className = "alt";
     del.onclick = () => {
       const gone = current.channels[i].id;
+      previousOrder = null; $("undo").disabled = true;
       current.channels.splice(i, 1);
       // a member left dangling makes checkChannels report every zone that still names it
       for (const z of current.zones || []) z.members = (z.members || []).filter((m) => m !== gone);
       render(); save();
     };
-    const dm = document.createElement("td"); dm.appendChild(del); tr.appendChild(dm);
+    const dm = document.createElement("td");
+    for (const step of [-1, 1]) {
+      const move = document.createElement("button");
+      move.textContent = step < 0 ? "Move up" : "Move down";
+      move.disabled = !current.channels[i + step];
+      move.onclick = () => {
+        previousOrder = current.channels.slice();
+        $("undo").disabled = false;
+        current.channels.splice(i, 1);
+        current.channels.splice(i + step, 0, c);
+        render(); save();
+      };
+      dm.appendChild(move);
+    }
+    dm.appendChild(del); tr.appendChild(dm);
     body.appendChild(tr);
   });
 }
 
 function save() {
+  ++loadGen; clearPreview();
   dropPlan();
   const problems = checkChannels(current);
   if (problems.length) { say($("st2"), "Not saved: " + problems[0].channel + "." + problems[0].field + ": " + problems[0].message, false); return; }
   say($("st2"), "Checked and ready: " + current.channels.length + " channels.", true);
 }
 
+let pending = null, previousOrder = null;
+function clearPreview() {
+  pending = null;
+  $("apply").disabled = true;
+  $("preview").textContent = "";
+}
+function replaceFile(file) {
+  current = file;
+  previousOrder = null;
+  $("undo").disabled = true;
+  zoneChoices.clear();
+  clearPreview();
+  $("edit").hidden = false;
+  render();
+  save();
+}
+$("qdmr").onchange = async () => {
+  const gen = ++loadGen;
+  clearPreview();
+  dropPlan();
+  const f = $("qdmr").files[0];
+  if (!f) return;
+  try {
+    if (f.size > 4194304) throw Error("File exceeds 4 MiB.");
+    const { previewQdmr } = await import("./galena/qdmr.mjs");
+    const { file, problems, omitted } = previewQdmr(await f.text());
+    if (gen !== loadGen) return;
+    $("preview").textContent = file.channels.length + " receive-only channels and " + file.zones.length +
+      " zones will replace the open file. Omitted fields: " + (omitted.join(", ") || "none") + ". " +
+      problems.map(p => p.channel + " " + p.message).join(". ");
+    if (!problems.length) { pending = file; $("apply").disabled = false; }
+  } catch (e) {
+    if (gen === loadGen) $("preview").textContent = "Cannot import. " + e.message;
+  }
+};
+$("apply").onclick = () => {
+  if (!pending) return;
+  replaceFile(pending);
+  say($("st"), "Imported receive-only channels and zones.", true);
+};
+$("undo").onclick = () => {
+  if (!previousOrder) return;
+  current.channels = previousOrder;
+  previousOrder = null;
+  $("undo").disabled = true;
+  render(); save();
+};
 let loadGen = 0;   // a slower earlier read must not replace a file chosen later
 $("file").onchange = async () => {
   const gen = ++loadGen;
+  clearPreview();
+  dropPlan();
   const f = $("file").files[0];
   if (!f) return;
   try {
     const parsed = parseChannels(await f.text());
     if (gen !== loadGen) return;   // a newer file was chosen while this one was reading
-    current = parsed;
-    dropPlan();
-    $("edit").hidden = false;
-    render();
+    replaceFile(parsed);
     say($("st"), "Opened " + f.name + ": " + current.channels.length + " channels.", true);
     save();
   } catch (e) {
-    current = null;
-    $("edit").hidden = true;
+    if (gen !== loadGen) return;
     say($("st"), "Not a channel file: " + e.message, false);
   }
 };
 
-$("add").onclick = () => { current.channels.push(blank()); render(); save(); };
+$("add").onclick = () => { previousOrder = null; $("undo").disabled = true; current.channels.push(blank()); render(); save(); };
 
 $("save").onclick = () => {
   dropPlan();

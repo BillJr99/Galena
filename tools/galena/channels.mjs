@@ -6,8 +6,19 @@
 import { MODES, POWER, check, parse, serialize } from "../../shared/channels/channels.mjs";
 
 export { MODES, POWER };
+export { txAllowed, US_2M_70CM } from "../../shared/channels/channels.mjs";
 
 /// The names this module has always exported, now the shared rules under them.
 export const checkChannels = check;
 export const parseChannels = parse;
 export const serializeChannels = serialize;
+
+// Match the group flag used by the radio encoder, including numeric 1.
+export function isDigitalGroup(channel) {
+  return Boolean(channel.digital?.group);
+}
+
+export function setDigitalGroup(channel, group) {
+  channel.digital = { ...(channel.digital ?? {}), group: !!group };
+  return channel;
+}

@@ -17,7 +17,7 @@
 export const FORMAT = "radio-channels";
 export const VERSION = 1;
 
-export const MODES = ["FM", "NFM", "AM", "WFM", "USB", "LSB", "CW", "DMR", "P25", "NXDN48", "NXDN96", "YSF", "M17", "DSTAR"];
+export const MODES = ["FM", "NFM", "AM", "WFM", "USB", "LSB", "CW", "DMR", "P25", "NXDN48", "NXDN96", "dPMR", "YSF", "M17", "DSTAR"];
 export const POWER = ["radio", "low", "mid", "high"];
 
 /// The default limits. A radio supplies its own: name length in characters and in UTF-8 bytes, channel and zone
@@ -117,6 +117,7 @@ export function check(file, limits = LIMITS) {
   if (!isObj(file)) return [{ channel: "-", field: "file", message: "not a channel file" }];
   if (file.format !== L.format) problems.push({ channel: "-", field: "format", message: `format must be ${L.format}` });
   if (file.version !== L.version) problems.push({ channel: "-", field: "version", message: `version must be ${L.version}` });
+  if (!Array.isArray(file.channels)) problems.push({ channel: "-", field: "channels", message: "channels must be a list" });
   const channels = Array.isArray(file.channels) ? file.channels : [];
   if (channels.length > L.maxChannels) problems.push({ channel: "-", field: "channels", message: `${channels.length} channels, the limit is ${L.maxChannels}` });
   const ids = new Set();
@@ -135,11 +136,13 @@ export function check(file, limits = LIMITS) {
     if (!isHz(c.rxHz)) problems.push({ channel: at, field: "rxHz", message: "rxHz must be whole hertz" });
     if (c.txHz !== null && !isHz(c.txHz)) problems.push({ channel: at, field: "txHz", message: "txHz must be whole hertz or null" });
     if (!MODES.includes(c.mode) || (L.modes && !L.modes.includes(c.mode))) problems.push({ channel: at, field: "mode", message: `mode ${c.mode} is not allowed` });
+    if (c.mode === "dPMR" && c.txHz != null) problems.push({ channel: at, field: "txHz", message: "dPMR is receive only; txHz must be null" });
     if (!POWER.includes(c.power)) problems.push({ channel: at, field: "power", message: `power ${c.power} must be radio, low, mid or high` });
     checkTone(c, problems);
     if (c.scan !== undefined && typeof c.scan !== "boolean") problems.push({ channel: at, field: "scan", message: "scan must be true or false" });
     if (c.squelch !== undefined && !Number.isInteger(c.squelch)) problems.push({ channel: at, field: "squelch", message: "squelch must be a whole number" });
   }
+  if (file.zones !== undefined && !Array.isArray(file.zones)) problems.push({ channel: "-", field: "zones", message: "zones must be a list" });
   const zones = Array.isArray(file.zones) ? file.zones : [];
   if (zones.length > L.maxZones) problems.push({ channel: "-", field: "zones", message: `${zones.length} zones, the limit is ${L.maxZones}` });
   for (const z of zones) {

@@ -37,6 +37,22 @@ Slice 3b adds the read-only readouts over the cable. **Read-only readouts** list
 
 Every group carries the UNTESTED banner. Nothing here writes: the session sends only those nine commands, and a failed read says which screen asked and whether the answer was short, stalled or refused. The settings block masks the ranges that hold the callsign, the APRS SSID, the DMR ID, the NXDN ID and talk group, the DMR key bytes and the power-on PIN, names the offsets it withheld and never shows or logs the raw bytes.
 
+The log is a contact log entered by hand. **Add contact** takes a UTC time, call sign, band, mode, sent and
+received report, name, note and an optional frequency in MHz; the list shows them newest as they were entered. A
+contact can be edited, deleted, and the delete undone with **Undo delete**. The log lives in the app's own file
+(`galena-contacts.json`); it is written through the same write-keeping-backup path as the channel editor, so a
+failed save puts the old text back. A saved log that cannot be read is kept exactly as it is, copied aside and
+reported on the screen rather than overwritten.
+
+**Import ADIF** and **Export ADIF** work through the system file picker, the way the channel CSV does. ADIF field
+lengths are bytes, so a non-ASCII name counts its UTF-8 bytes. A band is written as ADIF spells it (`2 m` goes out
+as `2m`) and a digital voice mode as `MODE:DIGITALVOICE` with its `SUBMODE`; a `TIME_ON` of four or six digits is
+read, keeping the seconds for export. Every tag this app does not know is carried through, so an import followed
+by an export loses nothing. A damaged record is reported by its number and dropped whole, and a record with the
+same call, band, mode and minute as one already held is counted as a duplicate and skipped. An import counts what
+was already in the log, names the first five refused records, and writes the whole file once, off the main thread;
+an Add made while an import runs is not lost, because every change to the list shares one lock.
+
 Slice 3c adds an update check that the person starts and never runs in the background. **Check for update** reads `https://api.github.com/repos/BillJr99/Galena/releases/latest`, and nothing else about the phone is sent. The check fails closed, in this order:
 
 1. A debug build refuses at once: it is signed with Android's debug key, so no release could update it in place, and no request is made.
@@ -56,6 +72,21 @@ Because the companion is not signed or released yet, this lane ships the reader 
 
 Until a signed release exists, the check says so and installs nothing.
 
+Net control runs a net on the phone. **Start a net** takes a name, the frequency as text and the start time in UTC,
+and **Check in** adds each station as it arrives with a number, call (upper case), name, location, whether it has
+traffic and a note for that, and its time in UTC; a call already checked in is refused and said, unless the person
+says to check it in again. A check-in can be edited or deleted, with an undo; the numbers never change after a
+delete. **Rename net** keeps current check-ins. **Close net** sets the end time. **Open again** restores that sheet. Starting a new net after closing clears the sheet and its undo history, so export it first. **Export** writes the sheet through the system
+file picker as text or as CSV (commas, quotes and line breaks quoted, and a cell starting with `=`, `+`, `-` or `@`
+given a leading apostrophe), or adds the chosen check-ins to the contact log through its importer. The sheet lives in the
+app's own file (`galena-net.json`) under the same saved-file rules as the contact log: an unreadable file is copied
+aside and saving refuses until that copy exists, one lock guards every change, and each write goes to a temp file and
+is renamed over. Nothing here reads from or writes to a radio, and no network is used.
+
+**ICS-213 messages** follows the [FEMA General Message form](https://training.fema.gov/emiweb/is/icsresource/assets/ics%20forms/ics%20form%20213%2C%20general%20message%20%28v3%29.pdf). Choose **New message** to enter the incident, sender, recipient, subject and message. The date and time start in UTC. Record the approver and position, then save. Use **Edit** to add the reply, respondent, position and reply time. The app stores the messages on the phone in `galena-messages.json`. **Export all** writes every saved message and reply to a plain text file you choose. The app never transmits the form over the radio.
+
+Slice 3d adds a repeater list. **Import repeater CSV** picks a CHIRP or RepeaterBook CSV through the system file picker. A CHIRP file is read with the same reader as the channel editor; a RepeaterBook file's columns are read with the same names and aliases as `tools/repeaters.html`, in any letter case, so the page's own export and a lower-case header both import. The list is kept in the app's own file (`galena-repeaters.json`) under the same saved-file rules as the contact log and the net sheet. **Import** replaces the whole list, so importing the same file again never duplicates a row. A row whose receive or transmit is outside US 2 m (144-148 MHz) or 70 cm (420-450 MHz) is skipped and counted, and the status line names the first skipped row. A file that cannot be read, or that keeps no usable row, leaves the saved list unchanged and says why. A row's latitude and longitude must be finite and within -90 to 90 and -180 to 180; a row with a bad position is kept but follows the positioned ones, and a typed position outside those ranges is refused with a reason. A position typed as latitude and longitude, or read once from the radio's own status answer, sorts the list nearest first; a row with no position follows the positioned ones. Nothing here uses the network or the phone's location permission, and nothing is written to the radio.
+
 ## Scope
 
 The companion deliberately has no write path:
@@ -74,3 +105,28 @@ bash tools/galena/companion-build.sh test debug
 ```
 
 `tools/ci/galena-ci.yml` sets up JDK 17 and runs `tools/ci/gate.sh`, whose `quick` and `full` modes include the companion job after the Python unit tests.
+
+## Satellite passes
+
+Open **Satellite passes** in the Status section. Enter latitude and longitude
+in decimal degrees, with negative values for south and west. For a position
+from the radio, first tap **Read status**, then **Use radio fix** in the pass
+window. Check the coordinates before predicting. A saved fix can be old.
+
+Choose a local text file with one or more two-line element (TLE) pairs.
+Each pair may have a name line above it. Pick a satellite and tap **Predict**.
+The list covers passes that rise in the next 24 hours. Each pass shows the
+UTC date and time and the compass bearing at rise, highest point and set.
+Bearings run clockwise from true north. The peak also shows elevation above
+the horizon. A pass already in progress is omitted.
+
+The prediction assumes sea level and a clear horizon. Buildings, hills and
+refraction can change when you can see the satellite. If the elements are more
+than 14 days from the phone's own date, in either direction, the app warns you
+and names that date. Choose a newer file for better timing. A grazing pass
+shorter than about 10 seconds can be missed.
+
+The app checks both checksums and catalog numbers before replacing the list.
+A bad entry leaves the previous list and results in place. The near-Earth
+model excludes deep space orbits with periods of 225 minutes or more.
+The phone makes no network request for passes and needs no location permission.

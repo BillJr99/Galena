@@ -5,8 +5,9 @@
 #include "../src/chans.h"
 #include "../src/flash.h"
 static unsigned char fl[0x30000];
+static unsigned record_reads;
 uint8_t port_sect[4096];
-int flash_read(uint32_t a, void *b, uint32_t n) { if (a < FLASH_CH || n > FLASH_CH_END - a) { memset(b, 0xFF, n); return 1; } memcpy(b, fl + a - FLASH_CH, n); return 1; }
+int flash_read(uint32_t a, void *b, uint32_t n) { if (a < FLASH_CH || n > FLASH_CH_END - a) { memset(b, 0xFF, n); return 1; } if (n == CH_REC) record_reads++; memcpy(b, fl + a - FLASH_CH, n); return 1; }
 int flash_save(uint32_t a, const void *b, uint32_t n) { if (a < FLASH_CH || n > FLASH_CH_END - a || (a & 4095)) { printf("bad save %x\n", a); exit(1); } memcpy(fl + a - FLASH_CH, b, n); return 1; }
 #define MZ 6
 static int model[MZ][3000], mn[MZ], nwhere; static unsigned id;
@@ -194,6 +195,63 @@ int main(void) {
 		fl[16 + 24 * (z3 - 1) + 20] = 0xFF; chans_load();
 		if (chans_zone_flags(z3 - 1) != 0) { printf("flags: FF read as set\n"); return 1; }
 		printf("ok: zone flags stay with their zones (reload, rename, channels in and out, a zone deleted before them)\n");
+	}
+	// 1.7: a marked digital channel's settings survive the decode cache, an eviction and a reload, and a
+	// rename. The cache holds only decoded channels, so what is tested here is that decode() and encode()
+	// agree on xt/xb/x28 in both directions, including when the entry has been evicted and read again.
+	{
+		memset(fl, 0xFF, sizeof fl); chans_load();
+		int z = chans_new_zone("Marked");
+		if (z < 0) { printf("settings: new zone\n"); return 1; }
+		chan_t c; memset(&c, 0, sizeof c);
+		strcpy(c.name, "M17"); c.rx = c.tx = 439000000u; c.digital = 7;	// M17: a mode with its own settings
+		c.settings_mode = 7; c.x28 = 5;				// bit 2 set: the record is marked
+		memcpy(c.xt, (uint8_t[]) { 1, 2, 3, 4 }, 4); memcpy(c.xb, (uint8_t[]) { 5, 6, 7, 8, 9 }, 5);
+		if (!chans_add(z, 0, &c)) { printf("settings: add\n"); return 1; }
+		for (int k = 1; k <= 16; k++) {
+			chan_t other = c;
+			other.rx += 12500u * k;
+			if (!chans_add(z, k, &other)) return 1;
+		}
+		const chan_t *g = chans_get(z, 0);
+		if (!(g->x28 & 4) || g->settings_mode != 7 || memcmp(g->xt, c.xt, 4) || memcmp(g->xb, c.xb, 5))
+			{ printf("settings: not decoded as marked (x28 %u)\n", g->x28); return 1; }
+		if (g->rx_tone || g->tx_tone) { printf("settings: a marked record reads tones\n"); return 1; }	// 22-25 are xt
+		// Confirm a cache hit, then fill all 16 slots with other records.
+		unsigned before = record_reads;
+		(void)chans_get(z, 0);
+		if (record_reads != before) return 1;
+		for (int k = 1; k <= 16; k++) (void)chans_get(z, k);
+		before = record_reads;
+		g = chans_get(z, 0);
+		if (record_reads != before + 1) { printf("settings: expected a flash read after eviction\n"); return 1; }
+		if (memcmp(g->xt, c.xt, 4) || memcmp(g->xb, c.xb, 5) || !(g->x28 & 4))
+			{ printf("settings: lost across a cache eviction\n"); return 1; }
+		// Rename the channel itself so the record goes through the encoder.
+		chan_t renamed = *g;
+		strcpy(renamed.name, "Saved");
+		if (!chans_set(z, 0, &renamed)) return 1;
+		if (!chans_rename_zone(z, "Marked2")) { printf("settings: rename\n"); return 1; }
+		chans_load();
+		if (strcmp(chans_zone_name(z), "Marked2")) { printf("settings: name after a reload\n"); return 1; }
+		g = chans_get(z, 0);
+		if (strcmp(g->name, "Saved") || memcmp(g->xt, c.xt, 4) || memcmp(g->xb, c.xb, 5) || g->x28 != c.x28)
+			{ printf("settings: lost by a rename or a reload\n"); return 1; }
+		// and the record on the flash still carries them, byte for byte
+		unsigned char r[CH_REC]; int rec = chans_rec_of(z, 0);
+		if (!flash_read((FLASH_CH + 3u * 4096u + CH_REC * (uint32_t)rec), r, CH_REC)) { printf("settings: read back\n"); return 1; }
+		if (!(r[28] & 0x80) || memcmp(r + 22, c.xt, 4) || memcmp(r + 35, c.xb, 5))
+			{ printf("settings: not written to the record\n"); return 1; }
+		// an unmarked digital record keeps bytes 22-25 as tones: same mode, marker clear, real CTCSS
+		chan_t t; memset(&t, 0, sizeof t); strcpy(t.name, "TONES"); t.rx = t.tx = 439500000u;
+		t.digital = 7; t.rx_tone = 885; t.tx_tone = 0; t.settings_mode = 0;
+		if (!chans_add(z, 1, &t)) { printf("settings: add the tone record\n"); return 1; }
+		g = chans_get(z, 1);
+		if (g->rx_tone != 885 || g->tx_tone || g->x28 || g->settings_mode)
+			{ printf("settings: an unmarked record was read as settings\n"); return 1; }
+		chans_load(); g = chans_get(z, 1);
+		if (g->rx_tone != 885 || g->x28) { printf("settings: the tone record changed on a reload\n"); return 1; }
+		printf("ok: marked settings survive add, eviction, rename and reload; an unmarked record keeps its tones\n");
 	}
 	return 0;
 }
