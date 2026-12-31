@@ -57,6 +57,14 @@ val backupChecks: List<BenchCheck> = listOf(
  */
 val benchChecks: List<BenchCheck> = listOf(
     BenchCheck(
+        "G00",
+        "CHIRP driver reads and writes the channel area over the cable",
+        false,
+        "Save an image first (tools/dm32-backup.html or the flasher's backup) and read it with CHIRP; change one channel, write it back and read it again; write the same image twice; unplug the cable partway through a write; try a radio that is not a DM-32.",
+        "The names, frequencies, zones and digital settings match the radio's menu; only the changed page is written; the second write writes nothing; an unplugged cable stops with errors.RadioError naming the page and the radio's display is unchanged; another model is refused after PSEARCH with nothing written; nothing here keys a transmitter.",
+        "galena-chirp-cable: CHIRP driver reads and writes the channel area over the cable",
+    ),
+    BenchCheck(
         "G01",
         "Louder digital voice transmit",
         true,
