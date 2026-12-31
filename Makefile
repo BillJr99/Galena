@@ -47,7 +47,7 @@ IMBE    = $(wildcard src/imbe/*.c)
 # (+12 KB). Loops are not turned into calls to mini.c's byte-at-a-time memset / memcpy
 # (1.5: not the DMR path, which stays built as in 1.4: dmr.c, rf/dmrFec.c and the speaker side, voice.c)
 FAST    = src/fsk4.c src/p25.c src/p25fec.c src/p25tx.c src/phy.c src/nxdn.c src/nxdnfec.c src/nxdntx.c \
-          src/conceal.c src/m17.c src/dstar.c src/ysf.c src/ysftx.c src/dpmr.c src/afsk.c \
+          src/conceal.c src/m17.c src/dstar.c src/ysf.c src/ysftx.c src/dpmr.c src/dpmrfec.c src/afsk.c \
           src/analog.c src/gfx.c src/c2/codec2_fixed_3200.c src/c2/codec2_hifi_3200_dec.c \
           $(V_MBE) src/mbe/mbe_dsp.c src/mbe/mbe_est.c src/mbe/mbe_q.c \
           src/mbe/mbe_synth.c $(V_GOLAY) src/mbe/imbe_enc.c src/mbe/imbe_dec.c
@@ -278,8 +278,10 @@ endif
 	sh tests/dstar_refl_test.sh
 	gcc -O2 -w -Isrc -o build/sstv_test tests/sstv_test.c src/sstv.c -lm
 	./build/sstv_test
-	gcc -O2 -Wall -Wextra -Wno-unused-parameter $(VOICEFLAGS) -Isrc -o build/dpmr_test tests/dpmr_test.c
+	gcc -O2 -Wall -Wextra -Wno-unused-parameter $(VOICEFLAGS) -Isrc -o build/dpmr_test tests/dpmr_test.c src/dpmrfec.c
 	./build/dpmr_test
+	gcc -O2 -Wall -Wextra -Wno-unused-parameter $(VOICEFLAGS) -Isrc -o build/dpmr_rx_test tests/dpmr_rx_test.c src/dpmrfec.c
+	./build/dpmr_rx_test
 	gcc -O2 -w -DP25_AIRTEST -Isrc -o build/p25_air_test tests/p25_air_test.c src/p25.c src/fsk4.c src/p25fec.c src/conceal.c src/mini.c -lm
 	./build/p25_air_test -c
 	gcc -O2 -Wall -Wextra -Isrc -o build/sim_range_test tests/sim_range_test.c sim/sim_hw.c

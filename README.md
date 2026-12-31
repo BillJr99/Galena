@@ -54,6 +54,10 @@ What changes from WaveX:
   build". Voice in P25 (IMBE), YSF VW (receive), M17 (Codec 2) and FM works as in
   WaveX.
 
+The dPMR receiver reads both IDs from a valid call header. If it misses
+the header, it can still assemble the IDs from the following frames.
+A valid end frame clears the IDs and starts the search for the next call.
+
 ## License
 
 GPL-3.0, see [LICENSE](LICENSE). The pieces keep their authors' licences;
