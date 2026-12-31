@@ -117,6 +117,14 @@ test("a frequency that is not a whole hertz is an error", () => {
   assert.equal(check(file([CH({ txHz: null })]), GALENA).length, 0, "null is receive only");
 });
 
+test("dPMR is receive only", () => {
+  assert.equal(check(file([CH({ mode: "dPMR", txHz: null })]), GALENA).length, 0, "dPMR with no transmit is accepted");
+  const problems = check(file([CH({ mode: "dPMR", txHz: 146_340_000 })]), GALENA);
+  assert.equal(problems.length, 1, "one problem, named");
+  assert.equal(problems[0].field, "txHz");
+  assert.match(problems[0].message, /dPMR is receive only/);
+});
+
 test("the limits a radio supplies are enforced", () => {
   const short = { ...GALENA, maxName: 4 };
   assert.equal(check(file([CH({ name: "Too Long" })]), short)[0].field, "name");
@@ -444,6 +452,12 @@ test("H1 a TSQL row whose cToneFreq is CHIRP's 88.5 placeholder means that tone 
 
 test("H2 every mode in MODES round-trips to CHIRP and back", () => {
   for (const mode of MODES) {
+    if (mode === "dPMR") {
+      const csv = toChirpCsv(file([CH({ mode, txHz: null })]));
+      assert.match(csv, /,off,/);
+      assert.throws(() => fromChirpCsv(csv), /Mode/i);
+      continue;
+    }
     const c = CH({ mode });
     const back = fromChirpCsv(toChirpCsv(file([c]))).channels[0];
     assert.equal(back.mode, mode, `${mode} must come back as itself`);

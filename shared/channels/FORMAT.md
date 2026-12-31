@@ -45,7 +45,7 @@ A JSON object, UTF-8, two-space indent and a trailing newline:
 | `name` | A string. A radio may limit its length; the limit is passed in, not fixed here. |
 | `rxHz` | Receive frequency in whole hertz. |
 | `txHz` | Transmit frequency in whole hertz, or `null` for receive only. |
-| `mode` | One of `FM`, `NFM`, `AM`, `WFM`, `USB`, `LSB`, `CW`, `DMR`, `P25`, `NXDN48`, `NXDN96`, `YSF`, `M17`, `DSTAR`. |
+| `mode` | One of `FM`, `NFM`, `AM`, `WFM`, `USB`, `LSB`, `CW`, `DMR`, `P25`, `NXDN48`, `NXDN96`, `dPMR`, `YSF`, `M17`, `DSTAR`. For receive-only `dPMR`, set `txHz` to `null`. Use JSON to keep these channels. The CHIRP CSV reader rejects dPMR. |
 | `rxTone`, `txTone` | `null`, or `{"type":"ctcss","tenthsHz":1230}`, or `{"type":"dcs","code":"047","inverted":false}`. The DCS code is three octal digits kept as text so a leading zero survives. |
 | `power` | `radio`, `low`, `mid` or `high`. A CHIRP CSV row with another value, such as `5.0W`, reads as `radio` with the text kept in `extra.chirpPower`, because which level it means depends on the radio; it is written back while the power stays `radio`. No unknown value is guessed into a level. |
 | `scan` | `true` or `false`: the channel is in the scan. |

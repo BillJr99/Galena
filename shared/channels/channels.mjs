@@ -17,7 +17,7 @@
 export const FORMAT = "radio-channels";
 export const VERSION = 1;
 
-export const MODES = ["FM", "NFM", "AM", "WFM", "USB", "LSB", "CW", "DMR", "P25", "NXDN48", "NXDN96", "YSF", "M17", "DSTAR"];
+export const MODES = ["FM", "NFM", "AM", "WFM", "USB", "LSB", "CW", "DMR", "P25", "NXDN48", "NXDN96", "dPMR", "YSF", "M17", "DSTAR"];
 export const POWER = ["radio", "low", "mid", "high"];
 
 /// The default limits. A radio supplies its own: name length in characters and in UTF-8 bytes, channel and zone
@@ -136,6 +136,7 @@ export function check(file, limits = LIMITS) {
     if (!isHz(c.rxHz)) problems.push({ channel: at, field: "rxHz", message: "rxHz must be whole hertz" });
     if (c.txHz !== null && !isHz(c.txHz)) problems.push({ channel: at, field: "txHz", message: "txHz must be whole hertz or null" });
     if (!MODES.includes(c.mode) || (L.modes && !L.modes.includes(c.mode))) problems.push({ channel: at, field: "mode", message: `mode ${c.mode} is not allowed` });
+    if (c.mode === "dPMR" && c.txHz != null) problems.push({ channel: at, field: "txHz", message: "dPMR is receive only; txHz must be null" });
     if (!POWER.includes(c.power)) problems.push({ channel: at, field: "power", message: `power ${c.power} must be radio, low, mid or high` });
     checkTone(c, problems);
     if (c.scan !== undefined && typeof c.scan !== "boolean") problems.push({ channel: at, field: "scan", message: "scan must be true or false" });
