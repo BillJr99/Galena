@@ -76,6 +76,7 @@ fun FlasherScreen() {
             wf,
             { Dm32Session(port ?: error("Connect the radio first"), wf) },
             { bytes -> persistBackup(ctx.filesDir, bytes) },
+            { BootRomStub(port ?: error("Connect the radio first")) },
         )
     }
     var status by remember { mutableStateOf(controller.status) }
@@ -86,6 +87,17 @@ fun FlasherScreen() {
     var benchLines by remember { mutableStateOf(emptyList<String>()) }
     var benchMarks by remember { mutableStateOf(mapOf<String, ManualMark>()) }
     val simulatedInput = remember { mutableStateOf("") }
+    var codecStatus by remember { mutableStateOf("") }
+    var codecCanWrite by remember { mutableStateOf(false) }
+    var codecCanRemove by remember { mutableStateOf(false) }
+    var codecBusy by remember { mutableStateOf(false) }
+    val codecPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val bytes = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return@rememberLauncherForActivityResult
+        codecStatus = controller.loadCodecModule(bytes)
+        codecCanWrite = controller.canWriteCodec
+        codecCanRemove = controller.canRemoveCodec
+    }
 
     fun work(action: () -> String) {
         if (busy) return
@@ -93,6 +105,18 @@ fun FlasherScreen() {
         thread {
             val r = try { action() } catch (_: Exception) { "Operation failed. Check the cable and saved backup." }
             android.os.Handler(ctx.mainLooper).post { status = r; flashable = controller.canFlash; busy = false; connector.end() }
+        }
+    }
+
+    fun codecWork(action: () -> String) {
+        if (codecBusy) return
+        codecBusy = true; connector.begin(); codecStatus = "Working. Do not unplug the cable."
+        thread {
+            val r = try { action() } catch (_: Exception) { "Operation failed. Check the cable." }
+            android.os.Handler(ctx.mainLooper).post {
+                codecStatus = r; codecCanWrite = controller.canWriteCodec; codecCanRemove = controller.canRemoveCodec
+                codecBusy = false; connector.end()
+            }
         }
     }
 
@@ -189,6 +213,33 @@ fun FlasherScreen() {
             ) {
                 Text("Restore saved radio data")
             }
+
+            Text("Side load a voice codec", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "Load a codec module you already have into the radio's codec slot. Use this to side load a legally obtained or licensed codec.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            OutlinedButton(
+                onClick = { codecPicker.launch(arrayOf("*/*")) },
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("Pick a codec module file") }
+            Text(codecStatus)
+            OutlinedButton(
+                onClick = { codecWork { controller.readCodecSlot() } },
+                enabled = !busy && !codecBusy && port != null,
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("Read the slot and back it up") }
+            Button(
+                onClick = { codecWork { controller.writeCodecModule() } },
+                enabled = !busy && !codecBusy && codecCanWrite && port != null,
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("Write the module") }
+            OutlinedButton(
+                onClick = { codecWork { controller.removeCodec() } },
+                enabled = !busy && !codecBusy && codecCanRemove && port != null,
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("Remove (restore the backup)") }
 
             Text("Step 4: Bench checks (safe: no radio commands)", style = MaterialTheme.typography.titleMedium)
             OutlinedTextField(

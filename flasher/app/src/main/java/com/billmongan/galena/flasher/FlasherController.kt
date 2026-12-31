@@ -8,6 +8,7 @@ class FlasherController(
     val workflow: FlashWorkflowState,
     private val newSession: () -> Dm32Session,
     private val saveBackup: (ByteArray) -> Unit,
+    private val newBootRom: () -> BootRomStub = { throw IllegalStateException("no boot ROM port") },
 ) {
     var status: String = "Preview: connect the radio, then back up its flash first."
         private set
@@ -44,6 +45,52 @@ class FlasherController(
 
     fun loadImage(fileBytes: ByteArray, expectedSha256: String): String = run("Image verified.") {
         workflow.loadVerifiedImage(FirmwareImage.verifyBaofengImage(fileBytes, expectedSha256))
+    }
+
+    // ---- the codec slot: a module file, the slot's own backup, and the write ----
+    var codecInfo: CodecModule.Info? = null
+        private set
+    private var codecRaw: ByteArray? = null
+    private var codecBackup: ByteArray? = null
+    val canWriteCodec: Boolean get() = codecInfo != null && codecBackup != null
+    val canRemoveCodec: Boolean get() = codecBackup != null
+
+    fun loadCodecModule(bytes: ByteArray): String = run("Module verified: ${CodecModule.validate(bytes).name}.") {
+        val info = CodecModule.validate(bytes)
+        codecInfo = info; codecRaw = bytes
+    }
+
+    /** Reads the slot's 96 KB into [codecBackup]; the write needs it first. */
+    fun readCodecSlot(): String = run("Codec slot backed up (96 KB).") {
+        val b = newBootRom()
+        if (!b.start()) throw IllegalStateException("this radio's bootloader doesn't name it a DM-32")
+        codecBackup = b.readSectors(0xE8000, CodecModule.SLOT_SIZE / BootRomStub.SECTOR)
+    }
+
+    fun writeCodecModule(): String {
+        val info = codecInfo ?: run { status = "Pick a codec module first."; return status }
+        val backup = codecBackup ?: run { status = "Read the slot and back it up first."; return status }
+        return run("Codec loaded. The radio restarts.") {
+            val b = newBootRom()
+            if (!b.start()) throw IllegalStateException("this radio's bootloader doesn't name it a DM-32")
+            val slot = CodecModule.slotBytes(codecRaw!!, info.length)
+            codecBackup = b.readSectors(0xE8000, CodecModule.SLOT_SIZE / BootRomStub.SECTOR)
+            b.writeProgram(slot, 0xE8000)
+            val back = b.readSectors(0xE8000, CodecModule.SLOT_SIZE / BootRomStub.SECTOR)
+            if (!back.contentEquals(slot)) throw IllegalStateException("the codec slot read back differently")
+        }
+    }
+
+    fun removeCodec(): String {
+        val backup = codecBackup ?: run { status = "No slot backup to restore."; return status }
+        return run("Codec removed. The radio restarts.") {
+            val b = newBootRom()
+            if (!b.start()) throw IllegalStateException("this radio's bootloader doesn't name it a DM-32")
+            codecBackup = b.readSectors(0xE8000, CodecModule.SLOT_SIZE / BootRomStub.SECTOR)
+            b.writeProgram(backup, 0xE8000)
+            val back = b.readSectors(0xE8000, CodecModule.SLOT_SIZE / BootRomStub.SECTOR)
+            if (!back.contentEquals(backup)) throw IllegalStateException("the codec slot read back differently")
+        }
     }
 
     fun flash(name: String): String {
