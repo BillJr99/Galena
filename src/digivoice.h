@@ -9,7 +9,7 @@
 #ifdef VOICE_AMBE
 #include "codec.h"
 #include "ambe.h"
-#define VOICE_BUILT	1
+extern int voice_ready;					// the codec is built in (codec_module.c)
 #define NO_VOICE	"No voice codec installed"	// PTT refused
 #define NO_VOICE_CARD	NO_VOICE			// the home screen's call card
 #define NO_VOICE_DN	"DN needs the voice codec"
@@ -17,20 +17,20 @@
 #else
 #include "conceal.h"
 #include "mini.h"
-#define VOICE_BUILT	0
+extern int voice_ready;					// the firmware's run-time flag (codec_module.c)
 #define NO_VOICE	"No AMBE voice in this build"
 #define NO_VOICE_CARD	"Silent: no AMBE voice"
 #define NO_VOICE_DN	"DN is silent, VW plays"
 #define NO_VOICE_MARK	"  (silent)"
 #define CODEC_FRAME	160	// samples per 20 ms frame, 8 kHz
-static inline int codec_start(void) { return 0; }
-static inline int codec_ready(void) { return 0; }
-static inline int codec_selftest(void) { return 0; }
-static inline const char *codec_status(void) { return "no AMBE in this build"; }
-static inline void codec_decode(const uint8_t bits[49], int16_t pcm[CODEC_FRAME]) { (void)bits; memset(pcm, 0, CODEC_FRAME * sizeof *pcm); }
-static inline void codec_encode(const int16_t pcm[CODEC_FRAME], uint8_t bits[49]) { (void)pcm; memset(bits, 0, 49); }
-static inline int ambe_decode(const uint8_t frame[9], uint8_t bits[49]) { (void)frame; memset(bits, 0, 49); return 0; }
-static inline int ambe_decode_e0(const uint8_t frame[9], uint8_t bits[49], int *e0) { *e0 = 0; return ambe_decode(frame, bits); }
-static inline void ambe_encode(const uint8_t bits[49], uint8_t frame[9]) { (void)bits; memset(frame, 0, 9); }
-static inline int conceal_ambe(conceal_t *c, uint8_t bits[49], int r, int e0) { (void)c; (void)bits; (void)r; (void)e0; return CONCEAL_MUTE; }
+int codec_start(void);					// the module's entries, or today's stubs (digivoice.c)
+int codec_ready(void);
+int codec_selftest(void);
+const char *codec_status(void);
+void codec_decode(const uint8_t bits[49], int16_t pcm[CODEC_FRAME]);
+void codec_encode(const int16_t pcm[CODEC_FRAME], uint8_t bits[49]);
+int ambe_decode(const uint8_t frame[9], uint8_t bits[49]);
+int ambe_decode_e0(const uint8_t frame[9], uint8_t bits[49], int *e0);
+void ambe_encode(const uint8_t bits[49], uint8_t frame[9]);
+int conceal_ambe(conceal_t *c, uint8_t bits[49], int r, int e0);
 #endif

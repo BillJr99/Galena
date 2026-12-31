@@ -7,6 +7,8 @@
 #include "../src/flash.h"
 #include "../src/settings.h"
 #include "../src/ui.h"
+#include "../src/digivoice.h"
+#include "../src/codec_module.h"
 
 // A flash range test that cannot overflow: `a + n` wrapped in the old checks and let a
 // wild address through. `n <= end - a` needs no 64-bit arithmetic.
@@ -170,10 +172,26 @@ int c7_audio_half(int16_t *o) { return 0; }
 uint32_t board_ticks(void) { return 0; }
 uint32_t millis(void) { return 0; }	// 1.3.1 (ui_pc_note: the PC notes are drawn on the radio only)
 int sim_codec;
-#ifdef VOICE_AMBE	// else digivoice.h's: none
+#ifdef VOICE_AMBE	// a build with the voice source: its own codec functions
+int voice_ready = 1;
 int codec_ready(void) { return sim_codec; }
 const char *codec_status(void) { return "no codec (sim)"; }
 int codec_selftest(void) { return 0; }
+#else			// the published build's stand-ins, as the radio has them with no module
+int voice_ready;
+int codec_start(void) { return 0; }
+int codec_ready(void) { return 0; }
+int codec_selftest(void) { return 0; }
+const char *codec_status(void) { return "no codec (sim)"; }
+void codec_decode(const uint8_t bits[49], int16_t pcm[CODEC_FRAME]) { (void)bits; memset(pcm, 0, CODEC_FRAME * sizeof *pcm); }
+void codec_encode(const int16_t pcm[CODEC_FRAME], uint8_t bits[49]) { (void)pcm; memset(bits, 0, 49); }
+int ambe_decode(const uint8_t frame[9], uint8_t bits[49]) { (void)frame; memset(bits, 0, 49); return 0; }
+int ambe_decode_e0(const uint8_t frame[9], uint8_t bits[49], int *e0) { *e0 = 0; return ambe_decode(frame, bits); }
+void ambe_encode(const uint8_t bits[49], uint8_t frame[9]) { (void)bits; memset(frame, 0, 9); }
+int conceal_ambe(conceal_t *c, uint8_t bits[49], int r, int e0) { (void)c; (void)bits; (void)r; (void)e0; return CONCEAL_MUTE; }
+const char *codec_module_name(void) { return ""; }
+const char *codec_module_status(void) { return "none"; }
+void codec_module_remove(void) {}
 #endif
 #include "../src/dmr.h"
 dmr_call_t dmr_call; dmr_stats_t dmr_stats;
