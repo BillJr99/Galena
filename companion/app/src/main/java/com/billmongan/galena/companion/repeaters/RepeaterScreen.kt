@@ -54,9 +54,14 @@ fun RepeaterSection(store: RepeaterStore, port: () -> SerialPort?, onDisconnecte
     var lon by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
 
-    /** The typed position, or null when either half is not a number. */
-    val origin: Pair<Double, Double>? = lat.trim().toDoubleOrNull()?.let { la ->
-        lon.trim().toDoubleOrNull()?.let { lo -> la to lo }
+    /** The typed position, or null when it is empty or not a finite in-range coordinate. */
+    val origin: Pair<Double, Double>? = positionOf(lat, lon)
+
+    /** Why the typed position cannot be used, or null when it is empty or valid. */
+    val originProblem = when {
+        lat.isBlank() && lon.isBlank() -> null
+        origin == null -> "Latitude must be -90 to 90 and longitude -180 to 180."
+        else -> null
     }
 
     fun import(uri: android.net.Uri) {
@@ -145,7 +150,10 @@ fun RepeaterSection(store: RepeaterStore, port: () -> SerialPort?, onDisconnecte
         modifier = Modifier.fillMaxWidth(),
     ) { Text("Use the radio's position") }
     if (origin == null) {
-        Text("Type a latitude and longitude, or read the radio's, to sort by distance.", style = MaterialTheme.typography.bodySmall)
+        Text(
+            originProblem ?: "Type a latitude and longitude, or read the radio's, to sort by distance.",
+            style = MaterialTheme.typography.bodySmall,
+        )
     }
     LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 260.dp)) {
         itemsIndexed(if (origin == null) repeaters else repeaters.nearest(origin.first, origin.second)) { _, r ->

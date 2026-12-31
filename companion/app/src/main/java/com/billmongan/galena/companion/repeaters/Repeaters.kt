@@ -41,22 +41,54 @@ data class RepeaterImport(val kept: List<Repeater>, val skipped: List<String>) {
  */
 object RepeaterCsv {
 
-    /** The header names, lower case, of a CSV's first row. */
+    /**
+     * The RepeaterBook column names, normalized, exactly as tools/repeaters.html reads them. One shared list per
+     * field, used for both detection and lookup, so a header in any letter case and with any of the page's aliases
+     * is read the same way. CHIRP's own columns stay with [ChirpCsv].
+     */
+    private val RX_COLUMNS = listOf(
+        "frequency", "outputfreq", "output", "receivefrequency", "rxfrequency", "rxfreq", "rx", "downlink",
+    )
+    private val TX_COLUMNS = listOf(
+        "inputfreq", "input", "transmitfrequency", "txfrequency", "txfreq", "tx", "uplink",
+    )
+    private val LAT_COLUMNS = listOf("lat", "latitude")
+    private val LON_COLUMNS = listOf("long", "lon", "lng", "longitude")
+    private val NAME_COLUMNS = listOf("callsign", "call", "name", "channelname", "location")
+    private val RX_TONE_COLUMNS = listOf(
+        "tsq", "downlinktone", "ctcssdcsdecode", "decode", "rxtone", "tonedecode", "ctcssdecode",
+    )
+    private val TX_TONE_COLUMNS = listOf(
+        "pl", "uplinktone", "ctcss", "ctcssdcsencode", "encode", "txtone", "toneencode", "ctcssencode",
+    )
+    private val COMMENT_COLUMNS = listOf("nearestcity", "city", "landmark", "comment")
+    private val MODE_COLUMNS = listOf("mode")
+
+    /** A header name as tools/repeaters.html reads it: lower case, letters and digits only. */
+    private fun normalize(name: String): String = name.lowercase().filter { it.isLetterOrDigit() }
+
+    /** The header names, normalized, of a CSV's first row. */
     private fun header(rows: List<Map<String, String>>): Set<String> =
-        rows.firstOrNull()?.keys?.map { it.trim().lowercase() }?.toSet() ?: emptySet()
+        rows.firstOrNull()?.keys?.map { normalize(it) }?.toSet() ?: emptySet()
+
+    /** The first non-empty value among [names], the column aliases tools/repeaters.html reads. */
+    private fun pick(row: Map<String, String>, names: List<String>): String? =
+        names.firstNotNullOfOrNull { row[it]?.trim()?.takeIf(String::isNotEmpty) }
 
     fun parse(text: String): RepeaterImport {
         val rows = ChirpCsv.rows(text)
         if (rows.isEmpty()) throw IllegalArgumentException("the file has no header row")
         val head = header(rows)
-        return when {
-            "frequency" in head && "duplex" in head -> fromChirp(text, rows)
-            "frequency" in head && "tx frequency" in head -> fromRepeaterBook(rows)
+        val result = when {
+            RX_COLUMNS.any { it in head } && "duplex" in head -> fromChirp(text, rows)
+            RX_COLUMNS.any { it in head } -> fromRepeaterBook(rows.map { it.mapKeys { (name, _) -> normalize(name) } })
             else -> throw IllegalArgumentException(
-                "this is not a CHIRP or RepeaterBook CSV: the header needs Frequency and Duplex, or " +
-                    "Frequency, TX Frequency and Latitude"
+                "this is not a CHIRP or RepeaterBook CSV: the header needs Frequency and Duplex, or Frequency"
             )
         }
+        // A file that keeps nothing is refused, so a bad import never replaces the saved list with an empty one.
+        if (result.kept.isEmpty()) throw IllegalArgumentException("the file has no usable repeater rows")
+        return result
     }
 
     /** CHIRP's own columns, through [ChirpCsv.fromChirpCsv], with the position CHIRP's channel file drops. */
@@ -76,14 +108,15 @@ object RepeaterCsv {
             if (reason != null) {
                 skipped += "$name ${mhzText(rx)}: $reason"
             } else {
+                val position = positionOf(row["Latitude"], row["Longitude"])
                 kept += Repeater(
                     name = name,
                     rxHz = rx,
                     txHz = tx,
                     mode = c.optString("mode"),
                     tone = chirpTone(row),
-                    latitude = row["Latitude"]?.trim()?.toDoubleOrNull(),
-                    longitude = row["Longitude"]?.trim()?.toDoubleOrNull(),
+                    latitude = position?.first,
+                    longitude = position?.second,
                     comment = row["Comment"]?.trim().orEmpty(),
                 )
             }
@@ -97,30 +130,30 @@ object RepeaterCsv {
         val skipped = mutableListOf<String>()
         for ((i, row) in rows.withIndex()) {
             val at = i + 2
-            val rx = mhz(row["Frequency"])
+            val rx = mhz(pick(row, RX_COLUMNS))
             if (rx == null) {
                 skipped += "row $at: Frequency is missing or not a number"
                 continue
             }
-            val tx = mhz(row["TX Frequency"]) ?: rx
-            val name = listOf("Callsign", "City", "Name").firstNotNullOfOrNull { row[it]?.trim()?.takeIf(String::isNotEmpty) }
-                ?: "Repeater ${i + 1}"
+            val tx = mhz(pick(row, TX_COLUMNS)) ?: rx
+            val name = pick(row, NAME_COLUMNS) ?: "Repeater ${i + 1}"
             val reason = bandProblem(rx, tx)
             if (reason != null) {
                 skipped += "$name ${mhzText(rx)}: $reason"
             } else {
+                val position = positionOf(pick(row, LAT_COLUMNS), pick(row, LON_COLUMNS))
                 kept += Repeater(
                     name = name,
                     rxHz = rx,
                     txHz = tx,
-                    mode = row["Mode"]?.trim().orEmpty().ifEmpty { "FM" },
+                    mode = pick(row, MODE_COLUMNS) ?: "FM",
                     tone = listOfNotNull(
-                        row["RX Tone"]?.trim()?.takeIf { it.isNotEmpty() && it != "none" },
-                        row["TX Tone"]?.trim()?.takeIf { it.isNotEmpty() && it != "none" },
+                        pick(row, RX_TONE_COLUMNS)?.takeIf { !it.equals("none", ignoreCase = true) },
+                        pick(row, TX_TONE_COLUMNS)?.takeIf { !it.equals("none", ignoreCase = true) },
                     ).joinToString("/"),
-                    latitude = row["Latitude"]?.trim()?.toDoubleOrNull(),
-                    longitude = row["Longitude"]?.trim()?.toDoubleOrNull(),
-                    comment = row["Comments"]?.trim().orEmpty(),
+                    latitude = position?.first,
+                    longitude = position?.second,
+                    comment = pick(row, COMMENT_COLUMNS).orEmpty(),
                 )
             }
         }
@@ -132,7 +165,25 @@ object RepeaterCsv {
         "tone" -> row["rToneFreq"]?.trim().orEmpty()
         "tsql" -> row["cToneFreq"]?.trim().orEmpty()
         "dtcs" -> "DCS " + row["DtcsCode"]?.trim().orEmpty()
+        "cross" -> crossTone(row)
         else -> ""
+    }
+
+    /** A cross row's transmit tone, or its receive tone when the row sends none. */
+    private fun crossTone(row: Map<String, String>): String {
+        val cross = row["CrossMode"]?.trim().orEmpty()
+        val tx = when {
+            cross.startsWith("Tone") -> row["rToneFreq"]?.trim().orEmpty()
+            cross.startsWith("DTCS") -> "DCS " + row["DtcsCode"]?.trim().orEmpty()
+            else -> ""
+        }
+        if (tx.isNotEmpty()) return tx
+        return when {
+            cross.endsWith("Tone") -> row["cToneFreq"]?.trim().orEmpty()
+            cross.endsWith("DTCS") ->
+                "DCS " + (row["RxDtcsCode"]?.trim()?.ifEmpty { null } ?: row["DtcsCode"]?.trim().orEmpty())
+            else -> ""
+        }
     }
 
     /** Why a row is outside US 2 m and 70 cm, or null when both ends are inside. */
@@ -193,6 +244,22 @@ internal fun JSONObject.toRepeater(): Repeater = Repeater(
     comment = optString("comment"),
 )
 
+/**
+ * A position from two coordinate texts, or null when either is missing, non-finite or outside its range
+ * (latitude -90 to 90, longitude -180 to 180). A row or a typed position with a bad half has no position.
+ */
+internal fun positionOf(latitude: String?, longitude: String?): Pair<Double, Double>? {
+    val lat = coordinate(latitude, 90.0) ?: return null
+    val lon = coordinate(longitude, 180.0) ?: return null
+    return lat to lon
+}
+
+private fun coordinate(text: String?, limit: Double): Double? {
+    val value = text?.trim()?.toDoubleOrNull() ?: return null
+    if (!value.isFinite() || value < -limit || value > limit) return null
+    return value
+}
+
 /** The great-circle distance in kilometres between two positions. */
 fun distanceKm(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
     val radius = 6371.0
@@ -204,13 +271,14 @@ fun distanceKm(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
 }
 
 /**
- * The list nearest first from [lat], [lon]. A row with no position follows every positioned row, and the
- * name breaks a tie, so the order never depends on the file's order.
+ * The list nearest first from [lat], [lon]. A row with no position follows every positioned row. The name and
+ * then the receive frequency break a tie; two rows identical in every field keep the file's order.
  */
 fun List<Repeater>.nearest(lat: Double, lon: Double): List<Repeater> = sortedWith(
     compareBy(
         { it.latitude == null || it.longitude == null },
         { distanceKm(lat, lon, it.latitude ?: 0.0, it.longitude ?: 0.0) },
         { it.name },
+        { it.rxHz },
     )
 )
