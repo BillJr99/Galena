@@ -33,7 +33,7 @@ typedef struct {
 	// The clock. The radio has none of its own: the time comes from the GPS, and now it keeps running by itself
 	// when the GPS stops giving it (it froze), and can come from APRS stations heard or be typed when there is no GPS
 	uint8_t tod_ok;			// hour / minute / second are a time (have_time: the date too)
-	uint8_t time_src;		// GPS_TIME_NONE / GPS / APRS / HAND
+	uint8_t time_src;		// GPS_TIME_NONE / GPS / APRS / HAND / RDS
 	uint32_t time_age_s;		// seconds since it was last set by its source
 	uint8_t have_course;		// course10 is a real one (it has moved since power on)
 	uint16_t hdop10, pdop10;	// dilution of precision x 10, 0 not told
