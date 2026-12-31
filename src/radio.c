@@ -457,6 +457,12 @@ int radio_dmr_in_use(void) { return vfo ? vfo_dmr == 1 : zone_chan(zone, idx)->d
 static uint32_t ch_tg(void) { if (vfo) return vfo_tg; return roam_keep ? roam_k_tg : ch_over_tg ? ch_over_tg : zone_chan(zone, idx)->tg; }
 static int ch_ts(void) { if (vfo) return vfo_ts; return roam_keep ? roam_k_ts : zone_chan(zone, idx)->ts; }
 static int ch_group(void) { if (vfo) return vfo_grp; return roam_keep ? roam_k_grp : ch_over_tg ? ch_over_grp : zone_chan(zone, idx)->group; }
+// Contacts (contacts.inc): a contact picked for the channel in use goes through radio_chan_call; these read it back
+void radio_dst_set(uint32_t id, int group) { if (!vfo) roam_keep = 0; radio_chan_call(id, group); changed = 1; }
+void radio_dst_clear(void) { ch_over_tg = 0; view(); changed = 1; }
+int radio_dst_active(void) { return !vfo && !roam_keep && ch_over_tg; }
+int radio_dst_group(void) { return ch_group(); }
+uint32_t radio_chan_own_tg(void) { if (vfo) return vfo_tg; return roam_keep ? roam_k_tg : zone_chan(zone, idx)->tg; }
 
 // ---- Dual watch with side B's whole state (GitHub bugs 25 and 31, OE1PNN; Copyright (C) 2026 Manuel - EA7JRS,
 // GPL-3.0-or-later). Before, dual watch looked at B as FM without its tone: a DMR B was never heard, and with DMR (or

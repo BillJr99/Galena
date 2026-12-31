@@ -6,6 +6,7 @@
 #include "track.h"
 #include "fmpre.h"
 #include "chans.h"
+#include "contacts.h"
 #include "gfx.h"
 #include "gps.h"
 #include "geo.h"
@@ -993,7 +994,7 @@ static void home_info(void)
 }
 
 // Well-known talkgroups (Brandmeister and common local numbers)
-static const struct { uint32_t id; const char *name; } tgs[] = {
+static const ct_default_t tgs[] = {	// (put in as your contacts once: contacts_seed; then yours to change or delete)
 	{ 91, "Worldwide" }, { 93, "N. America" }, { 3100, "USA" }, { 92, "Europe" }, { 95, "Asia-Pacific" },
 	{ 8, "Regional" }, { 9, "Local" }, { 2, "Cluster" }, { 310, "TAC 310" }, { 311, "TAC 311" },
 	{ 3181, "New England" }, { 9990, "Parrot" }, { 9998, "Echo" }, { 31000, "USA bridge" },
@@ -3032,52 +3033,9 @@ static char *put_local(char *p, double jd)	// a time as local h:mm
 }
 #include "sat_ui.inc"
 
-// ---- contacts: your DMR ID, then the talkgroups (OK calls one on the VFO in DMR) ----
-static int id_edit;
-static uint32_t id_val;
-// Contacts: your IDs first (DMR / P25 ID, NXDN ID, NXDN talk group, NXDN RAN), then the talk groups
-#define C_IDS 6
-static const char *const id_title[C_IDS] = { "My DMR ID", "My NXDN ID", "NXDN talk group", "NXDN RAN", "My MDC ID", "Emergency calls" };
-static const char *const id_help[C_IDS] = { "Your radioid.net ID (P25 too)", "1 to 65519", "1 to 65519", "0 to 63", "1 to 65535 (sent as 4 hex digits)", "" };
-static const uint32_t id_max[C_IDS] = { 16777215u, 65519u, 65519u, 63u, 65535u, 1u };
 // saved.x[64..100]: reserved, ex-privacy. WaveX kept its DMR privacy type, keys and transmit switch here; Galena has no
 // encryption and leaves these bytes unused so the saved layout (and the PC page's copy of it) stays as it was
 void ui_reapply(void) { analog_apply(); }
-static uint32_t id_get(int k)
-{
-	switch (k) {
-	case 0: return radio_dmr_id();
-	case 1: return saved.nxdn_id ? saved.nxdn_id : 1;
-	case 2: return saved.nxdn_tg ? saved.nxdn_tg : 1;
-	case 3: return saved.nxdn_ran ? saved.nxdn_ran : 1;
-	default: { uint32_t m = (uint32_t)(saved.x[0] << 8 | saved.x[1]); return m ? m : 1; }
-	}
-}
-static void contact_row(int i, char *a, char *b)
-{
-	if (i == 5) { put_s(a, id_title[i]); put_s(b, dmr_emergency ? "ON" : "Off"); return; }
-	if (i < C_IDS) {
-		put_s(a, id_title[i]);
-		if (i == 0 && !radio_dmr_id()) put_s(b, "not set"); else put_u(b, id_get(i), 1, ' ');
-		return;
-	}
-	put_u(a, tgs[i - C_IDS].id, 1, ' ');
-	put_s(b, tgs[i - C_IDS].name);
-}
-static void contacts_draw(void)
-{
-	if (id_edit) {
-		char t[80];
-		app_title(id_title[id_edit - 1]);
-		gfx_round(CARD_X, 80, CARD_W, 60, 14, C_CARD, C_BG);
-		if (id_val) put_u(t, id_val, 1, ' '); else put_s(t, "-");
-		gfx_text_c(&f_big, SAFE_W / 2, 94, t, C_TEXT, C_CARD);
-		gfx_text_c(&f_small, SAFE_W / 2, 160, id_help[id_edit - 1], C_DIM, C_BG);
-		gfx_text_c(&f_small, SAFE_W / 2, 184, "Back: delete    OK: save", C_DIM, C_BG);
-		return;
-	}
-	list_draw("Contacts", "OK: call it on the VFO (DMR)");
-}
 
 // 1.2.1: the standard DCS code in a 23-bit word the chip read off the air (0x69 / 0x6A), which can sit at any
 // rotation and either way up, as the stock firmware's code search takes it. An inverted code is also some other
@@ -3340,6 +3298,7 @@ static void dmrchk_key(int k)
 
 #include "wx11.inc"
 #include "gw.inc"		// APRS+: Reflectors, the gateways of hotspots and repeaters (Copyright (C) 2026 Manuel - EA7JRS)
+#include "contacts.inc"		// 1.7: the Contacts pages (contacts.c) -- after wx11.inc and gw.inc, as WaveX includes it
 #include "ssdv.h"
 #include "ssdv.inc"		// APRS+: SSDV pictures in FSK (Copyright (C) 2026 Manuel - EA7JRS)
 
@@ -3527,7 +3486,7 @@ static void open_app(int id)
 	if (id == A_APRS) { aprs_open(); led_unread &= (uint8_t)~1; }
 	if (id == A_PAGER) { pager_open(); led_unread &= (uint8_t)~4; }
 	if (id == A_SSTV) sstv_open();
-	if (id == A_CONTACTS) { id_edit = 0; list_set(NTGS + C_IDS, 0, contact_row); }
+	if (id == A_CONTACTS) contacts_open();
 	if (id == A_SAT) { sat_view = -1; sat_tuned = 0; lst_row = 0; sats_open(0); }
 	if (id == A_RECENT) {
 		// A new signal must never turn a displayed MDC row into a dial action.
@@ -3613,11 +3572,11 @@ static void app_key(int k)
 	if (k == K_BACK && app_id == A_INBOX && inbox_back()) return;	// EA7JRS
 	if (k == K_BACK && app_id == A_FM && fm_from_key) { fm_from_key = 0; screen = S_HOME; home_draw(); return; }
 	if (k == K_BACK && app_id == A_CHANNELS && ch_edit) { int n = (int)strlen(ch_name); if (n) ch_name[n - 1] = 0; else ch_edit = 0; ch_tap = -1; channels_draw(); return; }
-	if (k == K_BACK && app_id == A_CONTACTS && id_edit) { id_val /= 10; contacts_draw(); return; }
 	if (k == K_BACK && app_id == A_SAT && sat_view >= 0) { int was = sat_view; sat_view = -1; sat_tuned = 0; sats_open(0); for (int i = 0; i < NSATS; i++) if (sat_ord[i] == was) sats_open(i); sats_draw(); return; }
 	if (k == K_BACK && app_id == A_PAGER && page_view >= 0) { page_view = -1; pager_draw(); return; }
 	if (app_id == A_SSTV && sstv_key(k)) return;	// typing its frequency
 	if (k == K_BACK && app_id == A_APRS && aprs_back_key()) return;	// APRS+: inside the APRS app (aprs_ui.inc)
+	if (k == K_BACK && app_id == A_CONTACTS && contacts_back()) return;	// 1.7: inside a Contacts card
 	if (app_id == A_LIGHT) { gfx_clear(C_BG); backlight(1); if (light_home) { light_home = 0; screen = S_HOME; home_draw(); } else open_app(A_TOOLS); return; }	// any key: the light off (the white border too)
 	if (k == K_BACK) {
 		if (app_id == A_DMRCHK || app_id == A_P25) { dvapps_back(app_id); return; }	// EA7JRS: back to DV
@@ -3991,39 +3950,7 @@ static void app_key(int k)
 		break;
 	case A_APRS: aprs_key(k); break;
 	case A_GPS: gps_key(k); break;
-	case A_CONTACTS:
-		if (id_edit) {
-			uint32_t mx = id_max[id_edit - 1];
-			if (k >= K_0 && k <= K_9 && id_val * 10 + (uint32_t)(k - K_0) <= mx) id_val = id_val * 10 + (uint32_t)(k - K_0);
-			else if (k == K_OK) {
-				int w = id_edit - 1;
-				if (w == 0) saved.dmr_id = id_val;
-				else if (w == 1 && id_val) saved.nxdn_id = (uint16_t)id_val;
-				else if (w == 2 && id_val) saved.nxdn_tg = (uint16_t)id_val;
-				else if (w == 3) saved.nxdn_ran = (uint8_t)id_val;
-				else if (w == 4 && id_val) { saved.x[0] = (uint8_t)(id_val >> 8); saved.x[1] = (uint8_t)id_val; analog_apply(); }
-				settings_dirty(); id_edit = 0; list_set(NTGS + C_IDS, w, contact_row);
-			}
-			contacts_draw();
-			return;
-		}
-		if (k == K_OK && lst_i == 5) { dmr_emergency = !dmr_emergency; toast(dmr_emergency ? "DMR calls go out as emergency" : "Emergency off"); list_set(NTGS + C_IDS, 5, contact_row); contacts_draw(); return; }
-		if (k == K_OK && lst_i < C_IDS) { id_edit = lst_i + 1; id_val = 0; contacts_draw(); return; }	// typed fresh
-		if (k == K_OK) {
-			uint32_t id = tgs[lst_i - C_IDS].id;
-			if (radio_chan_dmr()) { radio_chan_tg(id); screen = S_HOME; home_draw(); toast("Talk group on this channel\n(until you change channel)"); return; }	// (bug 29: the channel stays)
-			settings[SET_TG].v = TG_CUSTOM; memcpy(&saved.x[130], &id, 4);	// a talk group not in the short list: kept as Custom
-			for (int t = 0; t < 12; t++) if (tg_ids[t] == id) settings[SET_TG].v = (uint8_t)t;
-			settings[SET_MODE].v = 1;
-			saved.v[SET_TG] = settings[SET_TG].v; saved.v[SET_MODE] = 1; settings_dirty();
-			int was = 0;
-			if (!radio_is_vfo()) { was = vfo_clean(); radio_toggle_vfo(); }
-			radio_set_dmr(1, settings[SET_CC].v, settings[SET_TS].v + 1, id);
-			screen = S_HOME; home_draw(); vfo_clean_note(was);
-			return;
-		}
-		list_key(k);
-		break;
+	case A_CONTACTS: contacts_key(k); break;
 	case A_SAT: sats_key(k); break;
 	case A_PAGER:
 		if (page_view >= 0) { if (k == K_BACK) { page_view = -1; pager_draw(); } return; }
@@ -4295,6 +4222,7 @@ void ui_init(void)
 	memset(&rv, 0, sizeof rv);
 	rv.ts = 1; rv.cc = 1; rv.tg = 91; strcpy(rv.tg_name, "WORLDWIDE");
 	settings_restore();
+	contacts_seed(tgs, NTGS);	// 1.7: the first start only: the talk groups above become contacts (contacts.h)
 	sats_init();
 	fm_khz = saved.fm_khz >= 65000 && saved.fm_khz <= 108000 ? saved.fm_khz : 100000;
 	{ uint32_t sys[4]; int n = 0;			// P25 trunking: the systems to scan
@@ -4816,6 +4744,7 @@ void ui_tick(uint32_t ms)
 	  if (inbox_seq != ib_seq) { ib_seq = inbox_seq; if (screen == S_APPS) apps_draw(); else if (screen == S_APP && (app_id == A_INBOX || app_id == A_MSGS)) app_draw(); } }
 	keys11_tick(ms); star_tick(ms); gw_tick(ms); ssdv_tick(); mt_ms += ms; del_ms += ms; tr_clear_ms += ms; if (skip_ms < 999999) skip_ms += ms;
 	wx_same_tick(ms); wxalert_tick(ms); sleep11_tick(ms); pass_alarm_tick(ms);
+	contacts_tick(ms);
 	dmrchk_track(ms);
 	if (screen == S_APP && app_id == A_DMRCHK && !toast_ms && (dck_acc += ms) >= 250) { dck_acc = 0; dmrchk_draw(0); }
 	{ static uint32_t fc_t, vr_t; if (screen == S_APP && app_id == A_FCOUNT && (fc_t += ms) >= 250) { fc_t = 0; fcount_draw(0); }

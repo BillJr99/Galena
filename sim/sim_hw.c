@@ -70,6 +70,7 @@ int flash_read(uint32_t addr, void *buf, uint32_t len)
 	{ int demo_flash(uint32_t, void *, uint32_t); if (demo_flash(addr, buf, len)) return 1; }
 #endif
 	{ int sim_ch_hit(uint32_t, uint32_t); extern unsigned char *sim_ch_mem(void); if (sim_ch_hit(addr, len)) { memcpy(buf, sim_ch_mem() + (addr - 0xF80000u), len); return 1; } }
+	{ int sim_ct_hit(uint32_t, uint32_t); if (sim_ct_hit(addr, len)) { int s = addr >= FLASH_CONTACTS2 ? 1 : 0; extern unsigned char *sim_ct_mem(int); memcpy(buf, sim_ct_mem(s) + (addr - (s ? FLASH_CONTACTS2 : FLASH_CONTACTS)), len); return 1; } }	// 1.7: the DMR contacts
 	{ int sim_ssdv_read(uint32_t, void *, uint32_t); if (sim_ssdv_read(addr, buf, len)) return 1; }	// APRS+ (EA7JRS)
 #ifndef WASM
 	{	// EA7JRS: pictures and tests: a repeater list (SIM_RPT, a file as the website or tools/repeaters.html writes it)
@@ -163,7 +164,21 @@ int sim_ch_hit(uint32_t a, uint32_t n)
 	}
 	return sim_range_hit(a, n, 0xF80000u, 0xFB0000u);
 }
-int flash_save(uint32_t a, const void *b, uint32_t n) { if (sim_ch_hit(a, n)) memcpy(sim_ch + (a - 0xF80000u), b, n); return 1; }
+// the DMR contacts (contacts.c) are kept in memory too, so the Contacts pages work in the simulators
+static unsigned char sim_ct[2][4096]; static int sim_ct_init;
+int sim_ct_hit(uint32_t a, uint32_t n)
+{
+	if (!sim_ct_init) { memset(sim_ct, 0xFF, sizeof sim_ct); sim_ct_init = 1; }
+	int s = a >= FLASH_CONTACTS && a < FLASH_CONTACTS + 4096 ? 0 : a >= FLASH_CONTACTS2 && a < FLASH_CONTACTS2 + 4096 ? 1 : -1;
+	return s >= 0 && n <= 4096 && a + n <= (s ? FLASH_CONTACTS2 : FLASH_CONTACTS) + 4096;
+}
+unsigned char *sim_ct_mem(int s) { return sim_ct[s]; }
+int flash_save(uint32_t a, const void *b, uint32_t n)
+{
+	if (sim_ch_hit(a, n)) { memcpy(sim_ch + (a - 0xF80000u), b, n); return 1; }
+	if (sim_ct_hit(a, n)) { int s = a >= FLASH_CONTACTS2 ? 1 : 0; memcpy(sim_ct[s] + (a - (s ? FLASH_CONTACTS2 : FLASH_CONTACTS)), b, n); }
+	return 1;
+}
 int sim_route; void rf_decode(int on) { sim_route = on; }	// 1.5: tests ("route")
 int sim_mic_adc = 90;	// 1.5: the mic level on ADC channel 1 (tests: "vox:<level>:<ms>"; about 90 when quiet)
 int adc_poll(int ch) { return ch == 1 ? sim_mic_adc : -1; }

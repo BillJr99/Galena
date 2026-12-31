@@ -135,6 +135,11 @@ void radio_chan_tg(uint32_t tg);	// a talk group called on the DMR channel in us
 void radio_chan_call(uint32_t id, int group);	// 1.6: an ID or talk group called on the DMR channel or DMR VFO in use (group 0: private)
 int radio_dmr_in_use(void);		// 1.6: on a DMR channel or the VFO in DMR
 int radio_chan_dmr(void);		// on a DMR channel (not the VFO)
+void radio_dst_set(uint32_t id, int group);	// DMR: talk to this talk group (group 1) or ID (0) on the channel in use
+void radio_dst_clear(void);		// back to the channel's own talk group
+int radio_dst_active(void);		// a destination from Contacts is in use on this channel
+int radio_dst_group(void);		// the call type PTT uses now: 1 group, 0 private
+uint32_t radio_chan_own_tg(void);	// the channel's own talk group
 
 // Band scope: n samples of the signal around the frequency, step apart
 #define SCOPE_N 41

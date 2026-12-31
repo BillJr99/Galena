@@ -61,3 +61,8 @@ enum { TGN_DMR = 1, TGN_P25 = 2, TGN_NXDN = 3, TGN_DPMR = 4, TGN_YSF = 5 };	// 1
 const char *chans_tg_name(int kind, uint32_t number);	// 0 if it has none
 int chans_tg_names(void);				// how many names there are
 uint32_t chans_tg_step(int kind, uint32_t from, int dir);	// 1.7: the next (dir 1) or previous named number of a kind, 0 none
+int chans_tg_set(int kind, uint32_t number, const char *name);	// 1.7: a name written on the radio (new, or renamed); 0 failed / full
+int chans_tg_del(int kind, uint32_t number);			// 1.7: a name taken off on the radio
+uint32_t chans_tg_at(int kind, int i);				// 1.7: the i-th named number of a kind (number order), 0 none
+int chans_tg_count(int kind);					// 1.7: how many names a kind has
+int chans_rxg_set(int n, const char *name, const uint32_t *tg, int count);	// 1.7: a receive list written on the radio

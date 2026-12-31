@@ -67,4 +67,5 @@ void ui_reapply(void);			// settings changed from the PC: the keys and signallin
 void ui_clean_start(void);		// 1.3, a personal build kept clean (WAVEX_NORPT) only: the VFO's offset, tone and code off
 void ui_notes(int *txt, int *calls);	// 1.6 (the PC simulator's tests): DMR texts not read, private calls not answered
 int ui_ched_n(void);			// 1.7 (the PC simulator's tests): the channel editor's rows
+int ui_ct_state(void);			// 1.7 (the PC simulator's tests): the Contacts page's state
 int ui_ched_row(int i, char *a, char *b);	// 1.7: one editor row, its label and value (0: no such row)
