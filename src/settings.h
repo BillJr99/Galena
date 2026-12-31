@@ -33,4 +33,8 @@ void settings_load(void);		// from flash, or the defaults
 void settings_dirty(void);		// something changed: saved a few seconds later
 void settings_tick(uint32_t ms);
 void settings_flush(void);		// now (power off)
+#ifdef WASM
+int settings_block_ok(const saved_t *s);	// the magic and check settings_load accepts
+#endif
+void settings_seal(void);			// rewrite the check over the live block
 int settings_state(uint32_t *count);	// -1 nothing saved since power-on, 1 the last save read back right, 0 it didn't; count: good saves

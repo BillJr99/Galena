@@ -42,12 +42,29 @@ int chm_has_rxg(int m) { return chm_has_tg(m); }
 // ---- P25 ----
 static int nac_of(uint32_t v) { return (v & 0x8000) && !(v & 0x7000) ? (int)(v & 0xFFF) : -1; }
 int chm_nac_rx(const chan_t *c) { return on(c) && c->digital == CHM_P25 ? nac_of(g16(c->xt)) : -1; }
+// TX is its own copy in xt[2..3]. Until a caller reads it the encoder sends the RX NAC, so an unset
+// TX field reads back as the RX one (WaveX 1.7 keeps the same meaning for "the radio's").
+int chm_nac_tx(const chan_t *c)
+{
+	if (!on(c) || c->digital != CHM_P25) return -1;
+	int t = nac_of(g16(c->xt + 2));
+	return t >= 0 ? t : chm_nac_rx(c);
+}
 void chm_set_nac_rx(chan_t *c, int nac) { mark(c); p16(c->xt, nac < 0 || nac > 0xFFF ? 0 : 0x8000u | (uint32_t)nac); }
+void chm_set_nac_tx(chan_t *c, int nac) { mark(c); p16(c->xt + 2, nac < 0 || nac > 0xFFF ? 0 : 0x8000u | (uint32_t)nac); }
 
 // ---- NXDN ----
 static int nxdn(const chan_t *c) { return on(c) && (c->digital == CHM_NXDN || c->digital == CHM_NXDN96); }
 int chm_ran_rx(const chan_t *c) { return nxdn(c) && c->xt[0] >= 1 && c->xt[0] <= 64 ? c->xt[0] - 1 : -1; }
+// TX is its own copy in xt[1]; unset reads back as the RX RAN, as above.
+int chm_ran_tx(const chan_t *c)
+{
+	if (!nxdn(c)) return -1;
+	if (c->xt[1] >= 1 && c->xt[1] <= 64) return c->xt[1] - 1;
+	return chm_ran_rx(c);
+}
 void chm_set_ran_rx(chan_t *c, int ran) { mark(c); c->xt[0] = (uint8_t)(ran < 0 || ran > 63 ? 0 : ran + 1); }
+void chm_set_ran_tx(chan_t *c, int ran) { mark(c); c->xt[1] = (uint8_t)(ran < 0 || ran > 63 ? 0 : ran + 1); }
 
 // ---- dPMR ----
 int chm_dpmr_cc(const chan_t *c) { return on(c) && c->digital == CHM_DPMR && c->xt[0] >= 1 && c->xt[0] <= 64 ? c->xt[0] - 1 : -1; }
@@ -154,8 +171,31 @@ int chm_selective(const chan_t *c) { return on(c) && has_sel(c->digital) && (c->
 void chm_set_selective(chan_t *c, int s) { mark(c); c->xb[3] = (uint8_t)((c->xb[3] & ~1u) | (s ? 1 : 0)); }
 
 // ---- YSF ----
+// TX DG-ID is the talk group field, as 1.6 kept it: 1-99 that one, 100 shown as 00. It has no "set" bit,
+// so an old record keeps its talk group (radio.c's ch_dgid reads 1-99 with no mark check); only tg 0 or over
+// 100 reads as the radio's setting.
+int chm_dgid_tx(const chan_t *c)
+{
+	if (c->digital != CHM_YSF || !c->tg || c->tg > 100) return -1;
+	return c->tg == 100 ? 0 : (int)c->tg;
+}
+void chm_set_dgid_tx(chan_t *c, int d) { mark(c); c->tg = (uint8_t)(d < 0 || d > 99 ? 0 : d == 0 ? 100 : d); }
 int chm_dgid_rx(const chan_t *c) { return on(c) && c->digital == CHM_YSF && c->xt[0] <= 99 ? c->xt[0] : 0; }
 void chm_set_dgid_rx(chan_t *c, int d) { mark(c); c->xt[0] = (uint8_t)(d < 1 || d > 99 ? 0 : d); }
+// the WIRES-X room, in xb[0..2]; 0 none. Out of range reads as none rather than a cut number.
+uint32_t chm_room(const chan_t *c)
+{
+	uint32_t r = on(c) && c->digital == CHM_YSF ? g24(c->xb) : 0;
+	return r <= 99999 ? r : 0;
+}
+void chm_set_room(chan_t *c, uint32_t room) { mark(c); p24(c->xb, room > 99999 ? 0 : room); }
+// the voice sent, xt[1]: 0 unset (the radio's), 1 DN, 2 VW. Anything else reads as the radio's.
+int chm_ysf_vw(const chan_t *c)
+{
+	if (!on(c) || c->digital != CHM_YSF) return -1;
+	return c->xt[1] >= 1 && c->xt[1] <= 2 ? c->xt[1] - 1 : -1;
+}
+void chm_ysf_vw_set(chan_t *c, int vw) { mark(c); c->xt[1] = (uint8_t)(vw < 0 || vw > 1 ? 0 : vw + 1); }
 
 // ---- M17 ----
 static int m17(const chan_t *c) { return on(c) && c->digital == CHM_M17; }

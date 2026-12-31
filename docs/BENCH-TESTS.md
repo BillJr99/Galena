@@ -170,3 +170,42 @@ Receive only. Unverified on hardware. Nothing here keys the radio.
 5. Feed a single burst with a different ID into the receive path. Without pressing a key or feeding another burst, check that Home displays the new ID on its next refresh.
 
 Pass: the ID matches the burst sent, nothing transmits, and the DMR ID database is not consulted for the name.
+
+## M17 LSF META text and GNSS position
+
+Unverified on hardware. Receive only: nothing here keys a transmitter.
+
+`tests/m17_meta_test.c` drives `src/m17meta.c` and the LSF read in `src/m17.c` on the host: OpenRTX's GNSS
+bit-field layout and its META text blocks read back right, and a voice LSF with subtype 1 or 0 applied to the
+receiver sets `m17.gps`, `m17.gps_seq` and `m17_meta_text()`. It cannot check what a real call sends or that the
+radio hears it. On a radio:
+
+1. Receive an M17 call whose LSF carries a GNSS position (subtype 1). Expect the decoder to take the position
+   from the first LSF, and a second position later in the call to replace it. No screen shows it in this slice.
+2. Receive an M17 call whose LSF carries a text message (subtype 0), whole or in blocks. Expect the text to be
+   assembled block by block in any order and read whole only when its last block arrives. A first block that
+   differs from a finished text restarts it. No screen shows it.
+3. Receive a call whose TYPE field marks the payload encrypted. Expect no text and no position to be read from
+   its META.
+4. Receive a call from a new source callsign after a text or position call. Expect the old text and the old
+   position to be dropped.
+5. End a call mid-text (EOT or the stream timeout). Expect the half-received text to be dropped while a finished
+   text and position stay until the next station.
+
+Pass: the position and text match what the call sent, an encrypted call reads neither, and nothing transmits.
+
+## galena-bandplan-1231: the band plan note on the screen
+
+Unverified on hardware. Nothing here keys the radio except step 2, which is into a dummy load on an
+allowed frequency.
+
+1. Receive only. Settings > Region: set Region 2. Tune the VFO to 144.100 MHz FM and look at Home:
+   the note `CW / SSB / weak signal segment` / `Not for FM voice in Region 2` appears once. Tune to
+   146.520 MHz FM: no note.
+2. Key the PTT on 144.100 MHz into a dummy load: the same two lines appear and the radio still
+   transmits. The note is advisory.
+3. Set a digital mode on 144.390 MHz: the note names the data segment and `Not for digital voice`.
+4. The note is the IARU band plan, a voluntary guideline and not a legal requirement; nothing is
+   stopped.
+
+Pass: the note matches the frequency and mode, appears once, and the radio transmits as before.

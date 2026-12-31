@@ -137,6 +137,15 @@ With FM decoders enabled, RECENT also lists the last eight distinct MDC units be
 |---|
 | The RECENT app: what you heard last. |
 
+### The band plan note
+
+The home screen and a key-up show a short note when the transmit frequency and mode do not fit the
+IARU band plan of the region: two lines, the segment and what it is not for, for example
+`CW / SSB / weak signal segment` and `Not for FM voice in Region 2`. The region is the one chosen
+in Settings, or of the GPS fix, or of the time zone; with none of those it is Region 2, the
+Americas. The note is advisory only: nothing is stopped and the radio transmits as it did. In the
+United States the IARU band plan is a voluntary guideline, not a legal requirement.
+
 ### Listening: scan, dual watch, scope
 
 | ![The SCAN app](docs/screenshots/app-a-scan.png) | ![Dual watch](docs/screenshots/app-a-dual.png) | ![The spectrum scope](docs/screenshots/app-a-scope.png) |
@@ -172,11 +181,24 @@ The "no" entries need AMBE, which this build does not have (see
 [What Galena is](#what-galena-is)). Gateway commands that work by keying up
 a voice call (reflector links on DMR, NXDN and D-STAR) are refused too.
 Each mode has its own detail line (talk group, color code, NAC). Bad voice frames are repeated
-or muted, not squawked. CTCSS (51 tones) and DCS (104 codes) both ways,
+or muted, not squawked.
+
+WaveX 1.7's per-channel transmit settings are kept in the channel record (src/chmode.c): a P25
+NAC and an NXDN RAN of their own, a YSF DG-ID, WIRES-X room and DN / VW choice. A P25 TX NAC or
+NXDN TX RAN that is not set reads as the receive value, so a channel from before 1.7 and a
+cleared field both send the receive setting. Nothing outside src/chmode.c reads them yet, so what
+the radio sends is unchanged; the channel editor and Contacts are the next slices.
+
+CTCSS (51 tones) and DCS (104 codes) both ways,
 any repeater offset, 1750 Hz burst on SK1 while transmitting, roger beep.
 DMR talk groups come from the codeplug lists or typed in CALL. Your DMR
 ID and callsign go in Settings. The P25 app can follow calls or stay on one control channel
 with key 6. Trunking is receive only. P25 Phase 2 is not planned.
+
+For M17, the receiver also reads the LSF's META field: a text message
+(subtype 0) or a GNSS position (subtype 1), kept for the call and dropped
+when the source callsign changes. No screen shows them yet; see
+[docs/ROADMAP.md](docs/ROADMAP.md).
 
 ### APRS and satellites
 
@@ -198,6 +220,15 @@ APRS decodes packets, shows distances and beacons your callsign, and has
 its own map. SAT tracks satellites with the built-in SGP4, alarms on
 passes and tunes Doppler. GPS gives position and time; the track logger
 exports GPX.
+
+In [Companion](docs/companion.md#satellite-passes), open **Satellite passes**
+to predict the next 24 hours from a local TLE file. Enter coordinates or use
+the last radio fix. The phone calculates passes offline using the near-Earth
+SGP4 model described by Hoots and Roehrich in [Spacetrack Report No. 3](https://celestrak.org/NORAD/documentation/spacetrk.pdf)
+and [Vallado, Crawford, Hujsak and Kelso](https://celestrak.org/publications/AIAA/2006-6753/).
+The tests use their Vanguard verification data and a pass checked with
+[Skyfield](https://rhodesmill.org/skyfield/earth-satellites.html). A grazing
+pass shorter than about 10 seconds can be missed.
 
 ### Broadcast FM, weather, pager
 
@@ -299,6 +330,25 @@ prove no button is dead.
 The flasher app's own screens (connect, back up, flash, restore, errors) are not
 in this gallery: they are Android views, and drawing them needs an emulator or a
 phone, which the simulator cannot do. The steps above say what each one shows.
+
+### Try-page flash image
+
+The local demo page (`local-demo/index.html`, served over HTTP next to
+`build/wavex-dm32.wasm`) keeps the emulated radio's settings and channels in the
+browser between visits. It saves the image to local storage when the page hides,
+and stages it back on the next visit. Nothing ever leaves the browser: the image
+stays in local storage unless you download it yourself.
+
+Three buttons sit under the radio. Reset to factory erases the kept image,
+returns the settings to factory and starts the radio clean. Download image
+saves the flash image to a file. Load image stages a file back into the radio.
+A damaged file, or one from a newer page, starts the radio clean with one
+message instead of a broken screen. The format (magic `GXF1`, a version, the
+settings block, then the 192 KiB channel area) is defined beside the page in
+`tools/galena/flash-image.mjs`, with Node tests that pack, parse, reject and
+round-trip it through the real wasm exports. CI builds the wasm and runs that
+round trip on every push, and opens the page in a browser to click Reset,
+Download and Load.
 
 ## Development and tests
 
