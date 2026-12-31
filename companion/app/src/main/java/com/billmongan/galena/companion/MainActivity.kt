@@ -33,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
+import com.billmongan.galena.companion.bench.BenchSection
 import com.billmongan.galena.companion.channels.ChannelEditorSection
 import com.billmongan.galena.companion.log.ContactLogSection
 import com.billmongan.galena.companion.log.ContactStore
@@ -324,6 +325,8 @@ fun CompanionScreen() {
             item { ChannelEditorSection() }
 
             item { RepeaterSection(repeaterStore, port = { port }, onDisconnected = { connector.closePort() }) }
+
+            item { BenchSection(port = { port }, onDisconnected = { connector.closePort() }) }
 
             item { ContactLogSection(contactStore, contactRevision) { contactRevision++ } }
 
