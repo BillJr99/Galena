@@ -11,6 +11,25 @@ or an allowed frequency.
 The radio itself shows no untested warning. The README, the Android flasher and the web
 flasher page carry it, so a radio with Galena on it gives no sign of its own.
 
+## galena-chirp-cable: CHIRP driver reads and writes the channel area over the cable
+
+Unverified on hardware. Receive and write are both exercised; the write only sends pages
+that differ from what the radio answered, and it reads each written page back. Nothing here
+keys a transmitter.
+
+1. Save an image first: open `tools/dm32-backup.html` in a browser with the radio on and its
+   programming cable attached, and save the image it reads (or use the flasher's backup).
+   Then read it with CHIRP. Expect the same channel names, frequencies, zones and digital
+   settings the radio's own menu shows.
+2. Change one channel in CHIRP, write it back, and read it again. Expect only that page to be
+   written (the driver says so in its progress) and the change to read back the same.
+3. Write the same image twice. Expect the second run to write nothing, because it compares
+   against the area it reads first.
+4. Unplug the cable partway through a write. Expect the driver to stop with `errors.RadioError`
+   naming the page, not an `OSError`, and the radio's own display unchanged.
+5. Try a radio that is not a DM-32 (a DP-445 or another model). Expect a refusal after
+   `PSEARCH`, with nothing written.
+
 ## galena-louder-voice: louder digital voice transmit
 
 Every digital encoder now takes the same mic chain as P25 (`src/mbe/miclimit.h`): +12 dB
