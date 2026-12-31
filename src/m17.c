@@ -211,10 +211,28 @@ static const int8_t str_sync[8] = { -3, -3, -3, -3, 3, 3, -3, 3 };	// FF5D: dibi
 _Static_assert(sizeof(struct codec2_hifi_dec) <= DVMEM_N, "dvmem");
 static void dec_take(void) { dvmem_owner = DV_M17; codec2_hifi_3200_dec_init(&dec); }
 static uint8_t lsf_rx[30]; static uint8_t lich_have;
+static m17_text_t meta_txt;		// (EA7JRS: the META text, put together block by block)
+const char *m17_meta_text(void) { return meta_txt.done ? meta_txt.text : ""; }
 #define VQ2 8
 static uint8_t vq[VQ2][16]; static volatile uint32_t vq_h, vq_t;
 static uint32_t last_frame_t;
 static uint16_t fn_prev; static int fn_run;
+// the LSF's contents: callsigns, CAN, and (EA7JRS) the META field: with no encryption, a GNSS position (subtype 1) or a
+// text (subtype 0)
+static void lsf_apply(const uint8_t *l)
+{
+	char was[10]; for (int i = 0; i < 10; i++) was[i] = m17.src[i];
+	m17_call_decode(l, m17.dst); m17_call_decode(l + 6, m17.src);
+	uint16_t type = (uint16_t)(l[12] << 8 | l[13]);
+	m17.can = (uint8_t)(type >> 7 & 15); m17.lsf_ok++;
+	int same = 1; for (int i = 0; i < 10 && (was[i] || m17.src[i]); i++) if (was[i] != m17.src[i]) { same = 0; break; }
+	if (!same) { meta_txt.text[0] = 0; meta_txt.have = meta_txt.want = meta_txt.done = 0; }
+	if (!(type >> 3 & 3)) {
+		int sub = type >> 5 & 3; m17_gnss_t g;
+		if (sub == 1 && m17_gnss_decode(l + 14, &g)) { m17.gps = g; m17.gps_seq++; }
+		else if (sub == 0) m17_text_add(&meta_txt, l + 14);
+	}
+}
 static void frame(const int8_t *s, int n)
 {
 	uint8_t lich[6], data[16]; uint16_t fn;
@@ -230,10 +248,7 @@ static void frame(const int8_t *s, int n)
 		if (cnt < 6) { memcpy(lsf_rx + 5 * cnt, lich, 5); lich_have |= (uint8_t)(1 << cnt); m17.lich_ok++; }
 		if (lich_have == 0x3F) {
 			uint16_t c = m17_crc(lsf_rx, 28);
-			if (lsf_rx[28] == (uint8_t)(c >> 8) && lsf_rx[29] == (uint8_t)c) {
-				m17_call_decode(lsf_rx, m17.dst); m17_call_decode(lsf_rx + 6, m17.src);
-				m17.can = (uint8_t)((lsf_rx[12] << 8 | lsf_rx[13]) >> 7 & 15); m17.lsf_ok++;
-			}
+			if (lsf_rx[28] == (uint8_t)(c >> 8) && lsf_rx[29] == (uint8_t)c) lsf_apply(lsf_rx);
 			lich_have = 0;
 		}
 	}
@@ -264,16 +279,14 @@ static int pre(const int8_t *s, int n)
 	if (bad > 2) return 0;
 	uint8_t l[30];
 	if (!m17_decode_lsf(s + 8, l)) return 0;
-	m17_call_decode(l, m17.dst); m17_call_decode(l + 6, m17.src);
-	m17.can = (uint8_t)((l[12] << 8 | l[13]) >> 7 & 15); m17.lsf_ok++;
-	m17.lsf_frames++;
+	lsf_apply(l); m17.lsf_frames++;
 	fn_prev = 0x7FFF; fn_run = 2;		// (the next frame, number 0, then plays)
 	return 0;
 }
 static fsk4_cfg_t cfg = { 5, str_sync, 8, 192, frame, 0, 0, 1, 0, 0 };
 void m17_start(void)
 {
-	memset(&m17, 0, sizeof m17); lich_have = 0; vq_h = vq_t = 0; fn_prev = 0x7FFF; fn_run = 0;
+	memset(&m17, 0, sizeof m17); meta_txt.have = meta_txt.want = meta_txt.done = 0; meta_txt.text[0] = 0; lich_have = 0; vq_h = vq_t = 0; fn_prev = 0x7FFF; fn_run = 0;
 	dec_take();
 	fsk4_start(&cfg);
 	fsk4_pre = pre; fsk4_pre_syms = 192;	// (EA7JRS: the LSF frame before the first stream frame)
@@ -376,4 +389,5 @@ int m17tx_chunk(uint8_t out[36])
 #ifdef M17_TEST
 int golay_dec_t(uint32_t w, uint16_t *d) { return golay_dec(w, d); }
 uint32_t golay_t(uint16_t d) { return golay(d); }
+void m17_lsf_apply_t(const uint8_t *l) { lsf_apply(l); }	// (tests/m17_meta_test.c: the LSF read, without the demodulator)
 #endif

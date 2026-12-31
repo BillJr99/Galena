@@ -33,6 +33,7 @@ The tables track 25 plan items and five ideas. Check the cited paths from the re
 | G7-7 | in progress | file-only CHIRP driver `tools/chirp/galena_dm32.py` with tests and README; cable is slice 13 |
 | G7-8 | open | no Morse decode or RSSI graph tests yet |
 | G7-9 | open | no manual grant-channel entry yet |
+| G7-12 | in progress | WaveX 1.7 (EA7JRS) M17 LSF META and GNSS read: the callsigns, CAN, the META text message and the GNSS position subtype of the LSF, in file:src/m17.c file:src/m17.h file:src/m17meta.c; host test file:tests/m17_meta_test.c; bench steps file:docs/BENCH-TESTS.md; no radio check yet |
 
 ## TA8BMO ideas
 
