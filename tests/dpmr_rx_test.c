@@ -168,6 +168,68 @@ int main(void)
     memset(es, 1, 48); memcpy(es, dpmr_fs3, 12);
     syms_of(ea, 18, es + 12); syms_of(ea, 18, es + 30);
     check(end_frame(es) == 0, "an end frame with a damaged CRC is not an end");
+    // Recompute the CRC so a rejected control channel fails on the field under test.
+    uint8_t msg[6], encoded[9], decoded[6];
+    cch_msg(msg, 0, 123, 1);
+    dpmr_bits(msg, 14, 3, 1);
+    dpmr_bits(msg, 41, 7, dpmr_crc7(msg, 41));
+    dpmr_code(msg, 6, 1, encoded);
+    check(cch_get(encoded, decoded), "voice with slow data is accepted");
+    dpmr_bits(msg, 17, 2, 1);
+    dpmr_bits(msg, 41, 7, dpmr_crc7(msg, 41));
+    dpmr_code(msg, 6, 1, encoded);
+    check(!cch_get(encoded, decoded), "a different control channel version is refused");
+    dpmr_bits(msg, 17, 2, 0);
+    dpmr_bits(msg, 14, 3, 2);
+    dpmr_bits(msg, 41, 7, dpmr_crc7(msg, 41));
+    dpmr_code(msg, 6, 1, encoded);
+    check(!cch_get(encoded, decoded), "a nonvoice mode is refused");
+
+    dpmr_start();
+    block(s, 0, called, 9);
+    frame(s, 383);
+    check(!dpmr.frames && !dpmr.active && !dpmr.voice, "one symbol short leaves the receiver idle");
+    frame(s, 384);
+    syms_of(encoded, 36, s + 12);
+    syms_of(encoded, 36, s + 204);
+    frame(s, 384);
+    check(dpmr.bad == 2 && dpmr.voice == 16, "two bad control channels still pass voice during a call");
+    vf_tail = vf_head;  // Leave room so a full queue cannot hide unwanted voice.
+    frame(s, 384);
+    check(dpmr.bad == 4 && dpmr.voice == 16, "further bad control channels suppress voice");
+    block(s, 0, called, 9); frame(s, 384);
+    check(dpmr.voice == 24, "a good control channel restores voice");
+
+    dpmr_start();
+    cc_syms(9, s); s[0] = -s[0]; cc_take(s);
+    check(dpmr.cc == 9, "one wrong channel code symbol is corrected");
+    cc_syms(11, s); s[0] = -s[0]; s[1] = -s[1]; cc_take(s);
+    check(dpmr.cc == 9, "two wrong symbols leave the previous channel code intact");
+
+    have_before = 1; before_len = 156;
+    for (int field = 0; field < 3; field++) {
+        dpmr_start();
+        uint8_t hi[10] = {0}, air[15];
+        header_put(called, own, 1, 9);
+        dpmr_bits(hi, 4, 24, called);
+        dpmr_bits(hi, 28, 24, own);
+        if (field == 0) dpmr_bits(hi, 0, 4, 1);
+        if (field == 1) dpmr_bits(hi, 52, 3, 2);
+        if (field == 2) dpmr_bits(hi, 55, 2, 1);
+        hi[9] = dpmr_crc8(hi, 72);
+        dpmr_code(hi, 10, 1, air);
+        syms_of(air, 60, before + 24);
+        syms_of(air, 60, before + 96);
+        header();
+        check(!dpmr.heads && !dpmr.to && !dpmr.id, field == 0 ? "reject other header types" :
+              field == 1 ? "reject nonvoice headers" : "reject unsupported header versions");
+    }
+    have_before = 0;
+    resyncs = 0; end_put(s); frame(s, 384);
+    check(!dpmr.active && dpmr.ends == 1 && resyncs == 1, "end while idle restarts the search");
+    fsk4_syncs++; block(s, 0, own, 11); frame(s, 384);
+    check(dpmr.active && dpmr.to == own && dpmr.cc == 11, "a new call starts after an end");
+
 
     printf("%d checks, %d failed\n", n, fails);
     return fails != 0;
