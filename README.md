@@ -213,6 +213,15 @@ its own map. SAT tracks satellites with the built-in SGP4, alarms on
 passes and tunes Doppler. GPS gives position and time; the track logger
 exports GPX.
 
+In [Companion](docs/companion.md#satellite-passes), open **Satellite passes**
+to predict the next 24 hours from a local TLE file. Enter coordinates or use
+the last radio fix. The phone calculates passes offline using the near-Earth
+SGP4 model described by Hoots and Roehrich in [Spacetrack Report No. 3](https://celestrak.org/NORAD/documentation/spacetrk.pdf)
+and [Vallado, Crawford, Hujsak and Kelso](https://celestrak.org/publications/AIAA/2006-6753/).
+The tests use their Vanguard verification data and a pass checked with
+[Skyfield](https://rhodesmill.org/skyfield/earth-satellites.html). A grazing
+pass shorter than about 10 seconds can be missed.
+
 ### Broadcast FM, weather, pager
 
 | ![The FM app](docs/screenshots/app-a-fm.png) | ![Weather](docs/screenshots/app-a-weather.png) | ![The PAGER app](docs/screenshots/app-a-pager.png) |
