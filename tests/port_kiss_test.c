@@ -76,7 +76,8 @@ static void feed(const uint8_t *p, int n)
 {
 	in_n = 0;
 	for (int i = n - 1; i >= 0; i--) in[in_n++] = p[i];	// host_rbr takes the top
-	if (isr) isr();
+	if (!isr) return;
+	while (in_n) isr();					// the interrupt drains at most 64 bytes a call
 }
 static int fails, checks;
 static void ok(const char *what, int c) { checks++; if (!c) { fails++; printf("FAIL %s\n", what); } }
@@ -163,6 +164,7 @@ int main(void)
 	bench_clear();
 	bench_start();
 	bench_start();					// 2 resets
+	crash_log.fresh = 0;				// main.c clears it before the cable runs; the latched cause must survive
 	rv.battery_mv = 0;				// unread -> 0xFFFF
 	gps.fix = 1; gps.had_fix = 1; gps.quality = 2;	// 0x01 | 0x02 | (2<<2) = 0x0B
 	dmr_stats.bad_data = 4; dmr_stats.bad_frames = 5;	// 9

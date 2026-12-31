@@ -4,6 +4,7 @@
 #include "mini.h"
 #include "bench.h"
 #include "board.h"
+#include "ui.h"
 #include "radio.h"
 #include "gps.h"
 #include "dmr.h"
@@ -18,16 +19,23 @@ static uint8_t bench_resets __attribute__((section(".noinit")));
 static uint8_t bench_resets;
 #endif
 
-void bench_start(void)				// call from startup, before anything can restart
-{
-	if (crash_log.magic != CRASH_MAGIC) bench_resets = 0;
-	else if (bench_resets < 255) bench_resets++;
-}
+// The start cause, vector and crash count are latched at bench_start, before main.c clears
+// crash_log.fresh, so a watchdog restart or a crash is still reported after that clear.
+static uint8_t bench_cause, bench_vec, bench_crashes;
 
 static uint8_t cause_of(void)
 {
 	if (crash_log.magic != CRASH_MAGIC || !crash_log.fresh) return 1;	// a normal power-on
 	return crash_log.wd_quick ? 2 : 3;				// a watchdog restart or a crash
+}
+
+void bench_start(void)				// call from startup, before anything can restart
+{
+	if (crash_log.magic != CRASH_MAGIC) bench_resets = 0;
+	else if (bench_resets < 255) bench_resets++;
+	bench_cause = cause_of();
+	bench_vec = crash_log.magic == CRASH_MAGIC ? crash_log.vec : 0;
+	bench_crashes = crash_log.magic == CRASH_MAGIC ? (uint8_t)crash_log.count : 0;
 }
 
 void bench_gather(bench_t *b)
@@ -39,9 +47,9 @@ void bench_gather(bench_t *b)
 	uint32_t free_b = board_stack_free();
 	b->stack_free = free_b ? (free_b > 0xFFFFu ? 0xFFFFu : (uint16_t)free_b) : 0;
 	b->resets = crash_log.magic == CRASH_MAGIC ? bench_resets : 0;
-	b->cause = cause_of();
-	b->vec = crash_log.magic == CRASH_MAGIC ? crash_log.vec : 0;
-	b->crashes = crash_log.magic == CRASH_MAGIC ? (uint8_t)crash_log.count : 0;
+	b->cause = bench_cause;
+	b->vec = bench_vec;
+	b->crashes = bench_crashes;
 	b->batt_mv = rv.battery_mv ? rv.battery_mv : 0xFFFFu;
 	b->satfix = (uint8_t)((gps.fix ? 1 : 0) | (gps.had_fix ? 2 : 0) | ((gps.quality & 3) << 2));
 	b->crc_bad = (uint8_t)(dmr_stats.bad_data + dmr_stats.bad_frames);
