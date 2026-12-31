@@ -137,6 +137,15 @@ With FM decoders enabled, RECENT also lists the last eight distinct MDC units be
 |---|
 | The RECENT app: what you heard last. |
 
+### The band plan note
+
+The home screen and a key-up show a short note when the transmit frequency and mode do not fit the
+IARU band plan of the region: two lines, the segment and what it is not for, for example
+`CW / SSB / weak signal segment` and `Not for FM voice in Region 2`. The region is the one chosen
+in Settings, or of the GPS fix, or of the time zone; with none of those it is Region 2, the
+Americas. The note is advisory only: nothing is stopped and the radio transmits as it did. In the
+United States the IARU band plan is a voluntary guideline, not a legal requirement.
+
 ### Listening: scan, dual watch, scope
 
 | ![The SCAN app](docs/screenshots/app-a-scan.png) | ![Dual watch](docs/screenshots/app-a-dual.png) | ![The spectrum scope](docs/screenshots/app-a-scope.png) |

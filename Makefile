@@ -301,6 +301,7 @@ endif
 	sh tests/wxalert_test.sh
 	sh tests/pager_test.sh
 	sh tests/entry_test.sh
+	sh tests/bandplan_ui_test.sh
 	sh tests/irq_test.sh
 	sh tests/vox_test.sh
 	sh tests/autooffs_test.sh
