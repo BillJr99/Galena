@@ -58,6 +58,8 @@ __attribute__((export_name("stations"))) void web_stations(int n) { sim_stations
 __attribute__((export_name("station"))) void web_station(int i, unsigned hz, int dbm) { sim_station(i, hz, dbm); }
 void ui_demo_setting(int i, int v);
 __attribute__((export_name("setting"))) void web_setting(int i, int v) { ui_demo_setting(i, v); }
+void ui_demo_reset(void);
+__attribute__((export_name("reset"))) void web_reset(void) { ui_demo_reset(); }
 void boot_demo(int s);
 __attribute__((export_name("boot"))) void web_boot(int s) { boot_demo(s); }
 // satellites in view for the GPS sky picture (demo)
@@ -86,6 +88,7 @@ __attribute__((export_name("flash_save"))) unsigned char *web_flash_save(void)
 	extern unsigned char *sim_ch_mem(void); extern int sim_ch_hit(unsigned, unsigned); sim_ch_hit(0xF80000u, 1);
 	unsigned char *p = web_flash_stage;
 	unsigned sl = (unsigned)sizeof(saved_t);
+	settings_seal();
 	memcpy(p, WEB_FLASH_MAGIC, 4); p[4] = WEB_FLASH_VERSION & 0xFF; p[5] = 0;
 	p[6] = (unsigned char)(sl & 0xFF); p[7] = (unsigned char)((sl >> 8) & 0xFF);
 	memcpy(p + 8, &saved, sl);
@@ -100,8 +103,11 @@ __attribute__((export_name("flash_apply"))) int web_flash_apply(void)
 	if (p[4] != (WEB_FLASH_VERSION & 0xFF) || p[5] != 0) return 0;
 	sl = (unsigned)p[6] | ((unsigned)p[7] << 8);
 	if (sl < 1 || 8u + sl + WEB_FLASH_CHLEN != n) return 0;
+	saved_t stage;
+	memcpy(&stage, p + 8, sizeof stage);
+	if (!settings_block_ok(&stage)) return 0;
 	extern unsigned char *sim_ch_mem(void); extern int sim_ch_hit(unsigned, unsigned); sim_ch_hit(0xF80000u, 1);
-	memcpy(&saved, p + 8, sl < sizeof(saved_t) ? sl : sizeof(saved_t));
+	memcpy(&saved, &stage, sizeof saved);
 	memcpy(sim_ch_mem(), p + 8 + sl, WEB_FLASH_CHLEN);
 	radio_channels_reload(); ui_redraw();
 	return 1;

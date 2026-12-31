@@ -93,12 +93,13 @@
         <details class="flash-help">
           <summary>Flash image</summary>
           <p>The page keeps the radio's settings and channels in this browser between visits. Nothing ever leaves the browser: the image stays in local storage unless you download it yourself.</p>
-          <p>Reset to factory erases the kept image and starts the radio clean. Download saves the image to a file; Load stages a file back into the radio. A damaged file, or one from a newer page, starts the radio clean with one message instead of a broken screen.</p>
+          <p>Reset to factory erases the kept image, returns the settings to factory and starts the radio clean. Download saves the image to a file; Load stages a file back into the radio. A damaged file, or one from a newer page, starts the radio clean with one message instead of a broken screen.</p>
         </details>
       </section>
     </div>
   </main>
-  <script>
+  <script type="module">
+    import { FLASH_CHANNEL_LEN, parseFlashImage } from '../tools/galena/flash-image.mjs';
     const codes = { '0': 1, '1': 2, '2': 3, '3': 4, '4': 5, '5': 6, '6': 7, '7': 8, '8': 9, '9': 10, '*': 11, '#': 12, ok: 13, back: 14, up: 15, down: 16, p1: 17, p2: 18, sk1: 19, sk2: 20 };
     const keyboard = { Enter: 'ok', Escape: 'back', Backspace: 'back', ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'p1', ArrowRight: 'p2', m: 'sk1', M: 'sk1', v: 'sk1', V: 'sk1', f: 'sk2', F: 'sk2' };
     const canvas = document.getElementById('screen');
@@ -146,28 +147,12 @@
     ptt.addEventListener('pointercancel', () => transmit(false));
     ptt.addEventListener('lostpointercapture', () => transmit(false));
     document.getElementById('restart').addEventListener('click', () => { if (radio) { transmit(false); const kept = flashBytes(); flashKeep(kept); radio.start(); fixGps(); flashStage(kept); } });
-    // Flash image kept in this browser. Same layout as tools/galena/flash-image.mjs:
-    // magic "GXF1", version u16 1, settings length u16, settings, then the 192 KiB channel area.
+    // Flash image kept in this browser. The format lives in tools/galena/flash-image.mjs, imported above.
     const FLASH_KEY = 'galena.flash.v1';
-    const FLASH_MAGIC = 'GXF1';
-    const FLASH_VERSION = 1;
-    const FLASH_CHANNEL_LEN = 0x30000;
-    const FLASH_HEADER_LEN = 8;
-    const FLASH_MAX_SETTINGS_LEN = 8192;
     function flashBytes() {
       const size = radio.flash_size();
       radio.flash_save();
       return new Uint8Array(radio.memory.buffer, radio.flash_buf(), size).slice();
-    }
-    function flashCheck(bytes) {
-      if (!(bytes instanceof Uint8Array) || bytes.length < FLASH_HEADER_LEN) throw new Error('too short');
-      let magic = '';
-      for (let i = 0; i < 4; i++) magic += String.fromCharCode(bytes[i]);
-      if (magic !== FLASH_MAGIC) throw new Error('bad magic');
-      if ((bytes[4] | (bytes[5] << 8)) !== FLASH_VERSION) throw new Error('old version');
-      const settingsLen = bytes[6] | (bytes[7] << 8);
-      if (settingsLen < 1 || settingsLen > FLASH_MAX_SETTINGS_LEN) throw new Error('bad settings length');
-      if (bytes.length !== FLASH_HEADER_LEN + settingsLen + FLASH_CHANNEL_LEN) throw new Error('bad length');
     }
     function flashStage(bytes) {
       if (bytes.length !== radio.flash_size()) throw new Error('size mismatch');
@@ -190,7 +175,7 @@
         const bin = atob(raw);
         const bytes = new Uint8Array(bin.length);
         for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-        flashCheck(bytes);
+        parseFlashImage(bytes);
         flashStage(bytes);
       } catch (error) {
         message.textContent = 'The kept flash image was damaged or old, so the radio started clean.';
@@ -200,8 +185,10 @@
     document.getElementById('flash-reset').addEventListener('click', () => {
       if (!radio) return;
       try { localStorage.removeItem(FLASH_KEY); } catch (error) {}
+      transmit(false);
       new Uint8Array(radio.memory.buffer, radio.chmem(), FLASH_CHANNEL_LEN).fill(0xFF);
-      radio.chreload();
+      radio.reset();
+      fixGps();
     });
     document.getElementById('flash-download').addEventListener('click', () => {
       if (!radio) return;
@@ -219,7 +206,7 @@
       file.arrayBuffer().then(buffer => {
         try {
           const bytes = new Uint8Array(buffer);
-          flashCheck(bytes);
+          parseFlashImage(bytes);
           flashStage(bytes);
           flashKeep(bytes);
           message.hidden = true;
@@ -244,6 +231,7 @@
       .then(bytes => WebAssembly.instantiate(bytes, {}))
       .then(result => {
         radio = result.instance.exports;
+        window.radio = radio; // the page's own test and the console reach the emulator
         radio.start();
         fixGps();
         setInterval(fixGps, 1000);

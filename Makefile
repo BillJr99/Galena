@@ -333,7 +333,7 @@ build:
 
 clean:
 	rm -rf build
-.PHONY: FORCE all sim test demo asan clean tnccd p25p2-offline local-voice-install
+.PHONY: FORCE all sim test wasm demo asan clean tnccd p25p2-offline local-voice-install
 p25p2-offline: | build
 	gcc -Os -c tests/p25p2_rx.c -o build/p25p2_rx.o
 	size build/p25p2_rx.o

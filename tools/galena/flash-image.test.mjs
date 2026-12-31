@@ -55,7 +55,9 @@ test("the page rejects an old-format image", () => {
 test("the wasm keeps settings and channels across a save and a re-stage", async (t) => {
   const wasm = join(here, "..", "..", "build", "wavex-dm32.wasm");
   if (!existsSync(wasm)) {
-    t.skip("build/wavex-dm32.wasm is absent: run wasm/build.sh first");
+    // CI builds the wasm first: a missing binary there is a failed build, not a quiet skip.
+    if (process.env.CI) throw new Error("build/wavex-dm32.wasm is absent: CI must build it with make wasm");
+    t.skip("build/wavex-dm32.wasm is absent: run make wasm first");
     return;
   }
   const { instance } = await WebAssembly.instantiate(readFileSync(wasm), {});
@@ -101,5 +103,12 @@ test("the wasm keeps settings and channels across a save and a re-stage", async 
   const damaged = before.slice();
   damaged[0] ^= 0xff;
   assert.equal(stageImage(damaged), 0);
+  assert.deepEqual(readImage(), before);
+
+  // A settings block with one flipped byte has a header the image checks accept, so only the
+  // settings magic and check can catch it: refused, and the live state is untouched.
+  const badSettings = before.slice();
+  badSettings[8 + 8] ^= 0xff;
+  assert.equal(stageImage(badSettings), 0);
   assert.deepEqual(readImage(), before);
 });

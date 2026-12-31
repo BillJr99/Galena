@@ -308,13 +308,16 @@ browser between visits. It saves the image to local storage when the page hides,
 and stages it back on the next visit. Nothing ever leaves the browser: the image
 stays in local storage unless you download it yourself.
 
-Three buttons sit under the radio. Reset to factory erases the kept image and
-starts the radio clean. Download image saves the flash image to a file. Load
-image stages a file back into the radio. A damaged file, or one from a newer
-page, starts the radio clean with one message instead of a broken screen. The
-format (magic `GXF1`, a version, the settings block, then the 192 KiB channel
-area) is defined beside the page in `tools/galena/flash-image.mjs`, with Node
-tests that pack, parse, reject and round-trip it through the real wasm exports.
+Three buttons sit under the radio. Reset to factory erases the kept image,
+returns the settings to factory and starts the radio clean. Download image
+saves the flash image to a file. Load image stages a file back into the radio.
+A damaged file, or one from a newer page, starts the radio clean with one
+message instead of a broken screen. The format (magic `GXF1`, a version, the
+settings block, then the 192 KiB channel area) is defined beside the page in
+`tools/galena/flash-image.mjs`, with Node tests that pack, parse, reject and
+round-trip it through the real wasm exports. CI builds the wasm and runs that
+round trip on every push, and opens the page in a browser to click Reset,
+Download and Load.
 
 ## Development and tests
 
