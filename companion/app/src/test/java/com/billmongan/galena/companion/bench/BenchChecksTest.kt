@@ -51,7 +51,7 @@ class BenchChecksTest {
     }
 
     @Test
-    fun onlyTheThreeTransmitSectionsAreMarkedAsTransmit() {
+    fun onlyTheFourTransmitSectionsAreMarkedAsTransmit() {
         assertEquals(listOf("G01", "G10", "G11", "G15"), benchChecks.filter { it.needsTx }.map { it.id })
         val titles = benchChecks.filter { it.needsTx }.joinToString("\n") { it.title }
         for (topic in listOf("Louder digital voice", "transmission that is refused", "Beacon retry", "band plan note")) {

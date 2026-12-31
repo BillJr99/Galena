@@ -20,6 +20,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -34,31 +35,66 @@ import com.billmongan.galena.companion.SerialPort
 import com.billmongan.galena.companion.parseIdentity
 import com.billmongan.galena.companion.readoutFailure
 import kotlin.concurrent.thread
+import kotlinx.coroutines.delay
 
 /**
  * The bench: one card per check in [allChecks], the three backup checks first. Every card carries its
  * steps, what counts as a pass, a mark (Unrun, Pass, Fail, Skip), a note, a TX mark and, once the three
  * backup checks are Pass, a telemetry before/after pair. Nothing here keys the radio and nothing leaves
- * the phone: the marks, notes and telemetry live in this composition only, and the only cable commands
- * are the read-only `v` and `I` of docs/BENCH-TELEMETRY.md. A check from docs/BENCH-TESTS.md stays
- * disabled with a note until the full backup, backup verified and restore steps checks are all Pass.
+ * the phone: the marks, notes and telemetry are kept in the app's own saved file (BenchStore) and in
+ * this composition, and the only cable commands are the read-only `v` and `I` of docs/BENCH-TELEMETRY.md.
+ * A check from docs/BENCH-TESTS.md stays disabled with a note until the full backup, backup verified
+ * and restore steps checks are all Pass.
  */
 @Composable
 fun BenchSection(port: () -> SerialPort? = { null }, onDisconnected: () -> Unit = {}) {
     val ctx = LocalContext.current
+    val store = remember { BenchStore(benchFile(ctx)) }
+    val saved = remember { store.rows() }
     val marks = remember {
-        mutableStateMapOf<String, BenchMark>().apply { allChecks.forEach { put(it.id, BenchMark.UNRUN) } }
+        mutableStateMapOf<String, BenchMark>().apply {
+            allChecks.forEach { put(it.id, BenchMark.UNRUN) }
+            saved.forEach { (id, row) -> put(id, row.mark) }
+        }
     }
-    val notes = remember { mutableStateMapOf<String, String>() }
-    val before = remember { mutableStateMapOf<String, BenchTelemetry>() }
-    val after = remember { mutableStateMapOf<String, BenchTelemetry>() }
+    val notes = remember {
+        mutableStateMapOf<String, String>().apply { saved.forEach { (id, row) -> put(id, row.note) } }
+    }
+    val before = remember {
+        mutableStateMapOf<String, BenchTelemetry>().apply {
+            saved.forEach { (id, row) -> row.before?.let { put(id, it) } }
+        }
+    }
+    val after = remember {
+        mutableStateMapOf<String, BenchTelemetry>().apply {
+            saved.forEach { (id, row) -> row.after?.let { put(id, it) } }
+        }
+    }
     val diffs = remember { mutableStateMapOf<String, List<String>>() }
     val note = remember { mutableStateOf("") }
     val busy = remember { mutableStateOf(false) }
     var reportOpen by remember { mutableStateOf(false) }
     var reportText by remember { mutableStateOf("") }
     var reportJson by remember { mutableStateOf("") }
+    var noteSaveTick by remember { mutableStateOf(0) }
     val backupDone = backupChecks.all { marks[it.id] == BenchMark.PASS }
+
+    /** Writes the current marks, notes and telemetry to the app's own file under SavedListStore's rules. */
+    fun persist() {
+        store.save(
+            allChecks.map { c ->
+                BenchRow(c.id, marks[c.id] ?: BenchMark.UNRUN, notes[c.id].orEmpty(), before[c.id], after[c.id])
+            },
+        )
+    }
+
+    // A note is typed a character at a time, so it is written a beat after the last keystroke; a mark or
+    // a telemetry read is written at once.
+    LaunchedEffect(noteSaveTick) {
+        if (noteSaveTick == 0) return@LaunchedEffect
+        delay(400)
+        persist()
+    }
     val counts = BenchMark.values().associateWith { m -> allChecks.count { marks[it.id] == m } }
 
     /** Fills both report forms from the current marks, notes and telemetry. */
@@ -97,6 +133,7 @@ fun BenchSection(port: () -> SerialPort? = { null }, onDisconnected: () -> Unit 
                             if (isBefore) before[checkId] = t else after[checkId] = t
                             val b = before[checkId]; val a = after[checkId]
                             if (b != null && a != null) diffs[checkId] = telemetryDiff(b, a)
+                            persist()
                             note.value = if (isBefore) "Telemetry before read." else "Telemetry after read."
                         }
                     },
@@ -172,8 +209,8 @@ fun BenchSection(port: () -> SerialPort? = { null }, onDisconnected: () -> Unit 
             before = before[check.id],
             after = after[check.id],
             diff = diffs[check.id].orEmpty(),
-            onMark = { marks[check.id] = it },
-            onNote = { notes[check.id] = it },
+            onMark = { marks[check.id] = it; persist() },
+            onNote = { notes[check.id] = it; noteSaveTick++ },
             onReadTelemetry = { readTelemetry(check.id, it) },
         )
     }
@@ -244,6 +281,7 @@ private fun BenchCard(
             onValueChange = onNote,
             label = { Text("Note") },
             singleLine = true,
+            enabled = enabled,
             modifier = Modifier.fillMaxWidth(),
         )
         if (blocked) {
