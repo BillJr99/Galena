@@ -1,15 +1,24 @@
 package com.billmongan.galena.companion.bench
 
+import android.content.Context
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -17,10 +26,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.billmongan.galena.companion.BackupController
 import com.billmongan.galena.companion.Dm32Session
 import com.billmongan.galena.companion.SerialPort
+import com.billmongan.galena.companion.parseIdentity
 import com.billmongan.galena.companion.readoutFailure
 import kotlin.concurrent.thread
 
@@ -28,12 +39,13 @@ import kotlin.concurrent.thread
  * The bench: one card per check in [allChecks], the three backup checks first. Every card carries its
  * steps, what counts as a pass, a mark (Unrun, Pass, Fail, Skip), a note, a TX mark and, once the three
  * backup checks are Pass, a telemetry before/after pair. Nothing here keys the radio and nothing leaves
- * the phone: the marks, notes and telemetry live in this composition only, and the only cable command is
- * the read-only `v` of docs/BENCH-TELEMETRY.md. A check from docs/BENCH-TESTS.md stays disabled with a
- * note until the full backup, backup verified and restore steps checks are all Pass.
+ * the phone: the marks, notes and telemetry live in this composition only, and the only cable commands
+ * are the read-only `v` and `I` of docs/BENCH-TELEMETRY.md. A check from docs/BENCH-TESTS.md stays
+ * disabled with a note until the full backup, backup verified and restore steps checks are all Pass.
  */
 @Composable
 fun BenchSection(port: () -> SerialPort? = { null }, onDisconnected: () -> Unit = {}) {
+    val ctx = LocalContext.current
     val marks = remember {
         mutableStateMapOf<String, BenchMark>().apply { allChecks.forEach { put(it.id, BenchMark.UNRUN) } }
     }
@@ -43,8 +55,28 @@ fun BenchSection(port: () -> SerialPort? = { null }, onDisconnected: () -> Unit 
     val diffs = remember { mutableStateMapOf<String, List<String>>() }
     val note = remember { mutableStateOf("") }
     val busy = remember { mutableStateOf(false) }
+    var reportOpen by remember { mutableStateOf(false) }
+    var reportText by remember { mutableStateOf("") }
+    var reportJson by remember { mutableStateOf("") }
     val backupDone = backupChecks.all { marks[it.id] == BenchMark.PASS }
     val counts = BenchMark.values().associateWith { m -> allChecks.count { marks[it.id] == m } }
+
+    /** Fills both report forms from the current marks, notes and telemetry. */
+    fun fillReport(firmware: String) {
+        val rows = allChecks.map { c ->
+            BenchReportRow(
+                check = c,
+                mark = marks[c.id] ?: BenchMark.UNRUN,
+                note = notes[c.id].orEmpty(),
+                before = before[c.id],
+                after = after[c.id],
+                diff = diffs[c.id].orEmpty(),
+            )
+        }
+        reportText = benchReportText(firmware, rows)
+        reportJson = benchReportJson(firmware, rows)
+        reportOpen = true
+    }
 
     /** Reads the 16-byte record once and stores it as the before or after side of one check. */
     fun readTelemetry(checkId: String, isBefore: Boolean) {
@@ -81,6 +113,38 @@ fun BenchSection(port: () -> SerialPort? = { null }, onDisconnected: () -> Unit 
         }
     }
 
+    /** Reads the radio's own version for the report header, then shows the whole report. */
+    fun openReport() {
+        if (busy.value) return
+        val p = port()
+        if (p == null) { fillReport("unknown"); return }
+        busy.value = true
+        note.value = "Reading the radio's version..."
+        thread {
+            val r = runCatching { parseIdentity(Dm32Session(p).identity()).version }
+            Handler(Looper.getMainLooper()).post {
+                busy.value = false
+                note.value = "Report ready."
+                fillReport(r.getOrElse { "unknown" })
+            }
+        }
+    }
+
+    val saveText = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+        note.value = when {
+            uri == null -> "Report not saved."
+            writeReport(ctx, uri, reportText) -> "Report saved."
+            else -> "The report could not be written."
+        }
+    }
+    val saveJson = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        note.value = when {
+            uri == null -> "Report not saved."
+            writeReport(ctx, uri, reportJson) -> "Report saved."
+            else -> "The report could not be written."
+        }
+    }
+
     Text("Bench tests", style = MaterialTheme.typography.titleMedium)
     Text(
         "Pass ${counts[BenchMark.PASS] ?: 0}, Fail ${counts[BenchMark.FAIL] ?: 0}, " +
@@ -92,6 +156,9 @@ fun BenchSection(port: () -> SerialPort? = { null }, onDisconnected: () -> Unit 
         style = MaterialTheme.typography.bodySmall,
     )
     if (note.value.isNotEmpty()) Text(note.value, style = MaterialTheme.typography.bodySmall)
+    OutlinedButton(onClick = { openReport() }, enabled = !busy.value, modifier = Modifier.fillMaxWidth()) {
+        Text("Report")
+    }
     allChecks.forEach { check ->
         val isBackup = check.section == null
         val enabled = isBackup || backupDone
@@ -110,7 +177,31 @@ fun BenchSection(port: () -> SerialPort? = { null }, onDisconnected: () -> Unit 
             onReadTelemetry = { readTelemetry(check.id, it) },
         )
     }
+
+    if (reportOpen) {
+        AlertDialog(
+            onDismissRequest = { reportOpen = false },
+            title = { Text("Bench report") },
+            text = {
+                Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                    Text(reportText)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { saveText.launch("galena-bench.txt") }) { Text("Save text") }
+            },
+            dismissButton = {
+                TextButton(onClick = { saveJson.launch("galena-bench.json") }) { Text("Save JSON") }
+            },
+        )
+    }
 }
+
+/** Writes [text] to the user's chosen [uri]; the report leaves the phone only through this picker. */
+private fun writeReport(ctx: Context, uri: Uri, text: String): Boolean = runCatching {
+    ctx.contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray(Charsets.UTF_8)) }
+        ?: error("Could not open the file for writing.")
+}.isSuccess
 
 @Composable
 private fun BenchCard(
