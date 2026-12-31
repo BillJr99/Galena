@@ -70,3 +70,11 @@ Review lows (one line each):
 Deliberately out of scope (not slices): encrypted transmit, EU-only
 dPMR446 entries, shipping or using the factory AMBE codec, AMBE voice code of any kind before the patent ends, and optional
 access PINs.
+
+## Band plan note (WaveX 1.7 parity)
+
+`src/bandplan.[ch]` (WaveX 1.7 `e57b8ac`, Copyright (C) 2026 Manuel - EA7JRS) is wired into the home
+screen and a key-up: a transmit frequency and mode that do not fit the region's IARU segment show two
+advisory lines, and the APRS frequency picker shows the same for a data frequency. Nothing is stopped
+and no transmit path or record layout changes. Region 2 is the default. Tests: `tests/bandplan_test.c`
+for the table and `tests/bandplan_ui_test.sh` for the note on the home screen.

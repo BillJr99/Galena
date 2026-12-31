@@ -170,3 +170,19 @@ Receive only. Unverified on hardware. Nothing here keys the radio.
 5. Feed a single burst with a different ID into the receive path. Without pressing a key or feeding another burst, check that Home displays the new ID on its next refresh.
 
 Pass: the ID matches the burst sent, nothing transmits, and the DMR ID database is not consulted for the name.
+
+## galena-bandplan-1231: the band plan note on the screen
+
+Unverified on hardware. Nothing here keys the radio except step 2, which is into a dummy load on an
+allowed frequency.
+
+1. Receive only. Settings > Region: set Region 2. Tune the VFO to 144.100 MHz FM and look at Home:
+   the note `CW / SSB / weak signal segment` / `Not for FM voice in Region 2` appears once. Tune to
+   146.520 MHz FM: no note.
+2. Key the PTT on 144.100 MHz into a dummy load: the same two lines appear and the radio still
+   transmits. The note is advisory.
+3. Set a digital mode on 144.390 MHz: the note names the data segment and `Not for digital voice`.
+4. The note is the IARU band plan, a voluntary guideline and not a legal requirement; nothing is
+   stopped.
+
+Pass: the note matches the frequency and mode, appears once, and the radio transmits as before.

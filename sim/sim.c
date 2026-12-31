@@ -453,6 +453,10 @@ int main(int argc, char **argv)
 			if (!strcmp(t, "dtmfseq")) { an_heard.dtmf_count++; an_heard.seq++; continue; }
 #endif
 			if (!strcmp(t, "mdchome")) { printf("HOME[%s]|", sim_home_line); continue; }	// tests: the Home info line, MDC included when shown
+			if (!strcmp(t, "plannote")) { const char *ui_demo_plan(void); const char *n = ui_demo_plan();
+				if (!n) printf("|"); else { for (const char *q = n; *q; q++) putchar(*q == '\n' ? '|' : *q); putchar('|'); }
+				continue; }	// tests: the band-plan note, its two lines separated, or none
+			if (!strcmp(t, "planfit")) { int ui_demo_plan_w(void); printf("%d|", ui_demo_plan_w()); continue; }	// tests: the widest note line in pixels
 			if (!strcmp(t, "lock")) { int ui_key_locked(void); printf("%d|", ui_key_locked()); continue; }	// tests: the keys locked
 			if (!strcmp(t, "tg")) { printf("%u/%u|", (unsigned)rv.tg, (unsigned)rv.ts); continue; }	// EA7JRS: tests: the talk group and slot in use
 			if (!strncmp(t, "st:", 3)) {	// EA7JRS: tests: a signal on the air, st:<slot 0-11>,<Hz>,<dBm> (slots past the last are added)
