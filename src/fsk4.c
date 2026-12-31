@@ -14,11 +14,6 @@ static int16_t up[RING];
 static uint32_t wr;			// samples written, free running
 static const fsk4_cfg_t *c;
 int fsk4_pol;			// 1.1.2 diag: the last sync's polarity (+1 / -1)
-// EA7JRS: what came before the first sync of a lock: fsk4_pre_syms symbols, sliced back from it at its level and
-// timing, handed to fsk4_pre (D-STAR: its radio header and the first voice frame; M17: its LSF frame). Set after
-// fsk4_start (which clears it). It returns 1 when this was no sync after all: the hunt goes on
-int (*fsk4_pre)(const int8_t *sym, int n);
-int fsk4_pre_syms;
 static int16_t hist[8];			// the last 8 input samples (8 kHz) for the interpolator
 static int state;			// 0 hunting, 1 in a frame
 static uint32_t sync_at; static int32_t sync_fr;	// the sync's last symbol centre: sample and 1/256 fraction
@@ -50,9 +45,12 @@ static const int16_t ph[3][8] = {	// phase p: the point p/3 of a sample after hi
 	{   -101,    604,  -1891,   6414,  13365,  -2705,    911,   -213 },
 };
 
+int (*fsk4_pre)(const int8_t *sym, int n);
+int fsk4_pre_syms;
 void fsk4_start(const fsk4_cfg_t *cfg)
 {
 	c = cfg; state = 0; misses = 0; wr = 0; cur_len = cfg->frame_syms; head_done = 0; lock_pol = 0;	// (1.6: no mode's polarity carried into the next)
+	fsk4_pre = 0; fsk4_pre_syms = 0;	// (EA7JRS: the mode sets its own after this)
 	memset(hist, 0, sizeof hist);
 	s1 = s2 = 0;
 	for (int k = 0; k < c->nsync; k++) { s1 += c->sync[k]; s2 += c->sync[k] * c->sync[k]; }
@@ -157,6 +155,22 @@ static void level(uint32_t base, int32_t bf, int32_t *dc_out, int32_t *g_out, in
 	*g_out = g < 0 ? -g : g;
 }
 
+// EA7JRS: the symbols before the sync just found (fsk4_pre), at a symbol's spacing back from its first symbol
+static void pre_slice(void)
+{
+	const int n = c->nsync, sps = c->sps, m = fsk4_pre_syms > (int)sizeof syms ? (int)sizeof syms : fsk4_pre_syms;
+	uint32_t base = sync_at - (uint32_t)((n - 1) * sps);
+	if (wr - (base - (uint32_t)(m * sps)) >= RING - 64) return;	// (not all of it in the ring yet)
+	int32_t dc, g; int pol;
+	level(base, sync_fr, &dc, &g, &pol);
+	for (int j = 0; j < m; j++) {
+		uint32_t p = base - (uint32_t)((m - j) * sps);
+		syms[j] = decide((val(p, sync_fr) - dc) * pol, g, &rel[j]);
+	}
+	if (fsk4_pre(syms, m)) state = 0;	// (not a sync: hunt on)
+}
+// 1.7 (dPMR): the frame being handed over, kept while the mode's callback has it, for fsk4_span
+static uint32_t fb_base; static int32_t fb_bf, fb_dc, fb_g, fb_pol; static int fb_in;
 static void slice(uint32_t nx, int32_t nf)	// the frame between this sync and the next one, spaced to fit them
 {
 	const int n = c->nsync, sps = c->sps, fsyms = cur_len;
@@ -177,23 +191,77 @@ static void slice(uint32_t nx, int32_t nf)	// the frame between this sync and th
 		syms[j] = decide(v, g, &rel[j]);
 	}
 	clip_lo = clip_hi = 0;
+	fb_base = base; fb_bf = bf; fb_dc = dc; fb_g = g; fb_pol = pol; fb_in = 1;
 	c->frame(syms, fsyms);
+	fb_in = 0;
+}
+// 1.7 (dPMR): n symbols from `from` symbols after the first sync symbol of the frame being handed over (negative:
+// before it), at the nominal spacing; only from inside the frame or head callback (0 elsewhere). Given a sync of the
+// caller's (ns symbols, where the span starts) they are timed on it, by its correlation on the filtered values to a
+// 256th of a sample, and levelled on it; else at the frame's own timing and levels. The hunt and the search for the
+// next sync go by the bare samples, which a weak signal puts a few samples off: with 1 % of the symbols wrong, one
+// frame in ten came out with a fifth of them wrong. dPMR's header comes before the first superframe's sync, which is
+// all the hunt looks for
+int fsk4_span(int8_t *out, int from, int n, const int8_t *sync, int ns)
+{
+	const int sps = c ? c->sps : 0, w = sps > 16 ? 16 : sps;
+	if (!fb_in || from * sps < -(RING / 2) || ns > 24) return 0;
+	int32_t at = fb_bf + from * sps * 256;		// (the first symbol's place: 1/256 samples after fb_base)
+	int32_t dc = fb_dc, g = fb_g;
+	if (sync && ns > 1 && ns <= n) {
+		int32_t cm[33], best = 0; int ob = 0;
+		for (int o = -w; o <= w; o++) {
+			int32_t cc = 0;
+			for (int k = 0; k < ns; k++) { int32_t off = at + (k * sps + o) * 256; cc += val(fb_base + (uint32_t)(off >> 8), off & 255) * sync[k]; }
+			cm[o + w] = cc * fb_pol;
+			if (cm[o + w] > best) { best = cm[o + w]; ob = o; }
+		}
+		if (best > 0) {
+			at += ob * 256 + (ob > -w && ob < w ? refine(cm[ob + w - 1], cm[ob + w + 1], best) : 0);
+			int32_t y = 0, s1 = 0, s2 = 0; int64_t ys = 0;	// the levels: least squares on the sync, as level()
+			for (int k = 0; k < ns; k++) {
+				int32_t off = at + k * sps * 256, v = val(fb_base + (uint32_t)(off >> 8), off & 255);
+				y += v; ys += (int64_t)v * sync[k]; s1 += sync[k]; s2 += sync[k] * sync[k];
+			}
+			int64_t den = (int64_t)ns * s2 - (int64_t)s1 * s1;
+			int32_t gs = den ? (int32_t)(((int64_t)ns * ys - (int64_t)s1 * y) / den) : 0;
+			if (gs * fb_pol > 0) { g = gs * fb_pol; dc = (int32_t)(((int64_t)y - (int64_t)gs * s1) / ns); }
+		}
+	}
+	for (int j = 0; j < n; j++) {
+		int32_t off = at + j * sps * 256; uint8_t r;
+		out[j] = decide((val(fb_base + (uint32_t)(off >> 8), off & 255) - dc) * fb_pol, g, &r);
+	}
+	return n;
 }
 
 static void level(uint32_t base, int32_t bf, int32_t *dc_out, int32_t *g_out, int *pol_out);
-// EA7JRS: the symbols before the sync just found (fsk4_pre), at a symbol's spacing back from its first symbol
-static void pre_slice(void)
+static void hunt(uint32_t i)	// the hunt at sample i (1.7: out of sample(), as it was there): a sync ending a sample before?
 {
-	const int n = c->nsync, sps = c->sps, m = fsk4_pre_syms > (int)sizeof syms ? (int)sizeof syms : fsk4_pre_syms;
-	uint32_t base = sync_at - (uint32_t)((n - 1) * sps);
-	if (wr - (base - (uint32_t)(m * sps)) >= RING - 64) return;	// (not all of it in the ring yet)
-	int32_t dc, g; int pol;
-	level(base, sync_fr, &dc, &g, &pol);
-	for (int j = 0; j < m; j++) {
-		uint32_t p = base - (uint32_t)((m - j) * sps);
-		syms[j] = decide((val(p, sync_fr) - dc) * pol, g, &rel[j]);
-	}
-	if (fsk4_pre(syms, m)) state = 0;	// (not a sync: hunt on)
+	uint32_t e;
+	int32_t cc = corr(i - 1, &e);			// a sample behind: the peak test sees both sides
+	if (!good(cc, e)) return;
+	uint32_t e1;
+	int32_t a = corr(i - 2, &e1), b = corr(i, &e1);
+	int32_t ac = cc < 0 ? -cc : cc, aa = a < 0 ? -a : a, ab = b < 0 ? -b : b;
+	if (ac < aa || ac < ab) return;		// not the peak yet
+	int32_t f = refine(aa, ab, ac);
+	sync_at = i - 1; sync_fr = 0;
+	if (f < 0) { sync_at--; f += 256; }
+	sync_fr = f;
+	state = 1; misses = 0; slot = 0; fsk4_syncs++; start_ok = 1;
+	lock_pol = (int8_t)(cc < 0 ? -1 : 1);	// 1.6: the polarity of the sync just found. D-STAR's checks go by it
+	// (its frames between syncs clear start_ok, so it was never set there): they used another mode's polarity, or
+	// +1 for a signal that arrives the other way up, never found the second sync and played no voice
+	cur_len = c->frame_syms; head_done = 0;
+	if (fsk4_pre && fsk4_pre_syms) pre_slice();	// (EA7JRS)
+}
+// 1.7 (dPMR): the head said the sync it was given was data that looked like one. The hunt goes over the samples that
+// came in meanwhile, from a symbol after it: the real sync can be among them (dPMR's header ends right before it)
+static void rescan(void)
+{
+	uint32_t last = wr - 1;				// (the newest sample)
+	for (uint32_t j = sync_at + (uint32_t)c->sps; state == 0 && (int32_t)(last - j) >= 0; j++) hunt(j);
 }
 static void head_slice(void)	// the frame's first head_syms symbols at the nominal spacing, to the head callback
 {
@@ -206,7 +274,10 @@ static void head_slice(void)	// the frame's first head_syms symbols at the nomin
 		syms[j] = decide(v, g, &rel[j]);
 	}
 	head_done = 1;
+	fb_base = base; fb_bf = sync_fr; fb_dc = dc; fb_g = g; fb_pol = pol; fb_in = 1;	// (1.7: fsk4_span here too)
 	int len = c->head(syms, c->head_syms);
+	fb_in = 0;
+	if (len < 0) { state = 0; rescan(); return; }	// 1.7 (dPMR): no sync after all: hunt again from just after it
 	if (len <= 0) { state = 0; return; }		// used up: hunt for the next sync
 	cur_len = len;
 }
@@ -217,26 +288,7 @@ static void sample(int16_t v)
 	uint32_t i = wr++;
 	if (!c || i < (uint32_t)(c->nsync * c->sps + 4)) return;
 	const int sps = c->sps;
-	if (state == 0) {
-		uint32_t e;
-		int32_t cc = corr(i - 1, &e);			// a sample behind: the peak test sees both sides
-		if (!good(cc, e)) return;
-		uint32_t e1;
-		int32_t a = corr(i - 2, &e1), b = corr(i, &e1);
-		int32_t ac = cc < 0 ? -cc : cc, aa = a < 0 ? -a : a, ab = b < 0 ? -b : b;
-		if (ac < aa || ac < ab) return;		// not the peak yet
-		int32_t f = refine(aa, ab, ac);
-		sync_at = i - 1; sync_fr = 0;
-		if (f < 0) { sync_at--; f += 256; }
-		sync_fr = f;
-		state = 1; misses = 0; slot = 0; fsk4_syncs++; start_ok = 1;
-		lock_pol = (int8_t)(cc < 0 ? -1 : 1);	// 1.6: the polarity of the sync just found. D-STAR's checks go by it
-		// (its frames between syncs clear start_ok, so it was never set there): they used another mode's polarity, or
-		// +1 for a signal that arrives the other way up, never found the second sync and played no voice
-		cur_len = c->frame_syms; head_done = 0;
-		if (fsk4_pre && fsk4_pre_syms) pre_slice();	// (EA7JRS)
-		return;
-	}
+	if (state == 0) { hunt(i); return; }
 	// in a frame: its head first (if the mode sizes frames), then, once the next sync's window is in, find it and
 	// slice the frame
 	if (c->head && !head_done) {

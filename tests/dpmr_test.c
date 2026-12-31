@@ -11,6 +11,9 @@ void conceal_reset(conceal_t *c) { (void)c; }
 #ifdef VOICE_AMBE	// (without: the stand-ins of digivoice.h, as the radio has them)
 int conceal_ambe(conceal_t *c, uint8_t bits[49], int r, int e0) { (void)c; (void)bits; (void)r; (void)e0; return 0; }
 #endif
+uint32_t fsk4_syncs;
+void fsk4_resync(void) {}
+int fsk4_span(int8_t *out, int from, int n, const int8_t *sync, int ns) { return 0; }
 void fsk4_start(const fsk4_cfg_t *c) { (void)c; }
 void fsk4_samples(const int16_t *x, int n) { (void)x; (void)n; }
 int fsk4_locked(void) { return 1; }
