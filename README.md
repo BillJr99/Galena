@@ -242,8 +242,19 @@ pass shorter than about 10 seconds can be missed.
 |---|---|---|
 | The FM app: broadcast radio (SK2). | The WEATHER app: NOAA with alert watch. | The PAGER app: POCSAG. |
 
-SK2 jumps straight to broadcast FM. WEATHER covers NOAA with a 1050 Hz
-alert watch. PAGER decodes POCSAG on the DAPNET frequency or your own.
+SK2 jumps straight to broadcast FM. The FM app shows the station's RDS
+name and text, its programme type (the US or European names), PI code,
+and TP / TA when the station carries traffic; RT+ gives the artist and
+title as their own line. With no GPS time, an RDS clock time sets the
+radio's clock, which CLOCK then reports as "From FM radio (RDS)". A
+traffic announcement is announced once, and another network's traffic
+(EON) by name and frequency. When the signal has been weak for four
+seconds the radio tries each alternative frequency in turn, stays on the
+strongest if it is clearly better and confirms the same PI there, and
+gives up otherwise, at most once every twenty seconds.
+
+WEATHER covers NOAA with a 1050 Hz alert watch. PAGER decodes POCSAG on
+the DAPNET frequency or your own.
 
 ### Pictures, games, clock
 
@@ -371,7 +382,8 @@ bash tools/galena/screenshots/mkshots.sh build/sim docs/screenshots
 
 The Android apps live in `flasher/` (flash and restore) and `companion/`
 (read-only backup, cable readouts, a hand-entered contact log with ADIF import
-and export, net control with check-in selection and text and CSV export, and ICS-213 messages). Build and test either in a JDK 17 container with
+and export, a repeater list from a CHIRP or RepeaterBook CSV, net control with
+check-in selection and text and CSV export, and ICS-213 messages). Build and test either in a JDK 17 container with
 `bash tools/galena/flasher-build.sh test debug` or
 `bash tools/galena/companion-build.sh test debug`; see
 [docs/flasher.md](docs/flasher.md) and

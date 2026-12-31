@@ -364,6 +364,16 @@ Conventional P25 (Phase 1) receives and transmits on the ham bands; set your rad
 - <kbd>OK</kbd>: on or off. <kbd>SK2</kbd>: stop, back to the radio.
 - <kbd>&#35;</kbd>: save the station as a preset (up to 10). <kbd>&#42;</kbd>: the presets (<kbd>Up</kbd> / <kbd>Down</kbd> pick, <kbd>OK</kbd> or a digit tunes, <kbd>&#42;</kbd> deletes, <kbd>Back</kbd> closes).
 
+The app also reads what the station sends with RDS (RBDS in the US): its name and
+radio text, the programme type (the US or European names), PI code, and TP or TA
+when it carries traffic. RT+ shows the artist and title as their own line. With no
+GPS time, an RDS clock time sets the radio's clock; CLOCK then says "From FM radio
+(RDS)". A traffic announcement is announced once, and another network's traffic by
+name and frequency. If the signal has been weak for four seconds, the radio tries
+each of the station's alternative frequencies in turn and stays on the strongest
+when it is clearly better and confirms the same PI there; otherwise it returns.
+It does not try again for twenty seconds, and a manual tune cancels it.
+
 <a id="apps"></a>
 
 ## The apps
