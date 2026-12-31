@@ -14,6 +14,12 @@ object CodecModule {
     const val WINDOW_SIZE = 83456
     const val ENTRIES = 10
     const val HEADER_LEN = 96
+    // The factory calibration page (src/cal.c, docs/FEATURES.md) and the radio ID the firmware shows
+    // in Settings > About: the CRC-32 of its working image, so a slot backup can be bound to its radio.
+    const val CAL_PAGE = 0xA7000
+    const val CAL_PAGE_OFFSET = 0xFFF
+    const val CAL_PAGE_ID = 2
+    const val CAL_WORKING_LEN = 0x16D
 
     data class Info(val length: Int, val memSize: Int, val name: String, val sha256: String)
 
@@ -44,7 +50,10 @@ object CodecModule {
         require(bytes.size >= HEADER_LEN) { "short" }
         val magic = u32(bytes, 0); val version = u16(bytes, 4); val flags = u16(bytes, 6)
         val target = u32(bytes, 8); val loadAddr = u32(bytes, 12); val slotAddr = u32(bytes, 16)
-        val length = u32(bytes, 20); val entryTable = u32(bytes, 24)
+        val length = u32(bytes, 20)
+        // Unsigned: a high-bit entry table (for example 0xFFFFFFE0) is a table-end failure, not a
+        // negative offset that the earlier bound would call a table failure. The page agrees.
+        val entryTable = u32(bytes, 24).toLong() and 0xFFFFFFFFL
         val entryCount = u16(bytes, 28); val reserved = u16(bytes, 30)
         val crc = u32(bytes, 32); val memSize = u32(bytes, 36)
         require(magic == 0x4D445647) { "magic" }
@@ -55,12 +64,12 @@ object CodecModule {
         require(length in HEADER_LEN..minOf(bytes.size, SLOT_SIZE) && length <= WINDOW_SIZE) { "length" }
         require(memSize >= length && memSize <= WINDOW_SIZE) { "mem-size" }
         require(entryCount == ENTRIES) { "entry-count" }
-        require(entryTable >= HEADER_LEN && entryTable and 3 == 0) { "table" }
+        require(entryTable >= HEADER_LEN && entryTable and 3 == 0L) { "table" }
         require(entryTable <= length - ENTRIES * 4) { "table-end" }
         require(crc32(zeroed(bytes, length)) == crc) { "crc" }
         for (i in 0 until ENTRIES) {
-            val off = u32(bytes, entryTable + i * 4)
-            require(off >= HEADER_LEN && off < length && (off and 1) != 0) { "entry" }
+            val off = u32(bytes, entryTable.toInt() + i * 4).toLong() and 0xFFFFFFFFL
+            require(off >= HEADER_LEN && off < length && (off and 1) == 1L) { "entry" }
         }
         var nameLen = 0
         while (nameLen < 24 && bytes[72 + nameLen].toInt() != 0) nameLen++
@@ -68,6 +77,21 @@ object CodecModule {
         val sha = MessageDigest.getInstance("SHA-256").digest(zeroed(bytes, length))
             .joinToString("") { "%02x".format(it) }
         return Info(length, memSize, name, sha)
+    }
+
+    /**
+     * This radio's ID, the number the firmware shows in Settings > About (src/cal.c): the CRC-32 of the
+     * calibration page's working image, its first 0x108 bytes, 0x15 at +0x200 and 0x50 at +0x300.
+     * 0 when [page] is not a calibration page (no page marker), so a caller can refuse to bind a
+     * backup to a radio it cannot identify.
+     */
+    fun radioId(page: ByteArray): Long {
+        if (page.size < 0x1000 || page[CAL_PAGE_OFFSET] != CAL_PAGE_ID.toByte()) return 0L
+        val im = ByteArray(CAL_WORKING_LEN)
+        page.copyInto(im, 0, 0, 0x108)
+        page.copyInto(im, 0x108, 0x200, 0x215)
+        page.copyInto(im, 0x11D, 0x300, 0x350)
+        return crc32(im).toLong() and 0xFFFFFFFFL
     }
 
     /** The 96 KB slot image: the module's stored bytes, then 0xFF. */

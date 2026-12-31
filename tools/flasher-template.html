@@ -231,7 +231,7 @@
 </main>
 <script type="module">
 import { parseManifest, verifyManifest } from "./galena/backup-manifest.mjs";
-import { validateCodecModule, codecSlotBytes, moduleSha256, CODEC_SLOT_SIZE, CODEC_SLOT_ADDR } from "./galena/codec-module.mjs";
+import { validateCodecModule, codecSlotBytes, moduleSha256, codecRadioId, CODEC_CAL_PAGE, CODEC_SLOT_SIZE, CODEC_SLOT_ADDR } from "./galena/codec-module.mjs";
 "use strict";
 // WaveX DM-32 Installer. Speaks the Baofeng update loader's protocol (PTT + SK1 at power-on, 115200 8N1):
 //   52 -> 06; 4D 00 00 00 01 -> 4D 01 09; 06 -> "BFUV32-V2"; 45 00 00 00 00 -> 06; 31 -> 43;
@@ -835,21 +835,32 @@ const NoKeys = (() => {
     if (!await stub.model()) { await stub.resetChip(); throw new NkError("this radio's bootloader doesn't name it a DM-32", "not-dm32"); }
     try { return await fn(stub); } finally { await stub.resetChip(); }
   }
-  // The slot's current bytes, for the backup file.
+  // This radio's calibration ID, so the slot backup can be bound to the radio it came from.
+  async function readRadioId(stub) {
+    return codecRadioId(await readSectors(stub, CODEC_CAL_PAGE, 1));
+  }
+  // The slot's current bytes and this radio's ID. The first read is the backup, and it stays it.
   async function readCodecSlot(stream, on = {}) {
-    return withStub(stream, on, stub => readSectors(stub, CODEC_SLOT, CODEC_SLOT_SIZE / SECTOR));
+    return withStub(stream, on, async stub => {
+      const radioId = await readRadioId(stub);
+      const slot = await readSectors(stub, CODEC_SLOT, CODEC_SLOT_SIZE / SECTOR);
+      return { slot, radioId };
+    });
   }
   // slotData: the whole 96 KB slot to write (codecSlotBytes for a module, the saved backup for Remove).
-  // Returns the slot's old bytes, for the backup file.
-  async function codecSlot(stream, slotData, on = {}) {
+  // expectedRadioId: the backup's radio. The ID is checked before the first byte, so a different
+  // radio is refused without a write. Returns this radio's ID and the sectors written.
+  async function codecSlot(stream, slotData, expectedRadioId, on = {}) {
     const status = on.status || (() => {}), progress = on.progress || (() => {});
     return withStub(stream, on, async stub => {
-      const backup = await readSectors(stub, CODEC_SLOT, CODEC_SLOT_SIZE / SECTOR);
+      const radioId = await readRadioId(stub);
+      if (radioId === 0) throw new NkError("couldn't read this radio's calibration ID", "no-cal");
+      if (radioId !== expectedRadioId) throw new NkError("this slot backup is from a different radio", "other-radio");
       status("Writing the codec slot. Don't switch the radio off.", "ask");
       const res = await stub.writeProgram(slotData, CODEC_SLOT, progress);
       const back = await readSectors(stub, CODEC_SLOT, CODEC_SLOT_SIZE / SECTOR);
       if (back.length !== slotData.length || back.some((b, i) => b !== slotData[i])) throw new NkError("the codec slot read back differently", "slot-readback");
-      return { backup, written: res.written };
+      return { radioId, written: res.written };
     });
   }
   return { install, codecSlot, readCodecSlot, NkError, APP_START, APP_END };
@@ -1280,7 +1291,7 @@ $("btnSim").onclick = () => run(true);
 $("btnLog").onclick = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([lines.join("\n")])); a.download = "dm32-install-log.txt"; a.click(); };
 
 // ---- the codec slot loader ----
-let codecFileData = null, codecInfo = null, codecBackup = null, codecBusy = false;
+let codecFileData = null, codecInfo = null, codecBackup = null, codecBackupRadio = 0, codecBusy = false;
 const codecSt = (t, c) => { const e = $("codecSt"); e.textContent = t; e.className = "status " + (c || ""); };
 const codecLog = (t) => { $("codecLog").textContent = t; };
 const codecGo = () => {
@@ -1308,11 +1319,20 @@ $("codecRead").onclick = async () => {
   try {
     link = await codecLink();
     if (codecNeedsNoKeys()) { codecLog("Choose 'No keys' above: the codec slot is written through the radio's boot ROM."); return; }
-    codecBackup = await NoKeys.readCodecSlot(nkStream(link), { log: codecLog, status: codecSt });
-    const digest = await sha256(codecBackup);
-    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([codecBackup])); a.download = "codec-slot-backup.bin"; a.click();
-    codecLog("Slot backed up: " + codecBackup.length + " bytes, SHA-256 " + digest + ". Keep that file.");
-    codecSt("Slot backed up. Now write the module.", "ok");
+    const r = await NoKeys.readCodecSlot(nkStream(link), { log: codecLog, status: codecSt });
+    if (r.radioId === 0) throw new NoKeys.NkError("couldn't read this radio's calibration ID", "no-cal");
+    if (codecBackup === null) {
+      codecBackup = r.slot; codecBackupRadio = r.radioId;
+      const digest = await sha256(codecBackup);
+      const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([codecBackup])); a.download = "codec-slot-backup.bin"; a.click();
+      codecLog("Slot backed up: " + codecBackup.length + " bytes, SHA-256 " + digest + ". Keep that file.");
+      codecSt("Slot backed up. Now write the module.", "ok");
+    } else if (r.radioId !== codecBackupRadio) {
+      throw new NoKeys.NkError("this slot backup is from a different radio", "other-radio");
+    } else {
+      codecLog("Slot backup already saved; keeping the original " + codecBackup.length + " bytes.");
+      codecSt("Slot already backed up.", "ok");
+    }
   } catch (e) {
     codecLog("error: " + String(e && e.message || e));
     codecSt("Could not read the slot.", "bad");
@@ -1327,8 +1347,7 @@ $("codecWrite").onclick = async () => {
     link = await codecLink();
     if (codecNeedsNoKeys()) { codecLog("Choose 'No keys' above: the codec slot is written through the radio's boot ROM."); return; }
     const slot = codecSlotBytes(codecFileData, codecInfo.length);
-    const r = await NoKeys.codecSlot(nkStream(link), slot, { log: codecLog, status: codecSt, progress: () => {} });
-    codecBackup = r.backup;
+    const r = await NoKeys.codecSlot(nkStream(link), slot, codecBackupRadio, { log: codecLog, status: codecSt, progress: () => {} });
     codecLog("Written " + r.written + " sectors, read back and compared. Name " + codecInfo.name + ".");
     codecSt("Module loaded. The radio restarts.", "ok");
   } catch (e) {
@@ -1344,8 +1363,7 @@ $("codecRemove").onclick = async () => {
   try {
     link = await codecLink();
     if (codecNeedsNoKeys()) { codecLog("Choose 'No keys' above: the codec slot is written through the radio's boot ROM."); return; }
-    const r = await NoKeys.codecSlot(nkStream(link), codecBackup, { log: codecLog, status: codecSt, progress: () => {} });
-    codecBackup = r.backup;
+    const r = await NoKeys.codecSlot(nkStream(link), codecBackup, codecBackupRadio, { log: codecLog, status: codecSt, progress: () => {} });
     codecLog("Slot restored from the backup, read back and compared.");
     codecSt("Codec removed. The radio restarts.", "ok");
   } catch (e) {

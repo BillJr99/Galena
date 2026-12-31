@@ -8,7 +8,7 @@ class FlasherController(
     val workflow: FlashWorkflowState,
     private val newSession: () -> Dm32Session,
     private val saveBackup: (ByteArray) -> Unit,
-    private val newBootRom: () -> BootRomStub = { throw IllegalStateException("no boot ROM port") },
+    private val newBootRom: () -> CodecPort = { throw IllegalStateException("no boot ROM port") },
 ) {
     var status: String = "Preview: connect the radio, then back up its flash first."
         private set
@@ -47,11 +47,14 @@ class FlasherController(
         workflow.loadVerifiedImage(FirmwareImage.verifyBaofengImage(fileBytes, expectedSha256))
     }
 
-    // ---- the codec slot: a module file, the slot's own backup, and the write ----
+    // ---- the codec slot: a module file, the slot's one backup, and the write ----
     var codecInfo: CodecModule.Info? = null
         private set
     private var codecRaw: ByteArray? = null
+    // The slot's original bytes, taken once and kept for good: a later write or Remove never replaces
+    // it, a failed write keeps it, and it is bound to the radio it came from (its calibration ID).
     private var codecBackup: ByteArray? = null
+    private var codecBackupRadio: Long = 0L
     val canWriteCodec: Boolean get() = codecInfo != null && codecBackup != null
     val canRemoveCodec: Boolean get() = codecBackup != null
 
@@ -60,11 +63,18 @@ class FlasherController(
         codecInfo = info; codecRaw = bytes
     }
 
-    /** Reads the slot's 96 KB into [codecBackup]; the write needs it first. */
-    fun readCodecSlot(): String = run("Codec slot backed up (96 KB).") {
+    /** Reads the slot's 96 KB; the first read is the backup, and it stays the backup. */
+    fun readCodecSlot(): String = run(if (codecBackup == null) "Codec slot backed up (96 KB)." else "Codec slot backup already saved.") {
         val b = newBootRom()
         if (!b.start()) throw IllegalStateException("this radio's bootloader doesn't name it a DM-32")
-        codecBackup = b.readSectors(0xE8000, CodecModule.SLOT_SIZE / BootRomStub.SECTOR)
+        val id = b.radioId()
+        if (id == 0L) throw IllegalStateException("couldn't read this radio's calibration ID")
+        val slot = b.readSectors(0xE8000, CodecModule.SLOT_SIZE / CodecPort.SECTOR)
+        val backup = codecBackup
+        when {
+            backup == null -> { codecBackup = slot; codecBackupRadio = id }
+            id != codecBackupRadio -> throw IllegalStateException("this slot backup is from a different radio")
+        }
     }
 
     fun writeCodecModule(): String {
@@ -73,11 +83,14 @@ class FlasherController(
         return run("Codec loaded. The radio restarts.") {
             val b = newBootRom()
             if (!b.start()) throw IllegalStateException("this radio's bootloader doesn't name it a DM-32")
+            val id = b.radioId()
+            if (id == 0L) throw IllegalStateException("couldn't read this radio's calibration ID")
+            if (id != codecBackupRadio) throw IllegalStateException("this slot backup is from a different radio")
             val slot = CodecModule.slotBytes(codecRaw!!, info.length)
-            codecBackup = b.readSectors(0xE8000, CodecModule.SLOT_SIZE / BootRomStub.SECTOR)
             b.writeProgram(slot, 0xE8000)
-            val back = b.readSectors(0xE8000, CodecModule.SLOT_SIZE / BootRomStub.SECTOR)
+            val back = b.readSectors(0xE8000, CodecModule.SLOT_SIZE / CodecPort.SECTOR)
             if (!back.contentEquals(slot)) throw IllegalStateException("the codec slot read back differently")
+            // codecBackup is untouched: it stays the slot's original bytes.
         }
     }
 
@@ -86,10 +99,13 @@ class FlasherController(
         return run("Codec removed. The radio restarts.") {
             val b = newBootRom()
             if (!b.start()) throw IllegalStateException("this radio's bootloader doesn't name it a DM-32")
-            codecBackup = b.readSectors(0xE8000, CodecModule.SLOT_SIZE / BootRomStub.SECTOR)
+            val id = b.radioId()
+            if (id == 0L) throw IllegalStateException("couldn't read this radio's calibration ID")
+            if (id != codecBackupRadio) throw IllegalStateException("this slot backup is from a different radio")
             b.writeProgram(backup, 0xE8000)
-            val back = b.readSectors(0xE8000, CodecModule.SLOT_SIZE / BootRomStub.SECTOR)
+            val back = b.readSectors(0xE8000, CodecModule.SLOT_SIZE / CodecPort.SECTOR)
             if (!back.contentEquals(backup)) throw IllegalStateException("the codec slot read back differently")
+            // codecBackup stays the original, so a second Remove writes the same bytes again.
         }
     }
 

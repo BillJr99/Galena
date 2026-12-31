@@ -51,6 +51,7 @@ node --test tools/galena/qdmr.test.mjs
 node --test tools/galena/mdc-header-web.test.mjs
 node --test tools/galena/dm32-backup.test.mjs
 node --test tools/galena/codec-module.test.mjs
+node --test tools/galena/codec-loader.page.test.mjs
 
 echo "[gate] backup manifest rules and both pages' wiring"
 node --test shared/backup/manifest.test.mjs

@@ -89,17 +89,23 @@ is tried. If the mark is found at the next start, the module is skipped and the 
 ## Loading, backup and remove
 
 The loader (Companion and the offline web page) writes only the codec area,
-`0x030E8000` .. `0x03100000`. It reads the slot's 96 KB first and writes those bytes to
-a verified backup file on the phone or PC, once, before the first slot write. It then
-erases and writes the slot's sectors, reads each back and compares, and shows the
-module's name, size and SHA-256. **Remove** restores the slot from that backup file, or
-blanks the slot when the file is missing, after asking. A Galena install blanks the slot,
-so a codec must be loaded again after one.
+`0x030E8000` .. `0x03100000`. The first time the slot is read, its 96 KB is kept as the
+slot's one backup: the web page offers it as a download (`codec-slot-backup.bin`), and
+the Companion app holds it in memory for the session. That backup is the original slot
+content and is never replaced: a later write or **Remove** keeps it, a failed write keeps
+it, and it is bound to the radio it came from by that radio's calibration ID (the number
+the firmware shows in Settings > About, `src/cal.c`). A write or **Remove** on a different
+radio, or one whose calibration ID cannot be read, is refused. The loader then erases and
+writes the slot's sectors, reads each back and compares, and shows the module's name, size
+and SHA-256. **Remove** restores the slot from that one backup, after asking; with no
+backup it does nothing. A second **Remove** writes the same original bytes again, so it is
+harmless. A Galena install blanks the slot, so a codec must be loaded again after one.
 
-The old slot content lives only in the backup file. The loader never writes outside the
-slot, and the firmware never writes the slot at all. The radio's Settings row shows the
-name and status and offers Turn off until restart, which drops the module for this session;
-real removal (restore or blank the slot) stays in the loader.
+The old slot content lives only in that one in-memory backup (the web page's download is
+a copy of it). The loader never writes outside the slot, and the firmware never writes the
+slot at all. The radio's Settings row shows the name and status and offers Turn off until
+restart, which drops the module for this session; real removal (restoring the slot) stays
+in the loader.
 
 The radio page and the loader show this sentence, word for word: "Use this to side load a
 legally obtained or licensed codec." Nothing else about where to get one.

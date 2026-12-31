@@ -66,6 +66,8 @@ class CodecModuleTest {
             { build(reserved = 7) } to "flags",
             { build(length = modlen + 1) } to "length",
             { build(entryTable = CodecModule.HEADER_LEN + 4) } to "table-end",
+            // A high-bit table offset is unsigned: the page reports table-end, not a negative table.
+            { build(entryTable = -32) } to "table-end",
             { build(entryTable = CodecModule.HEADER_LEN + 2) } to "table",
             { build(offMode = 1) } to "entry",
             { build(offMode = 2) } to "entry",
@@ -79,6 +81,26 @@ class CodecModuleTest {
                 assertEquals(reason, e.message)
             }
         }
+    }
+
+    @Test
+    fun radioIdIsTheCrcOfTheCalibrationWorkingImage() {
+        val page = ByteArray(0x1000)
+        page[0] = 1
+        assertEquals(0L, CodecModule.radioId(page))
+        page[CodecModule.CAL_PAGE_OFFSET] = CodecModule.CAL_PAGE_ID.toByte()
+        val im = ByteArray(CodecModule.CAL_WORKING_LEN)
+        page.copyInto(im, 0, 0, 0x108)
+        page.copyInto(im, 0x108, 0x200, 0x215)
+        page.copyInto(im, 0x11D, 0x300, 0x350)
+        val id = CodecModule.radioId(page)
+        assertEquals(CodecModule.crc32(im).toLong() and 0xFFFFFFFFL, id)
+        assertTrue(id != 0L)
+        // A byte outside the working image does not change the ID; one inside it does.
+        val outside = page.copyOf(); outside[0x400] = (outside[0x400].toInt() xor 1).toByte()
+        assertEquals(id, CodecModule.radioId(outside))
+        val inside = page.copyOf(); inside[0x200] = (inside[0x200].toInt() xor 1).toByte()
+        assertTrue(CodecModule.radioId(inside) != id)
     }
 
     @Test

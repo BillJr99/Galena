@@ -13,6 +13,12 @@ export const CODEC_WINDOW_ADDR = 0x00043A00;
 export const CODEC_WINDOW_SIZE = 0x00058000 - CODEC_WINDOW_ADDR;		// 83,456
 export const CODEC_ENTRIES = 10;
 export const CODEC_HEADER_LEN = 96;
+// The factory calibration page (src/cal.c, docs/FEATURES.md) and the radio ID the firmware shows in
+// Settings > About: the CRC-32 of its working image, so a slot backup can be bound to its radio.
+export const CODEC_CAL_PAGE = 0xA7000;
+export const CODEC_CAL_PAGE_OFFSET = 0xFFF;
+export const CODEC_CAL_PAGE_ID = 2;
+export const CODEC_CAL_WORKING_LEN = 0x16D;
 
 const CRC_TABLE = (() => {
   const t = new Uint32Array(256);
@@ -76,6 +82,22 @@ export function validateCodecModule(bytes) {
   let name = "";
   for (let i = 72; i < CODEC_HEADER_LEN && bytes[i]; i++) name += String.fromCharCode(bytes[i]);
   return { ok: true, length, memSize, name: name || "codec" };
+}
+
+/**
+ * This radio's ID, the number the firmware shows in Settings > About (src/cal.c): the CRC-32 of the
+ * calibration page's working image, its first 0x108 bytes, 0x15 at +0x200 and 0x50 at +0x300.
+ * 0 when [page] is not a calibration page (no page marker), so a caller can refuse to bind a
+ * backup to a radio it cannot identify.
+ */
+export function codecRadioId(page) {
+  if (!(page instanceof Uint8Array) || page.length < 4096) return 0;
+  if (page[CODEC_CAL_PAGE_OFFSET] !== CODEC_CAL_PAGE_ID) return 0;
+  const im = new Uint8Array(CODEC_CAL_WORKING_LEN);
+  im.set(page.subarray(0, 0x108), 0);
+  im.set(page.subarray(0x200, 0x215), 0x108);
+  im.set(page.subarray(0x300, 0x350), 0x11D);
+  return crc32(im);
 }
 
 /** The 96 KB slot image: the module's stored bytes, then 0xFF for the rest of the slot. */

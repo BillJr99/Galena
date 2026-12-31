@@ -9,7 +9,7 @@ import java.security.MessageDigest
  * codec can be side loaded without the PTT + SK1 update mode. The stub is RadioFoundry's universal
  * one, the same bytes the web page carries.
  */
-class BootRomStub(private val port: SerialPort, private val pause: (Long) -> Unit = { Thread.sleep(it) }) {
+class BootRomStub(private val port: SerialPort, private val pause: (Long) -> Unit = { Thread.sleep(it) }) : CodecPort {
     class NkError(message: String, val code: String = "nk") : IllegalStateException(message)
 
     private val s = Stream(port)
@@ -235,7 +235,7 @@ class BootRomStub(private val port: SerialPort, private val pause: (Long) -> Uni
     }
 
     /** Writes whole sectors, each read back by CRC, and a CRC pass over everything at the end. */
-    fun writeProgram(data: ByteArray, start: Int): Int {
+    override fun writeProgram(data: ByteArray, start: Int): Int {
         require(start % SECTOR == 0 && data.size % SECTOR == 0 && data.isNotEmpty()) { "writes are whole 4 KB sectors" }
         if (start < APP_START || start + data.size > APP_END) throw NkError("refusing to write outside the application area")
         val todo = verify(data, start).toMutableList()
@@ -263,14 +263,14 @@ class BootRomStub(private val port: SerialPort, private val pause: (Long) -> Uni
     }
 
     /** Loads the stub and checks the radio is a DM-32. */
-    fun start(): Boolean {
+    override fun start(): Boolean {
         waitForRom(90000)
         loadThroughRom(stubImage(), LOAD)
         configure()
         return model()
     }
 
-    fun readSectors(addr: Int, count: Int): ByteArray {
+    override fun readSectors(addr: Int, count: Int): ByteArray {
         val out = ByteArray(count * SECTOR)
         for (i in 0 until count) {
             val a = addr + i * SECTOR
@@ -279,6 +279,9 @@ class BootRomStub(private val port: SerialPort, private val pause: (Long) -> Uni
         }
         return out
     }
+
+    /** This radio's calibration ID, read from the factory page through the stub. 0 when it can't be read. */
+    override fun radioId(): Long = CodecModule.radioId(readSectors(CodecModule.CAL_PAGE, 1))
 
     companion object {
         const val SECTOR = 4096

@@ -171,6 +171,7 @@ jobs:
           node --test shared/backup/manifest.test.mjs
           node --test tools/galena/flasher-backup.page.test.mjs
           node --test tools/galena/backup-manifest.page.test.mjs
+          node --test tools/galena/codec-loader.page.test.mjs
 
       - name: Offline web app folder and its no-network check
         run: |

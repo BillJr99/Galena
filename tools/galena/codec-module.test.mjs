@@ -86,6 +86,23 @@ test("the refusals name the field", () => {
   }
 });
 
+test("the radio ID is the CRC-32 of the calibration working image", () => {
+  const page = new Uint8Array(4096);
+  page[0] = 1;
+  assert.equal(mod.codecRadioId(page), 0, "no page marker: no radio ID");
+  page[mod.CODEC_CAL_PAGE_OFFSET] = mod.CODEC_CAL_PAGE_ID;
+  const im = new Uint8Array(mod.CODEC_CAL_WORKING_LEN);
+  im.set(page.subarray(0, 0x108), 0);
+  im.set(page.subarray(0x200, 0x215), 0x108);
+  im.set(page.subarray(0x300, 0x350), 0x11D);
+  const id = mod.codecRadioId(page);
+  assert.equal(id, mod.crc32(im));
+  const outside = page.slice(); outside[0x400] ^= 1;
+  assert.equal(mod.codecRadioId(outside), id, "a byte outside the working image doesn't change the ID");
+  const inside = page.slice(); inside[0x200] ^= 1;
+  assert.notEqual(mod.codecRadioId(inside), id, "a byte inside the working image changes the ID");
+});
+
 test("the header layout matches the firmware's packed struct", () => {
   assert.equal(mod.CODEC_HEADER_LEN, 96);
   assert.equal(mod.CODEC_SLOT_SIZE, 0x18000);
