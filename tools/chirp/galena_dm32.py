@@ -18,8 +18,9 @@ Image layout (little-endian), see src/chans.h:
 
 Record: name 14, rx Hz u32, tx Hz u32 (0 receive only), rx tone u16, tx tone u16,
 flags byte 26 (bit 0 wide, bits 2-3 AM/SSB, bits 4-5 power, bit 6 left out of scans),
-byte 27 digital mode (0 FM, 1 DMR, 2 NXDN, 3 P25, ...). When bit 7 of byte 28 is set,
-bytes 22-25 and 35-39 hold settings for that digital mode and are copied through untouched.
+byte 27 digital mode (0 FM, 1 DMR, 2 NXDN, 3 P25, ...). When bit 7 of byte 28 is set
+and the byte is not the erased 0xFF, bytes 22-25 and 35-39 hold settings for that
+digital mode and are copied through untouched.
 """
 
 import logging
@@ -311,8 +312,9 @@ class GalenaDM32Radio(chirp_common.FileBackedRadio):
         time.sleep(0.05)
         self._drop()
         passsta = self._command("PASSSTA", 3)
-        if passsta[:1] == b"P" and passsta[1:] != b"\x00\x00":
-            raise errors.RadioError("the radio has a programming password set")
+        if passsta != b"P\x00\x00":
+            raise errors.RadioError(
+                "unexpected PASSSTA reply %r (expected P 00 00)" % passsta)
         time.sleep(0.05)
         self._drop()
         if self._command("SYSINFO", 1)[:1] != bytes([ACK]):
@@ -396,6 +398,10 @@ class GalenaDM32Radio(chirp_common.FileBackedRadio):
         """
         self._write_image()
         data = bytes(self._image)
+        if len(data) != IMAGE_SIZE or data[:4] != MAGIC:
+            raise errors.RadioError(
+                "refusing to write: the image is not a %d-byte Galena DM-32 "
+                "channel area" % IMAGE_SIZE)
         area = getattr(self, "_cable_area", None)
         if area is None or area[:4] != MAGIC:
             raise errors.RadioError(
@@ -412,12 +418,22 @@ class GalenaDM32Radio(chirp_common.FileBackedRadio):
             if sector == current:
                 continue
             address = CHANNEL_BASE + off
-            self._transfer(WRITE_BLOCK, address, WRITE_PAGE, sector)
-            read_back = self._transfer(READ_BLOCK, address, WRITE_PAGE)
+            try:
+                self._transfer(WRITE_BLOCK, address, WRITE_PAGE, sector)
+                read_back = self._read_back(address)
+            except (errors.RadioError, OSError) as exc:
+                raise errors.RadioError("page %d at %06X: %s" % (page, address, exc))
             if read_back != sector:
                 raise errors.RadioError(
                     "page %d at %06X did not read back the same" % (page, address))
             self._report(page + 1, pages, "written")
+
+    def _read_back(self, address):
+        """Read a written 4 KB page back in the protocol's 1,024-byte reads."""
+        out = bytearray()
+        for off in range(0, WRITE_PAGE, READ_PAGE):
+            out += self._transfer(READ_BLOCK, address + off, READ_PAGE)
+        return bytes(out)
 
     def _transfer(self, command, address, length, payload=b""):
         """One block command, in the backup form's binary frame.
@@ -426,23 +442,33 @@ class GalenaDM32Radio(chirp_common.FileBackedRadio):
         length bytes; a write carries the page after them. A read's reply echoes W
         with the request's address and length, and both must match.
         """
+        what = "write" if payload else "read"
+        if address < CHANNEL_BASE or address + length > CHANNEL_BASE + IMAGE_SIZE:
+            raise errors.RadioError(
+                "refusing to %s %d bytes at %06X: outside the channel area"
+                % (what, length, address))
         frame = bytes([command,
                        address & 0xFF, (address >> 8) & 0xFF, (address >> 16) & 0xFF,
                        length & 0xFF, (length >> 8) & 0xFF])
-        self._write_raw(frame + payload)
-        if payload:
-            self._read_ack()
-            return None
-        head = self._read_block(BLOCK_HEADER)
-        if head[:1] != bytes([WRITE_BLOCK]):
-            raise errors.RadioError("the radio answered %r to a read" % head)
-        replied_addr = head[1] | (head[2] << 8) | (head[3] << 16)
-        replied_len = head[4] | (head[5] << 8)
-        if replied_addr != address or replied_len != length:
+        try:
+            self._write_raw(frame + payload)
+            if payload:
+                self._read_ack()
+                return None
+            head = self._read_block(BLOCK_HEADER)
+            if head[:1] != bytes([WRITE_BLOCK]):
+                raise errors.RadioError("the radio answered %r to a read" % head)
+            replied_addr = head[1] | (head[2] << 8) | (head[3] << 16)
+            replied_len = head[4] | (head[5] << 8)
+            if replied_addr != address or replied_len != length:
+                raise errors.RadioError(
+                    "the radio answered for %06X/%d, asked for %06X/%d"
+                    % (replied_addr, replied_len, address, length))
+            return self._read_block(length)
+        except OSError as exc:
             raise errors.RadioError(
-                "the radio answered for %06X/%d, asked for %06X/%d"
-                % (replied_addr, replied_len, address, length))
-        return self._read_block(length)
+                "the cable failed on the %s at %06X (%d bytes): %s"
+                % (what, address, length, exc))
 
     def _read_block(self, length):
         out = bytearray()
@@ -468,7 +494,11 @@ class GalenaDM32Radio(chirp_common.FileBackedRadio):
 
     def _report(self, done, total, what):
         if self.status_fn is not None:
-            self.status_fn((float(done) / total, what))
+            status = chirp_common.Status()
+            status.cur = done
+            status.max = total
+            status.msg = what
+            self.status_fn(status)
 
     def _command(self, text, expect):
         """Send a text command and read its answer, dropping CR like the page."""
@@ -547,6 +577,11 @@ class GalenaDM32Radio(chirp_common.FileBackedRadio):
     def _record_in_use(self, raw):
         return struct.unpack_from("<I", raw, 14)[0] != FREE_RX
 
+    @staticmethod
+    def _is_wavex17(raw):
+        """Bit 7 of byte 28 marks WaveX 1.7 settings; an erased 0xFF byte is not one."""
+        return raw[28] != 0xFF and bool(raw[28] & 0x80)
+
     def _pending(self, rec):
         """A record staged by set_memory but not yet written to the image."""
         return rec in self._records and not self._record_in_use(self._record_raw(rec))
@@ -576,7 +611,7 @@ class GalenaDM32Radio(chirp_common.FileBackedRadio):
 
     def _editable(self, raw):
         # 1.7 records and other digital modes are read-only; SSB has no CHIRP mode here.
-        if raw[28] & 0x80:
+        if self._is_wavex17(raw):
             return False
         if raw[27] > 1:
             return False
@@ -664,7 +699,7 @@ class GalenaDM32Radio(chirp_common.FileBackedRadio):
         mem.skip = "S" if d["skip"] else ""
         # A WaveX 1.7 record keeps its digital settings in bytes 22-25; they
         # are not analog tones and the screen leaves them alone.
-        if not (raw[28] & 0x80):
+        if not self._is_wavex17(raw):
             _apply_tones(mem, _tone_value(d["tone_rx"]),
                          _tone_value(d["tone_tx"]))
         return mem
@@ -672,7 +707,7 @@ class GalenaDM32Radio(chirp_common.FileBackedRadio):
     def _mode_and_lock(self, rec, d):
         # A staged record's own bytes, not the erased image slot behind it.
         raw = d["raw"]
-        if raw[28] & 0x80:
+        if self._is_wavex17(raw):
             shown = SHOWN_MODES.get(d["digital"], "DV")
             return shown, list(IMMUTABLE_FIELDS)
         if d["digital"] == 1:

@@ -17,9 +17,10 @@ Unverified on hardware. Receive and write are both exercised; the write only sen
 that differ from what the radio answered, and it reads each written page back. Nothing here
 keys a transmitter.
 
-1. Save an image first: `python3 -I -B tools/chirp/galena_dm32.py` with the radio on and its
-   programming cable attached, then read it with CHIRP. Expect the same channel names,
-   frequencies, zones and digital settings the radio's own menu shows.
+1. Save an image first: open `tools/dm32-backup.html` in a browser with the radio on and its
+   programming cable attached, and save the image it reads (or use the flasher's backup).
+   Then read it with CHIRP. Expect the same channel names, frequencies, zones and digital
+   settings the radio's own menu shows.
 2. Change one channel in CHIRP, write it back, and read it again. Expect only that page to be
    written (the driver says so in its progress) and the change to read back the same.
 3. Write the same image twice. Expect the second run to write nothing, because it compares

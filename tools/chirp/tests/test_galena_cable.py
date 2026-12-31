@@ -157,6 +157,19 @@ class Handshake(AreaTestCase):
         with self.assertRaises(errors.RadioError):
             radio.sync_in()
 
+    def test_a_passsta_that_is_not_exact_is_refused(self):
+        class Weird(SimulatedRadio):
+            def write(self, data):
+                if bytes(data) == PASSSTA:
+                    self.commands.append(bytes(data))
+                    self.out += [ACK, 0, 0]     # an ACK where P 00 00 belongs
+                    return len(data)
+                return SimulatedRadio.write(self, data)
+
+        radio = galena_dm32.GalenaDM32Radio(Weird(bytes(self.image)))
+        with self.assertRaises(errors.RadioError):
+            radio.sync_in()
+
     def test_old_input_is_dropped_before_each_command(self):
         link = SimulatedRadio(bytes(self.image))
         radio = galena_dm32.GalenaDM32Radio(link)
@@ -248,6 +261,55 @@ class WritesAreChecked(AreaTestCase):
             radio.pipe = Pulled(bytes(image))
             radio.sync_out()
 
+    def test_the_write_is_read_back_in_1024_byte_pages(self):
+        radio = self.radio()
+        image = bytearray(bytes(self.image))
+        image[WRITE_PAGE] ^= 0x01
+        link = SimulatedRadio(bytes(image))
+        radio.pipe = link
+        radio.sync_out()
+        reads = [c for c in link.commands if c[:1] == b"\x52"]
+        self.assertFalse(any(c[4] == 0x00 and c[5] == 0x10 for c in reads),
+                         "a 4 KB read-back is not the protocol's 1 KB reads")
+        base = CHANNEL_BASE + WRITE_PAGE
+        addrs = {c[1] | (c[2] << 8) | (c[3] << 16) for c in reads}
+        for off in (0, READ_PAGE, 2 * READ_PAGE, 3 * READ_PAGE):
+            self.assertIn(base + off, addrs)
+
+    def test_a_cable_pulled_mid_write_names_the_page(self):
+        class Pulled(SimulatedRadio):
+            def write(self, data):
+                if bytes(data)[:1] == b"\x57":
+                    raise OSError("unplugged")
+                return SimulatedRadio.write(self, data)
+
+        radio = self.radio()
+        image = bytearray(bytes(self.image))
+        image[WRITE_PAGE] ^= 0x01
+        radio.pipe = Pulled(bytes(self.image))
+        radio._image = image
+        radio._cable_area = bytes(self.image)
+        with self.assertRaises(errors.RadioError) as caught:
+            radio._write_area()
+        self.assertIn("%06X" % (CHANNEL_BASE + WRITE_PAGE), str(caught.exception))
+
+    def test_an_oserror_names_the_address(self):
+        class Broken:
+            def write(self, data):
+                raise OSError("unplugged")
+
+            def read(self, count=1):
+                raise OSError("unplugged")
+
+            def drop(self):
+                pass
+
+        radio = galena_dm32.GalenaDM32Radio()
+        radio.pipe = Broken()
+        with self.assertRaises(errors.RadioError) as caught:
+            radio._transfer(galena_dm32.READ_BLOCK, CHANNEL_BASE, READ_PAGE)
+        self.assertIn("%06X" % CHANNEL_BASE, str(caught.exception))
+
 
 class Progress(AreaTestCase):
     """The read reports progress and stops on a time limit."""
@@ -258,7 +320,8 @@ class Progress(AreaTestCase):
         radio.status_fn = seen.append
         radio.sync_in()
         self.assertTrue(seen, "no status was reported")
-        self.assertEqual(seen[-1][0], 1.0)
+        self.assertEqual(seen[-1].cur, seen[-1].max)
+        self.assertEqual(seen[-1].msg, "read")
 
     def test_a_time_limit_stops_the_read(self):
         radio = galena_dm32.GalenaDM32Radio(SimulatedRadio(bytes(self.image)))
@@ -275,6 +338,45 @@ class Constructor(AreaTestCase):
         radio.pipe = link
         radio.sync_in()
         self.assertEqual(link.commands[0], PSEARCH)
+
+
+class Guards(AreaTestCase):
+    """The area bounds and the image guard (the review's H3)."""
+
+    def test_a_transfer_outside_the_area_is_refused(self):
+        radio = galena_dm32.GalenaDM32Radio(SimulatedRadio(bytes(self.image)))
+        with self.assertRaises(errors.RadioError):
+            radio._transfer(galena_dm32.READ_BLOCK, CHANNEL_BASE - 1, READ_PAGE)
+        with self.assertRaises(errors.RadioError):
+            radio._transfer(galena_dm32.READ_BLOCK,
+                            CHANNEL_BASE + galena_dm32.IMAGE_SIZE - 1, READ_PAGE)
+
+    def test_a_bad_image_is_refused_before_a_write(self):
+        radio = self.radio()
+        radio.pipe = SimulatedRadio(bytes(self.image))
+        radio._cable_area = bytes(self.image)
+        radio._image = bytearray(b"NOPE" + bytes(self.image)[4:])
+        with self.assertRaises(errors.RadioError):
+            radio._write_area()
+        radio._image = bytearray(len(self.image) - 1)
+        with self.assertRaises(errors.RadioError):
+            radio._write_area()
+
+
+class Wavex17(AreaTestCase):
+    """An erased byte 28 is not a WaveX 1.7 marker (the review's M2)."""
+
+    def test_an_erased_byte_28_is_not_a_wavex_17_record(self):
+        r = self.radio()
+        d = r._decode(0)
+        d["raw"][28] = 0xFF
+        d["raw"][27] = 0
+        d["raw"][26] = 0
+        r._records[0] = d
+        self.assertTrue(r._editable(d["raw"]))
+        mem = r.get_memory(0)
+        self.assertEqual(mem.mode, "NFM")
+        self.assertEqual(mem.immutable, [])
 
 
 if __name__ == "__main__":
