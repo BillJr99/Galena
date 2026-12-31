@@ -1,7 +1,8 @@
 # Galena Roadmap Status (2026-12-29)
 
 One row per plan slice. `done` names the commit or file that proves it;
-`open` means not started or incomplete; `excluded` means deliberately not a
+`open` means not started or incomplete; `deferred` means waiting for the
+condition named in the row; `excluded` means deliberately not a
 lane. `file:` paths exist in this tree.
 
 The tables track 25 plan items and five ideas. Check the cited paths from the repository root.
@@ -19,8 +20,8 @@ The tables track 25 plan items and five ideas. Check the cited paths from the re
 | G4-1 | open | file:src/cal.c baseline only; no startup self-calibration |
 | G4-2 | open | file:src/analog.c baseline only; no SSB receive expansion |
 | G4-3 | open | related NXDN/P25 and DMR receive landings; audit, ports and loopback suite still open |
-| G5-1 | open | AMBE voice: left out of this repository until the US patent on it ends, listed as May 2028; file:src/digivoice.h is where a codec would connect |
-| G5-2 | open | AMBE voice: as G5-1 |
+| G5-1 | deferred | AMBE voice: left out of this repository until the US patent on it ends, listed as May 2028; file:src/digivoice.h is where a codec would connect |
+| G5-2 | deferred | Compatible open codec: deferred until the patent date in G5-1. In a host comparison on 2026-12-31 with four openly licensed speech samples, the IMBE core in file:src/mbe/ had a mean log-spectral distance of 8.25 dB and Codec 2 in file:src/c2/ had 9.78 dB (lower is closer to the original). An estimate puts a 49-bit front end for the IMBE core at 10 to 15 KB of flash. Reopen when the patent has ended and independent 49-bit test frames with matching audio are available; time it on the radio's processor before use |
 | G6-1 | done | companion/ tree present: channel, backup, contact/log, net, message and update screens with tests (file:companion/app/src/main/java/com/billmongan/galena/companion/channels/ChannelEditorScreen.kt file:companion/app/src/main/java/com/billmongan/galena/companion/net/NetScreen.kt) |
 | G6-2 | done | companion backup, channel (codeplug) and messaging screens present with tests; auto-update stays open (see G6-3) |
 | G6-3 | open | no companion auto-update yet |
