@@ -126,6 +126,7 @@ typedef struct { int calls, both_ms; dpmr_state_t first; } run_t;
 // no active call, no IDs). call_sample: where the real call's first FS2 is, for the header-recovery timing.
 static run_t run(int bound_sample, int *bound_ok, int call_sample)
 {
+	const uint32_t initial_syncs = fsk4_syncs;
 	run_t r = { .both_ms = -1 };
 	int was = 0, done = 0;
 	for (int n = 0; n < na; n += 80) {
@@ -141,7 +142,7 @@ static run_t run(int bound_sample, int *bound_ok, int call_sample)
 		was = dpmr.active;
 		if (bound_sample > 0 && !done && n >= bound_sample) {
 			done = 1;
-			*bound_ok = !dpmr.active && !dpmr.to && !dpmr.id && dpmr.frames == 0;
+			*bound_ok = fsk4_syncs > initial_syncs && !dpmr.active && !dpmr.to && !dpmr.id && dpmr.frames == 0;
 		}
 	}
 	return r;
@@ -186,7 +187,7 @@ int main(void)
 	dpmr_start();
 	int bound_sample = (false_start + 2 * 384 + 96) * 8000 / 2400;	// after both false frames, before the real one
 	r = run(bound_sample, &bound_ok, call_air * 8000 / 2400);
-	check(bound_ok, "data that looks like FS2 but has no valid CCH starts no call (head refuses it)");
+	check(bound_ok, "the receiver detects false syncs and starts no call");
 	check(dpmr.heads == 1 && r.first.to == called && r.first.id == own && r.first.cc == cc, "after the false syncs the real call still locks and reads its header");
 	check(dpmr.ends == 1 && !dpmr.active && !dpmr.to && !dpmr.id, "the real call's end frame is still found");
 	check(r.calls == 1, "the false syncs did not become a call");
