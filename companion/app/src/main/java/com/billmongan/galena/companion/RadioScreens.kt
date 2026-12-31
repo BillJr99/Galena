@@ -143,6 +143,8 @@ fun RadioReadoutSection(port: () -> SerialPort?, onDisconnected: () -> Unit = {}
     var lines by remember { mutableStateOf<List<String>>(emptyList()) }
     var offset by remember { mutableStateOf("0") }
     var length by remember { mutableStateOf("64") }
+    var fix by remember(port()) { mutableStateOf<Pair<Double, Double>?>(null) }
+    var passesOpen by remember { mutableStateOf(false) }
     var zone by remember { mutableStateOf("0") }
     var first by remember { mutableStateOf("0") }
     var sector by remember { mutableStateOf("0") }
@@ -204,10 +206,23 @@ fun RadioReadoutSection(port: () -> SerialPort?, onDisconnected: () -> Unit = {}
 
     ReadoutGroup("Status") {
         OutlinedButton(
-            onClick = { read("Status") { statusLines(parseStatus(it.status())) } },
+            onClick = {
+                fix = null
+                read("Status") {
+                    val snapshot = parseStatus(it.status())
+                    if (snapshot.lat != null && snapshot.lon != null) {
+                        Handler(Looper.getMainLooper()).post { fix = snapshot.lat to snapshot.lon }
+                    }
+                    statusLines(snapshot)
+                }
+            },
             enabled = !busy,
             modifier = Modifier.fillMaxWidth(),
         ) { Text("Read status") }
+        OutlinedButton(onClick = { passesOpen = true }, modifier = Modifier.fillMaxWidth()) {
+            Text("Satellite passes")
+        }
+        if (passesOpen) SatelliteDialog(fix) { passesOpen = false }
     }
 
     ReadoutGroup("Settings block") {
