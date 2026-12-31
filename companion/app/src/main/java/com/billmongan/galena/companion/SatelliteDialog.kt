@@ -20,6 +20,7 @@ import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.roundToLong
 
 internal fun readElements(input: InputStream): List<Orbit> {
@@ -36,6 +37,15 @@ internal fun readElements(input: InputStream): List<Orbit> {
 }
 
 private val utc = DateTimeFormatter.ofPattern("MMM d HH:mm:ss", Locale.US).withZone(ZoneOffset.UTC)
+private val utcDate = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.US).withZone(ZoneOffset.UTC)
+
+// A phone clock that has drifted either way makes the elements unusable, so the warning names the date the
+// phone itself reports. The TLE epoch and the phone clock are both seconds, and the app shows UTC.
+internal fun staleWarning(epoch: Double, now: Double): String? {
+    if (abs(now - epoch) <= 14 * 86400) return null
+    val date = utcDate.format(Instant.ofEpochSecond(now.roundToLong()))
+    return "Elements are more than 14 days from the phone date (UTC $date). Times may be inaccurate."
+}
 
 private fun Look.label(): String {
     val direction = listOf("N", "NE", "E", "SE", "S", "SW", "W", "NW")[((az + 22.5) / 45).toInt() % 8]
@@ -43,12 +53,17 @@ private fun Look.label(): String {
 }
 
 @Composable
-internal fun SatelliteDialog(fix: Pair<Double, Double>?, close: () -> Unit) {
+internal fun SatelliteDialog(
+    fix: Pair<Double, Double>?,
+    initial: List<Orbit> = emptyList(),
+    load: (() -> List<Orbit>)? = null,
+    close: () -> Unit,
+) {
     val resolver = LocalContext.current.contentResolver
     val scope = rememberCoroutineScope()
     var lat by remember { mutableStateOf("") }
     var lon by remember { mutableStateOf("") }
-    var entries by remember { mutableStateOf(emptyList<Orbit>()) }
+    var entries by remember { mutableStateOf(initial) }
     var index by remember { mutableIntStateOf(0) }
     var menu by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<List<Pass>?>(null) }
@@ -71,15 +86,17 @@ internal fun SatelliteDialog(fix: Pair<Double, Double>?, close: () -> Unit) {
         }
     }
 
+    fun show(list: List<Orbit>) {
+        entries = list
+        index = 0
+        result = null
+        menu = false
+    }
+
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) compute({
             requireNotNull(resolver.openInputStream(uri)) { "Cannot open this file." }.use { readElements(it) }
-        }) {
-            entries = it
-            index = 0
-            result = null
-            menu = false
-        }
+        }) { show(it) }
     }
     AlertDialog(
         onDismissRequest = close,
@@ -99,7 +116,10 @@ internal fun SatelliteDialog(fix: Pair<Double, Double>?, close: () -> Unit) {
                         result = null
                     }) { Text("Use radio fix") }
                 } else Text("For a radio fix, close this window and read status first.")
-                OutlinedButton(enabled = !busy && !menu, onClick = { picker.launch(arrayOf("*/*")) }) {
+                OutlinedButton(enabled = !busy && !menu, onClick = {
+                    // [load] stands in for the document picker where no document provider exists (tests).
+                    if (load != null) compute(load) { show(it) } else picker.launch(arrayOf("*/*"))
+                }) {
                     Text("Choose TLE file")
                 }
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -116,9 +136,8 @@ internal fun SatelliteDialog(fix: Pair<Double, Double>?, close: () -> Unit) {
                             result = null
                         }
                     }
-                    if (orbit.stale(System.currentTimeMillis() / 1000.0)) {
-                        Text("Elements over 14 days old. Times may be inaccurate.",
-                            color = MaterialTheme.colorScheme.error)
+                    staleWarning(orbit.epoch, System.currentTimeMillis() / 1000.0)?.let {
+                        Text(it, color = MaterialTheme.colorScheme.error)
                     }
                     Button(enabled = !busy && !menu, onClick = {
                         val latitude = lat.toDoubleOrNull() ?: Double.NaN

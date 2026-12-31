@@ -71,7 +71,7 @@ internal class Orbit(
     private val node: Double, private val e: Double, private val arg: Double,
     private val mean: Double, motion: Double,
 ) {
-    fun stale(now: Double) = now - epoch > 14 * 86400
+    fun stale(now: Double) = abs(now - epoch) > 14 * 86400
 
     private val c = cos(inc)
     private val s = sin(inc)

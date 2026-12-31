@@ -68,6 +68,48 @@ class SatelliteTest {
         assertThrows(IllegalArgumentException::class.java) { v.passes(0.0, 181.0, v.epoch) }
     }
 
+    @Test fun southernLatitudeStillPredicts() {
+        // Sydney, well inside the 34.27 degree inclination of the Vanguard orbit.
+        val orbit = parseElements(tle).single()
+        val passes = orbit.passes(-33.87, 151.21, orbit.epoch)
+        assertTrue(passes.isNotEmpty())
+        for (p in passes) {
+            assertTrue(p.peak.el > 0)
+            assertTrue(p.rise.el < p.peak.el)
+            assertTrue(p.set.el < p.peak.el)
+        }
+    }
+
+    @Test fun aPassInProgressAtTheStartIsOmitted() {
+        val orbit = parseElements(tle).single()
+        val first = orbit.passes(40.0, -75.0, orbit.epoch).first()
+        val later = orbit.passes(40.0, -75.0, first.peak.time)
+        // The pass already rising at the start is not reported again.
+        assertTrue(later.isNotEmpty())
+        assertTrue(later.first().rise.time > first.peak.time)
+    }
+
+    @Test fun crlfAndBomAreAccepted() {
+        val crlf = "\uFEFF" + tle.replace("\n", "\r\n")
+        assertEquals("Vanguard", parseElements(crlf).single().name)
+        val fromFile = readElements(crlf.toByteArray().inputStream()).single()
+        assertEquals(parseElements(tle).single().epoch, fromFile.epoch, 0.001)
+    }
+
+    @Test fun ageIsMeasuredBothWaysAndTheWarningNamesThePhoneDate() {
+        val v = parseElements(tle).single()
+        assertFalse(v.stale(v.epoch - 14 * 86400))
+        assertTrue(v.stale(v.epoch - 14 * 86400 - 1))
+        assertTrue(v.stale(v.epoch + 14 * 86400 + 1))
+        assertNull(staleWarning(v.epoch, v.epoch))
+        assertNull(staleWarning(v.epoch, v.epoch - 14 * 86400))
+        val before = v.epoch - 14 * 86400 - 1
+        val warning = staleWarning(v.epoch, before)
+        assertNotNull(warning)
+        assertTrue(warning!!.contains("UTC"))
+        assertTrue(warning.contains("2000")) // the Vanguard epoch is in 2000
+    }
+
     @Test fun fileReadIsBoundedAndAtomic() {
         val previous = readElements(tle.byteInputStream())
         var current = previous

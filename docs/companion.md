@@ -119,8 +119,10 @@ Bearings run clockwise from true north. The peak also shows elevation above
 the horizon. A pass already in progress is omitted.
 
 The prediction assumes sea level and a clear horizon. Buildings, hills and
-refraction can change when you can see the satellite. If the elements are
-older than 14 days, the app warns you. Choose a newer file for better timing.
+refraction can change when you can see the satellite. If the elements are more
+than 14 days from the phone's own date, in either direction, the app warns you
+and names that date. Choose a newer file for better timing. A grazing pass
+shorter than about 10 seconds can be missed.
 
 The app checks both checksums and catalog numbers before replacing the list.
 A bad entry leaves the previous list and results in place. The near-Earth

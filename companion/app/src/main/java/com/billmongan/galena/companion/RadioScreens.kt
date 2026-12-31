@@ -219,7 +219,7 @@ fun RadioReadoutSection(port: () -> SerialPort?, onDisconnected: () -> Unit = {}
             enabled = !busy,
             modifier = Modifier.fillMaxWidth(),
         ) { Text("Read status") }
-        OutlinedButton(onClick = { passesOpen = true }, modifier = Modifier.fillMaxWidth()) {
+        OutlinedButton(onClick = { passesOpen = true }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
             Text("Satellite passes")
         }
         if (passesOpen) SatelliteDialog(fix) { passesOpen = false }

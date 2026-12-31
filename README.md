@@ -205,7 +205,8 @@ the last radio fix. The phone calculates passes offline using the near-Earth
 SGP4 model described by Hoots and Roehrich in [Spacetrack Report No. 3](https://celestrak.org/NORAD/documentation/spacetrk.pdf)
 and [Vallado, Crawford, Hujsak and Kelso](https://celestrak.org/publications/AIAA/2006-6753/).
 The tests use their Vanguard verification data and a pass checked with
-[Skyfield](https://rhodesmill.org/skyfield/earth-satellites.html).
+[Skyfield](https://rhodesmill.org/skyfield/earth-satellites.html). A grazing
+pass shorter than about 10 seconds can be missed.
 
 ### Broadcast FM, weather, pager
 
