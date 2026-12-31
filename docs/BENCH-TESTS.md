@@ -11,6 +11,25 @@ or an allowed frequency.
 The radio itself shows no untested warning. The README, the Android flasher and the web
 flasher page carry it, so a radio with Galena on it gives no sign of its own.
 
+## galena-chirp-cable: CHIRP driver reads and writes the channel area over the cable
+
+Unverified on hardware. Receive and write are both exercised; the write only sends pages
+that differ from what the radio answered, and it reads each written page back. Nothing here
+keys a transmitter.
+
+1. Save an image first: open `tools/dm32-backup.html` in a browser with the radio on and its
+   programming cable attached, and save the image it reads (or use the flasher's backup).
+   Then read it with CHIRP. Expect the same channel names, frequencies, zones and digital
+   settings the radio's own menu shows.
+2. Change one channel in CHIRP, write it back, and read it again. Expect only that page to be
+   written (the driver says so in its progress) and the change to read back the same.
+3. Write the same image twice. Expect the second run to write nothing, because it compares
+   against the area it reads first.
+4. Unplug the cable partway through a write. Expect the driver to stop with `errors.RadioError`
+   naming the page, not an `OSError`, and the radio's own display unchanged.
+5. Try a radio that is not a DM-32 (a DP-445 or another model). Expect a refusal after
+   `PSEARCH`, with nothing written.
+
 ## galena-louder-voice: louder digital voice transmit
 
 Every digital encoder now takes the same mic chain as P25 (`src/mbe/miclimit.h`): +12 dB
@@ -170,6 +189,28 @@ Receive only. Unverified on hardware. Nothing here keys the radio.
 5. Feed a single burst with a different ID into the receive path. Without pressing a key or feeding another burst, check that Home displays the new ID on its next refresh.
 
 Pass: the ID matches the burst sent, nothing transmits, and the DMR ID database is not consulted for the name.
+
+## FM RDS extras: programme type, traffic, the clock time and alternative frequencies
+
+Unverified on hardware.
+
+`tests/rds_test.c` drives `src/rds.c` with synthetic groups on the host and checks PTY, TP / TA, the AF list,
+the clock time (taken only when two groups a minute apart agree), RT+ items and EON. It cannot check what a real
+station sends or that the radio hears it. On a radio:
+
+1. Tune to a station with RDS. The FM app's second line shows its programme type (the US names in Region 2),
+   and TP or TA when it carries them; the RDS line shows the name, text or the artist / title pair from RT+.
+   A traffic announcement turns the line orange and says "Traffic news" once.
+2. Compare the programme type against what the station actually is: a music station must not read News. Names
+   differ between regions, so the same station reads its European name outside Region 2.
+3. With no GPS fix, wait for an RDS clock time and open CLOCK: it should report "From FM radio (RDS)" as the
+   source and show the right time. Nothing here sets the time zone from RDS; the radio uses its own setting.
+4. For an alternative frequency, tune a station that lists one, let the signal fade until it is weak for about
+   four seconds, then watch it move: a toast "AF <frequency>" appears, the new frequency holds for two seconds,
+   and the radio goes back if the PI there is another station. A manual tune cancels the hunt, and it does not
+   start again for twenty seconds.
+
+Pass: every field matches what the station broadcasts, the radio never transmits, and no step keys a transmitter.
 
 ## M17 LSF META text and GNSS position
 

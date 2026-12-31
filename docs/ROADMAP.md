@@ -31,9 +31,10 @@ The tables track 25 plan items and five ideas. Check the cited paths from the re
 | G7-4 | excluded | folds into G4-1, not a separate lane |
 | G7-5 | open | no receive-failure capture tool yet |
 | G7-6 | open | file:src/extras.inc on-radio clone present; host settings profile and second settings sector absent |
-| G7-7 | in progress | file-only CHIRP driver `tools/chirp/galena_dm32.py` with tests and README; cable is slice 13 |
+| G7-7 | in progress | CHIRP driver `tools/chirp/galena_dm32.py` with tests and README: image files and the programming cable (fake link only) |
 | G7-8 | open | no Morse decode or RSSI graph tests yet |
 | G7-9 | open | no manual grant-channel entry yet |
+| G7-10 | in progress | WaveX 1.7 (EA7JRS) FM RDS extras: PTY, TP / TA, RT+ artist and title, the clock time as a time source, EON traffic, and alternative frequencies tried when the signal is weak. file:src/rds.c file:src/ui.c file:tests/rds_test.c; bench steps file:docs/BENCH-TESTS.md; no radio check yet |
 | G7-11 | in progress | WaveX 1.7 (EA7JRS) per-channel transmit settings in file:src/chmode.c: a P25 TX NAC, an NXDN TX RAN, a YSF TX DG-ID, WIRES-X room and DN / VW choice. Setters and getters only; nothing reads them yet, so the encoder is unchanged. An unset P25 TX NAC or NXDN TX RAN reads as the receive value. file:tests/chfields_test.c |
 | G7-12 | in progress | WaveX 1.7 (EA7JRS) M17 LSF META and GNSS read: the callsigns, CAN, the META text message and the GNSS position subtype of the LSF, in file:src/m17.c file:src/m17.h file:src/m17meta.c; host test file:tests/m17_meta_test.c; bench steps file:docs/BENCH-TESTS.md; no radio check yet |
 
