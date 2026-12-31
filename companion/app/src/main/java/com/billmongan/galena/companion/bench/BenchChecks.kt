@@ -184,6 +184,14 @@ val benchChecks: List<BenchCheck> = listOf(
         "The note matches the frequency and mode, appears once, and the radio transmits as before.",
         "galena-bandplan-1231: the band plan note on the screen",
     ),
+    BenchCheck(
+        "G16",
+        "Per-mode channel editor rows",
+        true,
+        "Open one of your own channels (# in Channels) and step Mode with P2 around the whole ring. On a YSF channel check Voice, DG-ID TX, DG-ID RX and Room; on M17 check CAN, Hear, Talk to and Reflector; on D-STAR check Route, To (UR) and Reflector. Type a value on a stepping row (P25's NAC, in hex) with OK and press Back to save. On a YSF channel set Voice to VW and press PTT into a dummy load at the lowest power: expect 'YSF VW transmit is not supported'.",
+        "The rows match the mode on a radio, a typed value reads back after saving, and the YSF VW transmit is refused; `sh tests/editor_rows_test.sh` reports 0 failed.",
+        "galena-wavex-17-editor: per-mode channel editor rows",
+    ),
 )
 
 /** Every card on the bench, the three backup checks first. */

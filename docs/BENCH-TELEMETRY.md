@@ -13,7 +13,7 @@ Record layout, little-endian, no padding:
 | 0 | 4 | `magic` | `0x47425431` ("GBT1") |
 | 4 | 2 | `uptime_s` | seconds since power-on (wraps at 65535) |
 | 6 | 2 | `stack_free` | bytes of stack the program never reached (`board_stack_free()`; 0 = not known) |
-| 8 | 1 | `resets` | power-ons since the record was cleared (0 after a clear) |
+| 8 | 1 | `resets` | warm restarts since the record was cleared (0 after a clear); the counter is in `.noinit`, so a cold power-off clears it |
 | 9 | 1 | `cause` | last start cause: 0 unknown, 1 power-on, 2 watchdog, 3 crash |
 | 10 | 1 | `vec` | last crash vector (`crash_log.vec`; 0 none) |
 | 11 | 1 | `crashes` | crash entries kept since power-on (`crash_log.count`, low byte) |
