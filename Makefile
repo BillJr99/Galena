@@ -284,6 +284,7 @@ endif
 	sh tests/privcall_test.sh
 	sh tests/scan_test.sh
 	sh tests/chmode_test.sh
+	sh tests/editor_rows_test.sh
 	sh tests/gate_test.sh
 	sh tests/sim_stdout_test.sh
 	sh tests/dual_test.sh

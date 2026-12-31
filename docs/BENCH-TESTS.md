@@ -250,3 +250,33 @@ allowed frequency.
    stopped.
 
 Pass: the note matches the frequency and mode, appears once, and the radio transmits as before.
+
+## galena-wavex-17-editor: per-mode channel editor rows
+
+Unverified on hardware. Nothing here keys a transmitter.
+
+The channel editor's rows follow the channel's mode, and every digital mode shows its own settings
+(`src/chmode.h`). Stepping Mode rebuilds the rows: YSF shows Voice, DG-ID TX, DG-ID RX and Room; M17
+shows CAN, Hear, Talk to and Reflector; D-STAR shows Route, To (UR) and Reflector; FM keeps Width, the
+tones and Squelch; AM and SSB show only receive rows. A field left at Default is the radio's own setting,
+so a channel made before this change works as it did.
+
+On the PC simulator the same walk runs without a radio. `make test` builds `build/sim` and runs
+`tests/editor_rows_test.sh`, which makes a YSF channel with the simulator's `ysfch:` token, opens it
+with `#` in Channels, steps Mode with P2 through all eleven modes and back, checks each mode's row
+labels, then types P25's NAC in hex (`293`) and reads it back. It also steps the TX NAC from Same to 293,
+checks the DMR Talk group's Default label, walks the YSF Voice row to VW, saves, and confirms PTT refuses with
+`YSF VW transmit is not supported`.
+
+On a radio:
+
+1. Open one of your own channels (# in Channels) and step Mode with P2 around the whole ring. Expect the
+   rows to change with the mode, and the field in use to stay on Mode where it can.
+2. On a YSF channel, check Voice (VW or DN), DG-ID TX, DG-ID RX and Room. On an M17 channel, check CAN,
+   Hear, Talk to and Reflector. On a D-STAR channel, check Route, To (UR) and Reflector.
+3. Type a value on a stepping row (P25's NAC, in hex) with OK, and press Back to save. Expect the saved
+   value on the next visit. On the P25 TX NAC row, step once from Same to give the channel its own NAC.
+4. On a YSF channel, set Voice to VW and press PTT: expect `YSF VW transmit is not supported`. Set it to DN
+   and PTT behaves as it did.
+
+Pass: the rows match the mode on a radio, and `sh tests/editor_rows_test.sh` reports 0 failed.

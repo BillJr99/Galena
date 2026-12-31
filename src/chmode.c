@@ -9,6 +9,30 @@
 // setter writes a field and chm_reset() clears it on a mode change.
 #include "chmode.h"
 
+static const char B40[] = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-/.";
+uint64_t b40_enc(const char *s, int max)
+{
+	int n = 0; while (s && s[n] && n <= max) n++;
+	while (n && s[n - 1] == ' ') n--;
+	if (!n || n > max) return 0;
+	uint64_t v = 0;
+	for (int i = n - 1; i >= 0; i--) {
+		char ch = s[i]; if (ch >= 'a' && ch <= 'z') ch = (char)(ch - 32);
+		int k = 0; while (k < 40 && B40[k] != ch) k++;
+		if (k == 40) return 0;
+		v = v * 40u + (uint64_t)k;
+	}
+	return v;
+}
+int b40_dec(uint64_t v, char *s, int max)
+{
+	int n = 0;
+	while (v && n < max) { s[n++] = B40[v % 40u]; v /= 40u; }
+	while (n && s[n - 1] == ' ') n--;
+	s[n] = 0;
+	return n;
+}
+
 static uint32_t g24(const uint8_t *b) { return (uint32_t)b[0] | (uint32_t)b[1] << 8 | (uint32_t)b[2] << 16; }
 static void p24(uint8_t *b, uint32_t v) { b[0] = (uint8_t)v; b[1] = (uint8_t)(v >> 8); b[2] = (uint8_t)(v >> 16); }
 static uint32_t g16(const uint8_t *b) { return (uint32_t)b[0] | (uint32_t)b[1] << 8; }
@@ -49,6 +73,11 @@ int chm_nac_tx(const chan_t *c)
 	if (!on(c) || c->digital != CHM_P25) return -1;
 	int t = nac_of(g16(c->xt + 2));
 	return t >= 0 ? t : chm_nac_rx(c);
+}
+int chm_nac_tx_has(const chan_t *c)
+{
+	if (!on(c) || c->digital != CHM_P25) return 0;
+	return nac_of(g16(c->xt + 2)) >= 0;
 }
 void chm_set_nac_rx(chan_t *c, int nac) { mark(c); p16(c->xt, nac < 0 || nac > 0xFFF ? 0 : 0x8000u | (uint32_t)nac); }
 void chm_set_nac_tx(chan_t *c, int nac) { mark(c); p16(c->xt + 2, nac < 0 || nac > 0xFFF ? 0 : 0x8000u | (uint32_t)nac); }
@@ -177,6 +206,9 @@ void chm_set_selective(chan_t *c, int s) { mark(c); c->xb[3] = (uint8_t)((c->xb[
 int chm_dgid_tx(const chan_t *c)
 {
 	if (c->digital != CHM_YSF || !c->tg || c->tg > 100) return -1;
+	// A pre-1.7 record has no per-channel DG-ID of its own. Its talk group 100 used to fall through to Reflectors or
+	// as-heard; only a 1.7 settings block (mark set, same mode) turns 100 into the sent 00.
+	if (!on(c) && c->tg == 100) return -1;
 	return c->tg == 100 ? 0 : (int)c->tg;
 }
 void chm_set_dgid_tx(chan_t *c, int d) { mark(c); c->tg = (uint8_t)(d < 0 || d > 99 ? 0 : d == 0 ? 100 : d); }
@@ -203,3 +235,60 @@ int chm_can(const chan_t *c) { int v = c->xt[0] & 31; return m17(c) && v >= 1 &&
 void chm_set_can(chan_t *c, int can) { mark(c); c->xt[0] = (uint8_t)((c->xt[0] & 0x80) | (can < 0 || can > 15 ? 0 : can + 1)); }
 int chm_can_only(const chan_t *c) { return m17(c) && (c->xt[0] & 0x80) && chm_can(c) >= 0; }
 void chm_set_can_only(chan_t *c, int o) { mark(c); c->xt[0] = (uint8_t)((c->xt[0] & 0x7F) | (o ? 0x80 : 0)); }
+int chm_m17_to(const chan_t *c) { return m17(c) && c->xt[1] <= M17TO_ECHO ? c->xt[1] : M17TO_RADIO; }
+void chm_set_m17_to(chan_t *c, int to) { mark(c); c->xt[1] = (uint8_t)(to < 0 || to > M17TO_ECHO ? 0 : to); }
+int chm_m17_refl(const chan_t *c, char name[8], char *module)
+{
+	name[0] = 0; if (module) *module = 0;
+	if (!m17(c)) return 0;
+	uint64_t v = (uint64_t)g16(c->xt + 2) | (uint64_t)g24(c->xb) << 16;
+	if (!v || !b40_dec(v, name, 7)) { name[0] = 0; return 0; }
+	if (module) *module = c->xb[3] >= 'A' && c->xb[3] <= 'Z' ? (char)c->xb[3] : 0;
+	return 1;
+}
+int chm_set_m17_refl(chan_t *c, const char *name, char module)
+{
+	uint64_t v = name && name[0] ? b40_enc(name, 7) : 0;
+	if (name && name[0] && !v) return 0;
+	mark(c);
+	p16(c->xt + 2, (uint32_t)v); p24(c->xb, (uint32_t)(v >> 16));
+	if (module >= 'a' && module <= 'z') module = (char)(module - 32);
+	c->xb[3] = (uint8_t)(v && module >= 'A' && module <= 'Z' ? module : 0);
+	return 1;
+}
+
+// ---- D-STAR ----
+static int ds(const chan_t *c) { return on(c) && c->digital == CHM_DSTAR; }
+int chm_ds_route(const chan_t *c) { int r = c->xb[0] & 31; return ds(c) && ((r >= 1 && r <= 26) || r == DS_DIRECT) ? r : 0; }
+void chm_set_ds_route(chan_t *c, int r) { mark(c); c->xb[0] = (uint8_t)((c->xb[0] & 0xE0) | ((r >= 1 && r <= 26) || r == DS_DIRECT ? r : 0)); }
+int chm_ds_rpt(const chan_t *c, char call[8])
+{
+	call[0] = 0;
+	if (!ds(c)) return 0;
+	uint64_t v = (uint64_t)g16(c->xt) | (uint64_t)g16(c->xt + 2) << 16 | (uint64_t)c->xb[4] << 32;
+	return v && b40_dec(v, call, 7) ? 1 : (call[0] = 0, 0);
+}
+int chm_set_ds_rpt(chan_t *c, const char *call)
+{
+	uint64_t v = call && call[0] ? b40_enc(call, 7) : 0;
+	if (call && call[0] && !v) return 0;
+	mark(c);
+	p16(c->xt, (uint32_t)v); p16(c->xt + 2, (uint32_t)(v >> 16)); c->xb[4] = (uint8_t)(v >> 32);
+	return 1;
+}
+int chm_ds_ur(const chan_t *c) { int u = (c->xb[0] >> 5) & 3; return ds(c) && u <= DSUR_ECHO ? u : DSUR_RADIO; }
+void chm_set_ds_ur(chan_t *c, int ur) { mark(c); c->xb[0] = (uint8_t)((c->xb[0] & 0x9F) | ((ur < 0 || ur > DSUR_ECHO ? 0 : ur) << 5)); }
+uint32_t chm_ds_refl(const chan_t *c)
+{
+	if (!ds(c)) return 0;
+	uint32_t v = g16(c->xb + 1) | (uint32_t)(c->x28 & 1) << 16;
+	int n = DSREFL_NUM(v), k = DSREFL_KIND(v), m = DSREFL_MOD(v);
+	return n >= 1 && n <= 999 && k >= DSR_REF && m >= 1 && m <= 26 ? v : 0;
+}
+void chm_set_ds_refl(chan_t *c, uint32_t v)
+{
+	int n = DSREFL_NUM(v), k = DSREFL_KIND(v), m = DSREFL_MOD(v);
+	if (!(n >= 1 && n <= 999 && k >= DSR_REF && m >= 1 && m <= 26)) v = 0;
+	mark(c);
+	p16(c->xb + 1, v & 0xFFFF); c->x28 = (uint8_t)((c->x28 & ~1u) | ((v >> 16) & 1));
+}

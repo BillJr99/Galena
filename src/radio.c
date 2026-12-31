@@ -590,7 +590,7 @@ static const char *gw_m17_dst(void) { return gw_once && gw_dst[0] ? gw_dst : sav
 // field, 1-99, as a DMR channel's talk group); else the one set in Reflectors; else as heard. Another channel drops the
 // typed one (tune)
 static int32_t dg_here(void) { return vfo ? -2 : zone << 16 | idx; }
-static int ch_dgid(void) { if (vfo) return -1; const chan_t *c = zone_chan(zone, idx); return c->digital == 6 && c->tg >= 1 && c->tg <= 99 ? (int)c->tg : -1; }
+static int ch_dgid(void) { if (vfo) return -1; return chm_dgid_tx(zone_chan(zone, idx)); }	// 1.7: 00 too (chmode.h)
 void radio_dgid_typed(int d) { dg_over = (uint8_t)(d < 0 ? 0 : d + 1); dg_over_at = d < 0 ? -1 : dg_here(); }
 int radio_dgid_sent(int *from)	// the DG-ID a YSF transmission sends now; from: 0 as heard, 1 Reflectors, 2 the channel, 3 typed here
 {
@@ -604,6 +604,12 @@ static uint8_t gw_dgid(void) { return (uint8_t)radio_dgid_sent(0); }
 // WIRES-X commands go to YSFGateway, which DGIdGateway keeps on DG-ID 0 (its DGIdGateway.ini: "this must be DGId=0 for
 // Wires-X to work"): on a channel with its own DG-ID they go with 00, the voice with the channel's
 int radio_dgid_cmd(void) { int f, d = radio_dgid_sent(&f); return f == 2 ? 0 : d; }
+// 1.7 (Discord: a repeater where everyone talks VW): the YSF voice sent, VW (full rate) or DN: the channel's own, else
+// the radio's (Contacts > YSF settings: saved.x[50] bit 5; bits 0-4 are Freq trim's tenths)
+static const chan_t *dch(void);
+int radio_ysf_vw_default(void) { return (saved.x[50] >> 5) & 1; }
+void radio_set_ysf_vw_default(int on) { saved.x[50] = (uint8_t)((saved.x[50] & ~0x20u) | (on ? 0x20u : 0)); settings_dirty(); }
+int radio_ysf_vw(void) { int v = dch() ? chm_ysf_vw(dch()) : -1; return v >= 0 ? v : radio_ysf_vw_default(); }
 static int trunk_on, trunk_voice, trunk_heard;
 static uint32_t trunk_cc, trunk_hz, trunk_ms;
 static uint32_t trunk_sys[4]; static int trunk_nsys, trunk_cur;
@@ -1214,6 +1220,9 @@ int radio_ptt(int down)
 	int type = t & 0x8000 ? (t & 0x4000 ? 3 : 2) : t ? 1 : 0;
 	if (dual) { b_peek = 0; dual_ms = 0; }	// 1.2: dual watch carries on after (it turned off: GitHub #25)
 	if (digital_now() == 3 && trunk_on) { why = "Talking on a trunked system needs registration"; return 0; }
+	// YSF VW transmit is outside this build (docs/FEATURES.md); the channel's Voice row still chooses DN or VW, so
+	// refuse with the real reason instead of silently sending DN.
+	if (digital_now() == 6 && radio_ysf_vw()) { gw_once = 0; why = "YSF VW transmit is not supported"; return 0; }
 	// no AMBE code in this build: P25 (IMBE), dPMR (receive only, below) and M17 (Codec 2) go on, the other digital modes stop here
 	if (!VOICE_BUILT && digital_now() && digital_now() != 3 && digital_now() != 5 && digital_now() != 7) { gw_once = 0; why = NO_VOICE; return 0; }
 	if (digital_now() && permit) permit_tone();
