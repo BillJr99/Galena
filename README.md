@@ -181,7 +181,15 @@ The "no" entries need AMBE, which this build does not have (see
 [What Galena is](#what-galena-is)). Gateway commands that work by keying up
 a voice call (reflector links on DMR, NXDN and D-STAR) are refused too.
 Each mode has its own detail line (talk group, color code, NAC). Bad voice frames are repeated
-or muted, not squawked. CTCSS (51 tones) and DCS (104 codes) both ways,
+or muted, not squawked.
+
+WaveX 1.7's per-channel transmit settings are kept in the channel record (src/chmode.c): a P25
+NAC and an NXDN RAN of their own, a YSF DG-ID, WIRES-X room and DN / VW choice. A P25 TX NAC or
+NXDN TX RAN that is not set reads as the receive value, so a channel from before 1.7 and a
+cleared field both send the receive setting. Nothing outside src/chmode.c reads them yet, so what
+the radio sends is unchanged; the channel editor and Contacts are the next slices.
+
+CTCSS (51 tones) and DCS (104 codes) both ways,
 any repeater offset, 1750 Hz burst on SK1 while transmitting, roger beep.
 DMR talk groups come from the codeplug lists or typed in CALL. Your DMR
 ID and callsign go in Settings. The P25 app can follow calls or stay on one control channel
@@ -228,8 +236,19 @@ pass shorter than about 10 seconds can be missed.
 |---|---|---|
 | The FM app: broadcast radio (SK2). | The WEATHER app: NOAA with alert watch. | The PAGER app: POCSAG. |
 
-SK2 jumps straight to broadcast FM. WEATHER covers NOAA with a 1050 Hz
-alert watch. PAGER decodes POCSAG on the DAPNET frequency or your own.
+SK2 jumps straight to broadcast FM. The FM app shows the station's RDS
+name and text, its programme type (the US or European names), PI code,
+and TP / TA when the station carries traffic; RT+ gives the artist and
+title as their own line. With no GPS time, an RDS clock time sets the
+radio's clock, which CLOCK then reports as "From FM radio (RDS)". A
+traffic announcement is announced once, and another network's traffic
+(EON) by name and frequency. When the signal has been weak for four
+seconds the radio tries each alternative frequency in turn, stays on the
+strongest if it is clearly better and confirms the same PI there, and
+gives up otherwise, at most once every twenty seconds.
+
+WEATHER covers NOAA with a 1050 Hz alert watch. PAGER decodes POCSAG on
+the DAPNET frequency or your own.
 
 ### Pictures, games, clock
 
@@ -357,7 +376,8 @@ bash tools/galena/screenshots/mkshots.sh build/sim docs/screenshots
 
 The Android apps live in `flasher/` (flash and restore) and `companion/`
 (read-only backup, cable readouts, a hand-entered contact log with ADIF import
-and export, net control with check-in selection and text and CSV export, and ICS-213 messages). Build and test either in a JDK 17 container with
+and export, a repeater list from a CHIRP or RepeaterBook CSV, net control with
+check-in selection and text and CSV export, and ICS-213 messages). Build and test either in a JDK 17 container with
 `bash tools/galena/flasher-build.sh test debug` or
 `bash tools/galena/companion-build.sh test debug`; see
 [docs/flasher.md](docs/flasher.md) and

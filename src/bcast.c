@@ -102,6 +102,18 @@ void bcast_tune(uint32_t khz)
 	uint16_t t = r03; r03 |= 0x10; wr_all(); r03 = t;	// the tune bit only in this write
 	rds_reset();					// a new station: its own name
 }
+// EA7JRS (Copyright (C) 2026 Manuel - EA7JRS): an alternative frequency of the same station tried (RDS AF): tuned
+// without forgetting its name, text and lists
+void bcast_af_tune(uint32_t khz)
+{
+	if (!on) return;
+	r02 &= ~(0x0100 | 0x0200); seeking = 0;
+	r03 = (uint16_t)(chan(khz) << 6 | band << 2 | 0x2);
+	r07 = (uint16_t)((r07 & ~0x0200) | (band == 3 ? 0x0200 : 0));
+	uint16_t t = r03; r03 |= 0x10; wr_all(); r03 = t;
+	rds_retuned();
+}
+int bcast_rssi(void) { uint16_t b = 0; return on && rd(0x0B, &b) ? b >> 9 : -1; }
 
 int bcast_on(uint32_t khz)
 {
@@ -137,6 +149,7 @@ void bcast_seek(int up)
 	seeking = 1;
 }
 
+int bcast_seeking(void) { return seeking && on; }
 void bcast_volume(int v)
 {
 	r05 = (uint16_t)((r05 & ~0xF) | (v < 0 ? 0 : v > 15 ? 15 : v));
