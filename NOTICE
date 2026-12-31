@@ -18,6 +18,10 @@ message and the GNSS position subtype of the LSF) is taken from WaveX commit
 `7ce3c726a298468fb05dc46bdc5aaa4939e07a28` (tests), tag v1.7, by Manuel -
 EA7JRS, Copyright (C) 2026 Manuel - EA7JRS, and stays GPL-3.0-or-later.
 
+The IARU band-plan note (`src/bandplan.c`, `src/bandplan.h`) is taken from WaveX
+commit `e57b8ac9239e10d9f5f6cba9d8aaf2173eaf379c`, tag v1.7, by Manuel - EA7JRS
+(M16 slice S5f), and stays GPL-3.0-or-later. It is a note only: nothing is stopped.
+
 Third-party parts keep their own licences (see THIRD-PARTY-LICENSES.md):
 WaveX code (GPL-3.0-or-later), Codec 2 (LGPL-2.1), the MBE voice pieces
 (RadioFoundry, MIT; mbelib parts, ISC, LICENSES/ISC.txt; IMBE decoder Pavel Yazev,
