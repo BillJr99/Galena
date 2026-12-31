@@ -513,3 +513,37 @@ const char *chans_tg_name(int kind, uint32_t number)
 	}
 	return tgn_c[k].hit ? tgn_c[k].name : 0;
 }
+// 1.7: stepping through a kind's names in number order (the editor's P1 / P2 on a talk group): the first one after
+// (or before) "from"; past the last it starts again at the other end. 0 if the kind has none
+uint32_t chans_tg_step(int kind, uint32_t from, int dir)
+{
+	if (tgn_n < 0) tgn_open();
+	if (!tgn_n || kind < 1 || kind > 255) return 0;
+	uint32_t lo_key = (uint32_t)kind << 24, key = lo_key | (from & 0xFFFFFF);
+	int lo = 0, hi = tgn_n;			// the first record with a key > key (dir 1) or >= key (dir -1)
+	while (lo < hi) {
+		int mid = (lo + hi) / 2; uint8_t r[4];
+		if (!flash_read(FLASH_CH + CH_TGN_AT + 16u + 16u * (uint32_t)mid, r, 4)) return 0;
+		uint32_t v = rd32(r);
+		if (dir > 0 ? v <= key : v < key) lo = mid + 1; else hi = mid;
+	}
+	int i = dir > 0 ? lo : lo - 1;
+	for (int pass = 0; pass < 2; pass++) {
+		if (i >= 0 && i < tgn_n) {
+			uint8_t r[4];
+			if (!flash_read(FLASH_CH + CH_TGN_AT + 16u + 16u * (uint32_t)i, r, 4)) return 0;
+			uint32_t v = rd32(r);
+			if ((v >> 24) == (uint32_t)kind && (v & 0xFFFFFF)) return v & 0xFFFFFF;
+		}
+		// wrap: the kind's first (or last) entry
+		lo = 0; hi = tgn_n;
+		uint32_t want = dir > 0 ? lo_key : lo_key | 0xFFFFFF;
+		while (lo < hi) {
+			int mid = (lo + hi) / 2; uint8_t r[4];
+			if (!flash_read(FLASH_CH + CH_TGN_AT + 16u + 16u * (uint32_t)mid, r, 4)) return 0;
+			if (rd32(r) < want + (dir > 0 ? 0u : 1u)) lo = mid + 1; else hi = mid;
+		}
+		i = dir > 0 ? lo : lo - 1;
+	}
+	return 0;
+}
