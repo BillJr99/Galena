@@ -227,6 +227,9 @@ uint32_t radio_duty_ms(void);		// ms on the air in the last 6 minutes
 void radio_duty_add(uint32_t ms);
 void radio_hotspot(int on, uint32_t hz, int cc);	// hotspot mode: DMR receive on hz (0: back to the channel)
 int radio_power(void);
+int radio_gate_look(void);			// 1.7: what the channel in use lets through (tests: the decision without installing the gate)
+int radio_gate_check(void);			// 1.7: run the gate (sets gate_why) and return play/drop, for tests
+int radio_gate_why(void);			// 1.7: why the call heard is muted: 1 another code (DG-ID, NAC, RAN, colour code, CAN), 2 not for this channel
 // 1.1
 void radio_set_scan_all(int on);		// the scan goes through every one of your zones (and the codeplug's)
 void radio_set_prio_watch(int on);		// a look at the priority channel every 2 s (scanning or not)

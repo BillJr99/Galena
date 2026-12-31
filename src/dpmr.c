@@ -159,6 +159,7 @@ void dpmr_poll(void)
 	for (int k = 0; k < 2 && vf_head != vf_tail && voice_room(); k++) {
 		static uint8_t bits[49];
 		static int16_t pcm[CODEC_FRAME];
+		if (voice_gated()) { WX_SYNC(); vf_tail++; continue; }	// 1.7: not for this channel
 		int e0 = 0, r = ambe_decode_e0(vf[vf_tail % NVF], bits, &e0);
 		if (conceal_ambe(&dpmr_conceal, bits, r, e0) == CONCEAL_MUTE) memset(pcm, 0, sizeof pcm); else codec_decode(bits, pcm);	// 1.4
 		voice_out(pcm);

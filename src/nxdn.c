@@ -161,6 +161,7 @@ void nxdn_poll(void)
 	while (vf_head != vf_tail && voice_room()) {
 		static uint8_t b[49];
 		static int16_t pcm[CODEC_FRAME];
+		if (voice_gated()) { WX_SYNC(); vf_tail++; continue; }	// 1.7: not for this channel (RAN, group)
 		int e0 = 0, r = ambe_decode_e0(vf[vf_tail % NVF], b, &e0);
 		if (r < 0) nxdn.bad_frames++;
 		if (conceal_ambe(&nxdn_conceal, b, r, e0) == CONCEAL_MUTE) memset(pcm, 0, sizeof pcm); else codec_decode(b, pcm);	// 1.4

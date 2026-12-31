@@ -124,6 +124,11 @@ They also check that a channel keeps its settings after a rename and reload.
 Changing a setting after switching modes clears the previous mode's settings.
 These checks run on synthetic channel records. They do not test reception on a radio.
 
+The 1.7 receive gate (a channel's NAC, RAN, colour code, DG-ID, CAN and its
+selective talk group, own ID and receive list) covers P25, NXDN, dPMR, YSF and M17.
+DMR and D-STAR have no per-channel gate, as in WaveX 1.7: DMR keeps its own
+receive-list drop and D-STAR has no per-channel filter. See docs/ROADMAP.md.
+
 Memories, the WaveX zone and the old radio's zones
 (marked old, read only) all show here. RECENT lists what you heard last.
 With FM decoders enabled, RECENT also lists the last eight distinct MDC units below the signal list. Repeat calls move the unit to the top of that group. These rows show a saved name or hexadecimal ID and cannot place a call or change frequency. Press * in Signals to clear the list.

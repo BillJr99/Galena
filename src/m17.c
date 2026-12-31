@@ -285,7 +285,8 @@ void m17_poll(void)
 {
 	if (vq_h != vq_t && dvmem_owner != DV_M17) dec_take();	// (EA7JRS: another receiver had the RAM)
 	while (vq_h != vq_t && voice_room()) {
-	static int16_t pcm[160];
+		static int16_t pcm[160];
+		if (voice_gated()) { WX_SYNC(); vq_t++; continue; }	// 1.7: another CAN
 		for (int h = 0; h < 2; h++) {
 			uint32_t t0 = board_ticks();
 			codec2_hifi_3200_decode(&dec, pcm, vq[vq_t % VQ2] + 8 * h);

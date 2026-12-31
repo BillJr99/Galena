@@ -3,6 +3,10 @@
 #include <string.h>
 #include <math.h>
 #include "../src/m17.h"
+#ifdef GATE_DROP	// the channel keeps this call from the speaker: build the same source with a strong gate
+static int gate_block(void) { return 0; }
+int (*voice_gate)(void) = gate_block;
+#endif
 static int vout;
 int voice_room(void) { return 1; }
 void voice_out(const int16_t *p) { (void)p; vout++; }
@@ -30,5 +34,9 @@ int main(void)
 	printf("M17 loopback: %u frames, %u voice (Codec 2 frames out %d), bad %u, LSF %u lich %u, src '%s' dst '%s'\n", m17.frames, m17.voice, vout, m17.bad, m17.lsf_ok, m17.lich_ok, m17.src, m17.dst);
 	// EA7JRS: the LSF frame read at the start (1), so the voice plays from frame 0
 	printf("  LSF frame at the start: %u\n", m17.lsf_frames);
+#ifdef GATE_DROP
+	return !(vout == 0);
+#else
 	return !(m17.voice >= 160 && m17.lsf_frames == 1 && !strcmp(m17.src, "N7WAV") && !strcmp(m17.dst, "@ALL"));
+#endif
 }
