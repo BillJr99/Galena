@@ -20,6 +20,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -95,6 +96,10 @@ fun BenchSection(port: () -> SerialPort? = { null }, onDisconnected: () -> Unit 
         delay(400)
         persist()
     }
+
+    // A note typed in the last beat before the screen closes is written at once, so a rotation or
+    // leaving inside the debounce cannot lose it.
+    DisposableEffect(Unit) { onDispose { persist() } }
     val counts = BenchMark.values().associateWith { m -> allChecks.count { marks[it.id] == m } }
 
     /** Fills both report forms from the current marks, notes and telemetry. */
