@@ -128,6 +128,20 @@ int main(void)
 	chm_set_can_only(&c, 0); d = round_trip(&c, r);
 	CHECK(chm_can(&d) == 7 && !chm_can_only(&d), "M17 CAN only cleared");
 
+	// The preference can be stored before the CAN. Only a valid CAN activates the filter.
+	c = mk(CHM_M17); chm_set_can_only(&c, 1); d = round_trip(&c, r);
+	CHECK(chm_any(&d) && chm_can(&d) == -1 && !chm_can_only(&d), "stored preference alone does not filter");
+	chm_set_can(&d, 12);
+	CHECK(chm_can_only(&d) && chm_can(&d) == 12, "setting a CAN activates the stored preference");
+	chm_set_can(&d, -1);
+	CHECK(!chm_can_only(&d) && chm_can(&d) == -1, "removing the CAN stops filtering");
+	chm_reset(&d); chm_set_can(&d, 12);
+	CHECK(!chm_can_only(&d), "reset forgets the preference");
+	chm_set_can_only(&d, 1); d.digital = CHM_NXDN;
+	CHECK(chm_ran_rx(&d) == -1 && !chm_can_only(&d), "M17 settings cannot enable an NXDN filter");
+	chm_set_ran_rx(&d, 5); d.digital = CHM_M17;
+	CHECK(chm_can(&d) == -1, "NXDN RAN does not become a CAN");
+
 	// DMR: the own ID, cc/ts untouched by the high bits
 	c = mk(CHM_DMR); c.cc = 15; c.ts = 2; c.tg = 3100; chm_set_own_id(&c, 3109999); d = round_trip(&c, r);
 	CHECK(d.cc == 15 && d.ts == 2 && d.tg == 3100 && chm_own_id(&d) == 3109999, "DMR");

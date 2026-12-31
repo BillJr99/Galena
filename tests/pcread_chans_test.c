@@ -170,6 +170,29 @@ int main(void)
 	pcread_chans(3, 1, o);
 	CHECK(o[4 + 35] == 'X' && o[4 + 36] == 'Y', "the editor's two characters come back in the answer");
 
+	// Extend the same zone beyond one cable page. Each record has a distinct frequency.
+	enum { N = PCR_CPAGE + 5 };
+	for (int i = 3; i < N; ++i) add(0, "Page", 146520000u + 25000u * i, 0);
+	chans_load();
+	CHECK(chans_zone_len(0) == N, "the zone exceeds a full page");
+	// The cable index is unsigned. Only a direct caller can pass a negative index.
+	const int first[] = { 0, 5, PCR_CPAGE, N, N + 1, 65535, -1 };
+	const int count[] = { PCR_CPAGE, PCR_CPAGE, 5, 0, 0, 0, 0 };
+	for (unsigned i = 0; i < sizeof first / sizeof first[0]; ++i) {
+		uint8_t page[4 + N * CH_REC + 1];
+		memset(page, 0xA5, sizeof page);
+		int expected = 4 + count[i] * CH_REC;
+		CHECK(pcread_chans(3, first[i], page) == expected, "reply length respects the page and zone limits");
+		CHECK(page[0] == 3 && (page[1] | page[2] << 8) == (uint16_t)first[i] && page[3] == count[i], "page header");
+		if (count[i]) {
+			int last = first[i] + count[i] - 1;
+			CHECK(rd32(page + expected - CH_REC + 14) == 146520000u + 25000u * last, "last channel on page");
+		}
+		size_t k = expected;
+		while (k < sizeof page && page[k] == 0xA5) ++k;
+		CHECK(k == sizeof page, "no writes beyond the reply");
+	}
+
 	// ---- the marked P25 record: the cable tail wins at 35-36, the rest is untouched ----
 	build_p25_area();
 	const uint32_t recs = FLASH_CH + 3u * 4096u;
@@ -204,7 +227,7 @@ int main(void)
 
 	// an empty builtin zone, and a zone past the list, both answer a header and nothing else
 	CHECK(pcread_chans(0, 0, o) == 4 && o[0] == 0 && o[3] == 0, "a builtin zone answers 4 bytes, no records");
-	CHECK(pcread_chans(9, 0, o) == 4 && o[3] == 0, "an unknown zone answers 4 bytes, no records");
+	CHECK(pcread_chans(9, 0, o) == 4 && o[3] == 0, "a zone outside the test fixture answers 4 bytes, no records");
 
 	printf("%s: %d failure(s)\n", fails ? "PCREAD CHANS" : "pcread_chans", fails);
 	return fails != 0;
