@@ -8,10 +8,12 @@ import org.junit.Test
 /** The bench report: the text the user reads whole, and the JSON a workbench or the web page reads. */
 class BenchReportTest {
 
+    private val g01 = benchChecks.first { it.id == "G01" }
+
     private val rows = listOf(
         BenchReportRow(backupChecks[0], BenchMark.PASS, "saved", null, null, emptyList()),
         BenchReportRow(
-            benchChecks[0],
+            g01,
             BenchMark.FAIL,
             "too loud",
             BenchTelemetry(3721, 1480, 2, 1, 0, 0, 4180, 0x01, 0),
