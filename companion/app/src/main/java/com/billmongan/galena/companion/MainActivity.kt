@@ -326,7 +326,7 @@ fun CompanionScreen() {
 
             item { RepeaterSection(repeaterStore, port = { port }, onDisconnected = { connector.closePort() }) }
 
-            item { BenchSection() }
+            item { BenchSection(port = { port }, onDisconnected = { connector.closePort() }) }
 
             item { ContactLogSection(contactStore, contactRevision) { contactRevision++ } }
 
