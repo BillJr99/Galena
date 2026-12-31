@@ -17,7 +17,7 @@ static uint16_t n_groups, n_clean;		// 1.5: groups heard since the tune, and tho
 // once the same block has come twice; PTY and the flags (block B) also want two alike
 static uint8_t pty, pty_cand, tp, ta, tp_cand, ta_cand;	// pty: the type + 1, 0 not known
 static uint32_t ct_prev; static uint8_t ct_new; static uint32_t ct_mjd; static uint8_t ct_h, ct_m; static int8_t ct_off;
-static uint8_t af[RDS_NAF], n_af; static uint16_t af_cand;
+static uint8_t af[RDS_NAF], n_af;
 // The last few AF blocks C (RDS AF window): a station cycles its pairs rather than repeating one, so an AF
 // is admitted once the same pair has come twice anywhere in this window, not only twice running.
 #define AF_WINDOW 13	// a full list: a count with one frequency, then 12 pairs
@@ -34,13 +34,13 @@ void rds_reset(void)
 	memset(rds_rt, 0, sizeof rds_rt); memset(rt_cand, 0, sizeof rt_cand); rt_ab = rt_b = 0;
 	pi = pi_cand = 0; pi_n = 0; g_have = 0; call[0] = 0; n_groups = n_clean = 0;
 	pty = 0; pty_cand = 0; tp = ta = tp_cand = ta_cand = 0; ct_prev = 0; ct_new = 0;
-	n_af = 0; af_cand = 0; af_seen_n = 0; memset(af_seen, 0, sizeof af_seen);
+	n_af = 0; af_seen_n = 0; memset(af_seen, 0, sizeof af_seen);
 	rtp_grp = 0; rtp_c = rtp_d = 0; memset(rtp_tag, 0, sizeof rtp_tag); pi_now = 0;
 	memset(on, 0, sizeof on); on_ta_i = 0; on_ta_new = 0; eon_c[0] = eon_c[1] = 0;
 }
 // An AF tried: the same station, its name and lists kept. The AF window is dropped, so a pair heard on one
 // frequency cannot be completed by a single block on another.
-void rds_retuned(void) { g_have = 0; pi_now = 0; rds_have = 0; af_seen_n = 0; af_cand = 0; }
+void rds_retuned(void) { g_have = 0; pi_now = 0; rds_have = 0; af_seen_n = 0; }
 uint16_t rds_pi_now(void) { return pi_now; }
 // 0A's two AF codes (method A: a count code 224-249, then the frequencies; 1-204: 87.6-108.0 MHz)
 static void af_add(uint8_t c) { if (c < 1 || c > 204) return; for (int i = 0; i < n_af; i++) if (af[i] == c) return; if (n_af < RDS_NAF) af[n_af++] = c; }
@@ -123,7 +123,6 @@ int rds_group(uint16_t blk, uint16_t A, uint16_t B, uint16_t C, uint16_t D)
 			}
 			if (af_seen_n < AF_WINDOW) af_seen[af_seen_n++] = C;
 			else { memmove(af_seen, af_seen + 1, sizeof af_seen[0] * (AF_WINDOW - 1)); af_seen[AF_WINDOW - 1] = C; }
-			af_cand = C;
 		}
 	if (type == 4 && !ver_b) {		// CT: the clock time (UTC and the local offset), taken once the next one, a minute on, agrees
 		uint32_t mjd = (uint32_t)(B & 3) << 15 | C >> 1; int h = (C & 1) << 4 | D >> 12, mi = D >> 6 & 63;
