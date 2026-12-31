@@ -13,12 +13,17 @@ void chm_reset(chan_t *c);			// every own field back to the radio's (the channel
 int chm_has_tg(int mode);			// the mode talks to a number (DMR, P25, NXDN, NXDN96, dPMR)
 int chm_has_rxg(int mode);			// and has a receive list
 
-// P25 NAC: -1 the radio's, else 0x000-0xFFF (RX 0xF7E / 0xF7F: any)
+// P25 NAC: -1 the radio's, else 0x000-0xFFF (RX 0xF7E / 0xF7F: any). TX is its own copy in xt[2..3];
+// -1 there means "the RX NAC", which is what the encoder sends until this slice's fields are read.
 int chm_nac_rx(const chan_t *c);
+int chm_nac_tx(const chan_t *c);
 void chm_set_nac_rx(chan_t *c, int nac);
-// NXDN RAN: -1 the radio's, else 0-63 (RX 0: every RAN)
+void chm_set_nac_tx(chan_t *c, int nac);
+// NXDN RAN: -1 the radio's, else 0-63 (RX 0: every RAN). TX is its own copy in xt[1].
 int chm_ran_rx(const chan_t *c);
+int chm_ran_tx(const chan_t *c);
 void chm_set_ran_rx(chan_t *c, int ran);
+void chm_set_ran_tx(chan_t *c, int ran);
 // dPMR color code: -1 the radio's, else 0-63
 int chm_dpmr_cc(const chan_t *c);
 void chm_set_dpmr_cc(chan_t *c, int cc);
@@ -44,9 +49,17 @@ void chm_set_own_id(chan_t *c, uint32_t id);
 int chm_selective(const chan_t *c);
 void chm_set_selective(chan_t *c, int on);
 
-// YSF: RX DG-ID 0 open (every DG-ID), else 1-99 only that one
+// YSF: TX DG-ID -1 the radio's, else 0-99 (0 kept as 100, the talk group field as 1.6 had it);
+// RX DG-ID 0 open (every DG-ID), else 1-99 only that one; the WIRES-X room 0 none, 1-99999 (xb).
+int chm_dgid_tx(const chan_t *c);
+void chm_set_dgid_tx(chan_t *c, int d);
 int chm_dgid_rx(const chan_t *c);
 void chm_set_dgid_rx(chan_t *c, int d);
+uint32_t chm_room(const chan_t *c);
+void chm_set_room(chan_t *c, uint32_t room);
+// the voice sent: -1 the radio's (Contacts > YSF settings), 0 DN, 1 VW (xt[1]: 0, 1 DN, 2 VW)
+int chm_ysf_vw(const chan_t *c);
+void chm_ysf_vw_set(chan_t *c, int vw);
 
 // M17: CAN -1 the radio's, else 0-15; only that CAN is heard
 int chm_can(const chan_t *c);

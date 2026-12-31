@@ -33,6 +33,7 @@ The tables track 25 plan items and five ideas. Check the cited paths from the re
 | G7-7 | in progress | file-only CHIRP driver `tools/chirp/galena_dm32.py` with tests and README; cable is slice 13 |
 | G7-8 | open | no Morse decode or RSSI graph tests yet |
 | G7-9 | open | no manual grant-channel entry yet |
+| G7-11 | in progress | WaveX 1.7 (EA7JRS) per-channel transmit settings in file:src/chmode.c: a P25 TX NAC, an NXDN TX RAN, a YSF TX DG-ID, WIRES-X room and DN / VW choice. Setters and getters only; nothing reads them yet, so the encoder is unchanged. An unset field reads as "the radio's setting". file:tests/chfields_test.c |
 
 ## TA8BMO ideas
 

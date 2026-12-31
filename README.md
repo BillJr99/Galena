@@ -172,7 +172,15 @@ The "no" entries need AMBE, which this build does not have (see
 [What Galena is](#what-galena-is)). Gateway commands that work by keying up
 a voice call (reflector links on DMR, NXDN and D-STAR) are refused too.
 Each mode has its own detail line (talk group, color code, NAC). Bad voice frames are repeated
-or muted, not squawked. CTCSS (51 tones) and DCS (104 codes) both ways,
+or muted, not squawked.
+
+WaveX 1.7's per-channel transmit settings are kept in the channel record (src/chmode.c): a P25
+NAC and an NXDN RAN of their own, a YSF DG-ID, WIRES-X room and DN / VW choice. A field that is
+not set reads as "the radio's setting", so a channel from before 1.7 and a cleared field both
+leave the encoder alone. Nothing outside src/chmode.c reads them yet, so what the radio sends
+is unchanged; the channel editor and Contacts are the next slices.
+
+CTCSS (51 tones) and DCS (104 codes) both ways,
 any repeater offset, 1750 Hz burst on SK1 while transmitting, roger beep.
 DMR talk groups come from the codeplug lists or typed in CALL. Your DMR
 ID and callsign go in Settings. The P25 app can follow calls or stay on one control channel
