@@ -360,6 +360,10 @@ static setting_t settings[NSET] = {
 	[SET_TXTFMT] = { "Text format", IC_CHAT, C_PURPLE, 3, v_txtfmt, 0 },	// 1.5 (#75): DMR standard (UTF-16LE), ETSI (BE, as 1.4) or Motorola TMS texts (x[168])
 	[SET_ABOUT] = { "About", IC_RADIO, C_GRAY, 0, 0, 0 },
 };
+#if defined(WASM) || !defined(__csky__)
+static setting_t settings_default[NSET];	// the compiled row defaults, kept for the web demo's Reset to factory
+static int settings_default_saved;
+#endif
 // The IARU region for the band plan of what sends by itself: the one chosen, or (Auto) the one of the GPS position,
 // of the last position known, or of the time zone chosen in Settings while there has been no position
 static const uint8_t tz_region[] = { 2, 2, 2, 2, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 3, 3, 3, 3, 3, 3, 3, 3, 3, 2, 2, 1, 1, 0 };
@@ -1318,6 +1322,17 @@ void ui_demo_setting(int i, int v)	// the website's Studio preview: a Settings r
 #endif
 void ui_demo_theme(int v) { settings[SET_THEME].v = (uint8_t)v; *slot(SET_THEME) = (uint8_t)v; settings_apply(SET_THEME); theme_redraw = 0; ui_redraw(); }	// pictures: a theme
 void ui_demo_tz(int v) { settings[SET_TZ].v = (uint8_t)v; *slot(SET_TZ) = (uint8_t)v; }	// the web demo: New York time
+#if defined(WASM) || !defined(__csky__)
+void ui_demo_reset(void)	// the try page's Reset to factory: the compiled row defaults, then a clean start
+{
+	settings_load();
+	memcpy(settings, settings_default, sizeof settings);
+	ui_init();
+	ui_demo_tz(6);
+	radio_init();
+	ui_redraw();
+}
+#endif
 static void about_draw(void);
 int ui_demo_offs(void) { return settings[SET_OFFS].v; }	// tests: the Offset row (the automatic offset)
 int ui_demo_trunk(void) { return settings[SET_TRUNK].v | (*slot(SET_TRUNK) << 8) | ((radio_trunk_filter_tg() ? 1 : 0) << 16); }	// tests: Trunking row, stored row, filter set
@@ -4194,6 +4209,9 @@ static void about_draw(void)
 // ---- dispatch ----
 void ui_init(void)
 {
+#if defined(WASM) || !defined(__csky__)
+	if (!settings_default_saved) { memcpy(settings_default, settings, sizeof settings); settings_default_saved = 1; }
+#endif
 	memset(&rv, 0, sizeof rv);
 	rv.ts = 1; rv.cc = 1; rv.tg = 91; strcpy(rv.tg_name, "WORLDWIDE");
 	settings_restore();
