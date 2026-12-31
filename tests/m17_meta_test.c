@@ -15,6 +15,7 @@ void voice_out(const int16_t *p) { (void)p; }
 uint32_t board_ticks(void) { return 0; }
 void m17_test_data(int r, const uint8_t *d) { (void)r; (void)d; }	// (src/m17.c, -DM17_TEST: no air frames here)
 void m17_lsf_apply_t(const uint8_t *l);	// (src/m17.c, -DM17_TEST: the LSF read, without the demodulator)
+void m17_rx_end_t(void);	// (src/m17.c, -DM17_TEST: the end-of-call cleanup EOT and the timeout share)
 static int fails, n;
 static void check(const char *what, int ok) { n++; if (ok) printf("ok   %s\n", what); else { printf("FAIL %s\n", what); fails++; } }
 
@@ -137,6 +138,63 @@ int main(void)
 	ortx_text_block(m, "HELLO", 0); lsf_with_meta(tl, "N1ABC", m, 0);
 	m17_lsf_apply_t(tl);
 	check("  a new callsign starts a new text", !strcmp(m17.src, "N1ABC") && !strcmp(m17_meta_text(), "HELLO") && m17.gps_seq == 2);
+	check("  H1: a new callsign clears the old position", m17.gps.flags == 0);
+	// M1: a new first block with the same block count restarts the text and clears done
+	{ const char *first = "FIRST MESSAGE HERE";	// 18 chars: want 3
+	uint8_t f0[14], f1[14]; ortx_text_block(f0, first, 0); ortx_text_block(f1, first, 1);
+	m17_text_add(&t, f0);
+	check("  M1: same count, done", m17_text_add(&t, f1) && !strcmp(t.text, first));
+	const char *nm = "NEW MESSAGE HERE!";	// 17 chars: want 3, another message
+	uint8_t n0[14], n1[14]; ortx_text_block(n0, nm, 0); ortx_text_block(n1, nm, 1);
+	check("  M1: a new first block restarts the text", !m17_text_add(&t, n0) && !t.done);
+	check("  M1: and the new message completes", m17_text_add(&t, n1) && !strcmp(t.text, nm)); }
+	// M2: encrypted LSFs, subtype 2/3, adversarial bytes, the invalid marker, course > 359
+	{ uint8_t el[30]; lsf_with_meta(el, "N1ABC", m, 0); el[13] |= 0x18;
+	{ uint16_t c = m17_crc(el, 28); el[28] = (uint8_t)(c >> 8); el[29] = (uint8_t)c; }
+	uint32_t seq = m17.gps_seq; int fl = m17.gps.flags; char keep[53]; strcpy(keep, m17_meta_text());
+	m17_lsf_apply_t(el);
+	check("  M2: an encrypted LSF changes nothing", m17.gps_seq == seq && m17.gps.flags == fl && !strcmp(m17_meta_text(), keep));
+	lsf_with_meta(el, "N1ABC", m, 2);
+	{ uint16_t c = m17_crc(el, 28); el[28] = (uint8_t)(c >> 8); el[29] = (uint8_t)c; }
+	m17_lsf_apply_t(el);
+	check("  M2: extended-callsign subtype changes nothing", m17.gps_seq == seq && m17.gps.flags == fl && !strcmp(m17_meta_text(), keep));
+	lsf_with_meta(el, "N1ABC", m, 3);
+	{ uint16_t c = m17_crc(el, 28); el[28] = (uint8_t)(c >> 8); el[29] = (uint8_t)c; }
+	m17_lsf_apply_t(el);
+	check("  M2: reserved subtype changes nothing", m17.gps_seq == seq && m17.gps.flags == fl && !strcmp(m17_meta_text(), keep)); }
+	{ m17_text_t u; memset(&u, 0, sizeof u);
+	uint8_t ab[14]; memset(ab, 0, 14); ab[0] = 0x11; ab[1] = 0x00; ab[2] = 0xFF; ab[3] = 0x80; ab[4] = 0x41; ab[5] = 0x7F;
+	check("  M2: adversarial bytes map safely", m17_text_add(&u, ab) && u.text[0] == ' ' && u.text[1] == '?' && u.text[2] == '?' && u.text[3] == 'A' && u.text[4] == '?'); }
+	m17_gnss_encode(m, &o); m[3] = 0x80; m[4] = 0; m[5] = 0;
+	check("  M2: la == -0x800000: no position", !m17_gnss_decode(m, &g));
+	m17_gnss_encode(m, &o); m[6] = 0x80; m[7] = 0; m[8] = 0;
+	check("  M2: lo == -0x800000: no position", !m17_gnss_decode(m, &g));
+	ortx_gnss(m, 45000000, -10000000, 12, 400, 50, 2);
+	check("  M2: course 400: course and speed refused", m17_gnss_decode(m, &g) && g.course == -1 && g.speed_kmh == -1 && near(g.lat_e5, 4500000, 1));
+	// L1: a valid (0,0) is a position
+	{ m17_gnss_t z = { 0, 0, 0, 0, 0, 2, 0 }; m17_gnss_encode(m, &z);
+	check("  L1: position (0,0) with the validity bit: a position", m17_gnss_decode(m, &g) && g.lat_e5 == 0 && g.lon_e5 == 0); }
+	// L2: half units round, not truncate
+	m17_gnss_encode(m, &o); m[9] = 0x03; m[10] = 0xE7; m[11] = 0x00; m[12] = 0x10;
+	check("  L2: half units round (-0.5 m, +0.5 km/h)", m17_gnss_decode(m, &g) && g.alt_m == -1 && g.speed_kmh == 1);
+	// H1: EOT and the 400 ms timeout drop a half-received text, but keep a finished text and position
+	{ uint8_t p0[14]; ortx_text_block(p0, "PARTIAL BLOCK ONE TWO", 0); lsf_with_meta(tl, "N0CALL", p0, 0);
+	m17_lsf_apply_t(tl);
+	check("  H1: a partial text is not shown", !strcmp(m17_meta_text(), ""));
+	m17_lsf_apply_t(lsf);	// N0CALL GNSS: the same station, a position, the text still partial
+	check("  H1: the same station keeps position with a partial text", m17.gps.flags != 0 && !strcmp(m17_meta_text(), ""));
+	m17_rx_end_t();	// EOT or the 400 ms timeout
+	check("  H1: the ended call drops the partial text but keeps the position", !strcmp(m17_meta_text(), "") && m17.gps.flags != 0 && near(m17.gps.lat_e5, o.lat_e5, 1));
+	{ uint8_t r1[14]; ortx_text_block(r1, "AFTER THE CALL ONE TWO", 1); lsf_with_meta(tl, "N0CALL", r1, 0);
+	m17_lsf_apply_t(tl);	// a later block must not splice with the dropped partial
+	check("  H1: no later block splices with the drop", !strcmp(m17_meta_text(), "")); } }
+	{ const char *fin = "SAME STATION DONE!";	// 18 chars: want 3
+	uint8_t q0[14], q1[14]; ortx_text_block(q0, fin, 0); ortx_text_block(q1, fin, 1);
+	lsf_with_meta(tl, "N0CALL", q0, 0); m17_lsf_apply_t(tl);
+	lsf_with_meta(tl, "N0CALL", q1, 0); m17_lsf_apply_t(tl);
+	check("  H1: a finished text shows", !strcmp(m17_meta_text(), fin));
+	m17_rx_end_t();
+	check("  H1: the ended call keeps a finished text and position", !strcmp(m17_meta_text(), fin) && m17.gps.flags != 0 && near(m17.gps.lat_e5, o.lat_e5, 1)); }
 	printf(fails ? "m17_meta_test: %d of %d failed\n" : "m17_meta_test: all %d passed\n", fails ? fails : n, n);
 	return fails != 0;
 }

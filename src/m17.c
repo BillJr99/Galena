@@ -213,6 +213,13 @@ static void dec_take(void) { dvmem_owner = DV_M17; codec2_hifi_3200_dec_init(&de
 static uint8_t lsf_rx[30]; static uint8_t lich_have;
 static m17_text_t meta_txt;		// (EA7JRS: the META text, put together block by block)
 const char *m17_meta_text(void) { return meta_txt.done ? meta_txt.text : ""; }
+// the call ended (EOT or the 400 ms stream timeout): drop a half-received text and LICH assembly, but keep a
+// finished text and position of the same station until the next station's LSF
+static void m17_rx_end(void)
+{
+	if (!meta_txt.done) { meta_txt.text[0] = 0; meta_txt.have = meta_txt.want = meta_txt.done = 0; }
+	lich_have = 0;
+}
 #define VQ2 8
 static uint8_t vq[VQ2][16]; static volatile uint32_t vq_h, vq_t;
 static uint32_t last_frame_t;
@@ -226,7 +233,7 @@ static void lsf_apply(const uint8_t *l)
 	uint16_t type = (uint16_t)(l[12] << 8 | l[13]);
 	m17.can = (uint8_t)(type >> 7 & 15); m17.lsf_ok++;
 	int same = 1; for (int i = 0; i < 10 && (was[i] || m17.src[i]); i++) if (was[i] != m17.src[i]) { same = 0; break; }
-	if (!same) { meta_txt.text[0] = 0; meta_txt.have = meta_txt.want = meta_txt.done = 0; }
+	if (!same) { meta_txt.text[0] = 0; meta_txt.have = meta_txt.want = meta_txt.done = 0; memset(&m17.gps, 0, sizeof m17.gps); }
 	if (!(type >> 3 & 3)) {
 		int sub = type >> 5 & 3; m17_gnss_t g;
 		if (sub == 1 && m17_gnss_decode(l + 14, &g)) { m17.gps = g; m17.gps_seq++; }
@@ -260,7 +267,7 @@ static void frame(const int8_t *s, int n)
 	if (fn_run < 2 && !m17.active) return;
 	m17.fn = fn; m17.active = 1; last_frame_t = board_ticks();
 	if (vq_h - vq_t < VQ2) { memcpy(vq[vq_h % VQ2], data, 16); WX_SYNC(); vq_h++; }
-	if (fn & 0x8000) m17.active = 0;			// the last frame of the stream
+	if (fn & 0x8000) { m17.active = 0; m17_rx_end(); }	// EOT: the call ends (below)
 	(void)n;
 }
 // EA7JRS (Copyright (C) 2026 Manuel - EA7JRS): the LSF frame sent before the first stream frame (its sync 55F7, then
@@ -309,7 +316,7 @@ void m17_poll(void)
 		}
 		WX_SYNC(); vq_t++;
 	}
-	if (m17.active && board_ticks() - last_frame_t > 400u * TICK_MS) { m17.active = 0; fn_run = 0; }
+	if (m17.active && board_ticks() - last_frame_t > 400u * TICK_MS) { m17.active = 0; fn_run = 0; m17_rx_end(); }
 }
 
 // ---- transmit: a preamble, the LSF, stream frames of two Codec 2 frames, the EOT ----
@@ -390,4 +397,5 @@ int m17tx_chunk(uint8_t out[36])
 int golay_dec_t(uint32_t w, uint16_t *d) { return golay_dec(w, d); }
 uint32_t golay_t(uint16_t d) { return golay(d); }
 void m17_lsf_apply_t(const uint8_t *l) { lsf_apply(l); }	// (tests/m17_meta_test.c: the LSF read, without the demodulator)
+void m17_rx_end_t(void) { m17_rx_end(); }	// (tests/m17_meta_test.c: the end-of-call cleanup EOT and the timeout share)
 #endif
