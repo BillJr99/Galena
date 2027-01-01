@@ -22,8 +22,20 @@ class BackupFlowTest {
         var writes = 0
         var mapReads = 0
         private var last = ByteArray(0)
-        override fun write(data: ByteArray) { writes++; last = data }
+        private var pending = ByteArray(0)
+
+        override fun write(data: ByteArray) {
+            writes++; last = data
+            pending += respond(data)
+        }
+
         override fun read(count: Int, timeoutMs: Long): ByteArray {
+            val n = minOf(count, pending.size)
+            return pending.copyOfRange(0, n).also { pending = pending.copyOfRange(n, pending.size) }
+        }
+
+        /** The answer to the last request frame. */
+        private fun respond(w: ByteArray): ByteArray {
             val ack = byteArrayOf(0x06)
             return when {
                 // the read-only handshake (Dm32Session.enterProgram)
@@ -35,7 +47,6 @@ class BackupFlowTest {
                 lastIs(byteArrayOf(0x02)) -> ByteArray(8) { 0xFF.toByte() }
                 lastIs(ack) -> ack
                 lastStarts(0x52) -> {
-                    val w = last
                     val a = (w[1].toInt() and 0xFF) or ((w[2].toInt() and 0xFF) shl 8) or ((w[3].toInt() and 0xFF) shl 16)
                     val n = (w[4].toInt() and 0xFF) or ((w[5].toInt() and 0xFF) shl 8)
                     val src = if (a < base.size) base else area
@@ -44,20 +55,21 @@ class BackupFlowTest {
                 }
                 // An older firmware refuses an unknown PC command; a failing map cable answers nothing.
                 lastStarts(0xAB.toByte()) -> when {
-                    failMap && last[2] == 'r'.code.toByte() -> ByteArray(0)
-                    mapArea != null && last[2] == 'r'.code.toByte() -> {
-                        val payload = last.copyOfRange(5, last.size - 1)
+                    failMap && w[2] == 'r'.code.toByte() -> ByteArray(0)
+                    mapArea != null && w[2] == 'r'.code.toByte() -> {
+                        val payload = w.copyOfRange(5, w.size - 1)
                         val sector = (payload[1].toInt() and 0xFF) or ((payload[2].toInt() and 0xFF) shl 8)
                         val part = payload[3].toInt()
                         val at = sector * 4096 + part * 1024
                         mapReads++
                         pcAnswer('r', mapArea.copyOfRange(at, at + 1024))
                     }
-                    else -> pcRefusal(last[2])
+                    else -> pcRefusal(w[2])
                 }
                 else -> ByteArray(0)
             }
         }
+
         private fun lastIs(b: ByteArray) = last.contentEquals(b)
         private fun lastIs(s: String) = last.contentEquals(s.toByteArray())
         private fun lastStarts(b: Byte) = last.firstOrNull() == b
@@ -121,8 +133,8 @@ class BackupFlowTest {
         assertFalse(java.io.File(dir, BACKUP_FILE_NAME).exists())
     }
 
-    /** The area is read twice before it goes into the bundle, so a moving area is never saved. */
-    @Test fun theAreaIsReadTwiceBeforeItIsSaved() {
+    /** The area is read once, with progress, before it goes into the bundle. */
+    @Test fun theAreaIsReadOnceBeforeItIsSaved() {
         val base = ByteArray(BackupController.BACKUP_END)
         val area = ByteArray(CHANNEL_LEN)
         val map = ByteArray(MAP_SAVE_MAX) { (it % 197).toByte() }
@@ -130,7 +142,7 @@ class BackupFlowTest {
         val dir = tmp.newFolder()
         val c = BackupController({ Dm32Session(port) }, { b, ch, m -> persistBackup(dir, b, ch, map = m) })
         assertEquals("Backup saved.", c.backUp())
-        assertEquals((MAP_SAVE_MAX / 4096) * 4 * 2, port.mapReads)
+        assertEquals((MAP_SAVE_MAX / 4096) * 4, port.mapReads)
         assertArrayEquals(map, loadBackup(dir)!!.map)
     }
 

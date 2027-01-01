@@ -42,21 +42,31 @@ class MapAreaController(
     }
 
     /**
-     * Reads the whole area twice and keeps the first copy. The file is the same raw area the web page
-     * saves, so the page's put-back accepts it byte for byte; nothing on the radio changes.
+     * Reads the whole area once, reporting progress, and keeps it. The exact bytes go to the app's
+     * file so the offline web page's put-back accepts them; a person can cancel mid-read. It does not
+     * read twice: the old second full pass only guarded against an area that moved while copying,
+     * and the web page still reads and compares before it writes anything. A saved file from an
+     * earlier run is compared here so a changed area is said apart from an unchanged one.
      */
-    fun saveArea(): String {
+    fun saveArea(
+        onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
+        shouldStop: () -> Boolean = { false },
+    ): String {
         status = try {
             val s = newSession().also { it.enterProgram() }
-            val first = s.mapArea()
-            val again = s.mapArea()
-            if (!first.contentEquals(again)) {
-                "The street-map area changed while it was read; try again."
+            val first = s.mapArea(onProgress, shouldStop)
+            val previous = savedArea()
+            if (previous != null && previous.contentEquals(first)) {
+                hasSavedArea = true
+                "The street-map area is unchanged from the saved file: ${text(describe(first))}."
             } else {
                 writeDurable(savedAreaFile(), first)
                 hasSavedArea = true
                 "Saved the street-map area (${first.size} bytes): ${text(describe(first))}."
             }
+        } catch (e: MapReadCancelledException) {
+            hasSavedArea = savedArea() != null
+            "Cancelled. Nothing was written to the file or the radio."
         } catch (e: RuntimeException) {
             e.message ?: "failed"
         }
@@ -66,17 +76,22 @@ class MapAreaController(
     companion object {
         /** Reads the area and names what it holds: no map, a valid map with its name/size/CRC, or damaged. */
         fun describe(bytes: ByteArray): MapAreaState {
-            if (bytes.isEmpty()) return MapAreaState.Empty
+            if (bytes.size != MAP_SAVE_MAX) return MapAreaState.Damaged("not the whole saved area")
             var used = 0
             for (b in bytes) if (b.toInt() and 0xFF != 0xFF) used++
             if (used == 0) return MapAreaState.Empty
-            if (bytes.size < 256) return MapAreaState.Damaged("too short for an N2MP header")
             if (!(bytes[0] == 'N'.code.toByte() && bytes[1] == '2'.code.toByte() &&
                     bytes[2] == 'M'.code.toByte() && bytes[3] == 'P'.code.toByte())
             ) {
                 return MapAreaState.Damaged("not an N2MP map")
             }
             if (bytes[4].toInt() and 0xFF != 1) return MapAreaState.Damaged("unknown N2MP version")
+            val hlen = (bytes[6].toInt() and 0xFF) or ((bytes[7].toInt() and 0xFF) shl 8)
+            if (hlen != 256) return MapAreaState.Damaged("bad N2MP header length")
+            val levels = bytes[5].toInt() and 0xFF
+            if (levels < 1 || levels > 8 || 64 + levels * 16 > 256) {
+                return MapAreaState.Damaged("bad N2MP level table")
+            }
             val size = le32(bytes, 8)
             if (size < 256 || size > MAP_MAX || size > bytes.size) {
                 return MapAreaState.Damaged("map size does not fit the area")

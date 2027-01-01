@@ -255,12 +255,13 @@ class Dm32SessionTest {
         assertEquals("Status answer was 0 bytes, expected 64", e.message)
     }
 
-    /** 'Q' is a write command (`src/port.c`): a read-only session never sends it, and says so if asked. */
-    @Test fun anUnknownCommandFailsTheScreenByName() {
-        val s = Dm32Session(readoutFake(pcPayloads() + ('Q' to byteArrayOf(0))))
-        val e = assertThrows(RadioReadException::class.java) { s.pcAsk("Readouts", 'Q') }
-        assertEquals("Readouts", e.screen)
-        assertEquals("Readouts was refused by the radio", e.message)
+    /** 'Q' is a write command (`src/port.c`): the runtime allowlist refuses it before anything is sent. */
+    @Test fun anUnknownCommandIsRefusedByTheAllowlist() {
+        val port = readoutFake(pcPayloads() + ('Q' to byteArrayOf(0)))
+        val s = Dm32Session(port)
+        val e = assertThrows(IllegalArgumentException::class.java) { s.pcAsk("Readouts", 'Q') }
+        assertEquals("the companion never sends the Q command", e.message)
+        assertTrue("nothing was written", port.writes.none { it.size >= 6 && it[0] == 0xAB.toByte() })
     }
 
     /**

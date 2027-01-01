@@ -95,9 +95,9 @@ so no N2UGS code or licence text enters this repository. Should that change, the
 
 ## Who makes the .n2map file
 
-The radio only reads the file. A host tool (the Companion or the offline web page) builds it from
-OpenStreetMap data with an Overpass query, simplifies and quantises the roads to the three levels, and
-writes the `N2MP` image; the user picks the centre and radius and sends it over the cable. If the
+The radio only reads the file. The offline web page builds it from OpenStreetMap data with an Overpass
+query, simplifies and quantises the roads to the three levels, and writes the `N2MP` image; the user picks
+the centre and radius and sends it over the cable. If the
 streets come from OpenStreetMap, the generator's page and About text carry the credit
 "© OpenStreetMap contributors, available under the Open Database Licence (ODbL)", and the map image
 itself is the derived data. No map data ships in the repository.

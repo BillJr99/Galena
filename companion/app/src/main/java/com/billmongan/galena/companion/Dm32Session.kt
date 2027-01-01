@@ -6,6 +6,9 @@ class CableUnpluggedException : IllegalStateException(BackupController.CABLE_UNP
 /** The radio answered a flash read with something that is not its response. */
 class UnexpectedAnswerException : IllegalStateException(BackupController.UNEXPECTED_ANSWER)
 
+/** A street-map read the person cancelled from the screen. */
+class MapReadCancelledException : RuntimeException("the street-map read was cancelled")
+
 /**
  * A PC-link answer that does not fit the screen that asked. [screen] is in every message, so a short,
  * stalled or refused read is told apart by name rather than as a generic failure.
@@ -98,6 +101,10 @@ class Dm32Session(
         maxLen: Int = PC_MAX_REPLY,
         timeoutMs: Long = 3000,
     ): ByteArray {
+        // The read-only invariant, enforced at runtime: only the nine read commands plus the bench
+        // telemetry record, and `v` never carries the clear argument.
+        require(cmd in "ISRNkcLrhv") { "the companion never sends the $cmd command" }
+        if (cmd == 'v') require(payload.isEmpty()) { "v takes no payload" }
         port.drop()
         port.write(buildPcFrame(cmd, payload))
         // The answer header is five bytes (`src/port.c` reply): AB CD cmd|0x80 len(2, LE), then the
@@ -247,14 +254,22 @@ class Dm32Session(
     /**
      * N6 street map: the whole saved area, mark sector included, read through the nine read commands
      * (`r`). Read only: the companion never sends `n`, `m` or `p`; the offline web page writes a map.
+     * [onProgress] is called per 1 KB part; [shouldStop] lets the screen cancel mid-read.
      */
-    fun mapArea(): ByteArray {
+    fun mapArea(
+        onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
+        shouldStop: () -> Boolean = { false },
+    ): ByteArray {
         val out = ByteArray(MAP_SAVE_MAX)
+        val total = MAP_SAVE_MAX / 4096 * 4
+        var done = 0
         for (sector in 0 until MAP_SAVE_MAX / 4096)
             for (part in 0 until 4) {
+                if (shouldStop()) throw MapReadCancelledException()
                 val b = areaReadback(4, sector, part)
                 check(b.size == PART_BYTES) { "short map read at sector $sector part $part" }
                 b.copyInto(out, sector * 4096 + part * 1024)
+                onProgress(++done, total)
             }
         return out
     }

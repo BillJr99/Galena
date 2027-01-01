@@ -2,6 +2,7 @@ package com.billmongan.galena.companion
 
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -140,6 +141,34 @@ class MapFlowTest {
         assertTrue(status.contains("Saved the street-map area"))
         assertTrue(c.hasSavedArea)
         assertArrayEquals(area, savedFile().readBytes())
+    }
+
+    @Test fun anUnchangedAreaIsNotWrittenAgain() {
+        val area = fixtureArea()
+        val dir = tmp.newFolder()
+        val file = File(dir, MAP_AREA_FILE_NAME)
+        writeDurable(file, area)
+        val c = MapAreaController({ Dm32Session(AreaFake(area)) }, { file })
+        assertTrue(c.saveArea().contains("unchanged"))
+    }
+
+    @Test fun progressReportsEveryPartAndACancelWritesNothing() {
+        val area = fixtureArea()
+        val dir = tmp.newFolder()
+        val savedFile = { File(dir, MAP_AREA_FILE_NAME) }
+        var last = 0
+        val c = MapAreaController({ Dm32Session(AreaFake(area)) }, savedFile)
+        c.saveArea({ done, _ -> last = done }, { false })
+        assertEquals(MAP_SAVE_MAX / 4096 * 4, last)
+
+        val cancelled = MapAreaController({ Dm32Session(AreaFake(area)) }, savedFile)
+            .saveArea({ _, _ -> }, { true })
+        assertTrue(cancelled.contains("Cancelled"))
+        assertFalse(savedFile().exists())
+    }
+
+    @Test fun aTruncatedOrShortAreaIsDamaged() {
+        assertTrue(MapAreaController.describe(fixtureArea().copyOf(546)) is MapAreaState.Damaged)
     }
 
     @Test fun noWriteCommandIsEverSent() {
