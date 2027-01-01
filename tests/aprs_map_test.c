@@ -44,6 +44,7 @@ static uint32_t make_map(uint8_t *b)
 	put32(b, APRS_MAP_MAGIC); b[4] = APRS_MAP_VERSION; b[5] = 2; put16(b + 6, APRS_MAP_HEADER); put32(b + 8, size);
 	memcpy(b + 16, "Made Up", 7);
 	put32(b + 40, 429600000u); put32(b + 44, (uint32_t)-787000000);
+	put32(b + 48, (uint32_t)(0.011132 * 4294967296.0)); put32(b + 52, (uint32_t)(0.0110574 * 4294967296.0));
 	put32(b + 56, 8000); put32(b + 60, 8000);
 	uint8_t *o = b + 64;
 	put16(o, 4000); o[2] = 2; put16(o + 4, 1); put16(o + 6, 1); put32(o + 8, APRS_MAP_HEADER); put32(o + 12, dat);
@@ -127,6 +128,13 @@ int main(int argc, char **argv)
 	if (!aprs_map_open(buf, size, &m)) { printf("FAIL open\n"); return 1; }
 	if (m.nlev != 2 || m.width != 8000 || m.height != 8000) { printf("FAIL header\n"); return 1; }
 	if (walk_all(&m, 1) || segs != 2 || bad) { printf("FAIL walk: %d segments, %d unexpected\n", segs, bad); return 1; }
+	// The header projects a position to metres from the south-west corner.
+	double e, n;
+	aprs_map_proj(&m, 4296000, -7870000, &e, &n);
+	if (e < -0.001 || e > 0.001 || n < -0.001 || n > 0.001) { printf("FAIL project origin %.3f %.3f\n", e, n); return 1; }
+	aprs_map_proj(&m, 4296000, -7869990, &e, &n);
+	if (e < 11.1 || e > 11.2) { printf("FAIL project east %.3f\n", e); return 1; }
+	if (aprs_map_level_for(&m, 2000) != 1 || aprs_map_level_for(&m, 20000) != 0) { printf("FAIL level pick\n"); return 1; }
 
 	if (argc > 1 && !strcmp(argv[1], "--fixture")) {
 		FILE *w = fopen(FIXTURE, "wb");

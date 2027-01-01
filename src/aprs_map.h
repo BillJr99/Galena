@@ -9,6 +9,7 @@
 #define APRS_MAP_VERSION 1
 #define APRS_MAP_MAX_SHIFT 15		// a cell coordinate stays in 16 bits after scaling
 #define APRS_MAP_MAX_CELLS 262144	// 256k cells: far past any real level grid
+#define APRS_MAP_FLAG 0x4B4F324Eu	// "N2OK": the write path wrote a CRC-clean image
 
 // A byte source: 1 on success, 0 when the range is not available. The flash provider reads straight
 // from data flash; the host provider copies from memory.
@@ -26,6 +27,7 @@ typedef struct {
 	uint32_t size;
 	int32_t lat0, lon0;		// the south-west corner, degrees * 1e7
 	uint32_t width, height;		// the area, metres
+	double kx, ky;			// metres per 1e-7 degree
 	struct { uint16_t cell, nx, ny; uint8_t shift; uint32_t index, data; } levels[8];
 	int nlev;
 } aprs_map_t;
@@ -47,6 +49,12 @@ int aprs_map_open_flash(void *ctx, aprs_map_get_fn get, uint32_t len, int checke
 int aprs_map_check(void *ctx, aprs_map_get_fn get, uint32_t len);
 
 uint32_t aprs_map_crc32(const uint8_t *p, uint32_t n);
+
+/** Project a position to metres east and north of the map's south-west corner. */
+void aprs_map_proj(const aprs_map_t *m, int32_t lat_e5, int32_t lon_e5, double *east, double *north);
+
+/** The level to draw for a viewport [view_m] metres wide: the finest cell still >= view_m / 4. */
+int aprs_map_level_for(const aprs_map_t *m, double view_m);
 
 typedef void (*aprs_map_seg_fn)(void *ctx, int cls, int x0, int y0, int x1, int y1);
 

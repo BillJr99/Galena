@@ -9,6 +9,7 @@ uint32_t flash_id(void);
 #define FLASH_MAP      0x748000u	// N6: the APRS street map, loaded only when the user asks
 #define FLASH_MAP_END  0x7F8000u	// the end of the area; never reaches the ID database at 0x800000
 #define FLASH_MAP_MAX  0xB0000u	// the largest map image (leaves 0x8000 before the ID database)
+#define FLASH_MAP_FLAG 0x7F7000u	// the last sector: the write path's CRC-passed mark
 #define FLASH_IDDB     0x800000u	// the DMR ID database (header sector, then 24-byte records sorted by ID)
 #define FLASH_IDDB_END 0xF78000u	// (0xFB0000 before 1.1: a longer list is cut to fit, sorted, so it still works)
 #define FLASH_TRACK    0xF78000u	// the GPS track (1.1): 12-byte points, a ring over 8 sectors

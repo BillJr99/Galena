@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Manuel - EA7JRS (the map: WaveX 1.1.3)
 #include "afsk.h"
+#include "aprs_map.h"
 // WaveX DM-32, the APRS app (included by ui.c): the stations heard, a station's card, messages, the map, Setup.
 //   List: OK a station's card  1 messages  9 Setup  0 map  P2 beacon now  # beacon timer  * your callsign
 //   Card: OK or 1 a message to it  Up/Down the next station  Back the list
@@ -97,6 +98,59 @@ static const uint16_t map_km[] = { 0, 1, 2, 5, 10, 20, 50, 100, 200, 500 };
 #ifndef NO_APRS_ROADS
 #include "aprs_highways.inc"
 #endif
+
+// ---- the N6 street map loaded from data flash (receive only) ----
+#ifndef NO_APRS_MAP
+static int aprs_map_flash_read(void *ctx, uint32_t off, void *buf, uint32_t len)
+{
+	return flash_read((uint32_t)(uintptr_t)ctx + off, buf, len);
+}
+static aprs_map_t aprs_map;
+static int aprs_map_on, aprs_map_level;
+static double aprs_map_e, aprs_map_n;
+static uint32_t aprs_map_next_cell = 0xFFFFFFFFu, aprs_map_next_off;
+static double aprs_map_scale, aprs_map_ox, aprs_map_oy;
+static const color_t aprs_map_col[12] = {
+	C_RED, C_ORANGE, C_YELLOW, C_YELLOW, C_TEXT, C_DIM, C_DIM, C_TEXT, C_BLUE, C_BLUE, C_BLUE, C_GREEN,
+};
+static int aprs_map_seg(void *ctx, int cls, int x0, int y0, int x1, int y1)
+{
+	(void)ctx;
+	int a = (int)(aprs_map_ox + x0 * aprs_map_scale), b = (int)(aprs_map_oy - y0 * aprs_map_scale);
+	int c = (int)(aprs_map_ox + x1 * aprs_map_scale), d = (int)(aprs_map_oy - y1 * aprs_map_scale);
+	if ((a < 0 && c < 0) || (a >= SAFE_W && c >= SAFE_W) || (b < 44 && d < 44) || (b > 266 && d > 266)) return 0;
+	if (a < 0) a = 0; if (a >= SAFE_W) a = SAFE_W - 1;
+	if (c < 0) c = 0; if (c >= SAFE_W) c = SAFE_W - 1;
+	if (b < 44) b = 44; if (b > 266) b = 266;
+	if (d < 44) d = 44; if (d > 266) d = 266;
+	line(a, b, c, d, 1, aprs_map_col[cls < 0 || cls > 11 ? 5 : cls]);
+	return 0;
+}
+// Returns 1 when the loaded map is in use, so the compiled highway layer is skipped.
+static int aprs_map_loaded(int32_t mla, int32_t mlo, int km)
+{
+	if (!aprs_map_on) {
+		uint32_t flag = 0;
+		if (!flash_read(FLASH_MAP_FLAG, &flag, sizeof flag) || flag != APRS_MAP_FLAG) return 0;
+		if (!aprs_map_open_flash((void *)(uintptr_t)FLASH_MAP, aprs_map_flash_read, FLASH_MAP_MAX, 1, &aprs_map)) return 0;
+		aprs_map_on = 1; aprs_map_level = -1;
+	}
+	double e, n; aprs_map_proj(&aprs_map, mla, mlo, &e, &n);
+	int level = aprs_map_level_for(&aprs_map, (double)km * 1000.0);
+	double half = (double)km * 1000.0, cell = aprs_map.levels[level].cell;
+	if (level != aprs_map_level || m_fabs(e - aprs_map_e) > cell / 2 || m_fabs(n - aprs_map_n) > cell / 2) {
+		aprs_map_level = level; aprs_map_e = e; aprs_map_n = n;
+		aprs_map_next_cell = 0xFFFFFFFFu; aprs_map_next_off = 0;
+	}
+	aprs_map_scale = MAP_R / half;
+	aprs_map_ox = MAP_CX - e * aprs_map_scale;
+	aprs_map_oy = MAP_CY + n * aprs_map_scale;
+	aprs_map_walk_view(&aprs_map, level, e - half, n - half, e + half, n + half, 256,
+			  &aprs_map_next_cell, &aprs_map_next_off, aprs_map_seg, 0);
+	return 1;
+}
+#endif
+
 static void aprs_map_draw(void)
 {
 	char t[80], *p;
@@ -117,10 +171,12 @@ static void aprs_map_draw(void)
 		km = 500;
 		for (int i = 1; i < (int)(sizeof map_km / sizeof map_km[0]); i++) if (map_km[i] >= far) { km = map_km[i]; break; }
 	}
-#ifndef NO_APRS_ROADS
-	int roads = aprs_highways(mla, mlo, km);
-#else
 	int roads = 0;
+#ifndef NO_APRS_MAP
+	roads = aprs_map_loaded(mla, mlo, km);
+#endif
+#ifndef NO_APRS_ROADS
+	if (!roads) roads = aprs_highways(mla, mlo, km);
 #endif
 	for (int r = 1; r <= 2; r++) {		// the rings: full range and half; a cross through you
 		int rad = MAP_R * r / 2, px = MAP_CX + rad, py = MAP_CY;

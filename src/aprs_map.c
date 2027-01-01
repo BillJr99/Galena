@@ -70,6 +70,9 @@ static int open_common(aprs_map_t *m, uint32_t len, int check_crc)
 	if (!g32(m, 40, &lat) || !g32(m, 44, &lon)) return 0;
 	m->lat0 = (int32_t)lat; m->lon0 = (int32_t)lon;
 	if (!g32(m, 56, &m->width) || !g32(m, 60, &m->height)) return 0;
+	uint32_t kx, ky;
+	if (!g32(m, 48, &kx) || !g32(m, 52, &ky)) return 0;
+	m->kx = kx / 4294967296.0; m->ky = ky / 4294967296.0;
 	if (!m->width || m->width > 0x7FFFFFFFu || !m->height || m->height > 0x7FFFFFFFu) return 0;
 	for (int k = 0; k < n; k++) {
 		uint32_t o = 64 + (uint32_t)k * 16;
@@ -156,6 +159,26 @@ static int walk_cell(const aprs_map_t *m, int k, uint32_t c, uint32_t *off,
 		}
 	}
 	return 1;
+}
+
+void aprs_map_proj(const aprs_map_t *m, int32_t lat_e5, int32_t lon_e5, double *east, double *north)
+{
+	double e = ((double)lon_e5 - m->lon0 / 100.0) * 100.0 * m->kx;
+	double n = ((double)lat_e5 - m->lat0 / 100.0) * 100.0 * m->ky;
+	if (east) *east = e;
+	if (north) *north = n;
+}
+
+int aprs_map_level_for(const aprs_map_t *m, double view_m)
+{
+	int best = 0;
+	double target = view_m / 4.0;
+	for (int k = 0; k < m->nlev; k++) {
+		uint16_t cell;
+		if (m->src.get && !g16(m, 64 + k * 16, &cell)) break;
+		if (cell >= target) best = k;
+	}
+	return best;
 }
 
 int aprs_map_walk(const aprs_map_t *m, int level, aprs_map_seg_fn fn, void *ctx)
