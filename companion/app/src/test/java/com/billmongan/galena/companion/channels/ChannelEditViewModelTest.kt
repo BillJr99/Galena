@@ -343,4 +343,23 @@ class ChannelEditViewModelTest {
         assertEquals(2, d.get("slot"))
         assertEquals(10, d.get("talkGroup"))
     }
+
+    /** A request that already matches the flag is a no-op: it leaves the file clean, so the screen does not
+     *  ask about unsaved edits that were never made. */
+    @Test
+    fun aNoOpGroupRequestLeavesTheFileClean() {
+        val c = channel("c1", "Home").put("mode", "DMR")
+            .put("digital", JSONObject().put("colorCode", 4).put("slot", 1).put("talkGroup", 7).put("group", 1))
+        val vm = ChannelEditViewModel(Limits.DM32)
+        vm.open(file(listOf(c)).toString())
+        vm.setDigitalGroup("c1", true)
+        assertFalse("a request that changes nothing must not mark the file dirty", vm.dirty)
+        val absent = channel("c2", "Other").put("mode", "DMR")
+            .put("digital", JSONObject().put("colorCode", 5).put("slot", 1).put("talkGroup", 8))
+        val vm2 = ChannelEditViewModel(Limits.DM32)
+        vm2.open(file(listOf(absent)).toString())
+        vm2.setDigitalGroup("c2", false)
+        assertFalse(vm2.dirty)
+        assertFalse(vm2.channels()[0].getJSONObject("digital").has("group"))
+    }
 }

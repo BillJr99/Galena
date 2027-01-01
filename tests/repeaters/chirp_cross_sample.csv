@@ -1,0 +1,5 @@
+Location,Name,Frequency,Duplex,Offset,Tone,rToneFreq,cToneFreq,DtcsCode,DtcsPolarity,RxDtcsCode,CrossMode,Mode
+1,ED7DMN,145.612500,-,0.600000,Cross,100.0,88.5,023,NN,,Tone->Tone,FM
+2,ED7DMO,145.612500,-,0.600000,Cross,100.0,88.5,047,NN,,DTCS->,FM
+3,ED7DMP,145.612500,-,0.600000,Cross,100.0,88.5,023,NR,047,Tone->DTCS,FM
+4,ED7DMQ,145.612500,-,0.600000,Cross,100.0,88.5,023,NN,047,DTCS->DTCS,FM
