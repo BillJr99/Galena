@@ -861,3 +861,18 @@ key into a dummy load on an amateur band at the lowest power.
 
 Pass: the beacon list skips EMERGENCY and nothing under 2 min, known times send at their interval, the
 quick texts and MY POSITION compose and send whole, and the station type uses the full card width.
+
+## galena-trunk-listen-tx-0101: trunking listen-only refusals
+
+Unverified on hardware. Receive only unless the last step says it keys into a dummy load. Trunking (Tier III,
+Connect Plus, Capacity Plus and Hytera XPT) is listen only: every road to the transmitter refuses while a mode
+is on, not just PTT.
+
+1. On a DMR channel start Tier III (Trunking), then Con+, CP follow or XPT follow. One at a time press PTT, send
+   a DMR text, a call alert, Share GPS, a gateway command, an APRS beacon and an emergency beacon: expect each
+   refused with "Trunking: listen only" on screen and no key-up (the radio stays a receiver).
+2. Turn Trunking Off. Key PTT into a dummy load at the lowest power on an amateur band: expect it to transmit
+   again, and ask for the beacon: expect it to go out.
+
+Pass: while trunking every transmit road says "Trunking: listen only" and nothing keys, and with trunking off
+the transmitter works again.

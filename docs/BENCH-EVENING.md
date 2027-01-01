@@ -355,3 +355,7 @@ Keep the file, or send it to whoever works on the firmware.
   interval. Cycle Text quick texts: expect the Q codes and MY POSITION (grid and GPS position). Send
   MY POSITION to a DMR talk group in the load: expect it whole. A station card's type uses the full
   width. Telemetry: none.
+
+- **G47** On a DMR channel start Tier III, Con+, CP follow or XPT follow: press PTT, send a text, a call
+  alert, Share GPS, a gateway command, an APRS beacon and an emergency beacon: every road should say
+  "Trunking: listen only" and nothing keys. Trunking off: PTT works again.

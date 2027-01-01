@@ -408,6 +408,14 @@ val benchChecks: List<BenchCheck> = listOf(
         "The beacon list skips EMERGENCY and nothing under 2 min, known times send at their interval, the quick texts and MY POSITION compose and send whole, and the station type uses the full card width.",
         "galena-wavex-18-join-0101: beacon times, quick texts and MY POSITION",
     ),
+    BenchCheck(
+        "G47",
+        "Trunking listen-only transmit refusals",
+        true,
+        "On a DMR channel, start Tier III (Trunking), Con+, CP follow or XPT follow. One at a time press PTT, send a DMR text, a call alert, Share GPS, a gateway command, an APRS beacon and an emergency beacon: expect every road refused with 'Trunking: listen only' and no key-up. Turn Trunking Off: expect PTT into a dummy load on an amateur band to work again, and the beacon to go out when asked.",
+        "While trunking every transmit road says 'Trunking: listen only' and nothing keys, and with trunking off the transmitter works again.",
+        "galena-trunk-listen-tx-0101: trunking listen-only refusals",
+    ),
 )
 
 /** Every card on the bench, the three backup checks first. */
