@@ -321,7 +321,7 @@ static void dtmf_key(int k)
 // EA7JRS (Copyright (C) 2026 Manuel - EA7JRS): and the node's rooms (P1: all, P2: the FCS ones, by a search for
 // "FCS"), 20 at a time, to pick one and connect; the rooms reuse this app's buffer.
 #include "dvmem.h"
-#define WXL ((ysf_wx_list_t *)dvmem)	// the shared digital-voice RAM: no static copy
+#define WXL (ysf_wx_list_ok())	// the shared digital-voice RAM: no static copy
 static uint32_t wx_room_in; static int wx_n; static uint32_t wx_seen, wxl_seen;
 static int wx_view, wx_kind, wx_start, wx_wait_ms;	// view 1: the rooms, 2: typing a name to find; kind 4 all, 5 FCS or a search; the first asked
 static char wx_find[17]; static int wx_finding;		// (W4PFI, PR #243) the name searched for; 1: the list is that search
@@ -331,9 +331,11 @@ static void wxl_row(int i, char *a, char *b)
 	put_s(a, r->name[0] ? r->name : r->id);
 	put_s(b, r->id);
 }
+static void wiresx_draw(int full);
 static void wiresx_list_draw(void)
 {
 	char t[48], *p;
+	if (!WXL) { wx_view = 0; wiresx_draw(0); return; }
 	if (WXL->n) { p = put_s(t, wx_finding ? "Found " : wx_kind == 5 ? "FCS " : "Rooms "); put_u(p, WXL->n, 1, ' '); }
 	else put_s(t, wx_finding ? "No match" : wx_kind == 5 ? "FCS rooms" : "Rooms");
 	app_title(t);
@@ -385,14 +387,18 @@ static void wiresx_draw(int full)
 void wiresx_open(void)
 {
 	ysf_wx_list = 0;
-	if (dvmem_owner != DV_NONE && dvmem_owner != DV_YSFLIST) return;	// another receiver has the shared RAM
-	dvmem_owner = DV_YSFLIST;
-	memset(WXL, 0, sizeof *WXL); ysf_wx_list = WXL; wx_view = 0; wxl_seen = 0; wx_start = 1;
+	if (dvmem_owner == DV_TETRA) {	// TETRA keeps its own reception: refuse, show the node page
+		wx_view = 0; toast("TETRA has the shared memory"); return;
+	}
+	dvmem_owner = DV_YSFLIST;	// the voice decoders start clean when they meet another owner
+	memset((void *)dvmem, 0, sizeof(ysf_wx_list_t));
+	ysf_wx_list = (ysf_wx_list_t *)dvmem; wx_view = 0; wxl_seen = 0; wx_start = 1;
 }
 static void wiresx_done(void) { if (dvmem_owner == DV_YSFLIST) { ysf_wx_list = 0; dvmem_owner = DV_NONE; } }
 static void wiresx_ask(int kind, int start)
 {
 	if (start < 1) start = 1;
+	if (!ysf_wx_list_ok()) { wiresx_open(); if (!ysf_wx_list_ok()) return; }	// take it back (never from TETRA) and start fresh
 	if (!radio_ysf_wx(kind, (uint32_t)start, kind == 5 ? wx_finding ? wx_find : "FCS" : 0)) { toast(radio_tx_why()); return; }
 	if (start <= 1) { WXL->n = 0; WXL->total = 0; }	// a fresh browse clears the list; a "more" page appends to it (deduped)
 	WXL->done = 0; WXL->seq++;
@@ -424,6 +430,7 @@ static void wiresx_key(int k)
 		wiresx_ask(wx_kind, wx_start + 20); return;					// P2 in the list: ask the next page and append it (deduped)
 	}
 	if (wx_view) {
+		if (!ysf_wx_list_ok()) { wx_view = 0; wiresx_draw(1); return; }
 		if (list_key(k)) { wiresx_list_draw(); return; }
 		if ((k == K_OK || k == K_HASH) && WXL->n) wiresx_connect(WXL->r[lst_i < WXL->n ? lst_i : 0].id);
 		else if (k == K_STAR && radio_ysf_wx(3, 0, 0)) toast("Disconnecting...");

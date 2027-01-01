@@ -24,6 +24,7 @@ typedef struct {
 	uint8_t raw[50];			// the room being read
 } ysf_wx_list_t;
 extern ysf_wx_list_t *ysf_wx_list;
+ysf_wx_list_t *ysf_wx_list_ok(void);	// the list only while this app owns the shared RAM
 void ysf_start(void);
 void ysf_samples(const int16_t *x, int n);
 void ysf_poll(void);

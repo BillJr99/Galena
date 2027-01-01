@@ -256,8 +256,13 @@ static void wx_reply(const uint8_t *d, int len)		// DX / connect-disconnect stat
 // frames: frame 1 of a block after the first gives 19 bytes (its first is a 0 put in). Read as it comes, one room at
 // a time, so no buffer of a kilobyte is needed; a frame missed ends it (done 2)
 ysf_wx_list_t *ysf_wx_list;
+ysf_wx_list_t *ysf_wx_list_ok(void)	// 0 (and clears the pointer) unless this app owns the shared RAM
+{
+	if (dvmem_owner != DV_YSFLIST || !ysf_wx_list) { ysf_wx_list = 0; return 0; }
+	return ysf_wx_list;
+}
 static int wl_on, wl_pos, wl_bn, wl_fn, wl_etx; static uint8_t wl_sum;	// wl_on: a list arriving (wl_pos the byte)
-static void wl_end(int how) { if (wl_on && ysf_wx_list) { ysf_wx_list->done = (uint8_t)how; ysf_wx_list->seq++; } wl_on = 0; }
+static void wl_end(int how) { ysf_wx_list_t *L = ysf_wx_list_ok(); if (wl_on && L) { L->done = (uint8_t)how; L->seq++; } wl_on = 0; }
 static void wl_room(ysf_wx_list_t *L)
 {
 	const uint8_t *e = L->raw;
@@ -279,11 +284,12 @@ static void wl_room(ysf_wx_list_t *L)
 }
 static void wl_bytes(const uint8_t *d, int n)
 {
-	ysf_wx_list_t *L = ysf_wx_list;
+	ysf_wx_list_t *L = ysf_wx_list_ok();
 	for (int i = 0; i < n && wl_on; i++) {
 		uint8_t b = d[i];
-		if (!ysf_wx_list || dvmem_owner != DV_YSFLIST) { wl_on = 0; return; }	// the shared RAM went to another owner
-		if (!L || wl_pos > 1100) { wl_end(2); return; }
+		if (!L) { wl_on = 0; return; }	// the shared RAM went to another owner
+		if (!L) { wl_on = 0; return; }
+		if (wl_pos > 1100) { wl_end(2); return; }
 		if (wl_etx) { wl_end(b == wl_sum ? 1 : 2); return; }
 		if (wl_pos < 29) {
 			if (wl_pos >= 25 && wl_pos <= 27) L->total = (uint16_t)(L->total * 10 + (b >= '0' && b <= '9' ? b - '0' : 0));
@@ -303,11 +309,11 @@ static void wl_frame(int ok1, int ok2, const uint8_t *d1, const uint8_t *d2)
 		wl_on = 0;
 		// "5D 46 5F" marks a room-list / search reply. Byte 4 is an implementation-specific id (0x26 software gateway, other
 		// values on a hardware repeater), so it is not gated on here; the header CR at byte 28 and the trailing checksum validate.
-		if (!ok2 || !ysf_wx_list || d2[1] != 0x5D || d2[2] != 0x46 || d2[3] != 0x5F) return;
+		if (!ok2 || !ysf_wx_list_ok() || d2[1] != 0x5D || d2[2] != 0x46 || d2[3] != 0x5F) return;
 		// Do NOT clear the list here: a node (e.g. WPSD) answers one request with several ALL replies -- the YSF rooms, then
 		// the XLX reflector's modules -- and each must be appended to the last, not overwrite it. A fresh browse clears the
 		// list in the UI (wiresx_ask, first page). done returns to 0 while a burst is arriving; records are deduped in wl_room.
-		ysf_wx_list->done = 0; ysf_wx_list->seq++;
+		{ ysf_wx_list_t *L = ysf_wx_list_ok(); if (!L) return; L->done = 0; L->seq++; }
 		wl_on = 1; wl_pos = 0; wl_sum = 0; wl_etx = 0; wl_bn = 0;
 	} else if (!wl_on) return;
 	else if (ysf.bn != wl_bn || ysf.fn != wl_fn || !ok2 || (ysf.fn > 1 && !ok1)) { wl_end(2); return; }

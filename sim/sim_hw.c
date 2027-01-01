@@ -362,6 +362,7 @@ dpmr_state_t dpmr; void dpmr_start(void) {} void dpmr_samples(const int16_t *x, 
 #include "../src/ysf.h"
 ysf_state_t ysf; void ysf_start(void) {} void ysf_samples(const int16_t *x, int n) {} void ysf_poll(void) {}
 ysf_wx_list_t *ysf_wx_list = 0;
+ysf_wx_list_t *ysf_wx_list_ok(void) { return ysf_wx_list; }
 #include "../src/ysftx.h"
 ysftx_stats_t ysftx_stats; void ysftx_start(const ysftx_cfg_t *c) {} void ysftx_pcm(const int16_t *x, int n) {} void ysftx_poll(void) {} void ysftx_stop(void) { sim_tx = 0; } int ysftx_chunk(uint8_t o[36]) { return 0; }
 void dmr_set_repeater(int on) {}
