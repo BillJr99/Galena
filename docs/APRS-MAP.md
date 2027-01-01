@@ -11,6 +11,11 @@ Status: host spike done, firmware renderer not started. Receive only; nothing he
   and rejects a changed byte or a bad magic. The same reader also parses the public N2UGS
   `aprsmap_town.n2map` fixture (3 levels, 847 lines, 12 km square) when that file is present on the
   bench; the fixture is not committed here.
+- `src/aprs_map.c` / `src/aprs_map.h`: the same walk in C, with a segment callback so the caller can
+  draw each segment as it is decoded. `tests/aprs_map_test.c` builds a made-up town in memory, walks
+  it through both levels, and checks the damaged-image and short-image refusals. This decoder keeps
+  the whole image in RAM only because the host test supplies it; the flash-backed reader is the next
+  step.
 
 The older static layer (`src/aprs_highways.inc`, `src/aprs_roads.inc`) stays as it is. This work adds a
 map loaded from data flash, not a replacement for the compiled extract.
@@ -39,7 +44,8 @@ and no new large static array. Firmware code growth belongs to the 901,120-byte 
 
 ## Next steps
 
-1. `src/aprs_map.c` / `.h`: the same field walk in C, unit tests under `tests/`.
-2. Draw it in the APRS map view, using the level whose cell size fits the current radius.
+1. Done: `src/aprs_map.c` / `.h` and `tests/aprs_map_test.c`.
+2. A flash-backed reader (sector reads through `flash_read`, no image copy), then draw it in the APRS
+   map view using the level whose cell size fits the current radius.
 3. A cable/Companion write path that checks `N2MP`, version, size and CRC and writes whole sectors.
 4. Bench steps in `docs/BENCH-TESTS.md`; card `galena-n2ugs-takes`.
