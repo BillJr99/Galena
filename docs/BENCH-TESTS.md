@@ -11,6 +11,9 @@ or an allowed frequency.
 The radio itself shows no untested warning. The README, the Android flasher and the web
 flasher page carry it, so a radio with Galena on it gives no sign of its own.
 
+One sitting with one radio: [BENCH-EVENING.md](BENCH-EVENING.md) orders every check below by
+what is attached to the radio, so nothing is connected twice.
+
 ## galena-chirp-cable: CHIRP driver reads and writes the channel area over the cable
 
 Unverified on hardware. Receive and write are both exercised; the write only sends pages
@@ -281,6 +284,84 @@ On a radio:
 
 Pass: the rows match the mode on a radio, and `sh tests/editor_rows_test.sh` reports 0 failed.
 
+## galena-chmode-tx-1231: per-mode transmit fields
+
+Unverified on hardware. Storage first, then the air. A P25 TX NAC and an NXDN TX RAN are kept per
+channel, but this build's encoder still sends the radio setting from Settings > Digital until a later
+slice reads the channel field, so those two are read-back checks. The YSF DG-ID reaches the air and
+VW is enforced on PTT.
+
+1. On a P25 channel, step TX NAC once from `Same` to a value of its own, press Back, reopen: TX NAC
+   reads the value you set and NAC keeps its own.
+2. On an NXDN or NXDN96 channel, step TX RAN once from `Same`, press Back, reopen: TX RAN reads the
+   value and RAN keeps its own.
+3. On a YSF channel, set DG-ID TX, DG-ID RX and Room, press Back, reopen: all three read back, and
+   Voice still reads Default (DN) until you set it.
+4. Put the antenna port on a dummy load at the lowest power. Key by hand while a second receiver, close
+   by or through an attenuator, listens on the frequency: expect the DG-ID you set on the second
+   receiver's YSF call display.
+5. On the same YSF channel, set Voice to VW and press PTT: expect `YSF VW transmit is not supported`.
+   Set it back to DN and PTT works again.
+
+Pass: every field reads back after a save, the YSF DG-ID goes out as set, VW is refused with its
+reason, and no transmission happens without a hand on the PTT.
+
+## galena-repeater-list-1231: the companion repeater list, nearest first
+
+Unverified on hardware. Nothing here keys a radio and nothing is written to it. The list lives in the
+Companion app on the phone; a position is typed or read once from the radio's status answer over the
+cable.
+
+1. Open the Companion's repeater list and import a RepeaterBook CSV: expect the US 2 m and 70 cm rows
+   nearest first from your position, and a skipped count that names the first out-of-band row.
+2. Import a CHIRP CSV and compare: the same rows in the same order.
+3. Import a file with no usable row: expect a refusal and the saved list unchanged.
+4. Type a latitude and longitude out of range: expect a refusal with the reason; a row whose own
+   coordinates are out of range stays in the list and follows the positioned rows.
+5. Read the radio's own position over the cable and check the order again.
+
+Pass: the nearest-first order is right, out-of-band rows are counted and not shown, a bad file leaves
+the saved list alone, and nothing reaches the radio.
+
+## galena-bench-telemetry-1231: bench telemetry read and clear
+
+Unverified on hardware. The cable command `v` returns the 16-byte record of docs/BENCH-TELEMETRY.md;
+`v c` clears the reset count and returns the cleared record. The Companion reads the record with
+**Read before** / **Read after** and never sends the clear, so send `v c` from a serial console on the
+radio's USB serial port in programming mode, with the handshake in tools/dm32-backup.html.
+
+1. Connect the cable and open the Companion Bench screen. Tap Read before, then Read after, on any
+   card: both records show, and the diff names only the fields that changed.
+2. Power the radio off and on, then Read after again: expect `resets` up by one and `cause` 1
+   (power-on).
+3. Send `v c` from the serial console, then Read after: expect `resets` 0.
+4. Clear and read twice more: expect `resets` to stay 0 and `uptime` to keep counting across the two
+   reads.
+5. Compare the stack low water between the first and last read: expect it no higher than the first.
+
+Pass: every field reads back, a power cycle raises the reset count, the clear zeroes it, and nothing
+keys a transmitter.
+
+## galena-codec-sideload-1231: a user-loaded voice codec module
+
+Unverified on hardware. The only step that keys a transmitter is step 3, into a dummy load on an
+allowed frequency. No real AMBE codec, source or binary is used, read or tested; a made-up module
+that puts out a tone and fixed bits stands in.
+
+1. With the slot empty, power on and open Settings > DMR & digital > Voice codec: the name is
+   `none` and the status is `none`. Key a digital voice mode: PTT refuses with "No AMBE voice in
+   this build" and the idle screens keep the "(silent)" mark.
+2. Load a module with the Companion app or the offline web page (it keeps a verified backup of the
+   old slot content first). Power on: the codec page shows the module's name and status `loaded`.
+   Power on with SK2 held: the status is `skipped` and PTT refuses as with no module.
+3. With the module loaded, key a digital voice mode into a dummy load on an allowed frequency: the
+   call goes out, and the refusal texts and the "(silent)" mark follow the module rather than the
+   no-codec texts. The band, power, timeout and encryption limits are unchanged.
+4. On the codec page choose Turn off until restart and key again: the refusal returns until the
+   next restart. The slot still holds the module, so a restart loads it again.
+
+Pass: the module is used only when it is loaded and passes its self test, nothing transmits
+without one, and the transmit limits are unchanged.
 ## galena-wavex-17-contacts: Contacts pages and your own DMR contacts
 
 Unverified on hardware. Nothing here keys a transmitter.
