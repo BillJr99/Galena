@@ -36,9 +36,11 @@ keys a transmitter.
 
 ## galena-louder-voice: louder digital voice transmit
 
-Every digital encoder now takes the same mic chain as P25 (`src/mbe/miclimit.h`): +12 dB
-with a peak limiter, one state per call, reset at key-up (DMR, D-STAR, M17, NXDN, YSF).
-No mode amplifies before this point, so there is no double gain; P25 was already on it.
+Every digital encoder takes the same mic chain (`src/mbe/miclimit.h`): a peak limiter, one
+state per call, reset at key-up (DMR, D-STAR, M17, NXDN, YSF). P25, D-STAR and M17 feed it at
++12 dB. WaveX 1.8 lowers DMR, YSF and NXDN to +6 dB (`DIG_MIC_GAIN_Q8` 511 in `src/dmr.c`,
+`src/ysftx.c` and `src/nxdntx.c`), which many microphones found too hot at +12 dB. No mode
+amplifies before this point, so there is no double gain; P25 was already on it.
 
 - `make test` builds and runs `tests/dig_miclimit_test.c`, which prints the deviation of the
   gain from unity and checks the clamp.
