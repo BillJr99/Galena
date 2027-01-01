@@ -17,15 +17,19 @@ enum { CHV_LIST, CHV_CHAT, CHV_NEW };
 static uint8_t chv, chat_grp, chat_keep;		// the view; the chat open is a talk group; open_app keeps the view (chat_from_ct: opened from Contacts, ui.c)
 static uint32_t chat_peer;				// the person or talk group of the chat open
 static uint32_t chat_drawn_seq;			// dmr_msg_seq when the chat or the list was drawn
-static uint32_t chat_via_hz;				// the channel the Via line last showed (a change while typing refuses one OK)
-static int chat_via_vfo, chat_via_z, chat_via_i;
-static void chat_via_capture(void)			// the channel (or VFO) the texts would go out on
+static char chat_via_nm[17];				// the channel the Via line last showed (a change while typing refuses one OK)
+static uint32_t chat_via_hz;
+static void chat_via_capture(void)			// the channel the texts go out on: side A, even in dual watch on B
 {
-	chat_via_hz = radio_tx_hz(); chat_via_vfo = radio_is_vfo(); chat_via_z = radio_zone(); chat_via_i = radio_index();
+	int a = !radio_on_b();
+	strncpy(chat_via_nm, a ? rv.name : rv.b_name, sizeof chat_via_nm - 1);
+	chat_via_nm[sizeof chat_via_nm - 1] = 0;
+	chat_via_hz = a ? rv.hz : rv.b_hz;
 }
 static int chat_via_same(void)			// 1: the channel is the one the Via line showed
 {
-	return radio_tx_hz() == chat_via_hz && radio_is_vfo() == chat_via_vfo && radio_zone() == chat_via_z && radio_index() == chat_via_i;
+	int a = !radio_on_b();
+	return (a ? rv.hz : rv.b_hz) == chat_via_hz && !strcmp(a ? rv.name : rv.b_name, chat_via_nm);
 }
 static int chat_scroll;					// texts skipped from the newest (Up shows older ones)
 static char nw_buf[10];					// "+ New message": the number typed
@@ -91,16 +95,22 @@ static void chat_seen(void)		// the chat open is read: in the Inbox too
 			if (inbox[j].type == IN_DMR && !strcmp(inbox[j].from, f) && starts(m->text, inbox[j].text)) inbox_read(j);
 	}
 }
-static void chat_via(void)		// under the title: the channel (or VFO), frequency and slot the texts go out on
+static void chat_via_text(char *t)		// under the title: the channel (or VFO), frequency and slot the texts go out on
 {
-	char t[80], *p;
+	char *p;
 	int ok = radio_dmr_in_use();
+	int a = !radio_on_b();				// the texts go out on side A, even in dual watch on B
 	if (!ok) p = put_s(t, "Not on DMR: texts can't go out");
 	else {
-		p = put_s(t, "Via "); p = put_s(p, radio_is_vfo() ? "VFO" : rv.name); p = put_s(p, "  ");
-		p = put_freq(p, rv.hz, 3); p = put_s(p, "  TS"); put_u(p, rv.ts ? rv.ts : 1, 1, ' ');
+		p = put_s(t, "Via "); p = put_s(p, a ? rv.name : rv.b_name); p = put_s(p, "  ");
+		p = put_freq(p, a ? rv.hz : rv.b_hz, 3); p = put_s(p, "  TS");
+		uint8_t ts = a ? rv.ts : rv.b_ts; put_u(p, ts ? ts : 1, 1, ' ');
 	}
-	gfx_text_box(&f_tiny, 0, 46, SAFE_W, 16, (SAFE_W - gfx_text_w(&f_tiny, t)) / 2, 0, t, ok ? C_DIM : C_ORANGE, C_BG);
+}
+static void chat_via(void)
+{
+	char t[80]; chat_via_text(t);
+	gfx_text_box(&f_tiny, 0, 46, SAFE_W, 16, (SAFE_W - gfx_text_w(&f_tiny, t)) / 2, 0, t, radio_dmr_in_use() ? C_DIM : C_ORANGE, C_BG);
 	chat_via_capture();
 }
 static void chat_draw(int full)
@@ -251,9 +261,20 @@ static void chats_with(uint32_t peer, int group)	// open Chats on this person's 
 	tx_clen = 0; tx_comp[0] = 0; tx_tapkey = -1;
 	chat_keep = 1; open_app(A_CHATS);	// (it draws the chat)
 }
-static void chat_tick(void)			// the channel changed while the chat is open: redraw the Via line
+static void chat_tick(void)			// a text came in, yours changed, or the channel moved: redraw
 {
-	if (chv == CHV_CHAT && !chat_via_same()) chat_draw(0);
+	if (chv == CHV_CHAT) {
+		if (!chat_via_same() || dmr_msg_seq != chat_drawn_seq) chat_draw(0);
+		return;
+	}
+	if (chv != CHV_LIST || dmr_msg_seq == chat_drawn_seq) return;
+	uint32_t peer = 0; int group = 0, have = 0;
+	if (lst_i > 0 && lst_i - 1 < ncht) { peer = cht[lst_i - 1].peer; group = cht[lst_i - 1].group; have = 1; }
+	chats_build();
+	int sel = 0;
+	if (have) for (int k = 0; k < ncht; k++) if (cht[k].peer == peer && cht[k].group == group) { sel = k + 1; break; }
+	chats_list(sel);
+	chats_draw();
 }
 #ifdef GALENA_SIM
 #include <stdio.h>
@@ -267,6 +288,8 @@ void ui_chats_dump(void)		// tests: the chats, newest first (peer, group/private
 	}
 }
 void ui_chats_state(void) { printf("%d|%u|%d|%s|", chv, chat_peer, chat_grp, tx_comp); }	// tests: the view, the chat, what is typed
+void ui_chats_rew(void) { printf("%u/%u|", chat_drawn_seq, dmr_msg_seq); }	// tests: the drawn seq and the message seq
+void ui_chats_via(void) { char t[80]; chat_via_text(t); printf("%s|", t); }	// tests: the Via line
 void ui_chats_msgs(void)		// tests: the DMR texts kept (src, dst, mine, group, unread, state, text)
 {
 	printf("%d|", dmr_nmsg);

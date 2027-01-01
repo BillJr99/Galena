@@ -125,7 +125,7 @@ static void msgs_open(int i)
 }
 static void msgs_back(int app)	// back to MESSAGES, on that app's row
 {
-	int i = 0; while (i < NMSGAPPS && msg_apps[i].app != app) i++;
+	int i = 0; while (i < NMSGAPPS - 1 && msg_apps[i].app != app) i++;
 	open_app(A_MSGS); list_set(NMSGAPPS, i, msg_row); msgs_draw();
 }
 static int inbox_back(void) { if (inb_view < 0) return 0; inb_view = -1; lst_row = 0; inbox_draw(1); return 1; }

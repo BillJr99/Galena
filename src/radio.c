@@ -1224,6 +1224,7 @@ int radio_ptt(int down)
 		ptt_again = 0;
 		if (mic_dig_db != 0xFF) c7_mic_gain(mic_fm_db);	// (back to FM's: VOX listens with it)
 		if (!txing) return 0;
+		if (sms_tx == 1) { text_sent(0); sms_tx = 0; }	// a text ended early (PTT or the time-out): not sent
 		if (p25_tx == 1) { p25tx_stop(); p25_tx = 2; return 0; }	// the radio_tick finishes it
 		if (p25_tx) return 0;
 		if (nx_tx == 1) { nxdntx_stop(); nx_tx = 2; return 0; }

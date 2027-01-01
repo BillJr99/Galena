@@ -6,7 +6,8 @@
 # "chdump" lists the chats (peer, group or private, unread, the last text), "chstate" the open chat and
 # what is typed, "chmsgs" the texts kept (src>dst:mine group unread state:text), "chtx" the last text
 # sent (its frequency, destination, slot and colour code), "cttoast" the last toast (the run drops its
-# newlines). Sending needs a DMR channel; the simulator has no DMR voice, but a text goes out without
+# newlines), "chrew" the drawn seq / the message seq, "chvia" the Via line, "dmrsending:ID" a sent text
+# left SENDING, "bchand:hz,tg" side B a DMR channel. Sending needs a DMR channel; the simulator has no DMR voice, but a text goes out without
 # it. Galena sends only on OK: leaving the screen never sends, a failed send stays in the chat, and a
 # refusal leaves the text typed. The image and the screen land in build/.
 sim=${SIM:-build/sim}; fails=0; n=0
@@ -67,6 +68,20 @@ check "a channel changed while typing refuses one OK and sends on the new channe
 # a scan stops on OK and the send goes on the channel shown, never on another one
 check "a scan stops and the send goes on the channel shown" \
 	"$(run "dmrtext:3106789 $CHATS down ok 4 scanon t:80 ok cttoast ok t:300 chtx hz")" "Channel changed, press OK again|1|430500000|3106789|0|2|1|438100000|"
+# a text heard or a state change redraws the chat on the tick, without a key
+check "a sent text's state change redraws the chat" \
+	"$(run "dmrtext:3106789 $CHATS down ok 4 ok t:1200 chrew")" "3/3|"
+check "a text heard while the chat is open redraws it" \
+	"$(run "dmrtext:3106789 $CHATS down ok t:1200 dmrtext:3106789 t:1200 chrew")" "2/2|"
+# PTT ends a text early: Not sent, and a later voice over does not mark it Sent or resend it
+check "PTT ends a text as Not sent and a later voice over does not resend it" \
+	"$(run "dmrtext:3106789 $CHATS down ok 4 ok PTT PTTUP PTT PTTUP t:300 chmsgs chtx")" "2|3106789>3136001:0000:HELLO FROM DMR|3136001>3106789:1003:G|1|430400000|3106789|0|1|1|"
+# with two SENDING entries (one left by a cut-off text) the one just sent is the one marked
+check "with two SENDING entries the one just sent is marked" \
+	"$(run "dmrsending:3106789 dmrtext:3106789 $CHATS down ok 4 ok t:100 chmsgs")" "3|3136001>3106789:1001:OLD|3106789>3136001:0000:HELLO FROM DMR|3136001>3106789:1002:G|"
+# in dual watch on side B the Via line shows side A, and the text goes out there
+check "in dual watch on B the Via line shows side A and the text goes out there" \
+	"$(run "open:213 ok open:-1 bchand:439000000,9 st:0,439000000,-60 t:1500 dmrtext:3106789 $CHATS down ok 4 chvia ok t:300 chtx")" "Via AT1  438.000  TS1|1|430400000|3106789|0|1|1|"
 # the full message store keeps the newest 32
 many=$(python3 -c "print(' '.join(['dmrtext:3106789'] * 35))")
 check "the store keeps the newest 32 texts" \
