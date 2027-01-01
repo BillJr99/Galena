@@ -81,7 +81,7 @@ private fun pcPayloads(): Map<Char, ByteArray> = mapOf(
 private fun readoutFake(pc: Map<Char, ByteArray> = pcPayloads()): FakeSerialPort =
     programmingFake(ByteArray(0), pc.mapValues { pcAnswer(it.key, it.value) })
 
-/** The only frames a read-only session may send: the programming handshake and flash reads. */
+/** The only frames a read-only session may send: the programming handshake, flash reads and the nine read commands. */
 private fun isReadOnlyFrame(w: ByteArray): Boolean = when {
     w.contentEquals("PSEARCH".toByteArray()) -> true
     w.contentEquals("PASSSTA".toByteArray()) -> true
@@ -92,8 +92,15 @@ private fun isReadOnlyFrame(w: ByteArray): Boolean = when {
     w.contentEquals(byteArrayOf(0x02)) -> true
     w.contentEquals(ack) -> true
     w.size == 6 && w[0] == 0x52.toByte() -> true
+    // A PC-link request frame: only the nine read commands I S R N k c L r h are allowed.
+    w.size >= 6 && w[0] == 0xAB.toByte() && w[1] == 0xCD.toByte() ->
+        pcCommand(w) in "ISRNkcLrh"
     else -> false
 }
+
+/** The command byte of a PC-link request frame, or null. */
+private fun pcCommand(w: ByteArray): Char? =
+    if (w.size >= 6 && w[0] == 0xAB.toByte() && w[1] == 0xCD.toByte()) w[2].toInt().toChar() else null
 
 class Dm32SessionTest {
     @Test fun backupReadsTheFlashInBlocks() {
@@ -110,6 +117,22 @@ class Dm32SessionTest {
         assertTrue("the session sent a frame that is not a read or handshake frame",
             port.writes.all(::isReadOnlyFrame))
         assertTrue(port.writes.none { it.size > 64 })
+    }
+
+    /** The N6 street-map area is read with the same nine commands and never a write. */
+    @Test fun theStreetMapAreaSendsOnlyReadCommands() {
+        val port = readoutFake()
+        val s = Dm32Session(port) { }.also { it.enterProgram() }
+        val area = s.mapArea()
+        assertEquals(MAP_SAVE_MAX, area.size)
+        assertTrue(
+            "the session sent a frame that is not a read or handshake frame",
+            port.writes.all(::isReadOnlyFrame),
+        )
+        assertTrue(
+            "a map write command was sent",
+            port.writes.none { pcCommand(it)?.let { c -> c == 'n' || c == 'm' || c == 'p' } == true },
+        )
     }
 
     @Test fun enterProgramFailsWhenNothingAnswers() {

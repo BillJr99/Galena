@@ -17,8 +17,9 @@ The screen has Connect and Back up buttons and shows the saved record's SHA-256,
 - **Open backup file** picks a saved backup: this app's bundle, or the web page's raw `0x140000` and `0x1000000` files. **Open last backup** opens the one this app saved, straight from its private storage.
 - A backup shows only what it holds. This app's bundle carries the first `0x140000` bytes, the Galena
   channel area at `0xF80000` and, from this slice, the whole street-map area at `0x748000` (mark sector
-  included), so it lists channels and zones (`src/chans.h`) and says whether a saved map is in it. An
-  older bundle without the map part still opens and never offers to put a map back. A web page quick
+  included), so it lists channels and zones (`src/chans.h`) and says whether a street-map area is in
+  it. An older bundle without the map part still opens and reads as having none, never as an empty map.
+  A web page quick
   backup stops at `0x140000`: it has no channel area and says so. A whole-chip web backup reaches the
   channel area, and still does not carry the DMR ID database at `0x800000`; the contacts line says the
   IDs are not in the file.
@@ -95,14 +96,14 @@ Slice 3d adds a repeater list. **Import repeater CSV** picks a CHIRP or Repeater
 
 **Bench tests** lists every section of `docs/BENCH-TESTS.md` as a card with its steps, what counts as a pass, a mark (Unrun, Pass, Fail, Skip), a note and, for a check that keys the transmitter, a TX mark. The three backup checks come first: a full backup from this radio, the backup verified, and the restore steps read. Every other card stays disabled with a note until those three are Pass, because a bench session on a radio with no verified backup is not worth running. Nothing here keys the radio and nothing is sent: the marks, notes and telemetry are kept in the app's own saved file (`galena-bench.json`) under the same saved-file rules as the contact log, so they survive a restart, and a TX check is done by hand into a dummy load on an amateur band. The list is checked against the file by `BenchChecksTest`, so a new `##` section in `docs/BENCH-TESTS.md` fails the build until it has a card. Each card also reads the bench telemetry record over the read-only `v` command (docs/BENCH-TELEMETRY.md): **Read before** and **Read after** store the 16-byte record, and the difference is shown in plain words (uptime, stack low water, power-ons, crashes, bad-CRC frames, battery, start cause, crash vector and the GPS fix byte). The record is read from the radio; nothing is written back. **Report** reads the radio's own version and shows the whole report (firmware, the counts, and every check's mark, note and telemetry diff) before it leaves the phone: **Save text** and **Save JSON** write it only through the system file picker, and nothing is sent by itself. The bench screen is pictured in light and dark at [bench-light.png](screenshots/companion/bench-light.png) and [bench-dark.png](screenshots/companion/bench-dark.png); `tools/galena/companion-shots.sh` draws them from `BenchScreenshotTest`, with the three backup checks saved as Pass so the whole list is enabled.
 
-The street map (N6) is the one thing this app writes. **Street map (APRS)** has three actions: **Save the
-street-map area** reads `0x748000..0x7F7FFF` twice over the cable, keeps the first copy in the app's own
-file and refuses when the two reads differ; **Load a street-map file** picks a `.n2map`, saves the current
-area the same way, then waits for a plain-language yes before writing anything; **Put the saved area back**
-writes those exact bytes, mark sector last. A loaded map is written header sector last, so a cut transfer
-leaves no half map marked good; the firmware only marks an image after the whole file passes its CRC. A
-backup without a map part offers no bytes to put back and sends no map command at all. Nothing here keys
-a transmitter. The screen is pictured at phone and laptop width in
+The street map (N6) is read only here, like everything else. **Street map (APRS)** has one action:
+**Read and save the street-map area** reads `0x748000..0x7F7FFF` twice over the cable through the `r`
+command, refuses when the two reads differ, and names what the area holds: nothing (all `0xFF`), a valid
+N2MP map with its name, size and CRC, or damaged bytes. It also keeps the exact 0xB0000 bytes in the
+app's own file (`galena-street-area.bin`), which the offline web page takes for its **Put the saved area
+back** action; the same bytes ride along in the backup bundle as a third part. Only the web page writes
+the radio's map area: the Companion sends no `n`, `m` or `p` command at all. Nothing here keys a
+transmitter. The screen is pictured at phone and laptop width in
 [map-phone-light.png](screenshots/companion/map-phone-light.png),
 [map-phone-dark.png](screenshots/companion/map-phone-dark.png),
 [map-laptop-light.png](screenshots/companion/map-laptop-light.png) and
@@ -111,15 +112,16 @@ a transmitter. The screen is pictured at phone and laptop width in
 
 ## Scope
 
-The companion deliberately has no firmware, page or settings write path. The one exception is the N6
-street-map area, and even that writes only after a confirmation:
+The companion deliberately has no write path of any kind:
 
-- **One write: the street map.** `Dm32Session` is read only apart from `mapArea()`, `mapWrite()` and
-  `mapPutBack()`, which send only the cable `n`/`m`/`p` frames of `src/port.c` for the area at `0x748000`.
-  `Dm32Protocol` defines only the `52 a0 a1 a2 l0 l1` flash read command and its `57 ...` response: no
-  loader header, data packet, page-write or restore frame exists here. A command the radio refuses is
-  reported by the screen that asked; the firmware and transmit commands (`W`, `C`, `B`, `D`, `K`, `Q`,
-  `H`, `E`, `Y`, `J`, `U`, `V`, `O`, `A`, `X`, `T`, `P`, `F`, `M`) are never sent.
+- **Read only.** `Dm32Session` defines `enterProgram()`, `backup(end, readSize)`, `mapArea()` and the
+  nine read commands of slice 3b (`I`, `S`, `R`, `N`, `k`, `c`, `L`, `r`, `h`), and nothing else; a unit
+  test fails if any other PC-link command leaves the app. `Dm32Protocol` defines only the
+  `52 a0 a1 a2 l0 l1` flash read command and its `57 ...` response. No loader header, data packet,
+  page-write or restore frame exists in this app, and the map write commands (`n`, `m`, `p`) are never
+  sent: the offline web page owns every map write. A command the radio refuses is reported by the screen
+  that asked; the firmware and transmit commands (`W`, `C`, `B`, `D`, `K`, `Q`, `H`, `E`, `Y`, `J`, `U`,
+  `V`, `O`, `A`, `X`, `T`, `P`, `F`, `M`) are never sent.
 - **Backup only.** It reads `0x140000` bytes, the Galena channel area and (where the firmware answers)
   the street-map area, and writes `dm32-backup.v1` in the app's private directory as named parts, using
   the flasher's durable write and sidecar record. An older one- or two-part bundle still opens. The

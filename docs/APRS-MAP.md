@@ -47,25 +47,23 @@ overwrite anything there; `0x700000..` is RadioFoundry's data. So this is not a 
 the conditions below are mandatory.
 
 1. Nothing writes the area by itself. Only a user-loaded map is written there.
-2. Before the first write the Companion or the web page reads the whole area (mark sector included).
-   It saves it to a file, reads it back and compares, tells the user in plain words, and continues only
-   after a yes. "Put back" writes those exact bytes, so a saved map becomes visible again and blank
+2. Before the first write the web page reads the whole area (mark sector included). It saves it to a
+   file, reads it back and compares, tells the user in plain words, and continues only after a yes. "Put back" writes those exact bytes, so a saved map becomes visible again and blank
    stock bytes stay blank.
    Parts must keep arriving within 10 s of the last one; the same millisecond constant, tick rate and
    unsigned clock arithmetic live in `src/aprs_map.h` and `tools/galena/aprs-map-host.mjs`, and both
    tests drive a 9 s pass and an 11 s abort.
 3. The radio requires a host that says the area was checked (the checked byte) and an `n` start before
-   any sector goes; it cannot know that a person said yes. The web card and the Companion prompt are
-   where that confirmation lives. `flash_area.h` grows by exactly `0x748000..0x7F7FFF`;
-   `tests/flash_area_test.c` checks both edges (0x747FFF, 0x748000, 0x7F7FFF, 0x7F8000) and nothing
-   reaches 0x800000.
+   any sector goes; it cannot know that a person said yes. The web card is where that confirmation lives.
+   `flash_area.h` grows by exactly `0x748000..0x7F7FFF`; `tests/flash_area_test.c` checks both edges
+   (0x747FFF, 0x748000, 0x7F7FFF, 0x7F8000) and nothing reaches 0x800000.
 4. The header sector is written last, so a broken transfer is not a map; the mark is written after the
    CRC passes. The CRC is everything after the 256-byte header (the index, data and width fields are
    checked separately by the open bounds).
-5. Read-back area 4 exposes the whole area. The Companion backup bundle carries it as a third part
-   (mark sector included) and an older bundle without that part still opens; putting an old bundle back
-   offers no bytes and writes nothing. A full-chip web backup already contains the bytes because it reads
-   the whole chip.
+5. Read-back area 4 exposes the whole area. The Companion reads the area and saves the exact bytes as
+   its own file, which the web page takes for put-back; its backup bundle also carries the area as a
+   third part. An older bundle without that part still opens and says so. A full-chip web backup already
+   contains the bytes because it reads the whole chip.
 6. Another firmware may overwrite the map. Galena then shows no map, and nothing else breaks.
 
 `aprs_map_check()` streams the CRC of everything after the header once after a whole-file write; the
@@ -116,8 +114,9 @@ cover mutated headers, indexes and payloads with and without a corrected CRC.
 1. Done: the area decision, `flash_area.h` and its edge test, the byte-source reader with the
    write-path checked flag, and `aprs_map_check()` for the one-shot CRC.
 2. Done: the APRS view draws the loaded map with a projection helper and a bounded pass budget.
-3. Done: the host pre-read/save/compare/confirm and the cable `n`/`m`/`p` write path, header sector last,
-   in the offline web card (`tools/channels.html`) and the Companion screen.
+3. Done: the host pre-read/save/compare/confirm and the cable `n`/`m`/`p` write path in the offline web
+   card (`tools/channels.html`), header sector last; the Companion reads the same area and saves the
+   exact bytes as a file the web page takes back.
 4. Done: bench rows G24 (`galena-n6-street-map`) and G25 (`galena-n6-street-map-backup`) in
    `docs/BENCH-TESTS.md`; card `galena-n2ugs-takes`.
 5. Left: a run on real hardware, which no simulation here can stand in for.

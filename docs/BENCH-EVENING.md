@@ -237,12 +237,13 @@ Take the second radio away and put the antenna on. Nothing in this phase keys th
   in the table. Telemetry: none.
 
 
-- **G24** With the cable on, load a made-up street map through the Companion or the offline page
-  (answer the area check and the save prompt). Open the APRS map at 1 km and 5 km: expect streets.
-  Unplug partway through a second load: expect no map and every other app working. Telemetry: none.
-- **G25** Back up a radio with no map, then open that bundle: Put back offers nothing and no map
-  command is sent. Load a made-up map, back up again, and put the earlier saved area back from the
-  bundle: the bytes read back identical. Unplug during a load and start another. Telemetry: none.
+- **G24** With the cable on, load a made-up street map through the offline web page (answer the area
+  check and the save prompt). Open the APRS map at 1 km and 5 km: expect streets. Unplug partway
+  through a second load: expect no map and every other app working. Telemetry: none.
+- **G25** Open an older backup with no map part: expect it to say so and no saved area file. On a radio
+  holding a map, tap Read and save the street-map area: expect the name, size and CRC, and a file the
+  web page's put-back accepts byte for byte. Back up again: expect the 0x748000 part in the bundle.
+  Telemetry: none.
 When every phase is done, tap **Report** and save the text or JSON through the file picker. The
 report carries the firmware version, the marks, notes and every telemetry diff, so nothing has to be
 written down by hand.

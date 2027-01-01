@@ -328,31 +328,29 @@ fun RadioReadoutSection(port: () -> SerialPort?, onDisconnected: () -> Unit = {}
 }
 
 /**
- * The N6 street-map screen (`docs/APRS-MAP.md`): save the radio's area, load a picked `.n2map`, and put a
- * saved area back. This is the one part of the companion that writes the radio, and only after the caller
- * shows the confirmation and says yes. A backup without a map part offers no bytes to put back.
+ * The N6 street-map screen (`docs/APRS-MAP.md`): reads the radio's whole area through the nine read
+ * commands, says what it holds and keeps the exact bytes in a file the offline web page takes for its
+ * **Put the saved area back** action. This screen never writes the radio: only the web page sends
+ * `n`/`m`/`p`.
  */
 @Composable
 fun StreetMapSection(
     status: String,
     hasSavedArea: Boolean,
     busy: Boolean,
-    onSaveArea: () -> Unit,
-    onLoadMap: () -> Unit,
-    onPutBack: () -> Unit,
+    onReadArea: () -> Unit,
 ) {
     Text("Street map (APRS)", style = MaterialTheme.typography.titleMedium)
     Text(UNTESTED_WARNING, color = MaterialTheme.colorScheme.error)
     Text(status)
-    OutlinedButton(onClick = onSaveArea, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
-        Text("Save the street-map area")
+    OutlinedButton(onClick = onReadArea, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+        Text("Read and save the street-map area")
     }
-    OutlinedButton(onClick = onLoadMap, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
-        Text("Load a street-map file")
-    }
-    OutlinedButton(onClick = onPutBack, enabled = !busy && hasSavedArea, modifier = Modifier.fillMaxWidth()) {
-        Text(if (hasSavedArea) "Put the saved area back" else "No saved area to put back")
-    }
+    Text(
+        if (hasSavedArea) "The saved area file is ready for the web page's Put back."
+        else "No saved area file yet.",
+        style = MaterialTheme.typography.bodySmall,
+    )
 }
 
 /**

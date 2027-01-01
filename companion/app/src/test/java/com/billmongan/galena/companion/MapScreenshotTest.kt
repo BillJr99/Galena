@@ -59,12 +59,10 @@ abstract class MapScreenshotTestBase {
         rule.setContent {
             MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
                 StreetMapSection(
-                    status = "Saved the street-map area ($MAP_SAVE_MAX bytes). Nothing was written to the radio.",
+                    status = "Saved the street-map area ($MAP_SAVE_MAX bytes): a street map (Made Up Town, 546 bytes, CRC 0).",
                     hasSavedArea = true,
                     busy = false,
-                    onSaveArea = {},
-                    onLoadMap = {},
-                    onPutBack = {},
+                    onReadArea = {},
                 )
             }
         }

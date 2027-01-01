@@ -6,44 +6,35 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.io.File
 
-/** The N6 street-map cable flow and the controller around it (`src/port.c` n/m/p, docs/APRS-MAP.md). */
+/** The N6 street-map area as the read-only Companion sees it (`src/port.c` area 4, docs/APRS-MAP.md). */
 class MapFlowTest {
     @get:Rule val tmp = TemporaryFolder()
 
-    private inner class MapFake(private val stopAfterFirstMapSector: Boolean = false) : SerialPort {
+    /** A fake radio that serves [area] as read-back area 4, one 1 KB part at a time. */
+    private class AreaFake(private val area: ByteArray) : SerialPort {
         val writes = mutableListOf<ByteArray>()
-        private val part = ByteArray(PART_BYTES) { (it % 251).toByte() }
         override fun write(data: ByteArray) {
             writes += data
-            respond(data)
+            pending += respond(data)
         }
 
-        /** Serves the programming handshake, a 1 KB `r` answer and a one-byte yes for `n`/`m`/`p`. */
-        private fun respond(w: ByteArray) {
-            pending += when {
-                w.contentEquals("PSEARCH".toByteArray()) -> byteArrayOf(0x06) + "DP570UV".toByteArray()
-                w.contentEquals("PASSSTA".toByteArray()) -> byteArrayOf(0x50, 0, 0)
-                w.contentEquals("SYSINFO".toByteArray()) -> byteArrayOf(0x06)
-                w.size == 12 && w[4] == 0x0C.toByte() -> byteArrayOf(0x06)
-                w.size == 1 && w[0] == 0x02.toByte() -> ByteArray(8) { 0xFF.toByte() }
-                w.contentEquals(byteArrayOf(0x06)) -> byteArrayOf(0x06)
-                w.size >= 6 && w[0] == 0xAB.toByte() && w[1] == 0xCD.toByte() -> {
-                    val cmd = w[2].toInt().toChar()
-                    val payload = w.copyOfRange(5, w.size - 1)
-                    when (cmd) {
-                        'r' -> mapPcAnswer('r', part)
-                        'm' -> {
-                            val sec = le16(payload, 1)
-                            // The cable dies during the second sector: no answer goes back.
-                            if (stopAfterFirstMapSector && sec != 1) ByteArray(0) else mapPcAnswer(cmd, byteArrayOf(1))
-                        }
-                        'n', 'p' -> mapPcAnswer(cmd, byteArrayOf(1))
-                        else -> ByteArray(0)
-                    }
-                }
-                else -> ByteArray(0)
+        private fun respond(w: ByteArray): ByteArray = when {
+            w.contentEquals("PSEARCH".toByteArray()) -> byteArrayOf(0x06) + "DP570UV".toByteArray()
+            w.contentEquals("PASSSTA".toByteArray()) -> byteArrayOf(0x50, 0, 0)
+            w.contentEquals("SYSINFO".toByteArray()) -> byteArrayOf(0x06)
+            w.size == 12 && w[4] == 0x0C.toByte() -> byteArrayOf(0x06)
+            w.size == 1 && w[0] == 0x02.toByte() -> ByteArray(8) { 0xFF.toByte() }
+            w.contentEquals(byteArrayOf(0x06)) -> byteArrayOf(0x06)
+            w.size >= 6 && w[0] == 0xAB.toByte() && w[1] == 0xCD.toByte() && w[2] == 'r'.code.toByte() -> {
+                val payload = w.copyOfRange(5, w.size - 1)
+                val sector = (payload[1].toInt() and 0xFF) or ((payload[2].toInt() and 0xFF) shl 8)
+                val part = payload[3].toInt()
+                val at = sector * 4096 + part * 1024
+                pcAnswer('r', area.copyOfRange(at, at + 1024))
             }
+            else -> ByteArray(0)
         }
 
         private var pending = ByteArray(0)
@@ -54,93 +45,18 @@ class MapFlowTest {
         override fun drop() { pending = ByteArray(0) }
     }
 
-    /** The PC-link request payload bytes a frame carries, or null when [w] is not a request. */
-    private fun request(w: ByteArray): Pair<Char, ByteArray>? {
-        if (w.size < 6 || w[0] != 0xAB.toByte() || w[1] != 0xCD.toByte()) return null
-        return w[2].toInt().toChar() to w.copyOfRange(5, w.size - 1)
-    }
-
-    private fun le16(b: ByteArray, at: Int): Int = (b[at].toInt() and 0xFF) or ((b[at + 1].toInt() and 0xFF) shl 8)
-
-    @Test fun mapAreaReadsEverySectorAndPart() {
-        val port = MapFake()
-        val s = Dm32Session(port) { }.also { it.enterProgram() }
-        val area = s.mapArea()
-        assertEquals(MAP_SAVE_MAX, area.size)
-        // 176 sectors x 4 parts, and the repeating fixture shows the right offsets came back.
-        assertEquals(176 * 4, port.writes.count { request(it)?.first == 'r' })
-        assertEquals((0 % 251).toByte(), area[0])
-        assertEquals((1023 % 251).toByte(), area[1023])
-    }
-
-    @Test fun mapWriteStartsOnceAndWritesTheHeaderSectorLast() {
-        val port = MapFake()
-        val s = Dm32Session(port) { }.also { it.enterProgram() }
-        val image = ByteArray(2 * 4096)
-        s.mapWrite(image)
-        val cmds = port.writes.mapNotNull { request(it) }
-        assertEquals('n', cmds.first().first)
-        val sectors = cmds.filter { it.first == 'm' }.map { le16(it.second, 1) }.distinct()
-        assertEquals(listOf(1, 0), sectors)
-        assertTrue("every m frame says it was checked", cmds.filter { it.first == 'm' }.all { it.second[0].toInt() == 1 })
-    }
-
-    @Test fun mapPutBackWritesTheMarkSectorLast() {
-        val port = MapFake()
-        val s = Dm32Session(port) { }.also { it.enterProgram() }
-        s.mapPutBack(ByteArray(MAP_SAVE_MAX))
-        val put = port.writes.mapNotNull { request(it) }.filter { it.first == 'p' }
-        val sectors = put.map { le16(it.second, 1) }.distinct()
-        assertEquals(MAP_SAVE_MAX / 4096, sectors.size)
-        assertEquals(1, sectors.first())
-        assertEquals(MAP_FLAG_SECTOR, sectors.last())
-        assertTrue("the mark sector was written before the header", sectors.indexOf(0) < sectors.indexOf(MAP_FLAG_SECTOR))
-    }
-
-    @Test fun aCutTransferThrowsBeforeTheHeaderSectorIsWritten() {
-        val port = MapFake(stopAfterFirstMapSector = true)
-        val s = Dm32Session(port) { }.also { it.enterProgram() }
-        var threw = false
-        try {
-            s.mapWrite(ByteArray(4 * 4096))
-        } catch (_: RuntimeException) {
-            threw = true
+    /** The committed saved-area fixture: the made-up town in an otherwise blank area. */
+    private fun fixtureArea(): ByteArray {
+        var dir: File? = File(System.getProperty("user.dir") ?: ".")
+        while (dir != null) {
+            val candidate = File(dir, "tests/data/n2mp_town_area.bin")
+            if (candidate.isFile) return candidate.readBytes()
+            dir = dir.parentFile
         }
-        assertTrue("the lost answer must stop the load", threw)
-        // The header sector is written last, so a load stopped here has no complete image; the radio
-        // marks nothing good until the whole header arrives with a matching CRC (src/port.c).
-        val sectors = port.writes.mapNotNull { request(it) }
-            .filter { it.first == 'm' }.map { le16(it.second, 1) }
-        assertTrue("the header sector went out before the cut", sectors.none { it == 0 })
-        assertEquals(2, sectors.last())
+        throw AssertionError("tests/data/n2mp_town_area.bin not found above ${System.getProperty("user.dir")}")
     }
 
-    @Test fun aSavedAreaIsKeptAndPutBackWithoutTouchingARadioThatHasNone() {
-        val dir = tmp.newFolder()
-        val savedFile = { java.io.File(dir, MAP_AREA_FILE_NAME) }
-        val port = MapFake()
-        val c = MapController({ Dm32Session(port) }, savedFile)
-        c.saveArea()
-        assertTrue(c.hasSavedArea)
-        val expected = ByteArray(MAP_SAVE_MAX) { ((it % 1024) % 251).toByte() }
-        assertArrayEquals(expected, savedFile().readBytes())
-
-        port.writes.clear()
-        val none = MapController({ Dm32Session(port) }, { java.io.File(dir, "none.bin") })
-        assertEquals("That backup holds no street-map area; nothing was written.", none.putBack(null))
-        assertTrue("no map command was sent", port.writes.none { request(it)?.first?.let { c -> c == 'n' || c == 'm' || c == 'p' } == true })
-    }
-
-    @Test fun aBadMapFileIsRefusedBeforeAnythingIsSent() {
-        val dir = tmp.newFolder()
-        val port = MapFake()
-        val c = MapController({ Dm32Session(port) }, { java.io.File(dir, MAP_AREA_FILE_NAME) })
-        val r = c.loadMap(ByteArray(100))
-        assertTrue(r.contains("not a sector-sized"))
-        assertTrue(port.writes.none { request(it)?.first?.let { c -> c == 'n' || c == 'm' || c == 'p' } == true })
-    }
-
-    private fun mapPcAnswer(cmd: Char, payload: ByteArray): ByteArray {
+    private fun pcAnswer(cmd: Char, payload: ByteArray): ByteArray {
         val f = ByteArray(6 + payload.size)
         f[0] = 0xAB.toByte(); f[1] = 0xCD.toByte(); f[2] = (cmd.code or 0x80).toByte()
         f[3] = (payload.size and 0xFF).toByte(); f[4] = (payload.size shr 8 and 0xFF).toByte()
@@ -149,5 +65,57 @@ class MapFlowTest {
         for (b in payload) s += b.toInt() and 0xFF
         f[5 + payload.size] = (s and 0xFF).toByte()
         return f
+    }
+
+    @Test fun mapAreaReadsEverySectorAndPart() {
+        val area = fixtureArea()
+        val port = AreaFake(area)
+        val got = Dm32Session(port) { }.let { it.enterProgram(); it.mapArea() }
+        assertArrayEquals(area, got)
+        // 176 sectors x 4 parts, through the read command only.
+        assertEquals(176 * 4, port.writes.count {
+            it.size >= 6 && it[0] == 0xAB.toByte() && it[1] == 0xCD.toByte() && it[2] == 'r'.code.toByte()
+        })
+    }
+
+    @Test fun describeNamesNoMapValidMapAndDamaged() {
+        assertEquals(MapAreaState.Empty, MapAreaController.describe(ByteArray(MAP_SAVE_MAX)))
+
+        val valid = MapAreaController.describe(fixtureArea())
+        assertTrue("the fixture is a valid map, not $valid", valid is MapAreaState.Valid)
+        assertTrue((valid as MapAreaState.Valid).size > 256)
+        assertTrue(valid.name.isNotEmpty())
+
+        val broken = fixtureArea().copyOf()
+        broken[12] = (broken[12].toInt() xor 0xFF).toByte()
+        assertTrue(MapAreaController.describe(broken) is MapAreaState.Damaged)
+
+        val notMap = fixtureArea().copyOf()
+        notMap[0] = 0x00
+        assertTrue(MapAreaController.describe(notMap) is MapAreaState.Damaged)
+    }
+
+    @Test fun savingTheAreaWritesTheExactFileTheWebPageTakesBack() {
+        val area = fixtureArea()
+        val dir = tmp.newFolder()
+        val savedFile = { File(dir, MAP_AREA_FILE_NAME) }
+        val c = MapAreaController({ Dm32Session(AreaFake(area)) }, savedFile)
+        val status = c.saveArea()
+        assertTrue(status.contains("Saved the street-map area"))
+        assertTrue(c.hasSavedArea)
+        assertArrayEquals(area, savedFile().readBytes())
+    }
+
+    @Test fun noWriteCommandIsEverSent() {
+        val port = AreaFake(fixtureArea())
+        val s = Dm32Session(port) { }.also { it.enterProgram() }
+        s.mapArea()
+        assertTrue(
+            "a map command was sent",
+            port.writes.none {
+                it.size >= 6 && it[0] == 0xAB.toByte() && it[1] == 0xCD.toByte() &&
+                    it[2].toInt().toChar() in charArrayOf('n', 'm', 'p')
+            },
+        )
     }
 }
