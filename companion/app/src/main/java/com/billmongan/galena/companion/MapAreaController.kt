@@ -34,6 +34,13 @@ class MapAreaController(
     var hasSavedArea: Boolean = false
         private set
 
+    private val stop = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /** Stops the next part of a running read or write. Safe to call from any thread. */
+    fun cancel() {
+        stop.set(true)
+    }
+
     /** The saved area's bytes, or null when none was saved. */
     fun savedArea(): ByteArray? = try {
         savedAreaFile().takeIf { it.exists() }?.readBytes()?.takeIf { it.size == MAP_SAVE_MAX }
@@ -49,12 +56,12 @@ class MapAreaController(
      * earlier run is compared here so a changed area is said apart from an unchanged one.
      */
     fun saveArea(
-        onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
-        shouldStop: () -> Boolean = { false },
+        onProgress: (doneBytes: Int, totalBytes: Int) -> Unit = { _, _ -> },
     ): String {
         status = try {
+            stop.set(false)
             val s = newSession().also { it.enterProgram() }
-            val first = s.mapArea(onProgress, shouldStop)
+            val first = s.mapArea(onProgress, { stop.get() })
             val previous = savedArea()
             if (previous != null && previous.contentEquals(first)) {
                 hasSavedArea = true

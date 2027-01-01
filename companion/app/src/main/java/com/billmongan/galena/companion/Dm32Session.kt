@@ -254,14 +254,13 @@ class Dm32Session(
     /**
      * N6 street map: the whole saved area, mark sector included, read through the nine read commands
      * (`r`). Read only: the companion never sends `n`, `m` or `p`; the offline web page writes a map.
-     * [onProgress] is called per 1 KB part; [shouldStop] lets the screen cancel mid-read.
+     * [onProgress] is called per 1 KB part with byte counts; [shouldStop] lets the screen cancel.
      */
     fun mapArea(
-        onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
+        onProgress: (doneBytes: Int, totalBytes: Int) -> Unit = { _, _ -> },
         shouldStop: () -> Boolean = { false },
     ): ByteArray {
         val out = ByteArray(MAP_SAVE_MAX)
-        val total = MAP_SAVE_MAX / 4096 * 4
         var done = 0
         for (sector in 0 until MAP_SAVE_MAX / 4096)
             for (part in 0 until 4) {
@@ -269,7 +268,8 @@ class Dm32Session(
                 val b = areaReadback(4, sector, part)
                 check(b.size == PART_BYTES) { "short map read at sector $sector part $part" }
                 b.copyInto(out, sector * 4096 + part * 1024)
-                onProgress(++done, total)
+                done += PART_BYTES
+                onProgress(done, MAP_SAVE_MAX)
             }
         return out
     }

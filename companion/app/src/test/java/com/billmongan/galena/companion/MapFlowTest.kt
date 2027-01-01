@@ -152,21 +152,27 @@ class MapFlowTest {
         assertTrue(c.saveArea().contains("unchanged"))
     }
 
-    @Test fun progressReportsEveryPartAndACancelWritesNothing() {
+    @Test fun progressReportsBytesAndACancelWritesNothing() {
         val area = fixtureArea()
         val dir = tmp.newFolder()
         val savedFile = { File(dir, MAP_AREA_FILE_NAME) }
         var last = 0
         val c = MapAreaController({ Dm32Session(AreaFake(area)) }, savedFile)
-        c.saveArea({ done, _ -> last = done }, { false })
-        assertEquals(MAP_SAVE_MAX / 4096 * 4, last)
+        c.saveArea { done, _ -> last = done }
+        assertEquals(MAP_SAVE_MAX, last)
 
-        val cancelledDir = tmp.newFolder()
-        val cancelledFile = { File(cancelledDir, MAP_AREA_FILE_NAME) }
-        val cancelled = MapAreaController({ Dm32Session(AreaFake(area)) }, cancelledFile)
-            .saveArea({ _, _ -> }, { true })
-        assertTrue(cancelled.contains("Cancelled"))
-        assertFalse(cancelledFile().exists())
+        val cancelDir = tmp.newFolder()
+        val cancelFile = { File(cancelDir, MAP_AREA_FILE_NAME) }
+        val cancelled = MapAreaController({ Dm32Session(AreaFake(area)) }, cancelFile)
+        val atTenParts = java.util.concurrent.CountDownLatch(1)
+        val worker = kotlin.concurrent.thread {
+            cancelled.saveArea { done, _ -> if (done >= 10 * PART_BYTES) atTenParts.countDown() }
+        }
+        assertTrue("the read never reached ten parts", atTenParts.await(10, java.util.concurrent.TimeUnit.SECONDS))
+        cancelled.cancel()
+        worker.join(10_000)
+        assertTrue(cancelled.status.contains("Cancelled"))
+        assertFalse(cancelFile().exists())
     }
 
     @Test fun aTruncatedOrShortAreaIsDamaged() {

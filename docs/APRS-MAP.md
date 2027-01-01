@@ -117,6 +117,6 @@ cover mutated headers, indexes and payloads with and without a corrected CRC.
 3. Done: the host pre-read/save/compare/confirm and the cable `n`/`m`/`p` write path in the offline web
    card (`tools/channels.html`), header sector last; the Companion reads the same area and saves the
    exact bytes as a file the web page takes back.
-4. Done: bench rows G24 (`galena-n6-street-map`) and G25 (`galena-n6-street-map-backup`) in
+4. Done: bench rows G24 (`galena-n6-street-map`) and G26 (`galena-n6-street-map-backup`) in
    `docs/BENCH-TESTS.md`; card `galena-n2ugs-takes`.
 5. Left: a run on real hardware, which no simulation here can stand in for.

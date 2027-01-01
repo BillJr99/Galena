@@ -268,17 +268,12 @@ fun CompanionScreen() {
     }
 
     /** The street-map read, with progress and a cancel the screen can press. */
-    val mapStop = java.util.concurrent.atomic.AtomicBoolean(false)
-
     fun readAreaWork() {
         if (busy) return
-        busy = true; connector.begin(); mapStop.set(false); mapStatus = "Reading the street-map area. Do not unplug the cable."
+        busy = true; connector.begin(); mapStatus = "Reading the street-map area. Do not unplug the cable."
         thread {
             val r = try {
-                mapController.saveArea(
-                    { done, total -> mapStatus = "Reading the street-map area: $done / $total bytes" },
-                    { mapStop.get() },
-                )
+                mapController.saveArea { done, total -> mapStatus = "Reading the street-map area: $done / $total bytes" }
             } catch (_: Exception) { "Operation failed. Check the cable and saved area." }
             android.os.Handler(ctx.mainLooper).post {
                 mapStatus = r
@@ -383,7 +378,7 @@ fun CompanionScreen() {
                     canSaveBackupMap = canSaveBackupMap,
                     onReadArea = { readAreaWork() },
                     onSaveBackupMap = { confirmSaveMap = true },
-                    onCancel = { mapStop.set(true) },
+                    onCancel = { mapController.cancel() },
                 )
             }
 
