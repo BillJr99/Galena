@@ -277,6 +277,10 @@ endif
 	./build/wxtext_tx_test
 	gcc -O2 -Wall -Wextra -Isrc -o build/wxtext_log_test tests/wxtext_log_test.c
 	./build/wxtext_log_test
+	gcc -O2 -Wall -Wextra -Isrc -c -o build/wxtext_hp.o src/wxtext.c
+	objcopy --weaken-symbol=wxtext_samples build/wxtext_hp.o
+	gcc -O2 -Wall -Wextra -Isrc -o build/wxtext_hp_test tests/wxtext_hp_test.c build/wxtext_hp.o -lm
+	./build/wxtext_hp_test
 	gcc -O2 -w -Isrc -o build/ysftx_pcm_test tests/ysftx_pcm_test.c src/ysf_gps.c src/p25fec.c src/conceal.c src/digivoice.c src/codec_module.c -lm
 	./build/ysftx_pcm_test
 	gcc -O1 -w $(VOICEFLAGS) -Isrc -o build/nxdn_loop tests/nxdn_loop.c src/nxdn.c src/nxdntx.c src/nxdnfec.c src/fsk4.c $(V_FEC) src/conceal.c src/mini.c src/digivoice.c src/codec_module.c -lm

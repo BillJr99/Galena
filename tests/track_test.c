@@ -36,6 +36,21 @@ static int scenario_one_bad(void)
 	return fails;
 }
 
+static int scenario_bad_at_sector_end(void)
+{
+	memset(fl, 0xFF, sizeof fl);
+	for (int i = 0; i < 341; i++) put(i, 100000 + i, 200000, 1000 + i);
+	for (int i = 341; i < 682; i++) put(i, 100000 + i, 200000, 1000 + i);
+	put(340, 0x12345678, 0x12345678, 0);		// the last slot of sector 0, not a point
+	CHECK(track_points() == 341, "a corrupt slot at a sector's end clears that sector");
+	uint8_t b[12]; int32_t la, lo;
+	flash_read(addr(0), b, 12);
+	CHECK(b[0] == 0xFF, "the sector holding the corrupt slot is cleared");
+	flash_read(addr(341), b, 12); memcpy(&la, b, 4); memcpy(&lo, b + 4, 4);
+	CHECK(la == 100000 + 341 && lo == 200000, "the next sector's points survive");
+	return fails;
+}
+
 static int scenario_all_bad(void)
 {
 	memset(fl, 0x5A, sizeof fl);			// left-over ID-database bytes
@@ -54,6 +69,8 @@ int main(void)
 	int bad = 0; pid_t p;
 	p = fork(); if (p == 0) exit(scenario_one_bad());
 	int st; waitpid(p, &st, 0); bad += WEXITSTATUS(st);
+	p = fork(); if (p == 0) exit(scenario_bad_at_sector_end());
+	waitpid(p, &st, 0); bad += WEXITSTATUS(st);
 	p = fork(); if (p == 0) exit(scenario_all_bad());
 	waitpid(p, &st, 0); bad += WEXITSTATUS(st);
 	printf(bad ? "%d FAILED\n" : "all passed\n", bad);
