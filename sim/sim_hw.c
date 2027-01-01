@@ -349,8 +349,18 @@ int dmr_tx_failed(void) {
 #endif
 	return 0; } void dmr_tx_cleanup(void) {}
 int dmr_tx_woke_take(void) { return 0; }
-dmr_msg_t dmr_msgs[DMR_NMSG]; int dmr_nmsg; uint32_t dmr_msg_seq;
-int dmr_send_text(uint32_t a, int b, uint32_t c, int d, uint32_t e, const char *t) { return 1; }
+dmr_msg_t dmr_msgs[DMR_NMSG]; int dmr_nmsg; uint32_t dmr_msg_seq; uint16_t dmr_clock_min;
+uint32_t sim_chtx_hz, sim_chtx_dst; int sim_chtx_grp, sim_chtx_ts, sim_chtx_cc, sim_chtx_n;	// tests: the last DMR text sent
+int dmr_send_text(uint32_t a, int b, uint32_t c, int d, uint32_t e, const char *t)
+{
+	sim_chtx_hz = a; sim_chtx_dst = c; sim_chtx_grp = d; sim_chtx_ts = rv.ts; sim_chtx_cc = rv.cc; sim_chtx_n++;
+	if (dmr_nmsg == DMR_NMSG) { memmove(&dmr_msgs[0], &dmr_msgs[1], sizeof dmr_msgs[0] * (DMR_NMSG - 1)); dmr_nmsg--; }
+	dmr_msg_t *m = &dmr_msgs[dmr_nmsg++];
+	m->src = e; m->dst = c; m->group = (uint8_t)d; m->mine = 1; m->unread = 0; m->st = DMR_ST_SENDING; m->at = dmr_clock_min;
+	strncpy(m->text, t, sizeof m->text - 1); m->text[sizeof m->text - 1] = 0;
+	dmr_msg_seq++;
+	return 1;
+}
 dmr_sig_t dmr_sig;
 int dmr_send_sig(uint32_t a, int b, uint32_t c, uint32_t d, char k) { return 1; }
 void sim_sig(char k) { if (!saved.dmr_id) saved.dmr_id = 3136001; dmr_sig.src = 3187654; dmr_sig.dst = saved.dmr_id; dmr_sig.kind = k; dmr_sig.seq++; }

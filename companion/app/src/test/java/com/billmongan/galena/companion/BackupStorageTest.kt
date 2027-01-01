@@ -52,6 +52,32 @@ class BackupStorageTest {
         assertTrue(BackupImage.parse(saved.bytes, saved.channels).hasChannels)
     }
 
+    @Test fun persistThenLoadRoundTripsWithTheStreetMapArea() {
+        val dir = tmp.newFolder()
+        val map = ByteArray(MAP_LEN) { (it % 249).toByte() }
+        val record = persistBackup(dir, base(), channels(), map = map)
+        assertEquals(2, record.version)
+        val saved = loadBackup(dir)!!
+        assertArrayEquals(map, saved.map)
+        assertArrayEquals(base(), saved.bytes)
+        assertEquals(record, saved.record)
+    }
+
+    @Test fun aBundleWithoutAMapStillOpensWithNoMap() {
+        val dir = tmp.newFolder()
+        persistBackup(dir, base(), channels())
+        val saved = loadBackup(dir)!!
+        assertNull(saved.map)
+        assertTrue("the payload is unchanged", saved.payload.size == base().size + CHANNEL_LEN)
+    }
+
+    @Test fun aWrongMapLengthIsRefused() {
+        val e = assertThrows(IllegalArgumentException::class.java) {
+            persistBackup(tmp.newFolder(), base(), channels(), map = ByteArray(4))
+        }
+        assertEquals("Incomplete street-map area", e.message)
+    }
+
     @Test fun damagedDataRefusesToLoad() {
         val dir = tmp.newFolder()
         val b = base()

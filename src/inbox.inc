@@ -7,18 +7,21 @@
 
 static int inb_view = -1;		// the message shown whole, or -1 the list
 static uint8_t msg_from;		// an app opened from MESSAGES: Back goes back there
-static const struct { const char *name, *what; uint8_t app; } msg_apps[4] = {
+#define NMSGAPPS 5
+static const struct { const char *name, *what; uint8_t app; } msg_apps[NMSGAPPS] = {
+	{ "Chats", "DMR, by person or talk group", A_CHATS },
 	{ "Inbox", "Everything received, newest first", A_INBOX }, { "APRS messages", "To you, and bulletins", A_APRS },
 	{ "Pager", "POCSAG and FLEX pages", A_PAGER }, { "Text", "DMR and WaveX texts", A_TEXT } };
 static void msg_row(int i, char *a, char *b)
 {
 	char *p = put_s(a, msg_apps[i].name); put_s(b, ">");
-	if (i == 0 && inbox_unread()) { p = put_s(p, "  ("); p = put_u(p, (uint32_t)inbox_unread(), 1, ' '); put_s(p, " new)"); }
+	int u = msg_apps[i].app == A_INBOX ? inbox_unread() : msg_apps[i].app == A_CHATS ? chats_unread() : 0;
+	if (u) { p = put_s(p, "  ("); p = put_u(p, (uint32_t)u, 1, ' '); put_s(p, " new)"); }
 }
 static void msgs_draw(void)
 {
-	if (lst_row != msg_row || lst_n != 4) list_set(4, 0, msg_row);
-	list_draw("Messages", msg_apps[lst_i < 4 ? lst_i : 0].what);
+	if (lst_row != msg_row || lst_n != NMSGAPPS) list_set(NMSGAPPS, 0, msg_row);
+	list_draw("Messages", msg_apps[lst_i < NMSGAPPS ? lst_i : 0].what);
 }
 static void aprs_open_msgs(void) { aprs_v = AV_MSGS; aprs_msgs_draw(1); }
 static int inb_wrap(const char *s, char out[4][56])	// word wrap for the small font, 188 pixels, up to 4 lines
@@ -100,10 +103,11 @@ static void inbox_key(int k)
 	if (inb_view >= 0) {
 		if (k == K_UP || k == K_DOWN) { int n = inb_view + (k == K_DOWN ? 1 : -1); if (n >= 0 && n < ninbox) { inb_view = n; inbox_draw(1); } return; }
 		if (k == K_HASH) {
-			int ty = inbox[inb_view].type; inb_view = -1;
+			int ty = inbox[inb_view].type, was = inb_view; inb_view = -1;
 			if (ty == IN_APRS) { open_app(A_APRS); msg_from = 1; aprs_open_msgs(); }
 			else if (ty == IN_POCSAG || ty == IN_FLEX) { open_app(A_PAGER); msg_from = 1; }
-			else if (ty == IN_DMR || ty == IN_WAVEX) { open_app(A_TEXT); msg_from = 1; }
+			else if (ty == IN_DMR) { chats_open_dmr(inbox[was].from, inbox[was].text); msg_from = 1; }	// its chat (chats.inc)
+			else if (ty == IN_WAVEX) { open_app(A_TEXT); msg_from = 1; }
 			else { screen = S_HOME; home_draw(); }
 		}
 		return;
@@ -121,7 +125,7 @@ static void msgs_open(int i)
 }
 static void msgs_back(int app)	// back to MESSAGES, on that app's row
 {
-	int i = 0; while (i < 3 && msg_apps[i].app != app) i++;
-	open_app(A_MSGS); list_set(4, i, msg_row); msgs_draw();
+	int i = 0; while (i < NMSGAPPS - 1 && msg_apps[i].app != app) i++;
+	open_app(A_MSGS); list_set(NMSGAPPS, i, msg_row); msgs_draw();
 }
 static int inbox_back(void) { if (inb_view < 0) return 0; inb_view = -1; lst_row = 0; inbox_draw(1); return 1; }

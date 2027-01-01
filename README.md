@@ -136,6 +136,12 @@ settings page holds your IDs and the radio's own values. OK on a contact uses it
 (or the VFO); # edits, * twice deletes. Your contacts are kept in two flash sectors used in turn, so a power
 cut mid-write keeps the last good list.
 
+MESSAGES > Chats shows the DMR texts kept as conversations, one per person (private) or talk group, newest
+first, the unread ones bright. A chat shows its bubbles, yours with Sending, Sent or Not sent, and OK sends
+the text on the DMR channel in use, its frequency, colour code and slot. One press of Send is one
+transmission: no resend on a timeout, a missing ack, a reboot or a screen change, and a failed send stays in
+the chat as Not sent. Adapted from WaveX 1.7 src/chats.inc (e57b8ac).
+
 The 1.7 receive gate (a channel's NAC, RAN, colour code, DG-ID, CAN and its
 selective talk group, own ID and receive list) covers P25, NXDN, dPMR, YSF and M17.
 DMR and D-STAR have no per-channel gate, as in WaveX 1.7: DMR keeps its own
@@ -422,7 +428,7 @@ README screenshot comes from it, scripted by key name (`sim "ok"`,
 for the full list). `tests/` holds the host tests; `tests/readme_links_test.sh`
 fails if a screenshot or relative link in this README is missing.
 
-Thanks to the WaveX authors and to **Manuel EA7JRS** (APRS, GPS, compass,
+Thanks to the WaveX authors (including the 1.7 chats in src/chats.inc, adapted here) and to **Manuel EA7JRS** (APRS, GPS, compass,
 S-meter, scan, distances, reflectors), **Jlecouffe** (SSTV, POCSAG),
 **W4PFI** (YSF through hotspots), **Lyra XE1POC** (DM32-nxdn-p25 voice
 framing, FM receive continuity tests), **The RadioFoundry Authors** (DMR talker alias and GPS Info
