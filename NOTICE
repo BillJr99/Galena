@@ -90,3 +90,12 @@ Manuel - EA7JRS, Copyright (C) 2026 Manuel - EA7JRS, and stay GPL-3.0-or-later.
 The RTC keeps the local time while the radio is off and the GPS takes over when
 it has the time; a 6.25 kHz channel shows its 10 Hz digits (446.10625) small
 after the fourth decimal on Home.
+
+WaveX 1.8 performance fixes (`src/fsk4.c`, `src/fsk4.h`, `src/radio.c`,
+`src/main.c`, `src/knob.h`, `src/lcd.c`, `src/flash.c`, `src/ui.c`) are taken
+from WaveX commit `c245d15b9ba107333ca1b347c849b0b95dd621d6`, tag v1.8, by Alex
+Harvey and contributors, GPL-3.0-or-later: on an empty channel the dPMR sync hunt
+no longer runs on every sample (#213, #237), and the channel knob's quadrature
+decoder keeps clicks that arrive while a step is handled (#214, PR #245,
+wvunderground), reading them again inside long draws and sector erases.
+Upstream text was read as data only.

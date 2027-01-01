@@ -35,7 +35,8 @@ static int fake(uint32_t hz)	// signals: by default 146.52 strong, 162.55 (NOAA 
 }
 void rf_init(void) {}
 static uint16_t sim_rtone;	// the tone or code listened for: the made-up stations send none, so it keeps the squelch shut
-void rf_tune(uint32_t hz, int wide, uint16_t t) { at = hz; rf.hz = hz; rf.am = hz >= 108000000 && hz < 136000000; sim_rtone = t; }
+int sim_tunes;			// tests: how many times the receiver was retuned
+void rf_tune(uint32_t hz, int wide, uint16_t t) { at = hz; rf.hz = hz; rf.am = hz >= 108000000 && hz < 136000000; sim_rtone = t; sim_tunes++; }
 void rf_poll(int sq)
 {
 	int monitor = sq < 0; if (monitor) sq = 0;
@@ -235,6 +236,7 @@ void c7_rf_mode_gain(int g) { sim_rf_mode = (sim_rf_mode & ~0x00FF0000u) | ((uin
 void c7_rf_mode_flip(void) { sim_rf_mode ^= 0x8000; }
 uint32_t dmr_phase_now(void) { return dmr_diag.phase; }
 uint32_t fsk4_syncs, fsk4_lost;
+void fsk4_idle(int on) { (void)on; }			// the sim's digital decoders are stand-ins; the real gate is tests/fsk4_idle_test.c
 static int sim_dmr;
 extern int sim_codec;
 void dmr_start(uint32_t hz, int cc, int ts) { sim_dmr = 1; at = hz;	/* EA7JRS: the receiver on it (its level for roaming) */ dmr_diag.any = (uint8_t)(dmr_cc_mode == 2 || (dmr_cc_mode != 1 && rf.section != 'B')); if (sim_codec) return;

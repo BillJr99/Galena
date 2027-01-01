@@ -69,6 +69,7 @@ void radio_set_aprs_hz(uint32_t hz);	// 1.1.3: Settings > APRS frequency
 uint32_t radio_aprs_hz(void);
 void radio_codeplug_hide(int on);	// 1.1.3: Settings > Old radio zones
 void radio_step(int dir);		// Up / Down: next channel, or the VFO by the step
+void radio_vfo_steps(int n);		// PR #245: n VFO steps with one retune (the knob's queued clicks)
 void radio_toggle_vfo(void);		// SK1: VFO <-> channel
 uint32_t radio_step_hz(void);
 void radio_set_step(uint32_t hz);

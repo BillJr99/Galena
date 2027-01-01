@@ -62,3 +62,4 @@ run `make test` and `make all`, and include the refreshed tables with the
 release source. The firmware build uses the checked-in tables offline.
 It compares the raw image with a build that omits the map and fails if
 the increase exceeds 73,728 bytes. See the [bench checks](docs/BENCH-TESTS.md#aprs-highway-map).
+| WaveX 1.8 performance work (the dPMR hunt gated on a carrier, and the quadrature channel knob with its queued clicks; `src/fsk4.c`, `src/fsk4.h`, `src/radio.c`, `src/main.c`, `src/knob.h`, `src/lcd.c`, `src/flash.c`, `src/ui.c`; from WaveX `c245d15b9ba107333ca1b347c849b0b95dd621d6`, tag v1.8; Alex Harvey and contributors, #213 #237 queztor, #214 and PR #245 wvunderground) | GPL-3.0-or-later | LICENSE |

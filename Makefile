@@ -191,6 +191,10 @@ test: sim ax25short p25trunk pcreadchans gate_link gate_drop codecmodule
 	./build/fmpre_test
 	gcc -O2 -Wall -Wextra -Isrc -o build/rds_test tests/rds_test.c src/rds.c
 	./build/rds_test
+	gcc -O2 -w -Isrc -o build/fsk4_idle_test tests/fsk4_idle_test.c src/fsk4.c -lm
+	./build/fsk4_idle_test
+	gcc -O2 -Wall -Wextra -Isrc -o build/knob_test tests/knob_test.c
+	./build/knob_test
 	gcc -O2 -Wall -Wextra -Isrc -o build/bandplan_test tests/bandplan_test.c src/bandplan.c
 	./build/bandplan_test
 	gcc -O2 -Wall -Wextra -Isrc -o build/inbox_test tests/inbox_test.c src/inbox.c
@@ -312,6 +316,7 @@ endif
 	sh tests/gate_test.sh
 	sh tests/sim_stdout_test.sh
 	sh tests/dual_test.sh
+	sh tests/knob_queue_test.sh
 	sh tests/flex_test.sh
 	sh tests/flicker_test.sh
 	sh tests/banner_fit_test.sh
