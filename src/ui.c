@@ -506,13 +506,15 @@ static void settings_apply(int i)	// a row's value to the radio, and kept for th
 	case SET_TRUNK:
 		if (restoring) { settings[i].v = 0; break; }	// never on by itself at power-on: the channel decides
 		{
-			if (!radio_trunk(v)) {			// not a control channel: the row goes off, and no stale TG filter stays
-				settings[i].v = 0; v = 0; radio_trunk_filter(0);
-				toast("Trunking: tune a DMR, NXDN or P25 control channel");
+			int want = v;
+			int started = want >= 3 ? radio_trunk_conplus(want == 4) : radio_trunk(want > 0);
+			if (!started) {			// not a control channel: the row goes off, and no stale TG filter stays
+				settings[i].v = 0; radio_trunk_filter(0);
+				toast(want >= 3 ? "Con+ needs a DMR control channel" : "Trunking: tune a DMR, NXDN or P25 control channel");
 			} else {
 				uint32_t tg = rv.mode == 2 ? radio_p25_tg() : (rv.mode == 3 || rv.mode == 4) ? (saved.nxdn_tg ? saved.nxdn_tg : 1) : rv.tg;
-				radio_trunk_filter(v == 2 || v == 4 ? (uint16_t)tg : 0);	// Con+ follow keeps the group filter
-				toast(v == 3 ? "Con+ listen: counting, not following" : v == 4 ? "Con+ follow: following mapped grants" : v ? "Trunking: following calls from this control channel" : "Trunking off");
+				radio_trunk_filter(want == 2 || want == 4 ? (uint16_t)tg : 0);	// Con+ follow keeps the group filter
+				toast(want == 3 ? "Con+ listen: counting, not following" : want == 4 ? "Con+ follow: following mapped grants" : want ? "Trunking: following calls from this control channel" : "Trunking off");
 			}
 		}
 		break;

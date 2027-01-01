@@ -634,19 +634,13 @@ static void plans(void)
 	t3_plan(le32x(104), (uint16_t)(saved.x[108] | saved.x[109] << 8), saved.x[110], (int16_t)(saved.x[111] | saved.x[112] << 8) * 1000);
 	roam_on = saved.x[113];
 }
-// mode: 0 off, 1 DMR Tier III all, 2 DMR Tier III my group, 3 Con+ listen, 4 Con+ follow.
-// The NXDN and P25 paths still pass 0/1 and P25_MONITOR (2), which never reach the Con+ branch.
-int radio_trunk(int mode)
+int radio_trunk(int on)
 {
-	int on = mode > 0;
-	if (dmr_active() && !txing) {			// DMR: this frequency is the TSCC
+	if (dmr_active() && !txing) {			// DMR Tier III: this frequency is the TSCC
 		plans();
 		t3_on = on;
-		if (on) {
-			t3_tscc = rf.hz;
-			if (mode >= 3) t3_start_conplus(t3_tscc, saved.dmr_id, trunk_filter, mode >= 4);
-			else t3_start(t3_tscc, saved.dmr_id, trunk_filter);
-		} else { t3_stop(); tune(); }
+		if (on) { t3_tscc = rf.hz; t3_start(t3_tscc, saved.dmr_id, trunk_filter); }
+		else { t3_stop(); tune(); }
 		changed = 1;
 		return 1;
 	}
@@ -658,14 +652,25 @@ int radio_trunk(int mode)
 		return 1;
 	}
 	if (on && tap_mode != 3) return 0;
-	trunk_on = mode;					// P25 keeps P25_MONITOR (2) here, not just 1
-	trunk_voice = 0;
+	trunk_on = on; trunk_voice = 0;
 	if (on) {
 		trunk_cc = vfo ? vfo_hz : zone_chan(zone, idx)->rx; memset(&p25t, 0, sizeof p25t); trunk_cur = 0; trunk_idle_ms = 0;
 		trunk_home = trunk_cc; trunk_cc_try = 0; trunk_cc_ms = 0; trunk_cc_seen = 0; trunk_nlock = 0;
 		for (int i = 0; i < trunk_nsys; i++) if (trunk_sys[i] == trunk_cc) trunk_cur = i;
 	}
 	else if (tap_mode == 3) { rf_quick_tune(trunk_cc); p25_rx_reset(); }
+	changed = 1;
+	return 1;
+}
+// Connect Plus (experimental, receive only): a DMR control channel only. Returns 0 anywhere else,
+// so the Settings row goes off with the usual message. Following is a separate switch.
+int radio_trunk_conplus(int follow)
+{
+	if (!(dmr_active() && !txing)) return 0;
+	plans();
+	t3_on = 1;
+	t3_tscc = rf.hz;
+	t3_start_conplus(t3_tscc, saved.dmr_id, trunk_filter, follow);
 	changed = 1;
 	return 1;
 }

@@ -34,4 +34,9 @@ check "P25 follow rotates between systems" "$(run "$P" "$CC 0 p25systems t:6000 
 check "P25 monitor ignores system rotation and exits" "$(run "$P" "$CC 6 p25systems t:6000 p25state 6 t:100 p25state")" "1 146520000 0 0 1|0 146520000 0 0 0|"
 check "P25 monitor leaves no grant for the next session" "$(run "$P" "$CC 6 p25grant t:100 6 0 t:100 p25state")" "1 146520000 0 0 0|"
 check "P25 monitor cannot interrupt a call being followed" "$(run "$P" "$CC 0 p25grant t:100 6 t:100 p25state")" "1 146600000 1 0 0|"
+# Con+ (experimental): P25 "My group" must not become the P25 monitor, and Con+ needs a DMR control channel.
+check "P25 My group is not monitor" "$(run "$P" "$CC set:24,2 p25mon")" "0|"
+check "P25 monitor is monitor" "$(run "$P" "$CC 6 p25mon")" "1|"
+check "Con+ refused on P25" "$(run "$P" "$CC set:24,3 trunk")" "0|"
+check "Con+ refused on NXDN" "$(run "$P" "vfo:146520000 vfomode:2 quiet t:500 set:24,3 trunk")" "0|"
 echo "$n checks, $fails failed"; [ $fails = 0 ]

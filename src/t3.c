@@ -76,23 +76,24 @@ static void grant(int op, const uint8_t *b, uint32_t hz_abs)
 }
 // Connect Plus (experimental, receive only): FID 0x06 control blocks. The layout is the two-source
 // fact set in conplus.h. Following stays off unless t3.follow is set (the LCN table must be filled).
+static void bump(uint16_t *v) { if (*v < 0xFFFF) (*v)++; }	// saturating: a live control channel runs long
 static void conplus_pdu(int dt, const uint8_t *b, int ok)
 {
 	if (dt != 3) return;					// Con+ control is CSBK (dtype 3); MBC/data are not used
 	if (b[1] != CONPLUS_FID) return;
 	int op = b[0] & 0x3F;
-	if (ok) t3.cp_crc_ok++; else t3.cp_crc_bad++;	// the FID 0x06 mask is unconfirmed: count both
-	t3.cp_seen++;
+	if (ok) bump(&t3.cp_crc_ok); else bump(&t3.cp_crc_bad);	// the FID 0x06 mask is unconfirmed: count both
+	bump(&t3.cp_seen);
 	memcpy(t3.cp_raw[t3.cp_raw_n], b, 12);
 	t3.cp_raw_n = (uint8_t)((t3.cp_raw_n + 1) % 16);
 	if (!ok) return;					// a bad CRC never camps, counts an opcode or follows
-	t3.cp_op[op & 7]++;
+	bump(&t3.cp_op[op & 7]);
 	// Camp on the neighbour list (design 4.2); any good block while camped resets the silence timer.
 	if (t3.state == T3_HUNT) { if (op == CONPLUS_CSBKO_NEIGHBOUR) { t3.state = T3_CAMPED; nosig = 0; } }
 	else if (t3.state == T3_CAMPED) nosig = 0;
-	if (op == CONPLUS_CSBKO_NEIGHBOUR) { t3.cp_nb++; conplus_neighbour_t nb; (void)conplus_parse_neighbour(b, &nb); return; }
-	if (op != CONPLUS_CSBKO_GRANT) { t3.cp_other++; return; }
-	t3.cp_grants++;
+	if (op == CONPLUS_CSBKO_NEIGHBOUR) { bump(&t3.cp_nb); conplus_neighbour_t nb; (void)conplus_parse_neighbour(b, &nb); return; }
+	if (op != CONPLUS_CSBKO_GRANT) { bump(&t3.cp_other); return; }
+	bump(&t3.cp_grants);
 	conplus_grant_t g; conplus_parse_grant(b, &g);
 	t3.cp_src = g.src; t3.cp_grp = g.grp; t3.cp_lcn = g.lcn; t3.cp_ts = g.ts;
 	if (!t3.follow) return;					// listen only: count, never retune

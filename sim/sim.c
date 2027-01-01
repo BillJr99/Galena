@@ -453,6 +453,7 @@ int main(int argc, char **argv)
 				       (unsigned)(cap[12] | cap[13] << 8), (unsigned)(cap[14] | cap[15] << 8));
 				continue;
 			}
+			if (!strcmp(t, "p25mon")) { printf("%d|", radio_p25_monitoring()); continue; }	// tests: the P25 monitor flag
 			if (!strcmp(t, "wxastate")) { int ui_demo_wxa(void); int v = ui_demo_wxa(); printf("%d %d %d|", v & 255, (v >> 8) & 255, (v >> 16) & 1); continue; }	// tests: the screen, the app on it, and whether an alert plays
 			if (!strcmp(t, "who")) { printf("%s|", rv.name); continue; }	// tests: the channel the radio is on
 #ifdef GALENA_SIM
