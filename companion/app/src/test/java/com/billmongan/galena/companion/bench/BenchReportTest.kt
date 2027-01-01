@@ -22,6 +22,8 @@ class BenchReportTest {
         ),
     )
 
+    private val header = BenchReportHeader("1.2.3", "0.4.0", "2027-01-01T10:00:00Z")
+
     @Test
     fun textNamesTheFirmwareTheCountsAndEveryCheck() {
         val t = benchReportText("1.2.3", rows)
@@ -39,9 +41,26 @@ class BenchReportTest {
     }
 
     @Test
-    fun jsonCarriesTheMarksTheNotesAndTheTelemetry() {
-        val o = JSONObject(benchReportJson("1.2.3", rows))
+    fun jsonCarriesTheFormatVersionAppVersionAndTime() {
+        val o = JSONObject(benchReportJson(header, rows))
+        assertEquals("galena-bench", o.getString("format"))
+        assertEquals(1, o.getInt("version"))
+        assertEquals("0.4.0", o.getString("appVersion"))
+        assertEquals("2027-01-01T10:00:00Z", o.getString("time"))
         assertEquals("1.2.3", o.getString("firmware"))
+    }
+
+    @Test
+    fun jsonSaysUnknownForAMissingHeaderField() {
+        val o = JSONObject(benchReportJson(BenchReportHeader("", "", ""), rows))
+        assertEquals("unknown", o.getString("firmware"))
+        assertEquals("unknown", o.getString("appVersion"))
+        assertEquals("unknown", o.getString("time"))
+    }
+
+    @Test
+    fun jsonCarriesTheMarksTheNotesAndTheTelemetry() {
+        val o = JSONObject(benchReportJson(header, rows))
         assertEquals(1, o.getInt("pass"))
         assertEquals(1, o.getInt("fail"))
         assertEquals(0, o.getInt("skip"))
@@ -58,5 +77,30 @@ class BenchReportTest {
         assertEquals(3721, g01.getJSONObject("before").getInt("uptimeS"))
         assertEquals(3731, g01.getJSONObject("after").getInt("uptimeS"))
         assertEquals("Uptime +10 s.", g01.getJSONArray("diff").getString(0))
+    }
+
+    @Test
+    fun jsonSaysUnknownForAMissingTelemetryFieldRatherThanZero() {
+        val partial = rows[1].copy(before = BenchTelemetry(null, 1480, 2, 1, 0, 0, 4180, 0x01, 0))
+        val o = JSONObject(benchReportJson(header, listOf(rows[0], partial)))
+        val before = o.getJSONArray("checks").getJSONObject(1).getJSONObject("before")
+        assertEquals("unknown", before.getString("uptimeS"))
+        assertEquals(1480, before.getInt("stackFree"))
+    }
+
+    @Test
+    fun jsonLeaksNoRadioSerialContactOrChannelName() {
+        val text = benchReportJson(header, rows)
+        assertTrue(text.contains("BK01"))
+        assertTrue(text.contains("G01"))
+        listOf("serial", "callsign", "contact", "channel").forEach { forbidden ->
+            assertTrue("$forbidden must not appear", !text.contains(forbidden, ignoreCase = true))
+        }
+    }
+
+    @Test
+    fun theFileNameIsTimestamped() {
+        assertTrue(benchReportFileName("json").matches(Regex("galena-bench-\\d{8}-\\d{4}\\.json")))
+        assertTrue(benchReportFileName("txt").matches(Regex("galena-bench-\\d{8}-\\d{4}\\.txt")))
     }
 }

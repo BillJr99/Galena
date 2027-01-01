@@ -23,7 +23,8 @@ keys a transmitter.
 1. Save an image first: open `tools/dm32-backup.html` in a browser with the radio on and its
    programming cable attached, and save the image it reads (or use the flasher's backup).
    Then read it with CHIRP. Expect the same channel names, frequencies, zones and digital
-   settings the radio's own menu shows.
+   mode (FM, DMR, NXDN, P25 or DV) the radio's own menu shows. CHIRP carries no color code,
+   time slot or talk group.
 2. Change one channel in CHIRP, write it back, and read it again. Expect only that page to be
    written (the driver says so in its progress) and the change to read back the same.
 3. Write the same image twice. Expect the second run to write nothing, because it compares
@@ -43,8 +44,10 @@ No mode amplifies before this point, so there is no double gain; P25 was already
   gain from unity and checks the clamp.
 - **Not measured on a radio**: no step here measures loudness, deviation against a real
   transmitter, or audio quality on air. To measure, put a known tone into a dummy load,
-  key into a service monitor or a second receiver on an allowed frequency, and compare the
-  reported deviation with a meter. Nothing here keys a transmitter by itself.
+  key into a service monitor or a second receiver on an allowed frequency, and read the
+  deviation on an outside meter; the radio reports none. The expected limit is the limiter's
+  ceiling in `src/mbe/miclimit.h` (`MICLIMIT_CEILING`, about -1.4 dBFS), which holds the mic
+  peaks and so the deviation. Nothing here keys a transmitter by itself.
 
 ## galena-dmr-data-1217: DMR talker alias and GPS Info on receive
 
@@ -96,12 +99,12 @@ Unverified on hardware.
 
 Unverified on hardware.
 
-1. Read a codeplug from a real DM-32UV with the stock CPS and save it as a `.data` file. Import it with the host
-   importer (`cps/stock_import.c`, for example through the codeplug editor once it uses it). Expect the channel names,
-   receive and transmit frequencies, digital or analog, color codes, time slots and zones to match what the stock CPS
-   and the radio show.
+1. Read a codeplug from a real DM-32UV with the stock CPS and save it as a `.data` file. Print it on the PC with
+   `make cps-show FILE=<file>.data` (the host reader around `cps/stock_import.c`). Expect the radio name and ID, and
+   every channel's name, receive and transmit frequency, mode (analog or digital), color code and time slot, and the
+   zones with their members, to match what the stock CPS and the radio show.
 2. Check a channel past number 84 and one past number 169 (the record pages change there), and a zone past number 28.
-3. Try a file of the wrong size and a file saved for another model. Expect a refusal and no crash.
+3. Try a file of the wrong size and a file saved for another model. Expect a refusal on stderr and a non-zero exit, and no crash.
 
 ## P25 control-channel monitor (galena-p25-monitor-1219)
 
@@ -295,7 +298,7 @@ and the VFO sends Settings > Digital. The YSF DG-ID reaches the air and VW is en
 2. On an NXDN or NXDN96 channel, step TX RAN once from `Same`, press Back, reopen: TX RAN reads the
    value and RAN keeps its own.
 3. On a YSF channel, set DG-ID TX, DG-ID RX and Room, press Back, reopen: all three read back, and
-   Voice still reads Default (DN) until you set it.
+   Voice still reads Default (the radio's YSF default, DN unless changed) until you set it.
 4. Put the antenna port on a dummy load at the lowest power. Key by hand while a second receiver,
    close by or through an attenuator, listens on the frequency: expect the P25 NAC or NXDN RAN you
    set on the second receiver's call display.
@@ -315,7 +318,9 @@ cable.
 
 1. Open the Companion's repeater list and import a RepeaterBook CSV: expect the US 2 m and 70 cm rows
    nearest first from your position, and a skipped count that names the first out-of-band row.
-2. Import a CHIRP CSV and compare: the same rows in the same order.
+2. Import a CHIRP CSV and compare: the same rows in the same order. A CHIRP file without Latitude
+   and Longitude columns leaves its rows unpositioned, so they follow the positioned rows in name
+   order.
 3. Import a file with no usable row: expect a refusal and the saved list unchanged.
 4. Type a latitude and longitude out of range: expect a refusal with the reason; a row whose own
    coordinates are out of range stays in the list and follows the positioned rows.
@@ -408,7 +413,7 @@ unconfirmed, so the capture counts good and bad CRC separately.
    mask is right for FID `0x06`.
 3. Fill the LCN-to-frequency plan (the PC page's DMR base, first LCN and spacing) from a real capture,
    then set Trunking to "Con+ follow". Read the status line and the capture after a grant: the last
-   grant's LCN, timeslot, source and group, and whether it followed (the unmapped count when the LCN is
+   grant's LCN, timeslot, source and group, and the follow switch (the unmapped LCN when the LCN is
    not in the table).
 
 Pass: the radio camps and counts without following in listen mode, the CRC good/bad split is recorded,
@@ -494,6 +499,32 @@ carries the area as a third part. No app but the web page sends a map write.
 
 Pass: a bundle without a map still opens and says so, the saved file and the backup part hold the exact
 area bytes, and a cut transfer leaves no half map marked good.
+
+## galena-wavex-17-rest-0101: DMR+ reflectors and Quick settings
+
+Unverified on hardware. Two WaveX 1.7 features. Quick settings (remko janse, PR #153) is a short
+Settings page opened by SK2 held (the default on a new radio): the channel's own talk group, timeslot
+and colour code (P25 / NXDN / dPMR talk group, an FM split's repeater) and a More settings page. A
+change counts for that channel until another is picked, and # puts back what the channel says. DMR+
+(EA7JRS, PR #105) adds DMR+ reflectors to Tools > Reflectors: a short private call to 4001-4999 links
+ that reflector, 5000 asks the link, 4000 unlinks, and a Gateway prefix row steers those calls through
+DMRGateway to the DMR+ network.
+
+1. Hold SK2 on a DMR channel: expect Quick settings with Talk group, Timeslot, Color code and More
+   settings. OK on Timeslot changes it on this channel and Home shows the new slot; # puts back the
+   channel's own. Pick another channel and back: the channel's own again.
+2. Hold SK2 on a P25 channel: expect Talk group (Group) and More settings. Type a talk group and OK:
+   Home shows it and it stays until another channel is picked. Hold SK2 on an FM channel with a split:
+   expect Repeater and More settings; OK toggles reverse and Home hears the input frequency.
+3. On a DMR channel or VFO open Tools > Reflectors, OK on DMR+ reflector, type 4370 and OK into a dummy
+   load at the lowest power on an allowed frequency while a second receiver listens: expect the private
+   call to 4370 (or the prefixed number with a Gateway prefix set) and the reflector row showing 4370.
+4. OK on Unlink (4000) and Link status (5000): expect the private call with the prefix, and the row
+   clearing on unlink. Step Gateway prefix: expect None, 1, 2 ... 9, None, and the M17 Talk to row
+   keeping its own bit.
+
+Pass: Quick settings changes the channel in use and # restores it, and a DMR+ link sends the short
+private call with the prefix, with nothing keyed on air by the agent.
 
 ## galena-wavex-17-clock-0101: the radio's clock and 6.25 kHz digits
 

@@ -495,6 +495,37 @@ void aprs_heard_c4fm(const char *call, int32_t lat_e5, int32_t lon_e5, const cha
 	changed = 1;
 	team_heard(k);
 }
+// EA7JRS (Copyright (C) 2026 Manuel - EA7JRS): an M17 radio's position (its LSF's GNSS META): on the list as a station
+// heard by M17, and for the group watch, as an APRS beacon would be. The symbol by its station type (a house fixed, a
+// car mobile, a person handheld), its course, speed and altitude when it sent them, its META text as the comment
+void aprs_heard_m17(const char *call, int32_t lat_e5, int32_t lon_e5, int type, int course, int speed_kmh, int alt_m, const char *text)
+{
+	char k[10]; int n = 0;
+	while (n < 9 && call[n] && call[n] != ' ') { k[n] = call[n]; n++; }
+	k[n] = 0;
+	if (!n) return;
+	station_t *s = st_get(k);
+	s->count++; hhmm(&s->hour, &s->minute); s->up_min = aprs_now_min(); s->kind = RXK_M17;
+	s->via[0] = 0; s->flags &= (uint8_t)~(ST_EMERG | ST_DIGI);
+	s->lat_e5 = lat_e5; s->lon_e5 = lon_e5; s->course = (int16_t)course; s->speed = (int16_t)speed_kmh; s->alt = (int16_t)alt_m;
+	s->sym_t = '/'; s->sym_c = type == 0 ? '-' : type == 1 ? '>' : '[';
+	const char *w = text && text[0] ? text : type == 1 ? "M17 mobile" : type == 0 ? "M17 fixed" : "M17 GNSS";
+	strncpy(s->text, w, sizeof s->text - 1); s->text[sizeof s->text - 1] = 0;
+	changed = 1;
+	team_heard(k);
+}
+const char *aprs_kind_name(int kind)			// the station screen's "Heard" line
+{
+	return kind == RXK_FX25 ? "FX.25" : kind == RXK_IL2P ? "IL2P" : kind == RXK_C4FM ? "C4FM" : kind == RXK_M17 ? "M17" : "AX.25";
+}
+#ifdef GALENA_SIM
+#include <stdio.h>
+void ui_aprs_list(void)			// tests: the stations heard (call, kind, lat, lon, text)
+{
+	printf("%d|", nstations);
+	for (int i = 0; i < nstations; i++) printf("%s:%s:%ld:%ld:%s|", stations[i].call, aprs_kind_name(stations[i].kind), (long)stations[i].lat_e5, (long)stations[i].lon_e5, stations[i].text);
+}
+#endif
 void aprs_init(void)
 {
 	cfg_load();

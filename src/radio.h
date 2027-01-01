@@ -140,6 +140,10 @@ void radio_dst_clear(void);		// back to the channel's own talk group
 int radio_dst_active(void);		// a destination from Contacts is in use on this channel
 int radio_dst_group(void);		// the call type PTT uses now: 1 group, 0 private
 uint32_t radio_chan_own_tg(void);	// the channel's own talk group
+void radio_quick_tscc(int ts, int cc);	// Quick settings (PR #153): the DMR channel's slot and colour code for now (not saved)
+void radio_quick_clear(void);		// back to what the channel says (talk group, slot, colour code)
+int radio_quick_active(void);
+uint32_t radio_quick_tg(void);		// the talk group the channel (or the VFO) talks to now
 
 // Band scope: n samples of the signal around the frequency, step apart
 #define SCOPE_N 41
