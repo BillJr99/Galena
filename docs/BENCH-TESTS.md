@@ -446,13 +446,15 @@ everything else keeps working.
 
 1. With no map loaded, open the APRS map: no street lines from a map file appear (the static highway
    layer is unchanged) and every other app works.
-2. Load a made-up `.n2map` through the offline web page (the Companion only reads the area). The first
+2. Load a made-up `.n2map` through the offline web page or the Companion. The first
    time, save the old contents of `0x748000..0x7F7FFF`, compare the saved copy when you put it back, and
    say yes to the plain-language prompt before the radio writes anything.
 3. Open the APRS map at 1 km and 5 km: the street runs are drawn; turn the range and they follow.
 4. Start a second load and unplug the cable partway through: no map is shown afterwards and the radio
    still works. Read the area back over the cable: there is no `N2MP` header unless the write finished.
 5. Put the saved old contents back with the web page: the bytes read back the same.
+6. In the Companion, start another load and pull the cable half way through: the APRS map shows no
+   street lines, every other app still works, and loading again works.
 
 Pass: the loaded map draws without transmitting, an interrupted load leaves no half map, the old area
 is saved and restorable, and losing the map breaks nothing else.
