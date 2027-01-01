@@ -240,8 +240,9 @@ endif
 	gcc -O1 -Wall -Wextra -o build/cps_import_test tests/cps_import_test.c cps/stock_import.c
 	./build/cps_import_test
 	sh tests/cps_show_test.sh
-	gcc -O2 -Wall -Wextra -Isrc -o build/dig_miclimit_test tests/dig_miclimit_test.c
+	gcc -O2 -Wall -Wextra -Isrc -DSET_Q8=$$(sed -n 's/^#define[[:space:]]*DIG_MIC_GAIN_Q8[[:space:]]*\([0-9]*\)u.*/\1/p' src/dmr.c) -o build/dig_miclimit_test tests/dig_miclimit_test.c
 	./build/dig_miclimit_test
+	sh tests/dig_micgain_test.sh
 	gcc -O1 -w -Isrc -o build/m17_loop tests/m17_loop.c src/m17.c src/m17meta.c src/fsk4.c src/c2/codec2_fixed_3200.c src/c2/codec2_hifi_3200_dec.c src/c2/pack.c src/mini.c -lm
 	./build/m17_loop
 	gcc -O1 -w -DM17_TEST -Isrc -o build/m17_meta_test tests/m17_meta_test.c src/m17meta.c src/m17.c src/fsk4.c src/c2/codec2_fixed_3200.c src/c2/codec2_hifi_3200_dec.c src/c2/pack.c src/mini.c -lm

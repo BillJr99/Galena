@@ -270,6 +270,9 @@ Take the second radio away and put the antenna on. Nothing in this phase keys th
   from the radio's own clock or the GPS. Open Clock, Up, OK while the GPS has the time: expect Radio's
   clock set, and a power cycle keeps it. Tune to 446.10625 MHz: expect 446.10625, not 446.1062.
   Telemetry: none.
+- **G33** On a DMR channel into a dummy load, key by hand and speak a steady tone: expect the deviation
+  about 6 dB below the 1.7 level and a loud shout clean. Repeat on YSF and NXDN. On P25: expect it
+  unchanged. Telemetry: none.
 
 When every phase is done, tap **Save results** to write `galena-bench-YYYYMMDD-HHMM.json` through
 the file picker, or **Share** to send that same file through the Android share sheet. The same two

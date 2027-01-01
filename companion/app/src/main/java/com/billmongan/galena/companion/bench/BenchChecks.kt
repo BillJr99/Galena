@@ -288,6 +288,14 @@ val benchChecks: List<BenchCheck> = listOf(
         "The RTC seeds the clock at power-on, the GPS takes over, OK writes the GPS time to the RTC, a 6.25 kHz frequency shows its 10 Hz digits, and nothing transmits.",
         "galena-wavex-17-clock-0101: the radio's clock and 6.25 kHz digits",
     ),
+    BenchCheck(
+        "G33",
+        "The digital microphone level",
+        true,
+        "On a DMR channel into a dummy load at the lowest power on an allowed frequency, key by hand and speak a steady tone at a normal level: read the deviation on an outside meter, about 6 dB below the 1.7 level, and a loud shout clean, not harsh. Repeat on YSF and NXDN: the same 6 dB drop. On a P25 channel: expect the deviation unchanged from 1.7 (+12 dB).",
+        "DMR, YSF and NXDN voice sits 6 dB below 1.7 and stays clean on a shout, P25 is unchanged, and nothing here keys the transmitter by itself.",
+        "galena-wavex-18-mic-0101: the digital microphone level",
+    ),
 )
 
 /** Every card on the bench, the three backup checks first. */

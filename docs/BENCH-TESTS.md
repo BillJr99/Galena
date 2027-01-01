@@ -544,3 +544,19 @@ to it. On Home a 6.25 kHz channel shows its 10 Hz digits (446.10625) small after
 
 Pass: the RTC seeds the clock at power-on, the GPS takes over, OK writes the GPS time to the RTC, a
 6.25 kHz frequency shows its 10 Hz digits, and nothing transmits.
+
+## galena-wavex-18-mic-0101: the digital microphone level
+
+Unverified on hardware. WaveX 1.8 lowers the digital voice microphone gain by 6 dB: DMR, YSF and NXDN
+feed the encoder at +6 dB (`DIG_MIC_GAIN_Q8` 511 in `src/dmr.c`, `src/ysftx.c` and `src/nxdntx.c`),
+where 1.7 had +12 dB (1019), which many microphones found too hot and distorted on a shout. P25 keeps
++12 dB (`MIC_GAIN_Q8` in `src/p25tx.c`), as WaveX 1.8 does.
+
+1. On a DMR channel into a dummy load at the lowest power on an allowed frequency, key by hand and
+   speak a steady tone at a normal level: read the deviation on an outside meter. Expect about 6 dB
+   below the 1.7 level, and a loud shout clean, not harsh.
+2. Repeat on a YSF channel and on an NXDN channel: expect the same 6 dB drop.
+3. On a P25 channel: expect the deviation unchanged from 1.7 (+12 dB).
+
+Pass: DMR, YSF and NXDN voice sits 6 dB below 1.7 and stays clean on a shout, P25 is unchanged, and
+nothing here keys the transmitter by itself.
