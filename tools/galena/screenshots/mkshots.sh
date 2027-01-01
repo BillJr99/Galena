@@ -94,6 +94,8 @@ SIM_APRS="N0CALL-1>APMI06,WIDE2-1:!4000.00NS07300.00W#PHG5130 Digipeater NT1|N0C
 shot satellite "$BASE_POKE" "gps utc:261223190000 open:$((200 + $(enum_index A_SAT))) t:800 down ok t:800"
 SIM_APRS="EOC>APZWVX:=4010.00N/07350.00W>EMERGENCY drill" shot emergency-banner "$BASE_POKE" "aprsenv t:800"
 shot warning-banner "$BASE_POKE" "banner t:800"
+shot home-625 "$BASE_POKE" "vfo:446106250 t:1200"	# 1.7: the 6.25 kHz digits on Home
+shot app-clock-rtc "$BASE_POKE" "open:214 up t:1200"	# 1.7: the radio's clock screen (Up on CLOCK)
 
 # ---- drop duplicates --------------------------------------------------------
 # An app reached from its tile and from the Tools menu draws the same screen; keep one file.

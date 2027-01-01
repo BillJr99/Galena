@@ -189,6 +189,18 @@ void c7_play(int on) {}
 int c7_audio_half(int16_t *o) { return 0; }
 uint32_t board_ticks(void) { return 0; }
 uint32_t millis(void) { return 0; }	// 1.3.1 (ui_pc_note: the PC notes are drawn on the radio only)
+// 1.7 (Eric, PR #157): the RTC stand-in. The tests set sim_rtc / sim_rtc_ok with the "rtc:" command;
+// with no battery clock (sim_rtc_ok 0) board_rtc_read says so, as the driver does.
+uint8_t sim_rtc[7]; int sim_rtc_ok;
+uint16_t sim_rtc_day; uint8_t sim_rtc_h, sim_rtc_m, sim_rtc_s; int sim_rtc_write_n;
+int board_rtc_read(uint8_t values[7]) { if (!sim_rtc_ok) return 0; memcpy(values, sim_rtc, 7); return 1; }
+int board_rtc_write(uint16_t day, uint8_t hour, uint8_t minute, uint8_t second)
+{
+	sim_rtc_day = day; sim_rtc_h = hour; sim_rtc_m = minute; sim_rtc_s = second; sim_rtc_write_n++;
+	sim_rtc[0] = second; sim_rtc[1] = minute; sim_rtc[2] = hour; sim_rtc[3] = (uint8_t)day; sim_rtc[4] = (uint8_t)(day >> 8);
+	sim_rtc[5] = 2; sim_rtc[6] = 1; sim_rtc_ok = 1;
+	return RTC_WRITE_UPDATED;
+}
 int sim_codec;
 #ifdef VOICE_AMBE	// a build with the voice source: its own codec functions
 int voice_ready = 1;

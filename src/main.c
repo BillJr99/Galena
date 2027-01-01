@@ -72,11 +72,19 @@ int main(void)
 	board_init();
 	bench_start();
 	dbg_puts("\nWaveX DM-32 " WAVEX_VERSION "\n");
+#ifdef WAVEX_RTC_PROBE
+	board_rtc_probe();
+#endif
 	disp_init();
 	int own_pic = boot_screen();	// your own picture, if the PC page put one in
 	if (!own_pic) boot_logo();	// else the WaveX one
 	settings_load();	// the saved settings (data flash): before ui_init, which applies them
 	ui_init();
+	// 1.7 (Eric, PR #157): the time kept by the radio's battery-backed clock (RTC), so the clock is right before the
+	// GPS gives one (or with the GPS off); the GPS takes over when it has the time
+	uint8_t rtc[7];
+	if (board_rtc_read(rtc) && ui_seed_rtc_local(rtc)) dbg_puts("RTC restore: local time loaded\n");
+	else dbg_puts("RTC restore: no valid time\n");
 	cal_load();		// the factory calibration: TX center, PA drive, deviation
 	c7_init(cal_tx_center());
 #ifdef VOICE_AMBE

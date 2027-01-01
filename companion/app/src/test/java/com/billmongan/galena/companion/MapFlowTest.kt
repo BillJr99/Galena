@@ -276,15 +276,14 @@ class MapFlowTest {
         val cancelDir = tmp.newFolder()
         val cancelFile = { File(cancelDir, MAP_AREA_FILE_NAME) }
         val cancelled = MapAreaController({ Dm32Session(AreaFake(area)) }, cancelFile)
-        val atTenParts = java.util.concurrent.CountDownLatch(1)
-        val worker = kotlin.concurrent.thread {
-            cancelled.saveArea { done, _ -> if (done >= 10 * PART_BYTES) atTenParts.countDown() }
+        var cancelAt = 0
+        val cancelStatus = cancelled.saveArea { done, _ ->
+            cancelAt = done
+            if (done >= 10 * PART_BYTES) cancelled.cancel()
         }
-        assertTrue("the read never reached ten parts", atTenParts.await(10, java.util.concurrent.TimeUnit.SECONDS))
-        cancelled.cancel()
-        worker.join(10_000)
-        assertTrue(cancelled.status.contains("Cancelled"))
+        assertTrue(cancelStatus.contains("Cancelled"))
         assertFalse(cancelFile().exists())
+        assertTrue("the read ran on to $cancelAt bytes", cancelAt <= 11 * PART_BYTES)
     }
 
     @Test fun aTruncatedOrShortAreaIsDamaged() {
