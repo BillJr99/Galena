@@ -187,7 +187,9 @@ WaveX 1.7's per-channel transmit settings are kept in the channel record (src/ch
 NAC and an NXDN RAN of their own, a YSF DG-ID, WIRES-X room and DN / VW choice. A P25 TX NAC or
 NXDN TX RAN that is not set reads as the channel's receive value, so a channel from before 1.7 and
 a cleared field both send the receive setting. On a channel the transmitter sends the channel's
-value; on the VFO it sends the Settings > Digital one, as before.
+value; on the VFO it sends the Settings > Digital one, as before. A receive Any (a P25 NAC of F7E or
+an NXDN RAN of 0) with the transmit field at Same sends the Settings value, so the wildcard never
+goes out by accident; an explicit transmit field of that same value does go out.
 
 CTCSS (51 tones) and DCS (104 codes) both ways,
 any repeater offset, 1750 Hz burst on SK1 while transmitting, roger beep.

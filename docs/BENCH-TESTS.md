@@ -342,3 +342,22 @@ radio's USB serial port in programming mode, with the handshake in tools/dm32-ba
 
 Pass: every field reads back, a power cycle raises the reset count, the clear zeroes it, and nothing
 keys a transmitter.
+
+## galena-chtx-1231: the channel TX NAC and RAN on the air
+
+Unverified on hardware. A channel's own P25 TX NAC or NXDN TX RAN goes out; a field left at `Same`
+sends the channel's receive value, except a receive Any (NAC `F7E`, RAN 0), which sends the Settings >
+Digital value so the wildcard never goes out by accident. An explicit transmit field of that same
+value does go out. The VFO sends the setting.
+
+1. On a P25 channel set TX NAC to 0 and key into a dummy load at the lowest power while a second
+   receiver listens: expect NAC 0. Set it to FFF: expect FFF.
+2. On an NXDN channel set TX RAN to 0 and then 63, keying into the load with a second receiver
+   listening: expect RAN 0 and RAN 63 on its call display. Repeat on an NXDN96 channel.
+3. With the channel's RAN at 0 (Any) and TX RAN at Same: expect the Settings > Digital RAN, not 0.
+   Set TX RAN to 0 by hand and key: expect 0.
+4. With the channel's NAC at F7E (Any) and TX NAC at Same: expect the Settings > Digital NAC, not F7E.
+   Set TX NAC to F7E by hand and key: expect F7E.
+
+Pass: the channel's own field goes out as set, the limits hold, a wildcard receive value never goes
+out by accident, and nothing transmits without a hand on the PTT.

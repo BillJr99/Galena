@@ -92,14 +92,28 @@ int chm_ran_tx(const chan_t *c)
 	if (c->xt[1] >= 1 && c->xt[1] <= 64) return c->xt[1] - 1;
 	return chm_ran_rx(c);
 }
+int chm_ran_tx_has(const chan_t *c) { return nxdn(c) && c->xt[1] >= 1 && c->xt[1] <= 64; }
 void chm_set_ran_rx(chan_t *c, int ran) { mark(c); c->xt[0] = (uint8_t)(ran < 0 || ran > 63 ? 0 : ran + 1); }
 void chm_set_ran_tx(chan_t *c, int ran) { mark(c); c->xt[1] = (uint8_t)(ran < 0 || ran > 63 ? 0 : ran + 1); }
 
-// The value the transmitter sends from this channel: a set TX field wins, otherwise the channel's own receive
-// value ([c] 0 is the VFO), otherwise [setting] (Settings > Digital, as before). chm_nac_tx and chm_ran_tx
-// already read back as the receive value when the TX field is unset, so "Same" needs no second case here.
-int chm_nac_send(const chan_t *c, int setting) { int v = c ? chm_nac_tx(c) : -1; return v >= 0 ? v : setting; }
-int chm_ran_send(const chan_t *c, int setting) { int v = c ? chm_ran_tx(c) : -1; return v >= 0 ? v + 1 : setting; }
+// The value the transmitter sends from this channel: an explicit TX field wins, even the wildcard (NAC F7E /
+// RAN 0); with the TX field unset the channel's own receive value goes out, except a receive Any, which falls
+// back to [setting] so the wildcard is never sent by accident. [c] 0 is the VFO, and an unmarked record has
+// no field of its own, so both send [setting]. The values are what p25tx / nxdntx put on the air.
+int chm_nac_send(const chan_t *c, int setting)
+{
+	if (!c) return setting;
+	if (chm_nac_tx_has(c)) return chm_nac_tx(c);
+	int rx = chm_nac_rx(c);
+	return (rx >= 0 && rx < 0xF7E) ? rx : setting;	// never F7E / F7F (Any)
+}
+int chm_ran_send(const chan_t *c, int setting)
+{
+	if (!c) return setting;
+	if (chm_ran_tx_has(c)) return chm_ran_tx(c);
+	int rx = chm_ran_rx(c);
+	return rx > 0 ? rx : setting;			// never RAN 0 (Any)
+}
 
 // ---- dPMR ----
 int chm_dpmr_cc(const chan_t *c) { return on(c) && c->digital == CHM_DPMR && c->xt[0] >= 1 && c->xt[0] <= 64 ? c->xt[0] - 1 : -1; }
