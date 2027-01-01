@@ -14,6 +14,7 @@ static uint32_t tk; uint32_t board_ticks(void) { return tk; }
 void dstar_test_text_reset(void);
 void dstar_test_text_block(int n, const char *t);
 void dstar_test_header(const uint8_t *h);
+void dstar_test_header_slow(const uint8_t h[41]);
 static void header(uint8_t *h, const char *call, const char *sfx)	// MY at h+27 (8), the suffix at h+35 (4)
 {
 	memset(h, ' ', 41);
@@ -56,6 +57,15 @@ int main(void)
 	dstar_test_header(h);
 	dstar_test_text_block(2, "CCCCC"); dstar_test_text_block(3, "DDDDD");
 	CHECK(dstar.text[0] == 0, "a new header drops the rest of the old message");
+
+	uint8_t bad[41], good[41];
+	dstar_header_make(bad, "OLDCALL", "X", "CQCQCQ", "DIRECT", "DIRECT"); bad[38] ^= 0xFF; bad[40] ^= 0xFF;
+	dstar_test_header_slow(bad);
+	dstar_header_make(good, "NEWCALL", "WX", "CQCQCQ", "DIRECT", "DIRECT");
+	dstar_test_header_slow(good);
+	dstar_test_text_block(2, "CCCCC"); dstar_test_text_block(3, "DDDDD");
+	CHECK(dstar.text[0] == 0, "a header after a failed air header drops the rest of the old message");
+	CHECK(!strcmp(dstar.my, "NEWCALL/WX"), "the later valid header applies");
 
 	printf(fails ? "%d FAILED\n" : "all passed\n", fails);
 	return fails;

@@ -159,6 +159,17 @@ void dstar_test_text_block(int n, const char *t)
 	slow(h, 1); slow(l, 2);
 }
 void dstar_test_header(const uint8_t *h) { hdr_apply(h); }
+void dstar_test_header_slow(const uint8_t h[41])	// the radio header over the slow data, as the receiver reads it
+{
+	for (int c = 0; c < 9; c++) {
+		uint8_t blk[6] = { (uint8_t)(0x50 | (c == 8 ? 1 : 5)), 0, 0, 0, 0, 0 };
+		int n = c == 8 ? 1 : 5;
+		for (int i = 0; i < n; i++) blk[1 + i] = h[c * 5 + i];
+		uint8_t f[3] = { (uint8_t)(blk[0] ^ SLOW_MASK[0]), (uint8_t)(blk[1] ^ SLOW_MASK[1]), (uint8_t)(blk[2] ^ SLOW_MASK[2]) };
+		uint8_t s[3] = { (uint8_t)(blk[3] ^ SLOW_MASK[0]), (uint8_t)(blk[4] ^ SLOW_MASK[1]), (uint8_t)(blk[5] ^ SLOW_MASK[2]) };
+		slow(f, 2 * c + 1); slow(s, 2 * c + 2);
+	}
+}
 #endif
 static void voice_bits(int from)
 {
