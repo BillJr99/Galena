@@ -35,12 +35,19 @@ class MapFlowTest {
             w.size == 1 && w[0] == 0x02.toByte() -> ByteArray(8) { 0xFF.toByte() }
             w.contentEquals(byteArrayOf(0x06)) -> byteArrayOf(0x06)
             w.size >= 6 && w[0] == 0xAB.toByte() && w[1] == 0xCD.toByte() && w[2] == 'r'.code.toByte() -> {
-                val payload = w.copyOfRange(5, w.size - 1)
-                val sector = (payload[1].toInt() and 0xFF) or ((payload[2].toInt() and 0xFF) shl 8)
-                val part = payload[3].toInt()
-                val at = sector * 4096 + part * 1024
-                pcAnswer('r', area.copyOfRange(at, at + 1024))
+                if (failReads) ByteArray(0) else {
+                    val payload = w.copyOfRange(5, w.size - 1)
+                    val sector = (payload[1].toInt() and 0xFF) or ((payload[2].toInt() and 0xFF) shl 8)
+                    val part = payload[3].toInt()
+                    val at = sector * 4096 + part * 1024
+                    pcAnswer('r', area.copyOfRange(at, at + 1024))
+                }
             }
+            w.size >= 6 && w[0] == 0xAB.toByte() && w[1] == 0xCD.toByte() && w[2] == 'n'.code.toByte() ->
+                pcAnswer('n', byteArrayOf(1))
+            w.size >= 6 && w[0] == 0xAB.toByte() && w[1] == 0xCD.toByte() &&
+                (w[2] == 'm'.code.toByte() || w[2] == 'p'.code.toByte()) ->
+                if (budget > 0) { budget--; pcAnswer(w[2].toInt().toChar(), byteArrayOf(1)) } else ByteArray(0)
             else -> ByteArray(0)
         }
 
