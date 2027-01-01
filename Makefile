@@ -312,6 +312,7 @@ endif
 	sh tests/gate_test.sh
 	sh tests/sim_stdout_test.sh
 	sh tests/dual_test.sh
+	sh tests/w18_ui_test.sh
 	sh tests/flex_test.sh
 	sh tests/flicker_test.sh
 	sh tests/banner_fit_test.sh

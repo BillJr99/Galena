@@ -303,7 +303,7 @@ static const uint32_t tg_ids[] = { 91, 93, 3100, 92, 95, 8, 9, 2, 310, 311, 9990
 enum { SET_MODE, SET_SQ, SET_STEP, SET_BW, SET_OFFS, SET_TONE, SET_DCS, SET_CC, SET_TS, SET_TG, SET_POWER, SET_TOT, SET_ROGER, SET_BUSY, SET_MIC,
        SET_LIGHT, SET_GPS, SET_TZ, SET_HOURS, SET_VOX, SET_DECODE, SET_MDC, SET_PERMIT, SET_PORT, SET_TRUNK, SET_ROAM, SET_TEXTBG, SET_BOOTSND, SET_THEME, SET_AUTOLOCK, SET_PIN, SET_DLEVEL, SET_APO, SET_LATCH, SET_CALLCH, SET_SCANRES, SET_SCANBOOT, SET_BTRIM, SET_AUTOOFS, SET_WIDERX, SET_SHAREPOS, SET_SK2, SET_TRIM, SET_BRIGHT, SET_DIM, SET_ENDBEEP,
        SET_SCANALL, SET_PRIOW, SET_SAVER, SET_SLEEP, SET_WXALERT, SET_TRACK, SET_SATALARM, SET_TALIAS, SET_SK1K, SET_SK1L, SET_SK2L, SET_P1L, SET_P2L, SET_WDOG,
-       SET_APRSF, SET_CBREG, SET_ZWX, SET_ZOLD, SET_LED, SET_APATH, SET_RTONE, SET_RDCS, SET_CTCSSM, SET_DCSM, SET_REGION, SET_PAGEALERT, SET_PAGERMODE, SET_MICD, SET_DRXG, SET_ROAMLVL, SET_ROAMT, SET_DTMFLEAD, SET_HIPOW, SET_FMRXG, SET_ROGLVL, SET_DREPLY, SET_TXTFMT, SET_CODEC, SET_ABOUT, SET_BEEPLVL, NSET };	// 1.2.1: the two receive rows	// 1.1.3: the four before About (saved at x[225..228])	// 1.3: APRS path and later rows at x[151..]
+       SET_APRSF, SET_CBREG, SET_ZWX, SET_ZOLD, SET_LED, SET_APATH, SET_RTONE, SET_RDCS, SET_CTCSSM, SET_DCSM, SET_REGION, SET_PAGEALERT, SET_PAGERMODE, SET_MICD, SET_DRXG, SET_ROAMLVL, SET_ROAMT, SET_DTMFLEAD, SET_HIPOW, SET_FMRXG, SET_ROGLVL, SET_DREPLY, SET_TXTFMT, SET_CODEC, SET_ABOUT, SET_BEEPLVL, SET_ZCARD, NSET };	// 1.2.1: the two receive rows	// 1.1.3: the four before About (saved at x[225..228])	// 1.3: APRS path and later rows at x[151..]
 static setting_t settings[NSET] = {
 	[SET_MODE] = { "Mode", IC_RADIO, C_BLUE, 11, v_mode, 0 },
 	[SET_SQ] = { "Squelch", IC_SCOPE, C_BLUE, 10, v_sq, 4 },	// 1.1.3: 4 to start (2 before)
@@ -345,6 +345,7 @@ static setting_t settings[NSET] = {
 	[SET_BTRIM] = { "Battery trim", IC_TOOLS, C_GREEN, 7, v_btrim, 0 },
 	[SET_ENDBEEP] = { "End beep", IC_FM, C_GREEN, 2, v_onoff, 0 },
 	[SET_BEEPLVL] = { "Beep level", IC_FM, C_PINK, 3, v_beeplvl, 0 },	// (GitHub bug 33)
+	[SET_ZCARD] = { "Zone name", IC_ZONES, C_TEAL, 2, v_onoff, 0 },	// 1.8 (#212): the zone over the channel name on the home card
 	[SET_BRIGHT] = { "Brightness", IC_WEATHER, C_ORANGE, 4, v_bright, 0 },
 	[SET_DIM] = { "When idle", IC_WEATHER, C_GRAY, 3, v_dimmode, 0 },
 	[SET_SK2] = { "SK2 key", IC_RADIO, C_BLUE, 7, v_sk2, 0 },
@@ -419,10 +420,11 @@ _Static_assert(NSET <= 102, "no room for another Settings row: x[151..187] is fu
 // 1.5.1: the FM presets (fmpre.h) right after the rows, the weather codes after them (weather.inc: x[178..187]). Rows 65 and
 // up take x[151 + (row - 65)] and the last row (About) is never kept: a new row needs room found first
 _Static_assert(FMP_N == 8, "the FM app says 8 presets (full, two columns of four)");
-_Static_assert(SET_ABOUT == NSET - 2 && SET_BEEPLVL == NSET - 1 && 86 + SET_CODEC - 1 < FMP_AT, "no room for another Settings row: x[151..168] is full (x[169..177]: the FM presets); rows after About are kept in bits (slot)");
+_Static_assert(SET_ABOUT == NSET - 3 && SET_BEEPLVL == NSET - 2 && SET_ZCARD == NSET - 1 && 86 + SET_CODEC - 1 < FMP_AT, "no room for another Settings row: x[151..168] is full (x[169..177]: the FM presets); rows after About are kept in bits (slot)");
 _Static_assert(FMP_AT + FMP_BYTES <= 178, "the FM presets run into the weather codes");
 static uint8_t beep_row;	// 1.6: Beep level is kept in x[45] bits 1-2 (no byte left for a row): its slot is this stand-in (settings_apply, settings_restore)
-static uint8_t *slot(int i) { return i == SET_BEEPLVL ? &beep_row : i < 19 ? &saved.v[i] : i < 28 ? &saved.x[32 + i] : i < 40 ? &saved.x[160 + i] : i < 65 ? &saved.x[165 + i] : &saved.x[86 + i]; }	// 1.3: rows 65 and up at x[151..187] (they ran into the waypoints at x[230..253])	// (x[200..204]: the PIN)	// where row i is kept (x[64..121] are taken)
+static uint8_t zcard_row;	// 1.8: Zone name is kept in x[45] bit 6: its slot is this stand-in
+static uint8_t *slot(int i) { return i == SET_BEEPLVL ? &beep_row : i == SET_ZCARD ? &zcard_row : i < 19 ? &saved.v[i] : i < 28 ? &saved.x[32 + i] : i < 40 ? &saved.x[160 + i] : i < 65 ? &saved.x[165 + i] : &saved.x[86 + i]; }	// 1.3: rows 65 and up at x[151..187] (they ran into the waypoints at x[230..253])	// (x[200..204]: the PIN)	// where row i is kept (x[64..121] are taken)
 // 1.5: the new features' few bytes, packed (saved.x has 41 left): x[41..50] and, from x[187] down, x[166..187]. The
 // Settings rows take x[156..] going up (row 70 on), so a list kept from the top meets them last. A field is n bits from
 // bit b of x[at] on (little-endian bit order)
@@ -519,6 +521,7 @@ static void settings_apply(int i)	// a row's value to the radio, and kept for th
 	case SET_POWER: radio_set_power(v); break;
 	case SET_TOT: radio_set_tot(tot_s[v]); break;
 	case SET_BEEPLVL: beep_level(v); if (!restoring) xbits_set(45, 1, 2, (uint32_t)v); break;	// (x[45] bit 0: DCS read upside down)
+	case SET_ZCARD: if (!restoring) xbits_set(45, 6, 1, (uint32_t)v); break;	// 1.8: the zone over the channel name on the home card
 	case SET_ROGER: radio_set_roger(v); break;
 	case SET_HIPOW: cal_set_high_full(v == 0); break;	// 1.5 (PR #86, EA7JRS): 0 Full (as stock), 1 5 W
 	case SET_FMRXG: rf_fm_rx_db(fmrx_db[v % 5]); break;	// 1.5 (#76)
@@ -596,6 +599,7 @@ static void settings_restore(void)	// at power-on: the saved values (if any) to 
 	// once, so it starts on Mid (x[254] 5: done)
 	if (saved.x[254] < 5) { saved.x[45] &= 1u; saved.x[254] = 5; settings_dirty(); }
 	settings[SET_BEEPLVL].v = (uint8_t)(xbits(45, 1, 2) % 3);
+	settings[SET_ZCARD].v = (uint8_t)((saved.x[45] >> 6 & 1u) && settings[SET_ZCARD].n ? 1 : 0);
 #ifndef WAVEX_VOX
 	// 1.5: VOX is out of this build: a level kept from 1.4.1 is cleared, so a later build with VOX starts it Off (a
 	// feature that transmits by itself starts Off)
@@ -857,6 +861,16 @@ static void pc_tick(void)			// from ui_tick: back to the screen it was on
 // panel as a blink). The cards themselves only on a full drawing
 static int home_full;
 static void fit_dots(const font_t *f, char *s, int w);
+// 1.8 (#212): on a channel, the zone's name over the channel's name (Settings > Display & sound > Zone name);
+// the VFO, a number being typed and FM radio keep the other layout
+static int home_zone_card(void) { return settings[SET_ZCARD].v && rv.ch && !entry[0] && !chn_entry[0] && !fm_on; }
+static void home_zone_line(void)
+{
+	if (!home_zone_card()) return;
+	char z[40]; strncpy(z, zone_name(radio_zone()), sizeof z - 1); z[sizeof z - 1] = 0;
+	fit_dots(&f_tiny, z, 196);
+	gfx_text_box(&f_tiny, 12, NAME_Y - 8, 196, 8, 0, 0, z, C_TEAL, C_CARD);
+}
 static void home_name_text(char *t)
 {
 	if (rv.dual == 2 && !rv.tx) { char *p = put_s(t, side_b_now() ? "A: " : "B: "); put_s(p, rv.name); }	// (the other side on the receiver: its own state, so its own name)
@@ -865,6 +879,7 @@ static void home_name_text(char *t)
 }
 static void home_name(void)
 {
+	home_zone_line();
 	char t[80]; home_name_text(t);
 	// 1.7 (PR #180): a name too long for the line drops to the small size, then is cut with ".." (it was cut through a
 	// letter at the dot)
@@ -966,6 +981,7 @@ static void tiny_num(int x, int y, const char *s, color_t c)	// 3 x 5 pixel digi
 // S-meter's colours, so you can see when you are too loud; -1: not FM, the power level as before. 1.5 (#76): the
 // digital modes too, from the loudest mic sample of the last 100 ms (the samples the vocoder gets, 6 dB a segment)
 static int mic_seg = -1;
+static int8_t pk_lv; static uint16_t pk_ms;	// (EA7JRS, PR #218) the S-meter peak, held for 2 s
 static int mic_seg_now(void)
 {
 	int v = rv.tx && rv.mode ? c7_mic_peak() : rf_mic_level();
@@ -977,10 +993,12 @@ static int mic_seg_now(void)
 static void home_meter(void)
 {
 	int lv = rv.tx ? (mic_seg >= 0 ? mic_seg : 5 + 5 * settings[SET_POWER].v) : rv.level;	// transmitting: the power level in red (FM: the mic, EA7JRS #76)
+	// the peak held: the highest segment of the last 2 s stays lit after the signal drops (the 100 ms tick lets it go)
+	if (rv.tx) pk_lv = 0; else if (lv >= pk_lv) { pk_lv = (int8_t)lv; pk_ms = 0; }
 	if (home_full) gfx_fill(10, METER_Y - 2, 204, 21, C_CARD);	// the segments are drawn over what they were
 	for (int i = 0; i < 15; i++) {
 		color_t c = rv.tx ? (mic_seg >= 0 ? s_col[i] : C_RED) : rv.blocked ? C_DIM : s_col[i];	// 1.3: grey: a signal the tone or code keeps muted
-		if (i >= lv) c = gfx_blend(c, C_CARD, 2);
+		if (i >= lv && i != pk_lv - 1) c = gfx_blend(c, C_CARD, 2);
 		int h = i < 9 ? 9 : 12;
 		gfx_round(s_seg_x(i), METER_Y + 10 - h, 10, h, 2, c, C_CARD);
 	}
@@ -993,6 +1011,10 @@ static void home_meter(void)
 
 static char *put_hex(char *p, uint32_t v, int digits);	// defined with the DMR diagnostics, reused here
 
+#ifdef GALENA_SIM
+int ui_demo_zcard(void) { return (settings[SET_ZCARD].v ? 1 : 0) | (home_zone_card() ? 2 : 0); }	// tests: the row, and whether the zone line shows now
+int ui_demo_peak(void) { return pk_lv; }			// tests: the S-meter's held peak segment
+#endif
 static int show_mdc(void)
 {
 	return settings[SET_DECODE].v && an_heard.mdc_count && rv.mode == 0 && !rv.am && !rv.tx &&
@@ -1634,16 +1656,22 @@ static int hunt_mode;			// 0 find, 1 fox
 static int hunt_win, hunt_fine, hunt_seen;
 static uint32_t hunt_best_hz, hunt_found_hz;
 static int16_t hunt_best, hunt_found = -200, fox_peak = -200;
-#define HUNT_STEP 100000u		// coarse: 41 points 100 kHz apart = 4.1 MHz a window, the whole of 136-174 + 400-480 in about 12 s
+#define HUNT_STEP 50000u		// coarse: 41 points 50 kHz apart (1.8, #201: 100 kHz missed signals between the points), on round frequencies
 #define HUNT_WIN (41u * HUNT_STEP)
 #define HUNT_VHF ((38000000u + HUNT_WIN - 1) / HUNT_WIN)	// windows over 136-174
 #define HUNT_WINS (HUNT_VHF + (80000000u + HUNT_WIN - 1) / HUNT_WIN)	// and 400-480 MHz
 static uint32_t hunt_center(int w)
 {
-	if (w < (int)HUNT_VHF) return 136000000u + HUNT_WIN / 2 + (uint32_t)w * HUNT_WIN;
-	return 400000000u + HUNT_WIN / 2 + (uint32_t)(w - (int)HUNT_VHF) * HUNT_WIN;
+	if (w < (int)HUNT_VHF) return 136000000u + 20u * HUNT_STEP + (uint32_t)w * HUNT_WIN;	// 1.8: the points on multiples of 50 kHz
+	return 400000000u + 20u * HUNT_STEP + (uint32_t)(w - (int)HUNT_VHF) * HUNT_WIN;
 }
-static void hunt_start(void) { hunt_win = 0; hunt_fine = 0; hunt_best = -200; scope_start(hunt_center(0), HUNT_STEP); hunt_seen = scope_pass(); }
+static void hunt_start(void) { scope_settle(0); hunt_win = 0; hunt_fine = 0; hunt_best = -200; scope_start(hunt_center(0), HUNT_STEP); hunt_seen = scope_pass(); }
+#ifdef GALENA_SIM
+uint32_t ui_demo_hunt_step(void) { return HUNT_STEP; }	// tests: the coarse step and where the first window sits
+uint32_t ui_demo_hunt_center(int w) { return hunt_center(w); }
+uint32_t ui_demo_hunt_found(void) { return hunt_found_hz; }	// tests: the frequency Hunt chose
+int ui_demo_hunt_best(void) { return hunt_best; }		// tests: the strongest coarse reading
+#endif
 // 1.5 (Discord, Eric): what the fine sweeps found, the strongest first: up to six frequencies with the strongest reading
 // of each (one within 15 kHz of another is the same signal); 1-6 listens there, * clears the list
 static struct { uint32_t hz; int16_t dbm; } hunt_list[6];
@@ -1743,7 +1771,7 @@ static void hunt_tick(void)		// a sweep finished: the next window, then the fine
 		(void)avg;
 		if (peak > hunt_best) { hunt_best = (int16_t)peak; hunt_best_hz = hz; }
 		if (++hunt_win < (int)HUNT_WINS) scope_start(hunt_center(hunt_win), HUNT_STEP);
-		else if (hunt_best > -120) { hunt_fine = 1; scope_start(hunt_best_hz, 5000); }	// +-100 kHz round it
+		else if (hunt_best > -120) { hunt_fine = 1; scope_settle(1); scope_start(hunt_best_hz, 10000); }	// 1.8: +-200 kHz round it, each point read settled (the coarse peak can sit a few points low)
 		else hunt_start();		// nothing above the noise: round again
 		hunt_seen = scope_pass();
 	}
@@ -5112,6 +5140,7 @@ void ui_tick(uint32_t ms)
 	if (live_acc >= 100 && !toast_ms) {
 		live_acc = 0;
 		{ int m = mic_seg_now(); if (m != mic_seg) { mic_seg = m; if (screen == S_HOME && !entry[0] && !chn_entry[0]) home_meter(); } }	// EA7JRS (#76): the mic, 10 times a second
+		{ if (pk_lv > rv.level && (pk_ms += 100) >= 2000) { pk_lv = 0; if (screen == S_HOME && !entry[0] && !chn_entry[0]) home_meter(); } }	// (PR #218) the peak let go
 		if (radio_changed()) {
 			if (screen == S_HOME && !entry[0] && !chn_entry[0]) {
 				if (rv.level != last_level || rv.rx != last_rx) { home_meter(); home_info(); home_name(); }

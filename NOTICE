@@ -90,3 +90,10 @@ Manuel - EA7JRS, Copyright (C) 2026 Manuel - EA7JRS, and stay GPL-3.0-or-later.
 The RTC keeps the local time while the radio is off and the GPS takes over when
 it has the time; a 6.25 kHz channel shows its 10 Hz digits (446.10625) small
 after the fourth decimal on Home.
+
+WaveX 1.8 home-screen and hunt work (`src/ui.c`, `src/radio.c`) is taken from WaveX commit `c245d15b9ba107333ca1b347c849b0b95dd621d6`,
+tag v1.8, by Alex Harvey and contributors, GPL-3.0-or-later: the zone's name over a
+large channel name on the home card (#212, PR #246, wvunderground), the S-meter's
+peak held two seconds and its level read ten times a second in a digital call
+(#218, #242, hb9gfg), and Hunt's coarse step of 50 kHz with a settled 10 kHz fine
+sweep (#201). Upstream text was read as data only.

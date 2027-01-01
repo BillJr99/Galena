@@ -1466,6 +1466,20 @@ static uint8_t level_of(int dbm)
 	int l = 9 + (dbm + 93) / 10;
 	return (uint8_t)(l > 15 ? 15 : l);	// APRS+: up to S9+60, as the APRS LoRa+ meter (was +30)
 }
+// 1.8 test6 (GitHub #242, hb9gfg): the meter in a digital call: it stood at S9 whatever the signal, and the needle
+// meter kept the last FM reading. The level read ten times a second (all receivers' modes; as FM: over this radio's
+// quiet reading)
+static uint8_t digital_level(int on)
+{
+	static uint32_t t; static uint8_t lv;
+	if ((uint32_t)(millis() - t) >= 100) {
+		t = millis();
+		rf.dbm = (int16_t)rf_level();
+		int q = rf_quiet_dbm(), md = rf.dbm; if (q > -112 && q < 0) md -= q + 112;
+		lv = level_of(md);
+	}
+	return on ? lv ? lv : 1 : 0;
+}
 
 
 // ---- scan ----
@@ -1568,10 +1582,12 @@ void radio_force_fm(int on)
 int16_t scope_dbm[SCOPE_N];
 static int scope_on, scope_i, scope_passes;
 static uint32_t sc_center, sc_step;
+static int sc_settle;		// 1.8: extra ticks before each reading (Hunt 1, Scope 0)
 uint32_t scope_center(void) { return sc_center; }
 uint32_t scope_step(void) { return sc_step; }
 int scope_pass(void) { return scope_passes; }
 static uint32_t scope_hz(int i) { return sc_center + (uint32_t)((i - SCOPE_N / 2) * (int)sc_step); }
+void scope_settle(int ticks) { sc_settle = ticks; }
 void scope_start(uint32_t center, uint32_t step)
 {
 	sc_center = center; sc_step = step; scope_on = 1; scope_i = 0; scope_passes = 0;
@@ -1579,7 +1595,7 @@ void scope_start(uint32_t center, uint32_t step)
 	rf_mute(1);
 	rf_quick_tune(scope_hz(0));
 }
-void scope_stop(void) { if (scope_on) { scope_on = 0; rf_mute(hold); tune(); } }
+void scope_stop(void) { sc_settle = 0; if (scope_on) { scope_on = 0; rf_mute(hold); tune(); } }
 void radio_retune(void) { if (!txing && !scope_on) tune(); }	// 1.5: the receiver set up again (Hunt's attenuator off)
 
 // ---- decoders: the receive audio to APRS and POCSAG while their apps are open (APRS also on 144.390) ----
@@ -2071,6 +2087,9 @@ void radio_tick(uint32_t ms)
 	}
 	static uint32_t acc;
 	if (scope_on) {			// read the point tuned last tick, tune the next
+		// 1.8 (#201): Hunt waits a tick more at each point: read a tick after the tune, the level was still partly the
+		// last point's and the peak came out a point or more low (145.5 MHz found as 145.365)
+		{ static int w; if (w < sc_settle) { w++; return; } w = 0; }
 		scope_dbm[scope_i] = (int16_t)rf_level();
 		if (++scope_i >= SCOPE_N) { scope_i = 0; scope_passes++; }
 		rf_quick_tune(scope_hz(scope_i));
@@ -2200,7 +2219,7 @@ void radio_tick(uint32_t ms)
 			p25_load[0] = (uint8_t)(p25_t_dem / pc); p25_load[1] = (uint8_t)(p25_t_fec / pc); p25_load[2] = (uint8_t)(p25_t_voc / pc);
 			p25_t_dem = p25_t_fec = p25_t_voc = 0;
 		}
-		if (on != rv.rx) { rv.rx = on; rv.level = rv.rx ? 9 : 0; changed = 1; }
+		{ uint8_t lv = digital_level(on); if (on != rv.rx || lv != rv.level) { rv.rx = on; rv.level = lv; changed = 1; } }
 		if (tap_mode != 7 && tap_mode != 10 && tap_mode != 12 && scan_digital(ms, on)) changed = 1;	// (the Text, Pager and SSDV taps have no "call")
 		if (tap_mode >= 2 && tap_mode <= 9 && tap_mode != 7) dual_tick(ms, on);	// dual watch with a digital side in use (bug 25)
 		return;
@@ -2239,7 +2258,7 @@ void radio_tick(uint32_t ms)
 		uint8_t on = dmr_call.active && !dmr_call.filtered;	// 1.1.3: a group the receive list leaves out isn't shown
 		if (on != rv.rx || dmr_call.seq != seq) {
 			seq = dmr_call.seq;
-			rv.rx = on; rv.level = on ? 9 : 0;
+			rv.rx = on; rv.level = digital_level(on);
 			// EA7JRS (#66, "TG 0 instead of the programmed talk group"): when the call ends the card goes back to the
 			// channel's own talk group; it kept the last call's destination, 0 when the frame had none, until a retune
 			rv.src = dmr_call.src; rv.tg = on || dmr_call.dst ? dmr_call.dst : ch_tg(); rv.group = on ? dmr_call.group : (uint8_t)ch_group();
@@ -2256,6 +2275,7 @@ void radio_tick(uint32_t ms)
 			}
 			changed = 1;
 		}
+		{ uint8_t lv = digital_level(on); if (lv != rv.level) { rv.level = lv; changed = 1; } }
 		static uint32_t alias_src;		// the talker's alias, once it's in, names the call in Recent
 		if (on && dmr_call.alias[0] && alias_src != dmr_call.src && recent_n) {
 			alias_src = dmr_call.src;

@@ -62,3 +62,4 @@ run `make test` and `make all`, and include the refreshed tables with the
 release source. The firmware build uses the checked-in tables offline.
 It compares the raw image with a build that omits the map and fails if
 the increase exceeds 73,728 bytes. See the [bench checks](docs/BENCH-TESTS.md#aprs-highway-map).
+| WaveX 1.8 home-screen and hunt work (the zone name over the channel name, the S-meter peak hold and its digital-call level, the 50 kHz Hunt sweep with a settled 10 kHz fine pass; `src/ui.c`, `src/radio.c`, `src/scope.inc`; from WaveX `c245d15b9ba107333ca1b347c849b0b95dd621d6`, tag v1.8; Alex Harvey and contributors, PR #246 wvunderground, #242 hb9gfg) | GPL-3.0-or-later | LICENSE |
