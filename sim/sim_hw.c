@@ -374,6 +374,7 @@ int hotspot_on(void) { return 0; }
 #include "../src/dstar.h"
 m17_state_t m17; dstar_state_t dstar; int dstar_tx_invert;
 void m17_start(void) {} void m17_samples(const int16_t *x, int n) { (void)x; (void)n; } void m17_poll(void) {}
+const char *m17_meta_text(void) { return ""; }	// tests: the sim makes no META text
 char sim_m17_dst[10];
 void m17tx_start(const char *a, const char *b, uint8_t c) { (void)a; (void)c; strncpy(sim_m17_dst, b, 9); } void m17tx_pcm(const int16_t *x, int n) { (void)x; (void)n; }
 void m17tx_poll(void) {} void m17tx_stop(void) {} int m17tx_chunk(uint8_t o[36]) { (void)o; return 0; }

@@ -53,17 +53,22 @@ static const char *const names[NMODES] = { "Martin M1", "Martin M2", "Scottie S1
 	"B&W 8", "B&W 12" };
 
 // ---- the frequency of each sample ----
-static int16_t hb_i[64], hb_q[64]; static uint8_t hb_p;
+// EA7JRS: the line's colour parts, its pixels and the half-band filter's history, in the image modes' shared RAM
+#include "imgmem.h"
+typedef struct { uint8_t line[SSTV_W][4]; uint16_t row[SSTV_W]; int16_t hb_i[64], hb_q[64]; } sstv_mem_t;
+_Static_assert(sizeof(sstv_mem_t) <= IMGMEM_N, "SSTV's buffers fit in imgmem");
+#define SM ((sstv_mem_t *)(void *)imgmem)
+static uint8_t hb_p;
 static void halfband(int16_t *i, int16_t *q)	// 63 taps, every other one 0 (PicoSSTV's half_band_filter2)
 {
 	static const int16_t k[15] = { 1, -6, 16, -32, 60, -102, 164, -254, 381, -561, 818, -1209, 1876, -3347, 10387 };
-	hb_i[hb_p] = *i; hb_q[hb_p] = *q;
+	SM->hb_i[hb_p] = *i; SM->hb_q[hb_p] = *q;
 	hb_p = (hb_p + 1) & 63;
-	int32_t si = (int32_t)hb_i[(hb_p + 31) & 63] * 16384, sq = (int32_t)hb_q[(hb_p + 31) & 63] * 16384;
+	int32_t si = (int32_t)SM->hb_i[(hb_p + 31) & 63] * 16384, sq = (int32_t)SM->hb_q[(hb_p + 31) & 63] * 16384;
 	for (int t = 0; t < 15; t++) {
 		int a = (hb_p + 2 + 2 * t) & 63, b = (hb_p + 60 - 2 * t) & 63;
-		si += ((int32_t)hb_i[a] + hb_i[b]) * k[t];
-		sq += ((int32_t)hb_q[a] + hb_q[b]) * k[t];
+		si += ((int32_t)SM->hb_i[a] + SM->hb_i[b]) * k[t];
+		sq += ((int32_t)SM->hb_q[a] + SM->hb_q[b]) * k[t];
 	}
 	*i = (int16_t)(si >> 15); *q = (int16_t)(sq >> 15);
 }
@@ -103,8 +108,6 @@ static uint8_t cand, last_c;		// 1.5: the mode a line sync suggests until the ne
 					// shown); the colour part of the pixel being added up
 static uint16_t last_sample, last_x, last_y, good_syncs, pix_n, cur_y;
 static uint32_t sync_counter, sample_no, last_hsync, confirmed_at, image_sample, spl_mean, sync_timeout, confirm_count, pix_acc, images;
-static uint8_t line[SSTV_W][4];		// the line's colour parts, at the screen's width
-static uint16_t row[SSTV_W];
 
 const char *sstv_mode(void) { return mode < NMODES && (busy || images || st == 2) ? names[mode] : ""; }
 int sstv_busy(void) { return busy; }
@@ -184,30 +187,30 @@ static void out_row(int y, int h)			// line y of h to the screen's rows
 	int y0 = y * SSTV_H / h, y1 = (y + 1) * SSTV_H / h;
 	if (y0 >= SSTV_H) return;
 	if (y1 <= y0) y1 = y0 + 1;
-	sstv_row(row, y0, y1);
+	sstv_row(SM->row, y0, y1);
 }
 static void emit_line(uint16_t y)			// a whole line: to RGB, then drawn
 {
 	const smode_t *m = &modes[mode];
 	if (mode >= PD50 && mode <= PD180) {	// two lines a pass: Y1 Cr Cb Y2
-		for (int x = 0; x < SSTV_W; x++) row[x] = ycc(line[x][0], line[x][1], line[x][2]);
+		for (int x = 0; x < SSTV_W; x++) SM->row[x] = ycc(SM->line[x][0], SM->line[x][1], SM->line[x][2]);
 		out_row(y * 2, m->h * 2);
-		for (int x = 0; x < SSTV_W; x++) row[x] = ycc(line[x][3], line[x][1], line[x][2]);
+		for (int x = 0; x < SSTV_W; x++) SM->row[x] = ycc(SM->line[x][3], SM->line[x][1], SM->line[x][2]);
 		out_row(y * 2 + 1, m->h * 2);
 	} else if (mode == ROBOT24 || mode == ROBOT72) {
-		for (int x = 0; x < SSTV_W; x++) row[x] = ycc(line[x][0], line[x][1], line[x][2]);
+		for (int x = 0; x < SSTV_W; x++) SM->row[x] = ycc(SM->line[x][0], SM->line[x][1], SM->line[x][2]);
 		out_row(y, m->h);
 	} else if (mode == ROBOT36) {			// Cr and Cb on alternate lines: which one, from the colour gap
 		int n = 40 * SSTV_W / 320, cnt = 0, cr = 2, cb = 1;
-		for (int x = 0; x < n; x++) if (line[x][3] > 128) cnt++;
+		for (int x = 0; x < n; x++) if (SM->line[x][3] > 128) cnt++;
 		if ((cnt * 2 < n && y % 2 == 0) || (cnt * 2 > n && y % 2 == 1)) { cr = 1; cb = 2; }
-		for (int x = 0; x < SSTV_W; x++) row[x] = ycc(line[x][0], line[x][cr], line[x][cb]);
+		for (int x = 0; x < SSTV_W; x++) SM->row[x] = ycc(SM->line[x][0], SM->line[x][cr], SM->line[x][cb]);
 		out_row(y, m->h);
 	} else if (mode == BW8 || mode == BW12) {
-		for (int x = 0; x < SSTV_W; x++) row[x] = rgb565(line[x][0], line[x][0], line[x][0]);
+		for (int x = 0; x < SSTV_W; x++) SM->row[x] = rgb565(SM->line[x][0], SM->line[x][0], SM->line[x][0]);
 		out_row(y, m->h);
 	} else {
-		for (int x = 0; x < SSTV_W; x++) row[x] = rgb565(line[x][0], line[x][1], line[x][2]);
+		for (int x = 0; x < SSTV_W; x++) SM->row[x] = rgb565(SM->line[x][0], SM->line[x][1], SM->line[x][2]);
 		out_row(y, m->h);
 	}
 	cur_y = y; changed = 1;
@@ -218,7 +221,7 @@ static void begin_image(void)
 	st = 2; confirmed_at = sample_no;
 	pix_acc = 0; pix_n = 0; last_x = 0; last_y = 0; image_sample = 0;
 	sync_timeout = TIMEOUT; good_syncs = 0; start_checked = 0; alt_count = 0;
-	memset(line, 128, sizeof line);		// (1.5: grey, not black: Robot 36's first line has only one of its colour parts)
+	memset(SM->line, 128, sizeof SM->line);		// (1.5: grey, not black: Robot 36's first line has only one of its colour parts)
 	busy = 1; cur_y = 0; changed = 1;
 }
 static void end_image(int whole)
@@ -306,7 +309,7 @@ static void decode(uint16_t s)
 			if (last_x < m->w) {			// to the screen's columns it covers, in its own colour part (1.5: the
 				int c0 = last_x * SSTV_W / m->w, c1 = (last_x + 1) * SSTV_W / m->w;	// next part's, when the part
 				if (c1 <= c0) c1 = c0 + 1;	// changed with the pixel: the last column of Robot 36's Y, Scottie's red...)
-				for (int k = c0; k < c1 && k < SSTV_W; k++) line[k][last_c] = v;
+				for (int k = c0; k < c1 && k < SSTV_W; k++) SM->line[k][last_c] = v;
 			}
 			if (y > last_y) emit_line(last_y);	// (the line before it is complete: 1.5, with its last pixel)
 			pix_acc = 0; pix_n = 0; last_x = x; last_y = y;
@@ -356,11 +359,13 @@ next:
 
 void sstv_reset(void)
 {
+	memset(imgmem, 0, sizeof(sstv_mem_t)); imgmem_owner = IMG_SSTV;	// EA7JRS: the shared RAM is ours now
 	st = 0; confirming = 0; sync_counter = 0; busy = 0; changed = 1;
 	vis_t = -1; lead_n = 0; low_n = 0;	// 1.5
-	memset(hb_i, 0, sizeof hb_i); memset(hb_q, 0, sizeof hb_q);
+	// (the filter history: cleared with the rest of the shared RAM above)
 }
 void sstv_samples(const int16_t *x, int n)
 {
+	if (imgmem_owner != IMG_SSTV) sstv_reset();	// EA7JRS: SSDV had the shared RAM: start clean
 	for (int k = 0; k < n; k++) decode(freq_of(x[k]));
 }

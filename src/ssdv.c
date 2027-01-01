@@ -220,22 +220,29 @@ static void idct(const int16_t *f, uint8_t *o)	// natural order in, 8x8 pixels o
 		}
 }
 
-static struct {
+typedef struct {
 	uint8_t on, id, mode, ycparts, mw, mh, stream;	// stream: the bits go on from the last packet
 	uint32_t call; uint16_t w, h, across, mcu_count, expect, mcu_id, reset_mcu;
 	uint16_t q[2][64];
 	uint8_t state, mcupart, comp, needbits; int acpart, dc[3];
 	uint32_t bits; int nbits;
 	int16_t coef[6][64];
-} d;
+} ssdv_dec_t;
+// EA7JRS: the decoder's state and an MCU's pixels in the image modes' shared RAM (imgmem.h; SSTV uses it in its app)
+#include "imgmem.h"
+typedef struct { ssdv_dec_t dec; uint8_t y[4][64], cb[64], cr[64]; color_t px[256]; } ssdv_mem_t;
+_Static_assert(sizeof(ssdv_mem_t) <= IMGMEM_N, "SSDV's decoder fits in imgmem");
+#define SDM ((ssdv_mem_t *)(void *)imgmem)
+#define d (SDM->dec)
 enum { D_HUFF, D_INT };
-void ssdv_dec_reset(void) { memset(&d, 0, sizeof d); }
-int ssdv_dec_done(void) { return d.on && d.mcu_id >= d.mcu_count; }
+void ssdv_dec_reset(void) { memset(imgmem, 0, sizeof(ssdv_mem_t)); imgmem_owner = IMG_SSDV; }
+static void dec_mine(void) { if (imgmem_owner != IMG_SSDV) ssdv_dec_reset(); }	// SSTV had the shared RAM: start clean
+int ssdv_dec_done(void) { return imgmem_owner == IMG_SSDV && d.on && d.mcu_id >= d.mcu_count; }
 
 static void mcu_out(ssdv_px_fn out)
 {
-	static uint8_t y[4][64], cb[64], cr[64];
-	static color_t px[256];
+	uint8_t (*y)[64] = SDM->y, *cb = SDM->cb, *cr = SDM->cr;
+	color_t *px = SDM->px;
 	for (int i = 0; i < d.ycparts; i++) idct(d.coef[i], y[i]);
 	idct(d.coef[d.ycparts], cb); idct(d.coef[d.ycparts + 1], cr);
 	int bx = d.mw / 8;			// Y blocks across the MCU
@@ -300,6 +307,7 @@ static int step(ssdv_px_fn out)
 }
 int ssdv_dec_packet(const uint8_t pkt[SSDV_PKT], ssdv_px_fn out)
 {
+	dec_mine();
 	ssdv_info_t i; ssdv_header(pkt, &i);
 	uint32_t call = (uint32_t)pkt[2] << 24 | (uint32_t)pkt[3] << 16 | (uint32_t)pkt[4] << 8 | pkt[5];
 	if (i.type > 1 || !i.width || !i.height || (i.mcu_id != 0xFFFF && i.mcu_id >= i.mcu_count)) return 0;

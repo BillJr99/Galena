@@ -304,6 +304,7 @@ endif
 	sh tests/chmode_test.sh
 	sh tests/contacts_test.sh
 	sh tests/chats_test.sh
+	sh tests/wavex_rest_test.sh
 	sh tests/editor_rows_test.sh
 	sh tests/gate_test.sh
 	sh tests/sim_stdout_test.sh

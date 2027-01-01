@@ -15,7 +15,7 @@
 
 #define AX25_MAX 330			// the largest frame (no FCS) taken
 enum { FEC_AX25, FEC_FX25_16, FEC_FX25_32, FEC_FX25_64, FEC_IL2P, FEC_N };
-enum { RXK_AX25, RXK_FX25, RXK_IL2P, RXK_C4FM };	// how a frame came in (EA7JRS: C4FM, a Yaesu radio's GPS in its voice)
+enum { RXK_AX25, RXK_FX25, RXK_IL2P, RXK_C4FM, RXK_M17 };	// how a frame came in (EA7JRS: C4FM, a Yaesu radio's GPS in its voice; M17, a radio's GNSS in its LSF META)
 
 uint16_t ax25_fcs(const uint8_t *p, int n);
 int ax25_addr_end(const uint8_t *f, int len);		// bytes of the address field (14..70), 0 if not a frame

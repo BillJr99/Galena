@@ -750,7 +750,10 @@ static void toast_c(const char *s, color_t c)	// a toast in a colour (the mode b
 static void toast(const char *s) { toast_c(s, C_GROUP); }
 void ui_toast(const char *s) { toast(s); }
 #ifdef GALENA_SIM
+#include <stdio.h>
 const char *ui_toast_text(void) { return toast_last; }
+static void home_name_text(char *t);
+void ui_home_name(void) { char t[80]; home_name_text(t); printf("%s|", t); }	// tests: the Home name line
 #endif
 // 1.3.1: what the PC is doing over the cable (the Channel Manager, the website's pages), on the whole screen: what it
 // is, a bar and "n of m", "Keep the cable in"; then a page that says it is done, for a few seconds or until a key.
@@ -847,12 +850,15 @@ static void pc_tick(void)			// from ui_tick: back to the screen it was on
 // issue #74: the home screen's parts are drawn in place, never cleared first (a clear and then the text shows on the
 // panel as a blink). The cards themselves only on a full drawing
 static int home_full;
-static void home_name(void)
+static void home_name_text(char *t)
 {
-	char t[80];
 	if (rv.dual == 2 && !rv.tx) { char *p = put_s(t, side_b_now() ? "A: " : "B: "); put_s(p, rv.name); }	// (the other side on the receiver: its own state, so its own name)
 	else if (fm_on) put_s(t, "FM RADIO ON");
-	else put_s(t, rv.tx ? (rv.vox ? "VOX TX" : "TX") : rv.ch ? rv.name : "VFO");	// 1.2: VOX says it keyed (Discord)
+	else put_s(t, rv.tx ? (rv.vox ? "VOX TX" : "TX") : rv.ch ? rv.name : side_b_now() ? "VFO-B" : "VFO-A");	// 1.2: VOX says it keyed (Discord); 1.7: which VFO
+}
+static void home_name(void)
+{
+	char t[80]; home_name_text(t);
 	gfx_text_box(&f_med, 14, NAME_Y, 180, 22, 0, 0, t, rv.tx ? C_RED : rv.dual == 2 ? C_ORANGE : fm_on ? C_PINK : C_TEXT, C_CARD);
 	gfx_round(194, NAME_Y + 5, 12, 12, 6, rv.tx ? C_RED : rv.rx ? C_GREEN : C_CARD, C_CARD);
 }
@@ -1312,8 +1318,7 @@ static void tile(int i)
 		// colour and white icon, with a ring round it in the theme's ring colour (C_RING: yellow on Outdoor)
 		int k = i - NV, cx = 30 + k * 160 / 3, y = 266;
 		color_t c = dock[k].color;
-		gfx_round_ring(cx - 19, y - 1, 38, 38, 10, sel ? 3 : 1, sel ? C_RING : C_GROUP, c, C_GROUP);
-		gfx_icon(cx - 10, y + 8, icons_small[dock[k].icon], ICON_SMALL, C_WHITE, c);
+		gfx_tile(cx - 19, y - 1, 38, 38, 10, sel ? 3 : 1, sel ? C_RING : C_GROUP, c, C_GROUP, icons_small[dock[k].icon], 9, 9, ICON_SMALL, C_WHITE);	// Eric (#93), each pixel once with its icon (1.7)
 		return;
 	}
 	int page = i / PAGE, k = i - page * PAGE;

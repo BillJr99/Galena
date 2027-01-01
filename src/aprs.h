@@ -65,6 +65,7 @@ extern char aprs_digi_by[10];		// APRS+: the last digipeater heard repeating you
 extern uint8_t aprs_digi_h, aprs_digi_m;
 extern uint16_t aprs_digi_min;		// 1.5: minutes since power-on then
 void aprs_heard_c4fm(const char *call, int32_t lat_e5, int32_t lon_e5, const char *radio);	// EA7JRS: a Yaesu radio's GPS in C4FM (radio: its model, 0 not known)
+void aprs_heard_m17(const char *call, int32_t lat_e5, int32_t lon_e5, int type, int course, int speed_kmh, int alt_m, const char *text);	// EA7JRS: M17's GNSS META
 uint16_t aprs_now_min(void);		// 1.5: minutes since power-on
 
 // ---- settings (their own flash record, flash.h FLASH_APRS) ----

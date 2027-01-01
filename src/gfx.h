@@ -62,7 +62,8 @@ void gfx_fill(int x, int y, int w, int h, color_t c);
 void gfx_clear(color_t c);
 void gfx_round(int x, int y, int w, int h, int r, color_t c, color_t bg);
 void gfx_round_tb(int x, int y, int w, int h, int r, color_t c, color_t bg, int top, int bottom);
-void gfx_round_ring(int x, int y, int w, int h, int r, int t, color_t c, color_t fill, color_t bg);	// Eric (#93): a ring t px wide, fill inside
+void gfx_round_ring(int x, int y, int w, int h, int r, int t, color_t c, color_t fill, color_t bg);
+void gfx_tile(int x, int y, int w, int h, int r, int t, color_t c, color_t fill, color_t bg, const uint8_t *mask, int ix, int iy, int size, color_t fg);	// the same with an icon at ix, iy in it	// Eric (#93): a ring t px wide, fill inside
 void gfx_round2(int x, int y, int w, int h, int r, color_t c, color_t bg_top, color_t bg_bottom);
 int gfx_text(const font_t *f, int x, int y, const char *s, color_t fg, color_t bg);
 int gfx_text_w(const font_t *f, const char *s);
