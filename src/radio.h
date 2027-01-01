@@ -155,6 +155,7 @@ uint32_t radio_quick_tg(void);		// the talk group the channel (or the VFO) talks
 // Band scope: n samples of the signal around the frequency, step apart
 #define SCOPE_N 41
 void scope_start(uint32_t center, uint32_t step);
+void scope_settle(int ticks);		// 1.8: extra ticks before each scope reading (Hunt 1, Scope 0)
 void scope_stop(void);
 int scope_pass(void);			// full sweeps done
 extern int16_t scope_dbm[SCOPE_N];

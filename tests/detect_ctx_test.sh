@@ -7,14 +7,14 @@ sim=${SIM:-build/sim}; fails=0; n=0
 run() { SIM_FLASH=/nonexistent SIM_CODEC=1 $sim "$1" build/hunt_test.rgb565 2>/dev/null | tr -d '\n'; }
 check() { n=$((n+1)); if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: got $2, want $3"; fails=$((fails+1)); fi; }
 HUNT=221; SET=998		# ui_demo_open: an app by its number (21 Hunt, 998 Settings)
-start="t:100 vfo:446000000 open:$HUNT quiet st:0,446006250,-60 t:16000 ok"
+start="t:100 vfo:446000000 open:$HUNT quiet st:0,446006250,-60 t:50000 ok"
 
 # a mode change cancels detection: det_i goes idle, the mode stays the one the user picked
-check "a manual mode change stops detection" "$(run "$start t:200 set:0,0 t:700 detstate rfhz")" "-1|446005000 0 0|"
+check "a manual mode change stops detection" "$(run "$start t:200 set:0,0 t:700 detstate rfhz")" "-1|446010000 0 0|"
 # a frequency change cancels it: the mode stays as detection last tried it
 check "a manual frequency change stops detection" "$(run "$start t:200 vfo:146520000 t:700 detstate rfhz")" "-1|146520000 1 0|"
 # leaving home cancels it too (the user walked away from the detection)
-check "leaving home stops detection" "$(run "$start t:200 open:$SET t:700 detstate rfhz")" "-1|446005000 1 0|"
+check "leaving home stops detection" "$(run "$start t:200 open:$SET t:700 detstate rfhz")" "-1|446010000 1 0|"
 # PTT cancels it, and the transmitter is let go again
-check "PTT stops detection" "$(run "$start t:200 PTT t:700 detstate PTTUP t:100 txst rfhz")" "-1|0|446005000 1 0|"
+check "PTT stops detection" "$(run "$start t:200 PTT t:700 detstate PTTUP t:100 txst rfhz")" "-1|0|446010000 1 0|"
 echo "$n checks, $fails failed"; [ $fails = 0 ]

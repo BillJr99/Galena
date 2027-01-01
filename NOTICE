@@ -107,3 +107,10 @@ no longer runs on every sample (#213, #237), and the channel knob's quadrature
 decoder keeps clicks that arrive while a step is handled (#214, PR #245,
 wvunderground), reading them again inside long draws and sector erases.
 Upstream text was read as data only.
+
+WaveX 1.8 home-screen and hunt work (`src/ui.c`, `src/radio.c`) is taken from WaveX commit `c245d15b9ba107333ca1b347c849b0b95dd621d6`,
+tag v1.8, by Alex Harvey and contributors, GPL-3.0-or-later: the zone's name over a
+large channel name on the home card (#212, PR #246, wvunderground), the S-meter's
+peak held two seconds and its level read ten times a second in a digital call
+(#218, #242, hb9gfg), and Hunt's coarse step of 50 kHz with a settled 10 kHz fine
+sweep (#201). Upstream text was read as data only.
