@@ -473,3 +473,24 @@ sent.
 
 Pass: a chat sends once on the channel in use, a failed send stays Not sent and is never repeated, and
 nothing transmits without OK in the chat.
+
+## galena-wavex-17-clock-0101: the radio's clock and 6.25 kHz digits
+
+Unverified on hardware. The radio's battery-backed clock (RTC) keeps the local time while the radio
+is off, so the clock is right at power-on before the GPS has one; the GPS takes over when it has the
+time. The clock app's Up key compares the radio's clock with the GPS time and OK writes the GPS time
+to it. On Home a 6.25 kHz channel shows its 10 Hz digits (446.10625) small after the fourth decimal.
+
+1. With no battery clock (a radio whose RTC has never been set), power on and open Clock: expect the
+   time from the GPS when it has one, and no time before. The power-on seed refuses a missing,
+   stopped or invalid clock.
+2. Set the time by hand (Clock, Down), power the radio off and on: expect the clock at that time
+   before the GPS speaks, and the GPS time when it arrives.
+3. Open Clock and press Up: expect the GPS time and the radio's clock compared. Press OK while the
+   GPS has the time: expect "Radio's clock set". Power the radio off and on: expect the clock at the
+   GPS time.
+4. Tune to 446.10625 MHz and look at Home: expect 446.10625, not 446.1062. Tune to 446.103125:
+   expect 446.103125.
+
+Pass: the RTC seeds the clock at power-on, the GPS takes over, OK writes the GPS time to the RTC, a
+6.25 kHz frequency shows its 10 Hz digits, and nothing transmits.

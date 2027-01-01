@@ -26,6 +26,12 @@ void delay_us(uint32_t us);
 void delay_ms(uint32_t ms);
 uint32_t board_ticks(void);	// 84 MHz free-running count (84 per microsecond)
 extern uint32_t board_sys_mhz, board_uart_div;	// 1.1.1: the clock found at start-up and the cable's divisor
+int board_rtc_read(uint8_t values[7]);		// 1.7 (Eric, PR #157): the RTC's 7 registers, 0 if it cannot be read
+enum { RTC_WRITE_FAILED, RTC_WRITE_UPDATED, RTC_WRITE_IN_SYNC };
+int board_rtc_write(uint16_t day, uint8_t hour, uint8_t minute, uint8_t second);
+#ifdef WAVEX_RTC_PROBE
+void board_rtc_probe(void);
+#endif
 #define TICK_MS 84000u		// board_ticks per millisecond
 void dbg_puts(const char *s);
 int keys_scan(void);		// the key held now (K_*), K_NONE if none
