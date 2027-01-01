@@ -46,6 +46,27 @@ class MapAreaController(
         stop.set(true)
     }
 
+    /** What a running operation is doing, so a cancel can be worded honestly. */
+    var phase: String = "idle"
+        private set
+
+    /**
+     * Moves the current saved area aside to a dated file before a new one is written, so a failed or
+     * replaced map never destroys the last good copy. Keeps the newest five dated copies.
+     */
+    private fun preserveExistingArea(): File? {
+        val file = savedAreaFile()
+        if (!file.exists()) return null
+        val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.US).format(java.util.Date())
+        val old = File(file.parentFile, "galena-street-area-$stamp.bin")
+        if (!file.renameTo(old)) return null
+        val copies = file.parentFile?.listFiles { f ->
+            f.name.startsWith("galena-street-area-") && f.name.endsWith(".bin")
+        }?.sortedByDescending { it.lastModified() } ?: emptyList()
+        copies.drop(5).forEach { it.delete() }
+        return old
+    }
+
     /** The saved area's bytes, or null when none was saved. */
     fun savedArea(): ByteArray? = try {
         savedAreaFile().takeIf { it.exists() }?.readBytes()?.takeIf { it.size == MAP_SAVE_MAX }
@@ -64,78 +85,86 @@ class MapAreaController(
         onProgress: (doneBytes: Int, totalBytes: Int) -> Unit = { _, _ -> },
     ): String {
         status = try {
-            stop.set(false)
+            stop.set(false); phase = "reading"
             val s = newSession().also { it.enterProgram() }
             val first = s.mapArea(onProgress, { stop.get() })
             val previous = savedArea()
-            if (previous != null && previous.contentEquals(first)) {
+            val state = describe(first)
+            if (state is MapAreaState.Damaged && previous != null) {
                 hasSavedArea = true
-                "The street-map area is unchanged from the saved file: ${text(describe(first))}."
+                "The area reads as ${text(state)}, so the saved copy was kept rather than replaced."
+            } else if (previous != null && previous.contentEquals(first)) {
+                hasSavedArea = true
+                "The street-map area is unchanged from the saved file: ${text(state)}."
             } else {
+                preserveExistingArea()
                 writeDurable(savedAreaFile(), first)
                 hasSavedArea = true
-                "Saved the street-map area (${first.size} bytes): ${text(describe(first))}."
+                "Saved the street-map area (${first.size} bytes): ${text(state)}."
             }
         } catch (e: MapReadCancelledException) {
-            hasSavedArea = savedArea() != null
-            "Cancelled. Nothing was written to the file or the radio."
+            "Cancelled while reading. Nothing was written to the file or the radio."
         } catch (e: RuntimeException) {
             e.message ?: "failed"
         }
+        phase = "idle"
         return status
     }
 
     /**
      * Loads a picked `.n2map` the way the web page does: check the file, read the current area once,
-     * ask before replacing anything that is not empty or already this map, save the old bytes, write
-     * only the map area header-last, then read it back and compare. [confirmReplace] is the screen's
-     * yes-or-no; returning false writes nothing.
+     * keep the old bytes (a dated copy when a saved copy already exists), write only the map area
+     * header-last, then read it back and compare. The screen shows its own confirmation before calling.
      */
     fun loadMap(
         file: ByteArray,
-        confirmReplace: () -> Boolean,
         onProgress: (doneBytes: Int, totalBytes: Int) -> Unit = { _, _ -> },
     ): String {
         val image = when (val c = checkImage(file)) {
             is ImageCheck.Bad -> { status = "That file was not loaded: ${c.reason}."; return status }
             is ImageCheck.Ok -> file.copyOf(c.size)
         }
+        var wrote = false
         status = try {
-            stop.set(false)
+            stop.set(false); phase = "reading"
             val s = newSession().also { it.enterProgram() }
             val old = s.mapArea(onProgress, { stop.get() })
             val sectors = (image.size + 4095) / 4096
             val padded = image.copyOf(sectors * 4096)
             for (i in image.size until padded.size) padded[i] = 0xFF.toByte()
-            val empty = describe(old) is MapAreaState.Empty
-            var same = true
-            for (i in 0 until padded.size) if (old[i] != padded[i]) { same = false; break }
-            if (!empty && !same && !confirmReplace()) {
-                hasSavedArea = savedArea() != null
-                "Cancelled. Nothing was written to the radio or the file."
+            preserveExistingArea()
+            writeDurable(savedAreaFile(), old)
+            hasSavedArea = true
+            wrote = true
+            phase = "writing"
+            s.mapWrite(padded, onProgress, { stop.get() })
+            phase = "verifying"
+            val back = s.mapArea(onProgress, { stop.get() })
+            val expected = old.copyOf()
+            padded.copyInto(expected)
+            val flag = 0x4B4F324Eu
+            val markAt = MAP_SAVE_MAX - 4096
+            expected[markAt] = flag.toByte(); expected[markAt + 1] = (flag shr 8).toByte()
+            expected[markAt + 2] = (flag shr 16).toByte(); expected[markAt + 3] = (flag shr 24).toByte()
+            if (!back.contentEquals(expected)) {
+                "The map was written, but the area read back differently. Put the saved copy back."
             } else {
-                writeDurable(savedAreaFile(), old)
-                hasSavedArea = true
-                s.mapWrite(padded, onProgress, { stop.get() })
-                val back = s.mapArea(onProgress, { stop.get() })
-                val expected = old.copyOf()
-                padded.copyInto(expected)
-                val flag = 0x4B4F324Eu
-                val markAt = MAP_SAVE_MAX - 4096
-                expected[markAt] = flag.toByte(); expected[markAt + 1] = (flag shr 8).toByte()
-                expected[markAt + 2] = (flag shr 16).toByte(); expected[markAt + 3] = (flag shr 24).toByte()
-                if (!back.contentEquals(expected)) {
-                    "The map was written, but the area read back differently. Put the saved copy back."
-                } else {
-                    "Street map loaded. Open the APRS map at 1 km and 5 km."
-                }
+                "Street map loaded. Open the APRS map at 1 km and 5 km."
             }
         } catch (e: MapReadCancelledException) {
-            hasSavedArea = savedArea() != null
-            "Cancelled. Nothing was written to the radio; the saved copy is kept."
+            if (wrote) {
+                "Cancelled while the radio was written. Its old mark is gone, so it shows no map until a load or Put back finishes. The saved copy is unchanged."
+            } else {
+                "Cancelled while reading. Nothing was written to the radio or the file."
+            }
         } catch (e: RuntimeException) {
-            e.message ?: "failed"
+            if (wrote) {
+                "The load stopped partway (${e.message}). The radio's old mark is gone, so it shows no map until a load or Put back finishes. The saved copy is unchanged."
+            } else {
+                e.message ?: "failed"
+            }
         }
+        phase = "idle"
         return status
     }
 
@@ -144,10 +173,13 @@ class MapAreaController(
         saved: ByteArray,
         onProgress: (doneBytes: Int, totalBytes: Int) -> Unit = { _, _ -> },
     ): String {
+        var wrote = false
         status = try {
-            stop.set(false)
+            stop.set(false); phase = "writing"
             val s = newSession().also { it.enterProgram() }
             s.mapPutBack(saved, onProgress, { stop.get() })
+            wrote = true
+            phase = "verifying"
             val back = s.mapArea(onProgress, { stop.get() })
             if (!back.contentEquals(saved)) {
                 "The saved area did not read back the same. Try again."
@@ -155,10 +187,13 @@ class MapAreaController(
                 "Old street-map area restored byte for byte (mark sector included)."
             }
         } catch (e: MapReadCancelledException) {
-            "Cancelled. The saved copy is unchanged; nothing is marked good unless the whole area arrived."
+            if (wrote) "Cancelled while verifying. Nothing more was written; the saved copy is unchanged."
+            else "Cancelled while the radio was written. It may show no map until a load or Put back finishes. The saved copy is unchanged."
         } catch (e: RuntimeException) {
-            e.message ?: "failed"
+            if (wrote) e.message ?: "failed"
+            else "The put-back stopped partway (${e.message}). The radio may show no map until a load or Put back finishes. The saved copy is unchanged."
         }
+        phase = "idle"
         return status
     }
 

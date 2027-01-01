@@ -15,8 +15,13 @@ class MapFlowTest {
     @get:Rule val tmp = TemporaryFolder()
 
     /** A fake radio that serves [area] as read-back area 4, one 1 KB part at a time. */
-    private inner class AreaFake(private val area: ByteArray) : SerialPort {
+    private inner class AreaFake(
+        private val area: ByteArray,
+        private val failReads: Boolean = false,
+        private val writeBudget: Int = Int.MAX_VALUE,
+    ) : SerialPort {
         val writes = mutableListOf<ByteArray>()
+        private var budget = writeBudget
         override fun write(data: ByteArray) {
             writes += data
             pending += respond(data)
@@ -88,32 +93,93 @@ class MapFlowTest {
         val port = AreaFake(fixtureArea())
         val dir = tmp.newFolder()
         val c = MapAreaController({ Dm32Session(port) }, { File(dir, MAP_AREA_FILE_NAME) })
-        val status = c.loadMap(badCrc, { true })
+        val status = c.loadMap(badCrc)
         assertTrue(status.contains("not loaded"))
         assertTrue(port.writes.none { it.size >= 6 && it[0] == 0xAB.toByte() })
     }
 
-    @Test fun aRefusedReplaceWritesNothingToTheRadioOrTheFile() {
-        // A second, different but clean map: one payload byte changed, the CRC rewritten.
-        val other = fixtureImage().copyOf(4096)
-        for (i in fixtureImage().size until other.size) other[i] = 0xFF.toByte()
-        other[300] = (other[300].toInt() xor 0x10).toByte()
-        val size = le32(other, 8)
-        val crc = CRC32().apply { update(other, 256, size - 256) }.value
-        writeLe32(other, 12, crc.toInt())
-        assertTrue(MapAreaController.checkImage(other) is ImageCheck.Ok)
-
-        val port = AreaFake(fixtureArea())
+    @Test fun aFailedLoadThenRetryKeepsTheFirstCopy() {
+        val area = fixtureArea()
+        val other = otherMap()
         val dir = tmp.newFolder()
-        val savedFile = { File(dir, MAP_AREA_FILE_NAME) }
-        val c = MapAreaController({ Dm32Session(port) }, savedFile)
-        val status = c.loadMap(other, { false })
-        assertTrue(status.contains("Cancelled"))
-        assertFalse(savedFile().exists())
-        assertTrue(port.writes.none {
-            it.size >= 6 && it[0] == 0xAB.toByte() &&
-                it[2].toInt().toChar() in charArrayOf('n', 'm', 'p')
-        })
+        val savedFile = File(dir, MAP_AREA_FILE_NAME)
+        writeDurable(savedFile, area)
+
+        // The write dies after the first sector part; the saved copy must survive untouched.
+        val cut = MapAreaController({ Dm32Session(AreaFake(area, writeBudget = 1)) }, { savedFile })
+        val status = cut.loadMap(other)
+        assertTrue(status, status.contains("old mark is gone"))
+        assertArrayEquals(area, savedFile.readBytes())
+        val copies = dir.listFiles { f -> f.name.startsWith("galena-street-area-") } ?: arrayOf()
+        assertTrue(copies.isNotEmpty() && copies.any { it.readBytes().contentEquals(area) })
+
+        // A later put-back of the saved copy restores the original bytes.
+        val restore = MapAreaController({ Dm32Session(AreaFake(area)) }, { savedFile })
+        assertTrue(restore.restoreArea(savedFile.readBytes()).contains("restored"))
+    }
+
+    @Test fun mapAMapBTheFirstCopyStillExists() {
+        val a = fixtureArea()
+        val b = fixtureArea().copyOf().also { it[300] = (it[300].toInt() xor 0x04).toByte(); fixCrc(it) }
+        val dir = tmp.newFolder()
+        val savedFile = File(dir, MAP_AREA_FILE_NAME)
+        writeDurable(savedFile, a)
+        val c = MapAreaController({ Dm32Session(AreaFake(b)) }, { savedFile })
+        assertTrue(c.saveArea().contains("Saved"))
+        assertArrayEquals(b, savedFile.readBytes())
+        val copies = dir.listFiles { f -> f.name.startsWith("galena-street-area-") } ?: arrayOf()
+        assertTrue(copies.any { it.readBytes().contentEquals(a) })
+    }
+
+    @Test fun aCancelDuringTheWriteSaysTheRadioHasNoMap() {
+        val area = fixtureArea()
+        val other = otherMap()
+        val dir = tmp.newFolder()
+        val savedFile = File(dir, MAP_AREA_FILE_NAME)
+        writeDurable(savedFile, area)
+        val c = MapAreaController({ Dm32Session(AreaFake(area)) }, { savedFile })
+        val done = java.util.concurrent.CountDownLatch(1)
+        val worker = kotlin.concurrent.thread {
+            val s = c.loadMap(other) { _, _ -> }
+            if (s.contains("Cancelled")) done.countDown()
+        }
+        awaitPhase(c, "writing")
+        c.cancel()
+        worker.join(10_000)
+        assertTrue(c.status, c.status.contains("no map"))
+        assertArrayEquals(area, savedFile.readBytes())
+    }
+
+    @Test fun aCutDuringRestoreSaysToTryAgain() {
+        val area = fixtureArea()
+        val c = MapAreaController({ Dm32Session(AreaFake(area, writeBudget = 2)) }, { File(tmp.newFolder(), MAP_AREA_FILE_NAME) })
+        val status = c.restoreArea(area)
+        assertTrue(status, status.contains("may show no map"))
+    }
+
+    private fun awaitPhase(c: MapAreaController, want: String) {
+        val deadline = System.currentTimeMillis() + 10_000
+        while (System.currentTimeMillis() < deadline) {
+            if (c.phase == want) return
+            Thread.sleep(10)
+        }
+        throw AssertionError("the controller never reached $want")
+    }
+
+    /** A different but clean map image, padded to a sector with its CRC rewritten. */
+    private fun otherMap(): ByteArray {
+        val base = fixtureImage()
+        val img = base.copyOf(4096)
+        for (i in base.size until img.size) img[i] = 0xFF.toByte()
+        img[300] = (img[300].toInt() xor 0x10).toByte()
+        fixCrc(img)
+        return img
+    }
+
+    private fun fixCrc(img: ByteArray) {
+        val size = le32(img, 8)
+        val crc = CRC32().apply { update(img, 256, size - 256) }.value
+        writeLe32(img, 12, crc.toInt())
     }
 
     private fun fixtureImage(): ByteArray {

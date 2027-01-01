@@ -448,6 +448,8 @@ everything else keeps working.
 4. Start a second load and unplug the cable partway through: no map is shown afterwards and the radio
    still works. Read the area back over the cable: there is no `N2MP` header unless the write finished.
 5. Put the saved old contents back with the web page: the bytes read back the same.
+6. In the Companion, start another load and pull the cable half way through: the APRS map shows no
+   street lines, every other app still works, and loading again works.
 
 Pass: the loaded map draws without transmitting, an interrupted load leaves no half map, the old area
 is saved and restorable, and losing the map breaks nothing else.

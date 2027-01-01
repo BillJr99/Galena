@@ -460,13 +460,13 @@ fun CompanionScreen() {
             title = { Text("Load this street map?") },
             text = {
                 Text(
-                    "Load this ${file.size}-byte file into the radio's street-map area? The current area is " +
-                        "read first and kept in a file you can put back later.",
+                    "Load this ${file.size}-byte file? It replaces the map now in the radio's street-map area. The " +
+                        "current area is read first and kept in a file you can put back later.",
                 )
             },
             confirmButton = {
                 Button(onClick = {
-                    mapJob { p -> mapController.loadMap(file, { true }, p) }
+                    mapJob { p -> mapController.loadMap(file, p) }
                     pendingMap = null
                 }) { Text("Write") }
             },

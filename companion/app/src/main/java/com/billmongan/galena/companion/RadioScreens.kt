@@ -359,7 +359,7 @@ fun StreetMapSection(
         Text(if (canRestore) "Put the saved area back" else "No saved area to put back")
     }
     if (busy && onCancel != null) {
-        OutlinedButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) { Text("Cancel the read") }
+        OutlinedButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) { Text("Cancel") }
     }
     OutlinedButton(
         onClick = onSaveBackupMap,
