@@ -115,7 +115,8 @@ class MapFlowTest {
 
         // A later put-back of the saved copy restores the original bytes.
         val restore = MapAreaController({ Dm32Session(AreaFake(area)) }, { savedFile })
-        assertTrue(restore.restoreArea(savedFile.readBytes()).contains("restored"))
+        val restored = restore.restoreArea(savedFile.readBytes())
+        assertTrue(restored, restored.contains("restored"))
     }
 
     @Test fun mapAMapBTheFirstCopyStillExists() {
@@ -138,13 +139,12 @@ class MapFlowTest {
         val savedFile = File(dir, MAP_AREA_FILE_NAME)
         writeDurable(savedFile, area)
         val c = MapAreaController({ Dm32Session(AreaFake(area)) }, { savedFile })
-        val done = java.util.concurrent.CountDownLatch(1)
+        val fired = java.util.concurrent.atomic.AtomicBoolean(false)
         val worker = kotlin.concurrent.thread {
-            val s = c.loadMap(other) { _, _ -> }
-            if (s.contains("Cancelled")) done.countDown()
+            c.loadMap(other) { _, _ ->
+                if (!fired.get() && c.phase == "writing") { fired.set(true); c.cancel() }
+            }
         }
-        awaitPhase(c, "writing")
-        c.cancel()
         worker.join(10_000)
         assertTrue(c.status, c.status.contains("no map"))
         assertArrayEquals(area, savedFile.readBytes())
@@ -157,14 +157,6 @@ class MapFlowTest {
         assertTrue(status, status.contains("may show no map"))
     }
 
-    private fun awaitPhase(c: MapAreaController, want: String) {
-        val deadline = System.currentTimeMillis() + 10_000
-        while (System.currentTimeMillis() < deadline) {
-            if (c.phase == want) return
-            Thread.sleep(10)
-        }
-        throw AssertionError("the controller never reached $want")
-    }
 
     /** A different but clean map image, padded to a sector with its CRC rewritten. */
     private fun otherMap(): ByteArray {
