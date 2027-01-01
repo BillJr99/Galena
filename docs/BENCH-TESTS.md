@@ -286,10 +286,9 @@ Pass: the rows match the mode on a radio, and `sh tests/editor_rows_test.sh` rep
 
 ## galena-chmode-tx-1231: per-mode transmit fields
 
-Unverified on hardware. Storage first, then the air. A P25 TX NAC and an NXDN TX RAN are kept per
-channel, but this build's encoder still sends the radio setting from Settings > Digital until a later
-slice reads the channel field, so those two are read-back checks. The YSF DG-ID reaches the air and
-VW is enforced on PTT.
+Unverified on hardware. Storage first, then the air. On a channel the transmitter sends the
+channel's own P25 TX NAC or NXDN TX RAN; a field left at `Same` sends the channel's receive value,
+and the VFO sends Settings > Digital. The YSF DG-ID reaches the air and VW is enforced on PTT.
 
 1. On a P25 channel, step TX NAC once from `Same` to a value of its own, press Back, reopen: TX NAC
    reads the value you set and NAC keeps its own.
@@ -297,14 +296,16 @@ VW is enforced on PTT.
    value and RAN keeps its own.
 3. On a YSF channel, set DG-ID TX, DG-ID RX and Room, press Back, reopen: all three read back, and
    Voice still reads Default (DN) until you set it.
-4. Put the antenna port on a dummy load at the lowest power. Key by hand while a second receiver, close
-   by or through an attenuator, listens on the frequency: expect the DG-ID you set on the second
-   receiver's YSF call display.
-5. On the same YSF channel, set Voice to VW and press PTT: expect `YSF VW transmit is not supported`.
+4. Put the antenna port on a dummy load at the lowest power. Key by hand while a second receiver,
+   close by or through an attenuator, listens on the frequency: expect the P25 NAC or NXDN RAN you
+   set on the second receiver's call display.
+5. On a YSF channel, key into the same load with a second receiver listening: expect the DG-ID you
+   set on its YSF call display.
+6. On the same YSF channel, set Voice to VW and press PTT: expect `YSF VW transmit is not supported`.
    Set it back to DN and PTT works again.
 
-Pass: every field reads back after a save, the YSF DG-ID goes out as set, VW is refused with its
-reason, and no transmission happens without a hand on the PTT.
+Pass: every field reads back after a save, the P25 NAC, NXDN RAN and YSF DG-ID go out as set, VW is
+refused with its reason, and no transmission happens without a hand on the PTT.
 
 ## galena-repeater-list-1231: the companion repeater list, nearest first
 

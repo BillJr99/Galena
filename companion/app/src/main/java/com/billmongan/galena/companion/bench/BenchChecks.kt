@@ -196,8 +196,8 @@ val benchChecks: List<BenchCheck> = listOf(
         "G17",
         "Per-mode transmit fields",
         true,
-        "On a P25 channel step TX NAC once from Same to a value of its own, Back, reopen: TX NAC reads the new value and NAC keeps its own. On an NXDN channel step TX RAN once from Same, Back, reopen: TX RAN reads the new value and RAN keeps its own. On a YSF channel set DG-ID TX, DG-ID RX and Room, Back, reopen: all three read back and Voice reads Default (DN). Key into a dummy load at the lowest power while a second receiver listens: expect the DG-ID you set on its YSF call display. Set Voice to VW and press PTT: expect 'YSF VW transmit is not supported'.",
-        "Every field reads back after a save, the YSF DG-ID goes out as set, VW is refused with its reason, and no transmission happens without a hand on the PTT.",
+        "On a P25 channel step TX NAC once from Same to a value of its own, Back, reopen: TX NAC reads the new value and NAC keeps its own. On an NXDN channel step TX RAN once from Same, Back, reopen: TX RAN reads the new value and RAN keeps its own. On a YSF channel set DG-ID TX, DG-ID RX and Room, Back, reopen: all three read back and Voice reads Default (DN). Key into a dummy load at the lowest power while a second receiver listens: expect the P25 NAC or NXDN RAN you set on its call display. On a YSF channel key into the same load with a second receiver listening: expect the DG-ID you set. Set Voice to VW and press PTT: expect 'YSF VW transmit is not supported'.",
+        "Every field reads back after a save, the P25 NAC, NXDN RAN and YSF DG-ID go out as set, VW is refused with its reason, and no transmission happens without a hand on the PTT.",
         "galena-chmode-tx-1231: per-mode transmit fields",
     ),
     BenchCheck(

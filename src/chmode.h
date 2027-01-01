@@ -32,6 +32,10 @@ int chm_ran_rx(const chan_t *c);
 int chm_ran_tx(const chan_t *c);
 void chm_set_ran_rx(chan_t *c, int ran);
 void chm_set_ran_tx(chan_t *c, int ran);
+// The value the transmitter sends from a channel ([c] 0 is the VFO): a set TX field wins, otherwise the
+// channel's own receive value, otherwise [setting]. chm_ran_send returns nxdntx_cfg.ran, 1..64.
+int chm_nac_send(const chan_t *c, int setting);
+int chm_ran_send(const chan_t *c, int setting);
 // dPMR color code: -1 the radio's, else 0-63
 int chm_dpmr_cc(const chan_t *c);
 void chm_set_dpmr_cc(chan_t *c, int cc);

@@ -1229,7 +1229,8 @@ int radio_ptt(int down)
 	if (digital_now() == 3) {			// P25: the physical layer, voice from the IMBE encoder
 		if (!saved.dmr_id) { why = "Set your radio ID (Contacts)"; return 0; }
 		voice_stop();
-		p25tx_cfg_t c = { p25_tx_nac, gw_once && gw_tg ? (uint16_t)gw_tg : p25_tx_tg, saved.dmr_id, 1, 2 };
+		const chan_t *xc = dch();
+		p25tx_cfg_t c = { (uint16_t)chm_nac_send(xc, p25_tx_nac), gw_once && gw_tg ? (uint16_t)gw_tg : p25_tx_tg, saved.dmr_id, 1, 2 };
 		gw_once = 0;
 		p25tx_start(&c);
 		if (!phy_tx_begin(hz, power_now(), 1800, 0x5F, p25tx_chunk, p25tx_pcm)) {
@@ -1280,8 +1281,9 @@ int radio_ptt(int down)
 	if (digital_now() == 2 || digital_now() == 4) {	// NXDN: AMBE+2 voice, the physical layer
 		if (!codec_ready()) { why = NO_VOICE; return 0; }
 		voice_stop();
+		const chan_t *xc = dch();
 		nxdntx_cfg_t c = { saved.nxdn_id ? saved.nxdn_id : 1, gw_once && gw_tg ? (uint16_t)gw_tg : saved.nxdn_tg ? saved.nxdn_tg : 1, 1,
-				   saved.nxdn_ran ? saved.nxdn_ran : 1, (uint8_t)(digital_now() == 4) };
+			   (uint8_t)chm_ran_send(xc, saved.nxdn_ran ? saved.nxdn_ran : 1), (uint8_t)(digital_now() == 4) };
 		gw_once = 0;
 		nxdntx_start(&c);
 		if (!phy_tx_begin(hz, power_now(), digital_now() == 4 ? 2400 : 1050, 0x5F, nxdntx_chunk, nxdntx_pcm)) {
@@ -2050,7 +2052,7 @@ void radio_tick(uint32_t ms)
 		} else if (p25_tx == 1 && !phy_busy()) {	// the watchdog stopped it
 			// test4: PTT is still held: key up again (a new header, the voice goes on after a short gap), up to three
 			// times in an over; only then give up with the message
-			p25tx_cfg_t c = { p25_tx_nac, p25_tx_tg, saved.dmr_id, 1, 2 };
+			p25tx_cfg_t c = { (uint16_t)chm_nac_send(dch(), p25_tx_nac), p25_tx_tg, saved.dmr_id, 1, 2 };
 			if (p25_rekeys < 3) {
 				p25_rekeys++;
 				p25tx_start(&c);

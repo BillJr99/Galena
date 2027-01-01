@@ -254,7 +254,7 @@ endif
 	./build/chfields_test
 	gcc -O1 -w $(VOICEFLAGS) -Isrc -o build/txpace_test tests/txpace_test.c src/p25tx.c src/p25fec.c src/mbe/*.c src/mini.c -lm
 	./build/txpace_test
-	gcc -O1 -w $(VOICEFLAGS) -Isrc -o build/chtx_test tests/chtx_test.c src/chans.c src/chmode.c src/p25tx.c src/p25fec.c src/mbe/*.c src/nxdntx.c src/nxdnfec.c src/mini.c -lm
+	gcc -O1 -w $(VOICEFLAGS) -Isrc -o build/chtx_test tests/chtx_test.c src/chmode.c src/p25tx.c src/p25fec.c src/mbe/*.c src/nxdntx.c src/nxdnfec.c src/mini.c -lm
 	./build/chtx_test
 	gcc -O2 -Wall -Wextra -Isrc -o build/cat_test tests/cat_test.c
 	./build/cat_test

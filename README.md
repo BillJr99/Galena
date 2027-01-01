@@ -185,9 +185,9 @@ or muted, not squawked.
 
 WaveX 1.7's per-channel transmit settings are kept in the channel record (src/chmode.c): a P25
 NAC and an NXDN RAN of their own, a YSF DG-ID, WIRES-X room and DN / VW choice. A P25 TX NAC or
-NXDN TX RAN that is not set reads as the receive value, so a channel from before 1.7 and a
-cleared field both send the receive setting. Nothing outside src/chmode.c reads them yet, so what
-the radio sends is unchanged; the channel editor and Contacts are the next slices.
+NXDN TX RAN that is not set reads as the channel's receive value, so a channel from before 1.7 and
+a cleared field both send the receive setting. On a channel the transmitter sends the channel's
+value; on the VFO it sends the Settings > Digital one, as before.
 
 CTCSS (51 tones) and DCS (104 codes) both ways,
 any repeater offset, 1750 Hz burst on SK1 while transmitting, roger beep.

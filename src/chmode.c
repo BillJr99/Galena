@@ -95,6 +95,12 @@ int chm_ran_tx(const chan_t *c)
 void chm_set_ran_rx(chan_t *c, int ran) { mark(c); c->xt[0] = (uint8_t)(ran < 0 || ran > 63 ? 0 : ran + 1); }
 void chm_set_ran_tx(chan_t *c, int ran) { mark(c); c->xt[1] = (uint8_t)(ran < 0 || ran > 63 ? 0 : ran + 1); }
 
+// The value the transmitter sends from this channel: a set TX field wins, otherwise the channel's own receive
+// value ([c] 0 is the VFO), otherwise [setting] (Settings > Digital, as before). chm_nac_tx and chm_ran_tx
+// already read back as the receive value when the TX field is unset, so "Same" needs no second case here.
+int chm_nac_send(const chan_t *c, int setting) { int v = c ? chm_nac_tx(c) : -1; return v >= 0 ? v : setting; }
+int chm_ran_send(const chan_t *c, int setting) { int v = c ? chm_ran_tx(c) : -1; return v >= 0 ? v + 1 : setting; }
+
 // ---- dPMR ----
 int chm_dpmr_cc(const chan_t *c) { return on(c) && c->digital == CHM_DPMR && c->xt[0] >= 1 && c->xt[0] <= 64 ? c->xt[0] - 1 : -1; }
 void chm_set_dpmr_cc(chan_t *c, int cc) { mark(c); c->xt[0] = (uint8_t)(cc < 0 || cc > 63 ? 0 : cc + 1); }
