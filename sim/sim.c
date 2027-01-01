@@ -349,6 +349,8 @@ int main(int argc, char **argv)
 				for (int ms = 0; ms < 100; ms += 10) { radio_tick(10); ui_tick(10); }
 				continue;
 			}
+			if (!strncmp(t, "down:", 5)) { int hk = key_of(t + 5); ui_key_raw(hk); ui_key(hk); continue; }	// tests: press and hold (no release)
+			if (!strcmp(t, "rel")) { ui_key_raw(0); continue; }	// tests: let go
 			if (!strncmp(t, "tap:", 4)) {	// a short press and release (the keys that act on release): tap:*
 				int tk = key_of(t + 4);
 				ui_key_raw(tk); ui_key(tk);
@@ -380,6 +382,7 @@ int main(int argc, char **argv)
 			}
 			if (!strcmp(t, "why")) { printf("%s|", radio_tx_why()); continue; }	// tests: why the last PTT was refused
 			if (!strcmp(t, "txst")) { printf("%d|", rv.tx); continue; }	// 1.5: tests: transmitting (1) or not
+			if (!strcmp(t, "pttb")) { extern int pttb_hold; printf("%d %d|", pttb_hold, radio_on_b()); continue; }	// tests: the side-B hold flag and the receiver side (B in use)
 			if (!strcmp(t, "txcount")) { extern uint32_t sim_tx_on_n, sim_tx_off_n; printf("%u/%u|", sim_tx_on_n, sim_tx_off_n); sim_tx_on_n = sim_tx_off_n = 0; continue; }	// 1.8: tests: key-ups since the last read, then reset
 			if (!strncmp(t, "vox:", 4)) {	// 1.5: tests: the mic level VOX reads (ADC channel 1), vox:<level>:<ms>, 10 ms ticks
 				extern int sim_mic_adc; sim_mic_adc = atoi(t + 4); const char *c = strchr(t + 4, ':');
