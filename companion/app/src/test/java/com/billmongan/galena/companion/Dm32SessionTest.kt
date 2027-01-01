@@ -148,9 +148,16 @@ class Dm32SessionTest {
                 w[2].toInt().toChar() to w.copyOfRange(5, w.size - 1) else null
         }
         assertEquals('n', writes.first().first)
+        // One frame per 1 KB part: four frames per 4 KB sector, sector 1 then header sector 0.
         val mSectors = writes.filter { it.first == 'm' }.map { it.second[1].toInt() and 0xFF }
-        assertEquals(listOf(1, 0), mSectors)
+        assertEquals(listOf(1, 0), mSectors.distinct())
+        assertEquals(2 * 4, mSectors.size)
         assertTrue(writes.filter { it.first == 'm' }.all { it.second[0].toInt() == 1 })
+        // The header sector is written as four ordered 1 KB parts, so a cut after any one of them
+        // leaves the radio without a complete image (src/port.c marks nothing until sector 0's CRC).
+        val headerParts = writes.filter { it.first == 'm' && (it.second[1].toInt() and 0xFF) == 0 }
+            .map { it.second[3].toInt() }
+        assertEquals(listOf(0, 1, 2, 3), headerParts)
     }
 
     /** The same map commands are refused while no load is armed. */
@@ -177,10 +184,12 @@ class Dm32SessionTest {
             if (w.size >= 6 && w[0] == 0xAB.toByte() && w[1] == 0xCD.toByte() && w[2] == 'p'.code.toByte())
                 w.copyOfRange(5, w.size - 1) else null
         }
-        assertEquals(MAP_SAVE_MAX / 4096, p.size)
-        assertEquals(1, p.first()[1].toInt() and 0xFF)
-        assertEquals(MAP_FLAG_SECTOR, p.last()[1].toInt() and 0xFF)
-        assertTrue(p.subList(0, p.size - 1).none { (it[1].toInt() and 0xFF) == MAP_FLAG_SECTOR })
+        val sectors = p.map { it[1].toInt() and 0xFF }
+        assertEquals(MAP_SAVE_MAX / 4096 * 4, p.size)
+        assertEquals(listOf(1, 2, 3), sectors.take(3))
+        assertEquals(MAP_FLAG_SECTOR, sectors.last())
+        assertEquals(MAP_SAVE_MAX / 4096, sectors.distinct().size)
+        assertTrue(sectors.subList(0, sectors.size - 1).none { it == MAP_FLAG_SECTOR })
     }
 
     @Test fun enterProgramFailsWhenNothingAnswers() {
