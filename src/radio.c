@@ -991,6 +991,7 @@ int radio_gate_why(void) { return gate_why; }
 static void tune(void)
 {
 	if (tetra_view()) return; // hold the channel until the tool leaves
+	if (ais_on && ais_running()) return;	// the AIS app holds its own wide tap and its own channel: leave both alone
 	c7_wide_close();
 	if (dg_over && dg_over_at != dg_here()) dg_over = 0;	// another channel: the typed DG-ID goes
 	if (ov.on && (vfo || ov.z != zone || ov.i != (int)idx)) ov.on = 0;	// Quick settings (PR #153): left that channel
@@ -1268,7 +1269,7 @@ static int tx_ready(int digital)
 int radio_ptt(int down)
 {
 	if (tetra_view()) { why = "TETRA receive only"; return 0; }
-	if (ais_on) { why = "Ships AIS is receiving"; return 0; }	// the wide tap is the AIS app's: receive only
+	if (ais_on || ais_refuse()) { why = "Ships AIS is open"; return 0; }	// the wide tap is the AIS app's, and the app never transmits
 	if (down) c7_wide_close();
 	if (down && !txing) { b_peek = 0; if (on_b) b_back(1); }	// dual watch: PTT talks on side A
 	if (down && !txing) { why = ""; c7_mic_gain(digital_now() && mic_dig_db != 0xFF ? mic_dig_db : mic_fm_db); }	// a new transmission: no leftover message (e.g. "Call update sent") when it ends
@@ -2109,7 +2110,7 @@ int radio_tetra(int mode, int polarity)
 // Tools > Ships AIS (src/aisrx.c): the wide tap and the 9600 bit/s receiver. The app owns them while it is open
 void radio_ais(int on)
 {
-	if (on == ais_on) return;
+	if (!on && !ais_on && !ais_refuse()) return;	// nothing to close, and no earlier refusal to clear
 	if (on && (tetra_view() || txing || bursting || hot_on || scope_on || settings_pc_write)) return;
 	ais_on = on != 0;
 	if (ais_on) {
@@ -2120,8 +2121,8 @@ void radio_ais(int on)
 		if (dmr_active()) dmr_stop();
 		rf_decode(0);
 		rf_dmr(1, rx_now());
-		if (!ais_open(1)) ais_on = 0;	// the wide tap would not open: the screen says so
-	} else ais_open(0);
+		if (!ais_open(1)) ais_on = 0;	// the wide tap would not open: the screen says so, and PTT stays refused below
+	} else ais_open(0);	// closing clears the refusal with it: the app is gone
 	tune();
 }
 

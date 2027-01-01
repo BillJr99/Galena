@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // WaveX DM-32, Tools > Ships AIS (aisrx.h). The 9600 bit/s receiver (fsk9600.c) on the wide discriminator tap
 // (src/widetap.c), the messages joined per MMSI (ais.c), and the two marine channels in turn. Receive only.
-// The receiver's state is the shared dvmem (dvmem.h): only a little stack room is left, so no static buffers.
+// The receiver's state is the shared dvmem (dvmem.h), plus the sort's own copy: no other static RAM.
 #include "aisrx.h"
+#include "radio.h"			// the dwell retunes the receiver (radio_vfo); radio.c includes this header back
 #include "fsk9600.h"
 #include "ais.h"
 #include "dvmem.h"
@@ -62,6 +63,7 @@ static void on_frame(const uint8_t *f, size_t n, void *ctx)
 		s->ship_type = m.ship_type;
 	rxstate.ship[i].ms = now;
 	rxstate.ship[i].heard++;
+	rxstate.ms = now;		// ais_ship re-orders when this moves
 }
 
 int ais_open(int listen)
@@ -89,7 +91,6 @@ int ais_open(int listen)
 	dvmem_owner = DV_AIS;
 	rxstate.running = 1;
 	rxstate.refused = 0;
-	rxstate.chan_ms = board_ticks();
 	return 1;
 }
 
@@ -99,6 +100,7 @@ void ais_samples(const int16_t *s, int n)
 }
 
 int ais_refuse(void) { return rxstate.refused; }
+int ais_running(void) { return rxstate.running; }
 
 const ais_ship_t *ais_ship(int i)
 {
@@ -107,10 +109,10 @@ const ais_ship_t *ais_ship(int i)
 
 	if (i < 0)
 		return NULL;
-	if (i == 0 || board_ticks() - until >= TICK_MS) {	// the order at most once a tick
-		until = board_ticks();
+	if (i == 0 || until != rxstate.ms) {	// re-order only when a frame arrived
+		until = rxstate.ms;
 		memcpy(list, rxstate.ship, sizeof list);
-		// insertion sort, last heard first: AIS_SHIPS is small and this runs once a tick
+		// insertion sort, last heard first: AIS_SHIPS is small and this runs only when a frame arrived
 		for (unsigned k = 1; k < rxstate.nship; k++) {
 			ais_ship_t v = list[k];
 			unsigned j = k;
@@ -126,11 +128,13 @@ const ais_ship_t *ais_ship(int i)
 
 void ais_tick(uint32_t ms)
 {
-	(void)ms;
+	static uint32_t acc;
 	if (!rxstate.running)
 		return;
-	if (board_ticks() - rxstate.chan_ms >= AIS_DWELL_MS) {
-		rxstate.chan ^= 1u;
-		rxstate.chan_ms = board_ticks();
-	}
+	acc += ms;			// the caller's clock, not board_ticks: that is an 84 MHz count
+	if (acc < AIS_DWELL_MS)
+		return;
+	acc -= AIS_DWELL_MS;
+	rxstate.chan ^= 1u;
+	radio_vfo(rxstate.chan ? AIS_CH_B_HZ : AIS_CH_A_HZ);
 }

@@ -56,7 +56,7 @@ static void ais_detail_draw(const ais_ship_t *s)
 	if (gps.fix && (s->m.have & AIS_HAVE_POS)) {
 		uint32_t m = geo_metres_e5(gps.lat_e5, gps.lon_e5, s->m.lat_e6 / 10, s->m.lon_e6 / 10);
 		int br = geo_bearing_e5(gps.lat_e5, gps.lon_e5, s->m.lat_e6 / 10, s->m.lon_e6 / 10);
-		p = put_s(t, "Away "); p = put_u(p, m / 1000, 1, ' '); p = put_s(p, " m  ");
+		p = put_s(t, "Away "); p = put_dist_m(p, m); p = put_s(p, "  ");
 		const char *d[] = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" };
 		p = put_s(p, d[((br + 22) / 45) & 7]);
 		*p = 0;
