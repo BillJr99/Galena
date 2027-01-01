@@ -198,6 +198,27 @@ int main(void)
 	lc_src(lcbits, 4000, 222);
 	link_data(lcbits, 1);
 	check("a new caller clears the old name", p25.src == 222 && p25.name[0] == 0);
+	// a block with no source (a lost terminator, a header) is not a caller: the owner stays the last
+	// nonzero source, so a later new caller still clears the old name
+	name_reset();
+	lc_src(lcbits, 4000, 111);
+	link_data(lcbits, 1);
+	for (int i = 0; i < 12; i += 2) name_feed((const uint8_t[2]){ nm[i], nm[i + 1] });
+	lc_src(lcbits, 4000, 0);
+	link_data(lcbits, 1);
+	check("a source 0 block keeps the owner", p25.src == 111);
+	lc_src(lcbits, 4000, 222);
+	link_data(lcbits, 1);
+	check("a new caller after a source 0 block clears the old name", p25.src == 222 && p25.name[0] == 0);
+	name_reset();
+	lc_src(lcbits, 4000, 111);
+	link_data(lcbits, 1);
+	for (int i = 0; i < 12; i += 2) name_feed((const uint8_t[2]){ nm[i], nm[i + 1] });
+	lc_src(lcbits, 4000, 0);
+	link_data(lcbits, 1);
+	lc_src(lcbits, 4000, 111);
+	link_data(lcbits, 1);
+	check("the same caller back after a source 0 block keeps the name", p25.src == 111 && !strcmp(p25.name, "N0CALL"));
 
 	if (fails) { printf("p25_trunk_test: %d of %d failed\n", fails, n); return 1; }
 	printf("p25_trunk_test: all %d passed\n", n);
