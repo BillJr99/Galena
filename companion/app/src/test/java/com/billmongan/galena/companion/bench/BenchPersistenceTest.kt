@@ -17,6 +17,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.lifecycle.Lifecycle
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -60,12 +61,18 @@ class BenchPersistenceTest {
     }
 
     @Test
-    fun aNoteIsOnDiskBeforeTheScreenLeavesOrTheDebounceFires() {
+    fun aNoteIsOnDiskWhenTheScreenStops() {
         benchFile(ctx).delete()
-        rule.setContent { Column(Modifier.verticalScroll(rememberScrollState())) { BenchSection() } }
-        typeFirstNote("kill note")
-        // No wait, no dispose: the process could be killed this instant.
-        assertEquals("kill note", BenchStore(benchFile(ctx)).rows()["BK01"]?.note)
+        rule.mainClock.autoAdvance = false
+        try {
+            rule.setContent { Column(Modifier.verticalScroll(rememberScrollState())) { BenchSection() } }
+            typeFirstNote("stop note")
+            // Stop inside the 400 ms debounce: the screen writes the note at once.
+            rule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+            assertEquals("stop note", BenchStore(benchFile(ctx)).rows()["BK01"]?.note)
+        } finally {
+            rule.mainClock.autoAdvance = true
+        }
     }
 
     @Test

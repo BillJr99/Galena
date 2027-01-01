@@ -24,6 +24,20 @@ class BenchStoreTest {
     }
 
     @Test
+    fun theLastFirmwareReadRoundTripsWithTheRows() {
+        val file = folder.newFile("galena-bench.json")
+        BenchStore(file).save(listOf(BenchRow("G01", BenchMark.PASS, "ok", null, null, "9.9")))
+        assertEquals("9.9", BenchStore(file).firmware())
+    }
+
+    @Test
+    fun firmwareIsUnknownWhenItWasNeverRead() {
+        val file = folder.newFile("galena-bench.json")
+        BenchStore(file).save(listOf(BenchRow("G01", BenchMark.PASS, "ok", null, null)))
+        assertEquals("unknown", BenchStore(file).firmware())
+    }
+
+    @Test
     fun aCheckWithNoSavedRowIsAbsentAndAnUnknownMarkReadsAsUnrun() {
         val file = folder.newFile("galena-bench.json")
         file.writeText("[{\"id\":\"G02\",\"mark\":\"NOT_A_MARK\",\"note\":\"x\"}]")

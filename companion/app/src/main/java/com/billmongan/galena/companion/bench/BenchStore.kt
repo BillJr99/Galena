@@ -15,6 +15,7 @@ data class BenchRow(
     val note: String,
     val before: BenchTelemetry?,
     val after: BenchTelemetry?,
+    val firmware: String = "unknown",
 )
 
 /**
@@ -27,6 +28,14 @@ class BenchStore(file: File) : SavedListStore(file) {
     /** The saved rows keyed by check id. A check with no saved row is simply absent. */
     fun rows(): Map<String, BenchRow> = loadedRows().map { it.toRow() }.associateBy { it.id }
 
+    /**
+     * The last radio version read, kept beside the rows so Save and Share agree after a restart. Blank
+     * when no version was ever read, which the report writes as `unknown`.
+     */
+    fun firmware(): String =
+        loadedRows().mapNotNull { it.optString("firmware").takeIf(String::isNotBlank) }.firstOrNull()
+            ?: "unknown"
+
     /** Replaces the saved rows. */
     fun save(rows: List<BenchRow>) {
         synchronized(writeLock) { store(rows.map { it.toJson() }) }
@@ -38,12 +47,14 @@ class BenchStore(file: File) : SavedListStore(file) {
         note = optString("note"),
         before = optJSONObject("before")?.toTelemetry(),
         after = optJSONObject("after")?.toTelemetry(),
+        firmware = optString("firmware").ifBlank { "unknown" },
     )
 
     private fun BenchRow.toJson(): JSONObject = JSONObject()
         .put("id", id)
         .put("mark", mark.name)
         .put("note", note)
+        .put("firmware", firmware.ifBlank { "unknown" })
         .put("before", before?.toJson() ?: JSONObject.NULL)
         .put("after", after?.toJson() ?: JSONObject.NULL)
 

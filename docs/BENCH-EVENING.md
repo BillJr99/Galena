@@ -247,6 +247,4 @@ actions are on the **Report** screen as **Save text** and **Save JSON**. The JSO
 and telemetry before/after pair; a value that is not known is written `unknown`, never 0. The file
 holds no radio serial, no contacts and no channel names, and nothing is sent by itself.
 
-Hand the file back on the bench card: attach it to the card or put it in the dispatch outputs folder
-(`~/Documents/workspace/outputs/dispatch-1208/`), and the coordinator reads the marks, notes and
-telemetry from it to open new cards. Nothing has to be written down by hand.
+Keep the file, or send it to whoever works on the firmware.

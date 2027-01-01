@@ -22,6 +22,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -29,6 +30,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.billmongan.galena.companion.BackupController
@@ -37,9 +39,12 @@ import com.billmongan.galena.companion.Dm32Session
 import com.billmongan.galena.companion.SerialPort
 import com.billmongan.galena.companion.parseIdentity
 import com.billmongan.galena.companion.readoutFailure
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import java.io.File
 import java.time.Instant
 import kotlin.concurrent.thread
+import kotlinx.coroutines.delay
 
 /**
  * The bench: one card per check in [allChecks], the three backup checks first. Every card carries its
@@ -82,9 +87,8 @@ fun BenchSection(port: () -> SerialPort? = { null }, onDisconnected: () -> Unit 
     val note = remember { mutableStateOf("") }
     val busy = remember { mutableStateOf(false) }
     var reportOpen by remember { mutableStateOf(false) }
-    var reportText by remember { mutableStateOf("") }
-    var reportJson by remember { mutableStateOf("") }
-    var firmware by remember { mutableStateOf("unknown") }
+    var noteSaveTick by remember { mutableStateOf(0) }
+    var firmware by remember { mutableStateOf(store.firmware()) }
     val appVersion = remember { runCatching { BuildConfig.VERSION_NAME }.getOrDefault("unknown") }
     val backupDone = backupChecks.all { marks[it.id] == BenchMark.PASS }
 
@@ -92,13 +96,34 @@ fun BenchSection(port: () -> SerialPort? = { null }, onDisconnected: () -> Unit 
     fun persist() {
         store.save(
             allChecks.map { c ->
-                BenchRow(c.id, marks[c.id] ?: BenchMark.UNRUN, notes[c.id].orEmpty(), before[c.id], after[c.id])
+                BenchRow(
+                    c.id, marks[c.id] ?: BenchMark.UNRUN, notes[c.id].orEmpty(), before[c.id], after[c.id],
+                    firmware,
+                )
             },
         )
     }
 
-    // A mark, a note or a telemetry read is written at once, so a kill inside the screen cannot lose it.
-    DisposableEffect(Unit) { onDispose { persist() } }
+    // A note is typed a character at a time, so it is written a beat after the last keystroke; a mark or
+    // a telemetry read is written at once, below.
+    LaunchedEffect(noteSaveTick) {
+        if (noteSaveTick == 0) return@LaunchedEffect
+        delay(400)
+        persist()
+    }
+
+    // A note typed in the last beat before the screen stops or goes away is written at once.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) persist()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            persist()
+        }
+    }
     val counts = BenchMark.values().associateWith { m -> allChecks.count { marks[it.id] == m } }
 
     /** The report rows from the current marks, notes and telemetry, with the diff recomputed. */
@@ -115,30 +140,27 @@ fun BenchSection(port: () -> SerialPort? = { null }, onDisconnected: () -> Unit 
         )
     }
 
-    /** Fills both report forms from the current marks, notes and telemetry. */
-    fun fillReport(fw: String) {
-        val rows = reportRows()
-        reportText = benchReportText(fw, rows)
-        reportJson = benchReportJson(
-            BenchReportHeader(fw, appVersion, Instant.now().toString()),
-            rows,
-        )
-    }
+    /** The report text built now, so a picker callback after a rotation writes what the marks hold. */
+    fun reportText(): String = benchReportText(firmware, reportRows())
+
+    /** The report JSON built now, for Save and Share alike. */
+    fun reportJson(): String =
+        benchReportJson(BenchReportHeader(firmware, appVersion, Instant.now().toString()), reportRows())
 
     /** Reads the radio's own version for the report header, then runs [then] with it. */
     fun readFirmwareThen(then: (String) -> Unit) {
         if (busy.value) return
         val p = port()
-        if (p == null) { then("unknown"); return }
+        if (p == null) { then(firmware); return }
         busy.value = true
         note.value = "Reading the radio's version..."
         thread {
             val r = runCatching { parseIdentity(Dm32Session(p).identity()).version }
             Handler(Looper.getMainLooper()).post {
                 busy.value = false
-                val fw = r.getOrElse { "unknown" }
-                firmware = fw
-                then(fw)
+                // A failed read keeps the last version that did read: unknown only when none ever did.
+                r.getOrNull()?.takeIf { it.isNotBlank() }?.let { firmware = it; persist() }
+                then(firmware)
             }
         }
     }
@@ -180,19 +202,18 @@ fun BenchSection(port: () -> SerialPort? = { null }, onDisconnected: () -> Unit 
     }
 
     fun openReport() {
-        readFirmwareThen { fw ->
-            fillReport(fw)
+        readFirmwareThen {
             note.value = "Report ready."
             reportOpen = true
         }
     }
 
-    /** Writes the same JSON the report holds into the app's cache and opens the share sheet. */
+    /** Writes the report JSON into the app's cache and opens the share sheet. */
     fun shareJson() {
-        fillReport(firmware)
+        val json = reportJson()
         val dir = File(ctx.cacheDir, "bench").apply { mkdirs() }
         val file = File(dir, benchReportFileName("json"))
-        if (!runCatching { file.writeText(reportJson) }.isSuccess) {
+        if (!runCatching { file.writeText(json) }.isSuccess) {
             note.value = "The report could not be written."
             return
         }
@@ -212,16 +233,19 @@ fun BenchSection(port: () -> SerialPort? = { null }, onDisconnected: () -> Unit 
     }
 
     val saveText = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+        // Built here, not remembered: a rotation or process kill under the picker would leave an empty form.
+        val text = reportText()
         note.value = when {
             uri == null -> "Report not saved."
-            writeReport(ctx, uri, reportText) -> "Report saved."
+            writeReport(ctx, uri, text) -> "Report saved."
             else -> "The report could not be written."
         }
     }
     val saveJson = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        val json = reportJson()
         note.value = when {
             uri == null -> "Report not saved."
-            writeReport(ctx, uri, reportJson) -> "Report saved."
+            writeReport(ctx, uri, json) -> "Report saved."
             else -> "The report could not be written."
         }
     }
@@ -239,7 +263,7 @@ fun BenchSection(port: () -> SerialPort? = { null }, onDisconnected: () -> Unit 
     if (note.value.isNotEmpty()) Text(note.value, style = MaterialTheme.typography.bodySmall)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
         OutlinedButton(
-            onClick = { readFirmwareThen { fw -> fillReport(fw); saveJson.launch(benchReportFileName("json")) } },
+            onClick = { saveJson.launch(benchReportFileName("json")) },
             enabled = !busy.value,
             modifier = Modifier.weight(1f),
         ) { Text("Save results") }
@@ -267,7 +291,7 @@ fun BenchSection(port: () -> SerialPort? = { null }, onDisconnected: () -> Unit 
             diff = before[check.id]?.let { b -> after[check.id]?.let { a -> telemetryDiff(b, a) } }
                 ?: diffs[check.id].orEmpty(),
             onMark = { marks[check.id] = it; persist() },
-            onNote = { notes[check.id] = it; persist() },
+            onNote = { notes[check.id] = it; noteSaveTick++ },
             onReadTelemetry = { readTelemetry(check.id, it) },
         )
     }
@@ -278,7 +302,7 @@ fun BenchSection(port: () -> SerialPort? = { null }, onDisconnected: () -> Unit 
             title = { Text("Bench report") },
             text = {
                 Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
-                    Text(reportText)
+                    Text(reportText())
                 }
             },
             confirmButton = {
