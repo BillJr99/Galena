@@ -192,6 +192,30 @@ val benchChecks: List<BenchCheck> = listOf(
         "The rows match the mode on a radio, a typed value reads back after saving, and the YSF VW transmit is refused; `sh tests/editor_rows_test.sh` reports 0 failed.",
         "galena-wavex-17-editor: per-mode channel editor rows",
     ),
+    BenchCheck(
+        "G17",
+        "Per-mode transmit fields",
+        true,
+        "On a P25 channel step TX NAC once from Same to a value of its own, Back, reopen: TX NAC reads the new value and NAC keeps its own. On an NXDN channel step TX RAN once from Same, Back, reopen: TX RAN reads the new value and RAN keeps its own. On a YSF channel set DG-ID TX, DG-ID RX and Room, Back, reopen: all three read back and Voice reads Default (DN). Key into a dummy load at the lowest power while a second receiver listens: expect the DG-ID you set on its YSF call display. Set Voice to VW and press PTT: expect 'YSF VW transmit is not supported'.",
+        "Every field reads back after a save, the YSF DG-ID goes out as set, VW is refused with its reason, and no transmission happens without a hand on the PTT.",
+        "galena-chmode-tx-1231: per-mode transmit fields",
+    ),
+    BenchCheck(
+        "G18",
+        "The companion repeater list, nearest first",
+        false,
+        "Open the Companion's repeater list and import a RepeaterBook CSV: expect US 2 m and 70 cm rows nearest first and a skipped count naming the first out-of-band row. Import a CHIRP CSV and compare. Import a file with no usable row: expect a refusal and the saved list unchanged. Type a position out of range: expect a refusal; a row with bad coordinates stays in the list and follows the positioned rows. Read the radio's own position over the cable and check the order again.",
+        "The nearest-first order is right, out-of-band rows are counted and not shown, a bad file leaves the saved list alone, and nothing reaches the radio.",
+        "galena-repeater-list-1231: the companion repeater list, nearest first",
+    ),
+    BenchCheck(
+        "G19",
+        "Bench telemetry read and clear",
+        false,
+        "Connect the cable and open the Companion Bench screen. Tap Read before then Read after on any card: both records show and the diff names only the fields that changed. Power off and on, then Read after again: resets up by one and cause 1. Send v c from a serial console, then Read after: resets 0. Clear and read twice more: resets stays 0 and uptime keeps counting. Compare the stack low water between the first and last read: no higher than the first.",
+        "Every field reads back, a power cycle raises the reset count, the clear zeroes it, and nothing keys a transmitter.",
+        "galena-bench-telemetry-1231: bench telemetry read and clear",
+    ),
 )
 
 /** Every card on the bench, the three backup checks first. */

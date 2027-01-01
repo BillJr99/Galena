@@ -51,13 +51,45 @@ class BenchChecksTest {
     }
 
     @Test
-    fun onlyTheFiveTransmitSectionsAreMarkedAsTransmit() {
-        assertEquals(listOf("G01", "G10", "G11", "G15", "G16"), benchChecks.filter { it.needsTx }.map { it.id })
+    fun onlyTheTransmitSectionsAreMarkedAsTransmit() {
+        assertEquals(listOf("G01", "G10", "G11", "G15", "G16", "G17"), benchChecks.filter { it.needsTx }.map { it.id })
         val titles = benchChecks.filter { it.needsTx }.joinToString("\n") { it.title }
-        for (topic in listOf("Louder digital voice", "transmission that is refused", "Beacon retry", "band plan note", "channel editor rows")) {
+        for (topic in listOf("Louder digital voice", "transmission that is refused", "Beacon retry", "band plan note", "channel editor rows", "Per-mode transmit fields")) {
             assertTrue("a transmit check is missing: $topic", titles.contains(topic))
         }
         assertFalse(backupChecks.any { it.needsTx })
+    }
+
+    /** docs/BENCH-EVENING.md, found by walking up from the test's working directory (the companion module). */
+    private fun benchEveningFile(): File {
+        var dir: File? = File(System.getProperty("user.dir") ?: ".")
+        while (dir != null) {
+            val candidate = File(dir, "docs/BENCH-EVENING.md")
+            if (candidate.isFile) return candidate
+            dir = dir.parentFile
+        }
+        throw AssertionError("docs/BENCH-EVENING.md not found above ${System.getProperty("user.dir")}")
+    }
+
+    /** The one-evening order names every card by id, so a new check cannot be left out of it. */
+    @Test
+    fun theEveningListCoversEveryCheckById() {
+        val ids = Regex("\\b(BK\\d{2}|G\\d{2})\\b")
+            .findAll(benchEveningFile().readText())
+            .map { it.value }
+            .toList()
+        assertTrue("docs/BENCH-EVENING.md names no check ids", ids.isNotEmpty())
+        val known = allChecks.map { it.id }.toSet()
+        assertEquals(
+            "docs/BENCH-EVENING.md names a check that does not exist",
+            emptyList<String>(),
+            ids.filterNot { it in known },
+        )
+        assertEquals(
+            "a check has no step in docs/BENCH-EVENING.md",
+            emptyList<String>(),
+            known.filterNot { ids.contains(it) },
+        )
     }
 
     @Test

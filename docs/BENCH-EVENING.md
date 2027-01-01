@@ -1,0 +1,204 @@
+# One evening on the bench
+
+An ordered walk through [BENCH-TESTS.md](BENCH-TESTS.md) for one radio in one sitting. Each phase
+below keeps whatever is attached to the radio, so a thing is connected once and not twice: nothing,
+then the USB cable, then the dummy load (the cable stays on), then a second radio, then the antenna
+for receive only. Every id here is a card on the Companion's Bench screen (`Bench tests`), with its
+own steps, pass line, mark buttons, note field and, once the three backup checks are Pass, a
+telemetry before/after pair.
+
+Tap **Read before** at the start of a phase and **Read after** at the end of it. The screen writes
+the difference in plain words and keeps it in `galena-bench.json`, so you need not copy numbers down.
+Each step names the field that proves it by itself. If the screen says "This firmware has no bench
+record", the firmware predates `v` (docs/BENCH-TELEMETRY.md).
+
+Do the three backup checks first. A bench session on a radio with no verified backup is not worth
+running, and every other card stays disabled until they are Pass.
+
+## Nothing attached
+
+The radio is powered on the bench with no antenna, no cable and nothing else.
+
+- **G16** Open one of your own channels (`#` in Channels) and step Mode with P2 around the whole
+  ring. Expect the rows to change with the mode and the field in use to stay on Mode where it can.
+  Telemetry: none, nothing is attached.
+- **G16** On a YSF channel check Voice, DG-ID TX, DG-ID RX and Room; on M17 check CAN, Hear, Talk to
+  and Reflector; on D-STAR check Route, To (UR) and Reflector. Expect each mode's own rows.
+  Telemetry: none.
+- **G16** Type a value on a stepping row (P25's NAC, in hex) with OK, press Back to save, reopen.
+  Expect the saved value on the next visit. Telemetry: none.
+- **G17** On a P25 channel step TX NAC once from `Same` to a value of its own, Back, reopen. Expect
+  TX NAC to read the new value and NAC to keep its own. Telemetry: none.
+- **G17** On an NXDN channel step TX RAN once from `Same`, Back, reopen. Expect TX RAN to read the
+  new value and RAN to keep its own. Telemetry: none.
+- **G17** On a YSF channel set DG-ID TX, DG-ID RX and Room, Back, reopen. Expect all three to read
+  back and Voice to read Default (DN). Telemetry: none.
+- **G15** Settings > Region: set Region 2. Tune the VFO to 144.100 MHz FM and look at Home: expect
+  the note `CW / SSB / weak signal segment` / `Not for FM voice in Region 2` once. Telemetry: none.
+- **G15** Tune to 146.520 MHz FM: expect no note. Set a digital mode on 144.390 MHz: expect the data
+  segment and `Not for digital voice`. Telemetry: none.
+- **G05** On the PC, read a codeplug from a real DM-32UV with the stock CPS, save it as a `.data`
+  file and import it with the host importer. Expect names, frequencies, mode, color code, time slot
+  and zones to match the CPS. Telemetry: none, the radio under test is not attached.
+- **G05** Try a file of the wrong size and a file saved for another model. Expect a refusal and no
+  crash. Telemetry: none.
+
+## Cable attached
+
+Plug in the USB programming cable. Leave it plugged in for the next phase too.
+
+- **BK01** Tap Back up DM-32 flash and wait for Backup saved. Expect a backup record with its
+  SHA-256 and byte count. Telemetry: `uptime` proves the session, `batt` the supply.
+- **BK02** Open the saved backup and confirm its SHA-256 and size match the record. Expect the
+  backup to reread clean. Telemetry: `uptime` advances.
+- **BK03** Read the restore steps in the flasher docs and name the backup to restore. Expect the
+  steps read and the backup named. Telemetry: none.
+- **G19** Tap Read before, then Read after, on any card. Expect both records and a diff naming only
+  the fields that changed. Telemetry: this is the baseline read.
+- **G19** Power the radio off and on, then Read after again. Expect `resets` +1 and `cause` 1
+  (power-on). Telemetry: `resets` and `cause` prove the power cycle.
+- **G19** Send `v c` from a serial console, then Read after. Expect `resets` 0. Telemetry: `resets`
+  proves the clear.
+- **G19** Clear and read twice more. Expect `resets` to stay 0 and `uptime` to keep counting.
+  Telemetry: `resets` stays 0, `uptime` advances.
+- **G00** Save an image with tools/dm32-backup.html or the flasher's backup, then read it with CHIRP.
+  Expect the same channel names, frequencies, zones and digital settings the radio's menu shows.
+  Telemetry: none, the cable carries the read.
+- **G00** Change one channel in CHIRP, write it back and read it again. Expect only that page to be
+  written and the change to read back the same. Telemetry: none.
+- **G00** Write the same image twice. Expect the second run to write nothing. Telemetry: none.
+- **G00** Unplug the cable partway through a write. Expect `errors.RadioError` naming the page, not
+  an `OSError`, and the radio's display unchanged. Telemetry: `resets` does not move; the radio did
+  not restart.
+- **G00** Try a radio that is not a DM-32. Expect a refusal after `PSEARCH` with nothing written.
+  Telemetry: none.
+- **G18** Open the Companion's repeater list and import a RepeaterBook CSV. Expect US 2 m and 70 cm
+  rows nearest first and a skipped count naming the first out-of-band row. Telemetry: none, the
+  list lives on the phone.
+- **G18** Import a CHIRP CSV and compare, then read the radio's own position over the cable and check
+  the order again. Expect the same rows in the same order. Telemetry: none.
+- **G18** Import a file with no usable row, and type a position out of range. Expect a refusal that
+  leaves the saved list unchanged. Telemetry: none.
+
+## Dummy load attached
+
+Put the antenna port on a dummy load at the lowest power on an amateur band. The cable stays attached,
+so the telemetry before/after pair still works for every card in this phase.
+
+- **G01** Key by hand into the load and compare the reported deviation with a meter. Expect the
+  deviation to match the meter and the clamp to hold. Telemetry: `batt` falls slightly and `uptime`
+  advances; `resets` and `crashes` stay put.
+- **G10** With hands-free (VOX) on, transmit and release five times and speak after each. Expect
+  hands-free to key the radio every time. Telemetry: `resets` stays put.
+- **G10** If Radio check counts a synthesizer miss, listen on the same channel right after it.
+  Expect the audio as before the miss. Telemetry: none beyond the counters you already read.
+- **G10** Try a text burst where sending is not allowed, then PTT on a disallowed digital voice
+  channel. Expect the radio to refuse both. Telemetry: none.
+- **G11** Key the radio on the APRS frequency into the load so another station holds the channel,
+  then send a `?APRS?` query from another radio. Expect the answer to retry about every 5 s while
+  busy. Telemetry: `uptime` advances; `crc_bad` may rise if a frame arrives bad.
+- **G11** Key off and hold the channel busy for more than 60 s. Expect the answer within about 5 s
+  of the clear, then no retry after 60 s. Telemetry: `uptime` advances.
+- **G15** Key the PTT on 144.100 MHz into the load. Expect the same two band plan lines while the
+  radio still transmits. Telemetry: `batt` falls, `resets` stays put.
+- **G16** On a YSF channel set Voice to VW and press PTT. Expect `YSF VW transmit is not supported`.
+  Set it back to DN and PTT behaves as it did. Telemetry: `resets` and `crashes` stay put.
+
+## Second radio
+
+Replace the dummy load with a second handheld, close by or through an attenuator, as the signal
+source and receiver. Never radiate on a band neither radio is licensed for.
+
+- **G03** Tune a steady FM carrier with a CTCSS tone from the second radio and listen 30 s on
+  section A and B. Expect clean audio with no buzz building after about 2 s. Telemetry: none.
+- **G03** Move the carrier 1.5 kHz and then 3 kHz off frequency, then lower it to a just-open
+  squelch. Expect the audio as clean as on frequency and no more weak-signal drops. Telemetry: none.
+- **G03** Switch to AM and back to FM, then to DMR and back. Expect AM and DMR unchanged and FM clean
+  again. Telemetry: `crc_bad` may rise in DMR.
+- **G04** Receive the same weak FM station for a minute with dual watch off and on. Expect no
+  dropouts that a noise spike would cause. Telemetry: none.
+- **G04** When the other station unkeys, expect the audio to close within about a quarter of a second
+  with no long noise burst. Telemetry: none.
+- **G04** On an empty channel at squelch 1, expect no more false opens than before. Telemetry: none.
+- **G04** Key the second radio on side A's frequency just as a look at side B is due. Expect the call
+  to play without a gap and side B not to be visited during it. Telemetry: none.
+- **G09** On a strong FM channel unkey and let the signal stop. Expect the audio to shut at once.
+  Telemetry: none.
+- **G09** On a weak station at the same squelch, unkey: expect the audio to hold briefly and then
+  stop, as before. Telemetry: none.
+- **G09** Scan over a DMR channel. Expect the squelch to open with no 4FSK pop or buzz. Telemetry:
+  `crc_bad` proves frames were heard.
+- **G09** Dual-watch a digital channel on side B and enter B. Expect the look at B to be silent and
+  entering B to play its audio. Telemetry: `crc_bad` may rise.
+- **G12** Turn on Settings > DMR & digital > Decoders and feed a known MDC-1200 PTT ID burst from
+  the second radio's speaker beside the radio. Expect Home to show `MDC` and the four hex digits.
+  Telemetry: none.
+- **G12** Press `*` in Signals and return to Home. Expect the old ID to disappear. Feed a single
+  burst with a different ID and check Home shows the new ID on its next refresh. Telemetry: none.
+- **G06** Stop scanning and turn off call following, tune the test channel, open DIGITAL > P25
+  trunking and press 6 for Monitor only. Supply system and site information and a voice grant from
+  the second radio. Expect the identifiers and counts to be right and the receiver to stay on the
+  original frequency. Telemetry: `crc_bad` may rise.
+- **G06** Remove the signal for six seconds with a second system in the list, then restore it.
+  Expect loss to be reported, the receiver to stay put and the counters to advance again. Telemetry:
+  none.
+- **G06** Press 6 to exit, then 0 to follow calls. Expect the receiver to wait for a new grant.
+  Telemetry: none.
+- **G17** Listen on the second radio while the subject keys its YSF channel into the load. Expect
+  the DG-ID and room you set on the second receiver's call display. Telemetry: `crc_bad` rises with
+  the digital frames.
+
+## Antenna, receive only
+
+Take the second radio away and put the antenna on. Nothing in this phase keys the transmitter.
+
+- **G02** On a local amateur DMR repeater, listen to a call from a station that sends a talker
+  alias. Expect the alias on Home in place of a bare ID when the database has no name for it.
+  Telemetry: `crc_bad` proves digital frames arrived.
+- **G02** Try senders with different alias formats (7-bit, ISO 8859, UTF-8, UTF-16). Expect plain
+  text and one `?` for each character outside ASCII. Telemetry: `crc_bad` may rise.
+- **G02** Listen to a call that sends GPS Info with your own fix on. Expect the sender's distance
+  and direction after the name. Telemetry: `satfix` proves your own GPS fix.
+- **G02** Listen to a call with no alias and no GPS Info. Expect the screen as before. Telemetry:
+  none.
+- **G07** Receive one real call per mode on each RF section (M17, NXDN 4800, NXDN 9600, D-STAR).
+  Expect the callsigns and the voice from the first voice frame, and intelligibility no worse than
+  the previous image at the same signal level. Telemetry: `crc_bad` proves frames were decoded.
+- **G07** For M17, catch a call that starts while you are listening. Expect the source and
+  destination callsigns as soon as the LSF frame arrives. Telemetry: `crc_bad` may rise.
+- **G07** For NXDN 9600, listen to a weak call at the edge of intelligibility. Expect more of the
+  call to decode than before and no new noise or buzz. Telemetry: `crc_bad` counts the bad ones.
+- **G07** For D-STAR, catch a call that starts while you are listening. Expect the header at once
+  and the first voice frame to play. Telemetry: `crc_bad` may rise.
+- **G07** Leave each mode on noise alone. Expect no callsign, no voice and no call started.
+  Telemetry: `crc_bad` stays put.
+- **G08** Compare builds with and without the highway layer. Record the untouched stack bytes, set
+  a fix at 39.955 N 75.165 W, open the APRS list and press 0. Expect roads inside the circle and
+  readable symbols and calls. Telemetry: `stack` low water proves the render path ran; `satfix`
+  proves the fix.
+- **G08** Repeat at 39.955 N 75.150 W and record video of 30 changes between 1 km and 2 km. Expect
+  the frame rate and worst delay to be no worse. Telemetry: `stack` low water.
+- **G08** Repeat with a full station list for five minutes. Expect the lowest untouched stack and
+  any warning recorded, and no restart. Telemetry: `resets` stays put, `stack` low water is the
+  number to compare.
+- **G08** Check Group radar, a missing fix, a distant fix and the coverage edges. Expect no roads or
+  credit where there should be none. Telemetry: none.
+- **G13** Tune a station with RDS. Expect the programme type, TP or TA and the RT+ artist and title
+  to match what the station broadcasts. Telemetry: none.
+- **G13** With no GPS fix, wait for an RDS clock time and open CLOCK. Expect "From FM radio (RDS)"
+  as the source and the right time. Telemetry: `satfix` proves you had no GPS fix.
+- **G13** Let an alternative frequency station fade for about four seconds. Expect the AF toast, a
+  two-second hold and a return if the PI is another station. Telemetry: none.
+- **G14** Receive an M17 call whose LSF carries a GNSS position. Expect the decoder to take it from
+  the first LSF and a later position to replace it. Telemetry: `crc_bad` proves frames were read.
+- **G14** Receive a call whose LSF carries a text message, whole or in blocks in any order.
+  Expect the text assembled block by block and read whole only when the last block arrives.
+  Telemetry: `crc_bad` may rise.
+- **G14** Receive a call whose TYPE marks the payload encrypted. Expect no text and no position.
+  Telemetry: none.
+- **G14** End a call mid-text. Expect the half-received text to be dropped while a finished text
+  and position stay. Telemetry: none.
+
+When every phase is done, tap **Report** and save the text or JSON through the file picker. The
+report carries the firmware version, the marks, notes and every telemetry diff, so nothing has to be
+written down by hand.
