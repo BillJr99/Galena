@@ -135,15 +135,15 @@ test("a fixed-seed fuzz of damaged images never hangs", () => {
 			{ cls: 5, pts: [[500, 100], [500, 900]] },
 		]] }],
 	});
+	let opened = 0;
 	for (let it = 0; it < 4000; it++) {
 		const b = base.slice();
-		if (rnd() < 0.5) b[Math.floor(rnd() * b.length)] = Math.floor(rnd() * 256);
-		if (rnd() < 0.5) {
-			const v = crc32(b, MAP_HEADER);
-			b[12] = v & 0xff; b[13] = (v >>> 8) & 0xff; b[14] = (v >>> 16) & 0xff; b[15] = (v >>> 24) & 0xff;
-		}
+		b[Math.floor(rnd() * b.length)] = Math.floor(rnd() * 256);
+		const v = crc32(b, MAP_HEADER);
+		b[12] = v & 0xff; b[13] = (v >>> 8) & 0xff; b[14] = (v >>> 16) & 0xff; b[15] = (v >>> 24) & 0xff;
 		let m;
 		try { m = readMap(b); } catch (e) { assert.ok(e instanceof MapError); continue; }
+		opened++;
 		let segs = 0;
 		try {
 			for (let k = 0; k < m.levels.length; k++) {
@@ -153,4 +153,6 @@ test("a fixed-seed fuzz of damaged images never hangs", () => {
 			assert.ok(e instanceof MapError, e.message);	// malformed cell: both readers stop
 		}
 	}
+	console.log(`fuzz: 4000 images, ${opened} passed open()`);
+	assert.ok(opened > 0, "nothing reached the walk");
 });

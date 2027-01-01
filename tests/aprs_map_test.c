@@ -82,19 +82,23 @@ static int walk_all(const aprs_map_t *m, int expect_ok)
 
 static int fuzz(uint8_t *base, uint32_t size, uint8_t *work)
 {
+	int opened = 0;
 	for (int it = 0; it < 4000; it++) {
 		memcpy(work, base, size);
 		uint32_t len = size;
 		if (rnd() & 1) len = rnd() % (size + 1);
 		int nmut = 1 + rnd() % 8;
 		for (int k = 0; k < nmut && len; k++) work[rnd() % len] = (uint8_t)rnd();
-		if (len == size && (rnd() & 1)) fix_crc(work, len);	// half: the CRC hides nothing
+		if (len == size) fix_crc(work, len);	// a corrected CRC: only bounds can refuse it
 		aprs_map_t fm;
 		if (!aprs_map_open(work, len, &fm)) continue;
+		opened++;
 		segs = 0; bad = 0;
 		walk_all(&fm, 0);
 		if (segs > 1000000) { printf("FAIL fuzz: unbounded walk\n"); return 1; }
 	}
+	printf("fuzz: 4000 images, %d passed open()\n", opened);
+	if (!opened) { printf("FAIL fuzz: nothing reached the walk\n"); return 1; }
 	return 0;
 }
 
