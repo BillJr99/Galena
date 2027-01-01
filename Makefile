@@ -171,6 +171,8 @@ tetra-host: | build
 	gcc -O2 -Wall -Wextra -Werror -Isrc/tetra -o build/tetra_dmo tests/tetra/tetraDmoTest.c build/tetra_host.o -lm
 	./build/tetra_tmo
 	./build/tetra_dmo
+	gcc -O2 -Wall -Wextra -Werror -Isrc/tetra/speech -o build/tetra_speech tests/tetra/speech_test.c src/tetra/speech/*.c
+	./build/tetra_speech
 
 # The tests that run on the PC (the ones that need other projects' reference code are not here)
 test: tetra-host sim ax25short p25trunk pcreadchans gate_link gate_drop codecmodule
