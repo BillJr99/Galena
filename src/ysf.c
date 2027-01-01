@@ -287,9 +287,7 @@ static void wl_bytes(const uint8_t *d, int n)
 	ysf_wx_list_t *L = ysf_wx_list_ok();
 	for (int i = 0; i < n && wl_on; i++) {
 		uint8_t b = d[i];
-		if (!L) { wl_on = 0; return; }	// the shared RAM went to another owner
-		if (!L) { wl_on = 0; return; }
-		if (wl_pos > 1100) { wl_end(2); return; }
+		if (!L || wl_pos > 1100) { wl_on = 0; return; }
 		if (wl_etx) { wl_end(b == wl_sum ? 1 : 2); return; }
 		if (wl_pos < 29) {
 			if (wl_pos >= 25 && wl_pos <= 27) L->total = (uint16_t)(L->total * 10 + (b >= '0' && b <= '9' ? b - '0' : 0));

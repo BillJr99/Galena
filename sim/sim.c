@@ -13,6 +13,7 @@
 #include "../src/tetra/monitor.h"
 #include "../src/fmath.h"
 #include "../src/analog.h"
+#include "../src/dvmem.h"
 #include "../src/same.h"
 #include "../src/radio.h"
 #include "../src/t3.h"
@@ -137,6 +138,7 @@ int main(int argc, char **argv)
 #ifndef WASM
 	sim_no_roads = getenv("SIM_NO_ROADS") && atoi(getenv("SIM_NO_ROADS"));
 	fl_on = getenv("SIM_FLICKER") ? atoi(getenv("SIM_FLICKER")) : 0;
+	if (getenv("SIM_DV_OWNER")) dvmem_owner = (uint8_t)atoi(getenv("SIM_DV_OWNER"));	// tests: another owner has the shared RAM
 	if (getenv("SIM_POKE")) {	// tests: saved bytes before the first screen, "v0=0,x254=1,x230=3,f=1"
 		char pk[512]; strncpy(pk, getenv("SIM_POKE"), sizeof pk - 1); pk[sizeof pk - 1] = 0;
 		for (char *t = strtok(pk, ","); t; t = strtok(0, ",")) {

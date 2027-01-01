@@ -335,7 +335,7 @@ static void wiresx_draw(int full);
 static void wiresx_list_draw(void)
 {
 	char t[48], *p;
-	if (!WXL) { wx_view = 0; wiresx_draw(0); return; }
+	if (!WXL) { wx_view = 0; wiresx_draw(1); return; }
 	if (WXL->n) { p = put_s(t, wx_finding ? "Found " : wx_kind == 5 ? "FCS " : "Rooms "); put_u(p, WXL->n, 1, ' '); }
 	else put_s(t, wx_finding ? "No match" : wx_kind == 5 ? "FCS rooms" : "Rooms");
 	app_title(t);
@@ -398,7 +398,7 @@ static void wiresx_done(void) { if (dvmem_owner == DV_YSFLIST) { ysf_wx_list = 0
 static void wiresx_ask(int kind, int start)
 {
 	if (start < 1) start = 1;
-	if (!ysf_wx_list_ok()) { wiresx_open(); if (!ysf_wx_list_ok()) return; }	// take it back (never from TETRA) and start fresh
+	if (!ysf_wx_list_ok()) { wiresx_open(); if (!ysf_wx_list_ok()) return; start = 1; }	// take it back (never from TETRA) and start fresh from room 1
 	if (!radio_ysf_wx(kind, (uint32_t)start, kind == 5 ? wx_finding ? wx_find : "FCS" : 0)) { toast(radio_tx_why()); return; }
 	if (start <= 1) { WXL->n = 0; WXL->total = 0; }	// a fresh browse clears the list; a "more" page appends to it (deduped)
 	WXL->done = 0; WXL->seq++;
@@ -423,6 +423,7 @@ static void wiresx_key(int k)
 		return;
 	}
 	if (!wx_view && (k == K_UP || k == K_DOWN)) { wx_find[0] = 0; wx_mt_reset(); wx_view = 2; wiresx_draw(1); return; }
+	if (wx_view && !ysf_wx_list_ok()) { wx_view = 0; wiresx_draw(1); return; }	// the list went away since the last tick
 	if (k == K_P1 || k == K_P2) {				// the rooms: P1 all, P2 FCS; in the list P1 back 20, P2 the next 20
 		if (!wx_view) { wx_finding = 0; wiresx_ask(k == K_P1 ? 4 : 5, 1); return; }
 		if (k == K_P1) { wiresx_ask(wx_kind, 1); return; }					// P1 in the list: start the browse over from the top
@@ -430,7 +431,6 @@ static void wiresx_key(int k)
 		wiresx_ask(wx_kind, wx_start + 20); return;					// P2 in the list: ask the next page and append it (deduped)
 	}
 	if (wx_view) {
-		if (!ysf_wx_list_ok()) { wx_view = 0; wiresx_draw(1); return; }
 		if (list_key(k)) { wiresx_list_draw(); return; }
 		if ((k == K_OK || k == K_HASH) && WXL->n) wiresx_connect(WXL->r[lst_i < WXL->n ? lst_i : 0].id);
 		else if (k == K_STAR && radio_ysf_wx(3, 0, 0)) toast("Disconnecting...");
@@ -458,7 +458,11 @@ static int wiresx_back(void)
 static void wiresx_tick(uint32_t ms)
 {
 	if (screen != S_APP || app_id != A_WIRESX) return;
-	if (dvmem_owner != DV_YSFLIST || !ysf_wx_list) { wx_view = 0; wiresx_draw(1); return; }	// another mode took the shared RAM
+	if (dvmem_owner != DV_YSFLIST || !ysf_wx_list) {	// another mode took the shared RAM
+		if (wx_view == 1) { wx_view = 0; wiresx_draw(1); }			// once, not every tick
+		else if (ysf.wx_seq != wx_seen) wiresx_draw(0);
+		return;
+	}
 	if (wx_view == 1 && !WXL->n && !WXL->done && wx_wait_ms < 20000 && (wx_wait_ms += ms) >= 20000) wiresx_draw(1);	// no answer
 	if (WXL->seq != wxl_seen && wx_view == 1) wiresx_list_draw();
 	else if (ysf.wx_seq != wx_seen && !wx_view) wiresx_draw(0);
