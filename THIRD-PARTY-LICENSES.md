@@ -64,3 +64,4 @@ run `make test` and `make all`, and include the refreshed tables with the
 release source. The firmware build uses the checked-in tables offline.
 It compares the raw image with a build that omits the map and fails if
 the increase exceeds 73,728 bytes. See the [bench checks](docs/BENCH-TESTS.md#aprs-highway-map).
+| WaveX 1.8 text and beacon work (ham Q-code quick texts and MY POSITION, the full-width station type on its card, beacon times from 2 to 60 min; `src/ui.c`, `src/aprs.c`, `src/aprs_ui.inc`; from WaveX `c245d15b9ba107333ca1b347c849b0b95dd621d6`, tag v1.8; Alex Harvey and contributors) | GPL-3.0-or-later | LICENSE |

@@ -46,6 +46,7 @@ int main(void)
 	aprs_init();
 	aprs_set_path(0);
 
+
 	// the digipeater: off by default; fill-in WIDE1-1 when on (traced), each frame once
 	aprs_inject("EA7AAA-7>APRS,WIDE1-1,WIDE2-1:!3630.00N/00600.00W>hi", RXK_AX25);
 	run(3000);
@@ -184,6 +185,12 @@ int main(void)
 	gps.course10 = 1800;
 	run(1000);
 	CHECK(beacons - b0 == 1, "a turn: at once (%d)", beacons - b0);
+	saved.beacon = 0;
+
+	// 1.8 (#220): the new beacon times, 2 min to 60 min (the old table stopped at 30 min)
+	{ int b; gps.speed_kmh10 = 0;
+	  saved.beacon = 7; b = beacons; run(121000); CHECK(beacons - b == 1, "a 2 min beacon: %d in 121 s", beacons - b);
+	  saved.beacon = 13; b = beacons; run(61000); CHECK(beacons - b == 0, "a 60 min beacon: %d in 61 s", beacons - b); }
 	saved.beacon = 0;
 
 	// messages are kept: what was saved comes back, and one still waiting for its ack comes back as not delivered

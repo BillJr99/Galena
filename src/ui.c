@@ -1755,6 +1755,9 @@ static void hunt_tick(void)		// a sweep finished: the next window, then the fine
 
 // ---- Text: DMR texts in DMR, WaveX texts (UV-32 / AR-5RM) otherwise; multi-tap typing ----
 static char tx_comp[51]; static int tx_clen, tx_tapkey = -1, tx_tapi; static uint32_t tx_tap_ms;
+#ifdef GALENA_SIM
+const char *ui_demo_text(void) { return tx_comp; }	// tests: the text being composed (the quick texts)
+#endif
 static const char *const taps[10] = { " 0", ".,?!-/1", "ABC2", "DEF3", "GHI4", "JKL5", "MNO6", "PQRS7", "TUV8", "WXYZ9" };
 static int text_wrap(const char *s, char out[3][52])	// word wrap into up to 3 lines of a bubble (184 pixels)
 {
@@ -1862,10 +1865,24 @@ static void text_key(int k)
 	}
 	tx_tapkey = -1;
 	if (k == K_P1 || k == K_P2) {		// quick texts, one after another
-		static const char *const quick[] = { "OK", "YES", "NO", "ON MY WAY", "CALL ME", "WHERE ARE YOU?", "BE RIGHT BACK", "ALL GOOD", "73" };
-		static int qi = -1; int nq = (int)(sizeof quick / sizeof quick[0]);
+		// EA7JRS: the common replies, plus ham standard messages (Q codes) like the FT5D's GM set
+		static const char *const quick[] = { "OK", "YES", "NO", "73", "ON MY WAY", "CALL ME", "WHERE ARE YOU?", "BE RIGHT BACK", "ALL GOOD",
+			"QRZ?", "QRL?", "QSY", "QRX", "QRT", "QRV", "THANKS", "URGENT" };
+		// 1.8 (#189): after them, "MY POSITION": your grid locator and position from the GPS ("POS JO62QM 52.5231N 13.4123E")
+		static int qi = -1; int nq = (int)(sizeof quick / sizeof quick[0]) + 1;
 		qi = k == K_P2 ? (qi + 1) % nq : (qi + nq - 1) % nq;
-		strcpy(tx_comp, quick[qi]); tx_clen = (int)strlen(tx_comp);
+		if (qi == nq - 1) {
+			if (!gps.fix) { tx_comp[0] = 0; tx_clen = 0; text_draw(0); toast("My position: needs a GPS fix"); return; }
+			char *p = put_s(tx_comp, "POS "), g[10];
+			geo_locator(gps.lat_e5, gps.lon_e5, 6, g); for (int i = 0; g[i]; i++) *p++ = g[i] >= 'a' && g[i] <= 'z' ? (char)(g[i] - 32) : g[i];
+			for (int a = 0; a < 2; a++) {
+				int32_t v = a ? gps.lon_e5 : gps.lat_e5; uint32_t m = (uint32_t)(v < 0 ? -v : v);
+				*p++ = ' '; p = put_u(p, m / 100000u, 1, ' '); *p++ = '.'; p = put_u(p, m % 100000u / 10u, 4, '0');
+				*p++ = a ? (v < 0 ? 'W' : 'E') : (v < 0 ? 'S' : 'N');
+			}
+			*p = 0;
+		} else strcpy(tx_comp, quick[qi]);
+		tx_clen = (int)strlen(tx_comp);
 		text_draw(0); return;
 	}
 	if ((k == K_STAR || k == K_HASH) && tx_clen) { tx_comp[--tx_clen] = 0; text_draw(0); return; }	// both delete (the polarity finds itself)

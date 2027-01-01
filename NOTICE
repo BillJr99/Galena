@@ -90,3 +90,10 @@ Manuel - EA7JRS, Copyright (C) 2026 Manuel - EA7JRS, and stay GPL-3.0-or-later.
 The RTC keeps the local time while the radio is off and the GPS takes over when
 it has the time; a 6.25 kHz channel shows its 10 Hz digits (446.10625) small
 after the fourth decimal on Home.
+
+WaveX 1.8 text and beacon work (`src/ui.c`, `src/aprs.c`, `src/aprs_ui.inc`,
+`tests/w18_text_test.sh`) is taken from WaveX commit
+`c245d15b9ba107333ca1b347c849b0b95dd621d6`, tag v1.8, by Alex Harvey and
+contributors, GPL-3.0-or-later: the ham quick texts and MY POSITION from the GPS
+(#233, #189), a station's type given the whole card width (#230), and more beacon
+times up to 60 min (#220). Upstream text was read as data only.
