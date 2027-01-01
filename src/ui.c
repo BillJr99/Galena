@@ -678,10 +678,14 @@ static color_t ink_on(color_t c)
 	unsigned r = (unsigned)(c >> 11) << 3, g = (unsigned)((c >> 5) & 63) << 2, b = (unsigned)(c & 31) << 3;
 	return (77 * r + 150 * g + 29 * b) >> 8 > 140 ? RGB(0, 0, 0) : C_WHITE;
 }
-static char toast_last[80];			// tests: the last toast's text
+#ifdef GALENA_SIM
+static char toast_last[80];			// tests: the last toast's text (the radio does not need it)
+#endif
 static void toast_c(const char *s, color_t c)	// a toast in a colour (the mode button: the mode's own)
 {
+#ifdef GALENA_SIM
 	strncpy(toast_last, s, sizeof toast_last - 1); toast_last[sizeof toast_last - 1] = 0;
+#endif
 	// 1.3: a message too long for one line of the small type goes on two lines of the tiny one (it was cut off at both ends)
 	char l1[80], l2[80];
 	strncpy(l1, s, 79); l1[79] = 0; l2[0] = 0;
@@ -717,7 +721,9 @@ static void toast_c(const char *s, color_t c)	// a toast in a colour (the mode b
 }
 static void toast(const char *s) { toast_c(s, C_GROUP); }
 void ui_toast(const char *s) { toast(s); }
+#ifdef GALENA_SIM
 const char *ui_toast_text(void) { return toast_last; }
+#endif
 // 1.3.1: what the PC is doing over the cable (the Channel Manager, the website's pages), on the whole screen: what it
 // is, a bar and "n of m", "Keep the cable in"; then a page that says it is done, for a few seconds or until a key.
 // The screen it was on comes back after. Kept lit meanwhile (main.c, ui_pc_active). Not over the power-on PIN.

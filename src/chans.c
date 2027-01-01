@@ -501,7 +501,7 @@ static int tgn_read_copy(uint32_t base, int *cnt, uint32_t *seq)
 	if (!h[8] && !h[9] && !h[10] && !h[11] && !h[12] && !h[13] && !h[14] && !h[15]) {
 		*seq = 0; *cnt = rd16(h + 4); return 1;
 	}
-	hh = tgn_fnv(hh, sec, 8); hh = tgn_fnv(hh, sec + 14, 4096 - 14);
+	hh = tgn_fnv(hh, sec, 12); hh = tgn_fnv(hh, sec + 14, 4096 - 14);	// the seq (sec[8..11]) is under the check too
 	if ((uint16_t)(hh ^ (hh >> 16)) != (uint16_t)(h[12] | h[13] << 8)) return 0;
 	*seq = rd32(h + 8); *cnt = rd16(h + 4);
 	return 1;
@@ -608,7 +608,7 @@ static int tgn_rewrite(int mode, int p, const uint8_t *rec)	// 0: delete p; 1: i
 		else if (!tgn_rec(mode == 0 ? (i < p ? i : i + 1) : mode == 1 ? (i < p ? i : i - 1) : i, d)) return 0;
 	}
 	sec[8] = (uint8_t)seq; sec[9] = (uint8_t)(seq >> 8); sec[10] = (uint8_t)(seq >> 16); sec[11] = (uint8_t)(seq >> 24);
-	hh = tgn_fnv(hh, sec, 8); hh = tgn_fnv(hh, sec + 14, 4096 - 14);
+	hh = tgn_fnv(hh, sec, 12); hh = tgn_fnv(hh, sec + 14, 4096 - 14);
 	uint16_t ck = (uint16_t)(hh ^ (hh >> 16));
 	sec[12] = (uint8_t)ck; sec[13] = (uint8_t)(ck >> 8);
 	if (!flash_save(other, sec, 4096)) { tgn_n = -1; return 0; }
