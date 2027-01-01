@@ -606,6 +606,17 @@ int radio_dstar_via(char rpt1[9], char rpt2[9])
 	return 1;
 }
 static const char *gw_dstar_ur(void) { return gw_once && gw_ur[0] ? gw_ur : saved.x[38] == 1 ? "       E" : "CQCQCQ"; }
+// 1.8 (GitHub #175): the D-STAR transmit deviation. Icom listeners heard pops and noise from the DMR modulator's GMSK;
+// 1200 Hz is the standard, but the chip's 4FSK pulse filter overshoots (asked for 1200 the peaks reach 2.2 kHz). The
+// deviation is stepped in Tools > Radio check (key 8) while a hotspot shows the BER: 1000 Hz (test9), 1100, 1200, 1300,
+// 1400. Kept in x[121] bits 1-3 (bit 0: the TX polarity)
+int radio_dstar_dev(int step)
+{
+	static const uint16_t dev[5] = { 1000, 1100, 1200, 1300, 1400 };
+	int i = (saved.x[121] >> 1) & 7; if (i > 4) i = 0;
+	if (step >= 0) { i = (i + 1) % 5; saved.x[121] = (uint8_t)((saved.x[121] & ~0x0E) | i << 1); settings_dirty(); }
+	return dev[i];
+}
 static const char *gw_m17_dst(void) { return gw_once && gw_dst[0] ? gw_dst : (saved.x[39] & 1) ? "ECHO" : "@ALL"; }	// (bit 0; bits 4-7: the DMR+ gateway prefix, gw.inc)
 // The DG-ID sent: one typed in Tools > Reflectors while on this channel; else the YSF channel's own (its talk group
 // field, 1-99, as a DMR channel's talk group); else the one set in Reflectors; else as heard. Another channel drops the
@@ -1314,7 +1325,7 @@ int radio_ptt(int down)
 		if (m) m17tx_start(cs, gw_m17_dst(), saved.x[120] & 15);
 		else { char r1[9], r2[9]; int via = radio_dstar_via(r1, r2); dstar_tx_invert = saved.x[121] & 1; dstartx_start_via(cs, gw_dstar_ur(), via ? r1 : 0, via ? r2 : 0, "WaveX DM-32"); }
 		gw_once = 0;
-		if (!phy_tx_begin(hz, power_now(), m ? 2400 : 1200, 0x5F, m ? m17tx_chunk : dstartx_chunk, m ? m17tx_pcm : dstartx_pcm)) {
+		if (!phy_tx_begin(hz, power_now(), m ? 2400 : radio_dstar_dev(-1), 0x5F, m ? m17tx_chunk : dstartx_chunk, m ? m17tx_pcm : dstartx_pcm)) {
 			why = rf_tx_why(radio_tx_hz(), digital_now());
 			tune();
 			return 0;

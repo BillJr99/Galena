@@ -288,6 +288,14 @@ val benchChecks: List<BenchCheck> = listOf(
         "The RTC seeds the clock at power-on, the GPS takes over, OK writes the GPS time to the RTC, a 6.25 kHz frequency shows its 10 Hz digits, and nothing transmits.",
         "galena-wavex-17-clock-0101: the radio's clock and 6.25 kHz digits",
     ),
+    BenchCheck(
+        "G32",
+        "M17 and D-STAR audio, text and deviation",
+        true,
+        "Receive an M17 call and let it end, then a D-STAR call: expect the speaker to go quiet within a fraction of a second at the end, and the next call to play from its first frame. Receive a D-STAR call that sends a text message: expect the whole text in the inbox under the caller shown as CALL/SUFX; a text started mid-call has its out-of-order blocks dropped. Open Tools > Radio check and press 8: expect the D-STAR TX deviation to step 1000, 1100, 1200, 1300, 1400 Hz and the screen to show the trimmed value. Key a D-STAR call into a dummy load at the lowest power on an allowed frequency while a hotspot shows the BER: expect the cleanest link at 1000 Hz.",
+        "The speaker shuts when an M17 or D-STAR call ends, the D-STAR text and CALL/SUFX are whole, and the deviation steps and is kept, with nothing keyed on air by the agent.",
+        "galena-wavex-18-dstar-audio-0101: M17 and D-STAR audio, text and deviation",
+    ),
 )
 
 /** Every card on the bench, the three backup checks first. */

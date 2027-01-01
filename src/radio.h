@@ -222,6 +222,7 @@ int radio_ysf_vw_default(void);
 void radio_set_ysf_vw_default(int on);
 int radio_ysf_vw(void);
 int radio_dstar_via(char rpt1[9], char rpt2[9]);	// D-STAR through a gateway: its RPT1 / RPT2 (0: direct)
+int radio_dstar_dev(int step);		// 1.8 (#175): the D-STAR transmit deviation, Hz; step >= 0 goes to the next (kept)
 int radio_gw_send(const char *s, uint32_t n);
 void radio_ssdv(int baud);		// the SSDV app: FSK images from the flat audio at 4800 / 2400 Bd, 0 off (EA7JRS)	// a gateway command: PTT with s (D-STAR UR, M17 destination) or n (TG / ID)
 int radio_repeaters_web(void);		// repeaters loaded from the website (count), 0: WaveX's own list

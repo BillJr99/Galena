@@ -210,6 +210,11 @@ own field; on the VFO it sends the Settings > Digital one, as before. A receive 
 F7E or an NXDN RAN of 0) with the transmit field at Same sends the Settings value, so the wildcard
 never goes out by accident; an explicit transmit field of that same value does go out.
 
+WaveX 1.8's D-STAR audio work (queztor, #175, #248, #251, #252, #254): the M17 and D-STAR
+speaker shuts 200 ms after the last voice frame, a D-STAR text is taken only in order within a
+transmission and shown under the caller as CALL/SUFX, and Tools > Radio check, key 8, steps the
+transmit deviation (1000, 1100, 1200, 1300, 1400 Hz) for tests against a hotspot's BER.
+
 ### Reflectors and Quick settings
 
 Tools > Reflectors (DIGITAL) links D-STAR, M17, P25, NXDN, YSF and DMR. On DMR it also
