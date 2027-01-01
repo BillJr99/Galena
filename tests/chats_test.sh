@@ -54,19 +54,19 @@ check "not on DMR: the send is refused and nothing goes out" \
 	"$(run "dmrtext:3106789 vfo:438500000 vfomode:0 $CHATS down ok 4 ok t:300 chtx chstate")" "0|0|0|0|0|0|1|3106789|0|G|"
 # the shared key-up checks refuse a text and keep it typed
 check "a receive-only channel refuses and keeps the text" \
-	"$(runat 2 "dmrtext:3106789 $CHATS down ok 4 ok t:300 chtx chstate cttost")" "0|0|0|0|0|0|1|3106789|0|4|Receive-only channel(no TX frequency set)|"
+	"$(runat 2 "dmrtext:3106789 $CHATS down ok 4 ok t:300 chtx chstate cttoast")" "0|0|0|0|0|0|1|3106789|0|G|Receive-only channel(no TX frequency set)|"
 check "a busy channel refuses and keeps the text" \
-	"$(run "st:0,438000000,-50 set:13,1 t:100 dmrtext:3106789 $CHATS down ok 4 ok t:300 chtx chstate cttost")" "0|0|0|0|0|0|1|3106789|0|4|Channel busy|"
+	"$(run "st:0,438000000,-50 set:13,1 t:100 dmrtext:3106789 $CHATS down ok 4 ok t:300 chtx chstate cttoast")" "0|0|0|0|0|0|1|3106789|0|G|Channel busy|"
 check "a PC session writing refuses and keeps the text" \
-	"$(run "pcw:1 dmrtext:3106789 $CHATS down ok 4 ok t:300 chtx chstate cttost")" "0|0|0|0|0|0|1|3106789|0|4|Settings are being written|"
+	"$(run "pcw:1 dmrtext:3106789 $CHATS down ok 4 ok t:300 chtx chstate cttoast")" "0|0|0|0|0|0|1|3106789|0|G|Settings are being written|"
 check "a frequency outside the TX limits refuses and keeps the text" \
-	"$(run "vfomode:1 vfo:500000000 dmrtext:3106789 $CHATS down ok 4 ok t:300 chtx chstate cttost")" "0|0|0|0|0|0|1|3106789|0|4|No transmitter on this frequencyTX: 136-174, 400-470 MHz|"
+	"$(run "vfomode:1 vfo:500000000 dmrtext:3106789 $CHATS down ok 4 ok t:300 chtx chstate cttoast")" "0|0|0|0|0|0|1|3106789|0|G|No transmitter on this frequencyTX: 136-174, 400-470 MHz|"
 # a channel changed while typing refuses that one press, then sends on the new channel
 check "a channel changed while typing refuses one OK and sends on the new channel" \
-	"$(run "dmrtext:3106789 $CHATS down ok 4 sel:0,1 ok cttost ok t:300 chtx chstate")" "Channel changed, press OK again|1|430500000|3106789|0|2|1|1|3106789|0||"
+	"$(run "dmrtext:3106789 $CHATS down ok 4 sel:0,1 ok cttoast ok t:300 chtx chstate")" "Channel changed, press OK again|1|430500000|3106789|0|2|1|1|3106789|0||"
 # a scan stops on OK and the send goes on the channel shown, never on another one
 check "a scan stops and the send goes on the channel shown" \
-	"$(run "dmrtext:3106789 $CHATS down ok 4 scanon t:80 ok cttost ok t:300 chtx hz")" "Channel changed, press OK again|1|430500000|3106789|0|2|1|438100000|"
+	"$(run "dmrtext:3106789 $CHATS down ok 4 scanon t:80 ok cttoast ok t:300 chtx hz")" "Channel changed, press OK again|1|430500000|3106789|0|2|1|438100000|"
 # the full message store keeps the newest 32
 many=$(python3 -c "print(' '.join(['dmrtext:3106789'] * 35))")
 check "the store keeps the newest 32 texts" \
