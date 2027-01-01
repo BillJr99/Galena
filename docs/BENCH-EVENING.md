@@ -228,6 +228,13 @@ Take the second radio away and put the antenna on. Nothing in this phase keys th
   Telemetry: none.
 - **G14** End a call mid-text. Expect the half-received text to be dropped while a finished text
   and position stay. Telemetry: none.
+- **G22** Tune to a Connect Plus control channel and set Trunking to Con+ listen. Expect the status
+  line "Con+ seen, not decoded" and the capture (cable command `w`) counting messages by opcode with
+  the CRC good/bad split. Telemetry: `crc_bad` may rise; the split answers whether the FID 0x06 mask
+  is the ETSI `0xA5A5`.
+- **G22** Fill the LCN plan from a real capture, set Con+ follow, and read the capture after a grant.
+  Expect the last grant's LCN, timeslot, source and group, and the unmapped count when the LCN is not
+  in the table. Telemetry: none.
 
 When every phase is done, tap **Report** and save the text or JSON through the file picker. The
 report carries the firmware version, the marks, notes and every telemetry diff, so nothing has to be
