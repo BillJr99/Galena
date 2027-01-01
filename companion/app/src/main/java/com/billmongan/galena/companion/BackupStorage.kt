@@ -213,7 +213,8 @@ fun persistBackup(
         }
         val saved = readBundle(tmp)
         check(saved.record == record && saved.bytes.contentEquals(bytes) &&
-            saved.channels?.contentEquals(channels) == true && saved.map?.contentEquals(map) == true)
+            saved.channels?.contentEquals(channels) == true &&
+            (if (map == null) saved.map == null else saved.map?.contentEquals(map) == true))
         check(tmp.renameTo(File(dir, BACKUP_FILE_NAME)))
         return record
     } catch (e: Exception) {
