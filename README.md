@@ -234,6 +234,10 @@ WaveX 1.8's D-STAR audio work (queztor, #175, #248, #251, #252, #254): the M17 a
 speaker shuts 200 ms after the last voice frame, a D-STAR text is taken only in order within a
 transmission and shown under the caller as CALL/SUFX, and Tools > Radio check, key 8, steps the
 transmit deviation (1000, 1100, 1200, 1300, 1400 Hz) for tests against a hotspot's BER.
+The WaveX 1.8 receive and APRS fixes are in too (main c245d15): APRS packets decode with dual watch or the
+battery saver on, key 9 drops a station from its card (9 still opens Setup from the list), a weather station's
+gust and rain show on the card, an FM channel on 27 MHz stays FM, and RDS shows the EBU accented letters as
+the same letter without its accent.
 
 ### Reflectors and Quick settings
 

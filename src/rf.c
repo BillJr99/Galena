@@ -407,7 +407,11 @@ static int cb_fm, cb_uk;
 void rf_cb_fm(int on) { cb_fm = on; }		// 1.1.3: Settings > CB channels in FM (CEPT / Poland FM)
 void rf_cb_am_uk(int on) { cb_uk = on; }	// EA7JRS: AM chosen in CB radio: the UK's 27/81 channels too
 int rf_is_air(uint32_t hz) { return hz >= AIR_LO && hz < AIR_HI; }	// 1.3.1: the air band alone (AM only there)
-int rf_is_am(uint32_t hz) { return (hz >= AIR_LO && hz < AIR_HI) || (!cb_fm && hz >= 26955000u && hz <= (cb_uk ? 27995000u : 27410000u)); }	// (26.955: Poland's channel 1)
+// 1.8 (#202): CB in AM by the CB band setting applies to the VFO (and the scan / scope); a channel plays the mode it was
+// programmed with (FM, or AM when it says so). A channel imported as FM on 27 MHz showed AM
+static int cb_auto = 1;
+void rf_cb_auto(int on) { cb_auto = on; }
+int rf_is_am(uint32_t hz) { return (hz >= AIR_LO && hz < AIR_HI) || (cb_auto && !cb_fm && hz >= 26955000u && hz <= (cb_uk ? 27995000u : 27410000u)); }	// (26.955: Poland's channel 1)
 void rf_tune(uint32_t hz, int wide, uint16_t ctcss_x10) { rf_tune_tone(hz, wide, ctcss_x10, 0); }
 
 // 1.7: the scan's tune. Plain FM, and once the synthesizer locks the 40 ms settle is dropped, so a quiet channel

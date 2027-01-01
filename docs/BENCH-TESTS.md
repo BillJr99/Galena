@@ -713,3 +713,25 @@ where 1.7 had +12 dB (1019), which many microphones found too hot and distorted 
 
 Pass: DMR, YSF and NXDN voice sits 6 dB below 1.7 and stays clean on a shout, P25 is unchanged, and
 nothing here keys the transmitter by itself.
+## galena-wavex-18-p9: APRS decode, station card and 27 MHz FM
+
+Unverified on hardware. With dual watch or the battery saver on, APRS packets were dropped before they were
+decoded; now they are heard while the radio sits on the APRS frequency. A weather station's card keeps its
+gust and rain, and key 9 drops a station from the heard list (Setup still opens with 9 from the list). An FM
+channel on 27 MHz keeps FM; RDS shows an accented EBU letter as the same letter without its accent. Nothing
+here keys a radio unless a step says so.
+
+### G45. APRS with dual watch or the saver, the station card, 27 MHz FM and RDS accents
+
+1. On the APRS frequency with the battery saver on, have a station send a position: expect it in the heard
+   list. Do not press anything for ten seconds: expect the saver not to nap while APRS is listened for.
+2. Turn dual watch on with side A busy: expect the same packets decoded while the radio stays on the APRS
+   frequency.
+3. Open a weather station's card: expect Gust and Rain lines. Press 9: expect only that station gone from
+   the heard list, and 9 from the list still opening Setup.
+4. Select a channel programmed FM on 27 MHz: expect FM on Home and no AM icon. Tune the VFO there with the
+   CB AM band setting: expect AM.
+5. On an FM broadcast with an accented RDS name, expect the letter shown plain.
+
+Pass: APRS decodes with dual watch or the saver, gust and rain show, key 9 drops only that station, an FM
+channel on 27 MHz stays FM, and accented RDS letters show plain.

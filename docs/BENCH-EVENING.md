@@ -326,3 +326,6 @@ holds no radio serial, no contacts and no channel names, and nothing is sent by 
 Keep the file, or send it to whoever works on the firmware.
 
 - **G38** On the wired bench, follow the fixed-channel TETRA check in BENCH-TESTS.md. Compare both modes with the generated signals, check the rate, drops and stack, then restore the previous receiver.
+- **G45** Follow the WaveX 1.8 receive and APRS check in BENCH-TESTS.md: APRS with dual watch or the saver,
+  the weather card's gust and rain, key 9 dropping one station, an FM channel on 27 MHz, and the accented
+  RDS letters. Telemetry: none.

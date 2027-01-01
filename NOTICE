@@ -1,6 +1,5 @@
 Galena notices
-==============
-
+========
 Galena is a fork of WaveX (`uv32-wavex/wavex-dm32`, GPL-3.0-or-later) for the
 Baofeng DM-32 and DM-32UV handhelds. WaveX keeps its own copyrights; Galena
 changes are copyright their contributors (see the git history) and stay under
@@ -98,3 +97,12 @@ WaveX 1.8 D-STAR audio, text and transmit deviation (`src/dstar.c`, `src/m17.c`,
 after the last frame, D-STAR text is taken only in order and shown under the
 caller as CALL/SUFX, and the transmit deviation is stepped in Tools > Radio
 check (key 8).
+WaveX 1.8 receive and APRS fixes (`src/radio.c`, `src/aprs.c`, `src/aprs.h`,
+`src/aprs_ui.inc`, `src/rf.c`, `src/rds.c`) are taken from WaveX commit
+`c245d15b9ba107333ca1b347c849b0b95dd621d6`, tag v1.8, by Alex Harvey and
+contributors, GPL-3.0-or-later: APRS packets decode with dual watch or the
+battery saver on, key 9 drops a station from the heard list, a weather station's
+gust and rain show on its card, a channel set to FM on 27 MHz stays FM, and RDS
+shows the EBU accented letters as the same letter without its accent. The APRS
+and RDS parts are Copyright (C) 2026 Manuel - EA7JRS. Upstream text was read as
+data only.

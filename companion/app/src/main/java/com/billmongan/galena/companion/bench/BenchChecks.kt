@@ -352,6 +352,14 @@ val benchChecks: List<BenchCheck> = listOf(
         "DMR, YSF and NXDN voice sits 6 dB below 1.7 and stays clean on a shout, P25 is unchanged, and nothing here keys the transmitter by itself.",
         "galena-wavex-18-mic-0101: the digital microphone level",
     ),
+    BenchCheck(
+        "G45",
+        "APRS decode with dual watch, station card and 27 MHz FM",
+        false,
+        "On the APRS frequency with the battery saver on, have a station send a position: expect it in the heard list. Turn dual watch on with side A busy: expect the same packets decoded while the radio stays on the APRS frequency. Open a weather station's card: expect Gust and Rain lines, and press 9: expect only that station gone and 9 from the list still opening Setup. Select a channel programmed FM on 27 MHz: expect FM on Home and no AM icon; tune the VFO there with the CB AM band setting: expect AM. On an FM broadcast with an accented RDS name, expect the letter shown plain.",
+        "APRS decodes with dual watch or the saver, gust and rain show, key 9 drops only that station, an FM channel on 27 MHz stays FM, and accented RDS letters show plain.",
+        "galena-wavex-18-p9: APRS decode, station card and 27 MHz FM",
+    ),
 )
 
 /** Every card on the bench, the three backup checks first. */

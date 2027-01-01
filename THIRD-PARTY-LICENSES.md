@@ -68,3 +68,4 @@ run `make test` and `make all`, and include the refreshed tables with the
 release source. The firmware build uses the checked-in tables offline.
 It compares the raw image with a build that omits the map and fails if
 the increase exceeds 73,728 bytes. See the [bench checks](docs/BENCH-TESTS.md#aprs-highway-map).
+| WaveX 1.8 receive and APRS work (dual watch and battery saver decode APRS, key 9 drops a heard station, weather gust and rain on the station card, an FM channel on 27 MHz keeps FM, the EBU accented RDS letters; `src/radio.c`, `src/aprs.c`, `src/aprs.h`, `src/aprs_ui.inc`, `src/rf.c`, `src/rds.c`; from WaveX `c245d15b9ba107333ca1b347c849b0b95dd621d6`, tag v1.8; Alex Harvey and contributors, and Manuel - EA7JRS for the APRS and RDS parts) | GPL-3.0-or-later | LICENSE |
