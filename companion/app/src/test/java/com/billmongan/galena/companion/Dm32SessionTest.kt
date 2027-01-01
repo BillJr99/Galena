@@ -94,7 +94,7 @@ private fun isReadOnlyFrame(w: ByteArray): Boolean = when {
     w.size == 6 && w[0] == 0x52.toByte() -> true
     // A PC-link request frame: only the nine read commands I S R N k c L r h are allowed.
     w.size >= 6 && w[0] == 0xAB.toByte() && w[1] == 0xCD.toByte() ->
-        pcCommand(w) in "ISRNkcLrh"
+        pcCommand(w)?.let { it in "ISRNkcLrh" } == true
     else -> false
 }
 

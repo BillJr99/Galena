@@ -13,7 +13,7 @@ class MapFlowTest {
     @get:Rule val tmp = TemporaryFolder()
 
     /** A fake radio that serves [area] as read-back area 4, one 1 KB part at a time. */
-    private class AreaFake(private val area: ByteArray) : SerialPort {
+    private inner class AreaFake(private val area: ByteArray) : SerialPort {
         val writes = mutableListOf<ByteArray>()
         override fun write(data: ByteArray) {
             writes += data
