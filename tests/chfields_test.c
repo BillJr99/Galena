@@ -15,9 +15,8 @@ uint8_t port_sect[4096];
 int flash_read(uint32_t a, void *b, uint32_t n) { if (a < FLASH_CH || a + n > FLASH_CH_END) { memset(b, 0xFF, n); return 1; } memcpy(b, fl + a - FLASH_CH, n); return 1; }
 int flash_save(uint32_t a, const void *b, uint32_t n) { memcpy(fl + a - FLASH_CH, b, n); return 1; }
 
-_Static_assert(sizeof(chan_t) == 64, "chan_t is 64 bytes on the host");
+_Static_assert(sizeof(chan_t) == 60, "chan_t is 60 bytes on the host");
 _Static_assert(offsetof(chan_t, settings_mode) == 59, "settings_mode sits at offset 59");
-_Static_assert(offsetof(chan_t, alias) == 60, "alias sits at offset 60");
 
 static int fails;
 #define CHECK(c, ...) do { if (!(c)) { printf("FAIL %s:%d ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); fails++; } } while (0)

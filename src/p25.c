@@ -218,10 +218,15 @@ static void link_data(const uint8_t *bits, int ldu1)
 		// voice formats (MFID 0 or 1) count
 		if ((lcf == 0x00 || lcf == 0x03) && d[1] <= 1) p25.prot = (d[2] & 0x40) != 0;
 		if (lcf == 0x00) {			// group voice: LCF, MFID, options, reserved, talkgroup (16), source (24)
-			p25.tg = (uint16_t)(d[4] << 8 | d[5]); p25.src = (uint32_t)d[6] << 16 | d[7] << 8 | d[8]; p25.group = 1;
+			p25.tg = (uint16_t)(d[4] << 8 | d[5]); p25.group = 1;
 		} else if (lcf == 0x03) {		// unit to unit: LCF, MFID, options, target (24), source (24)
-			p25.tg = 0; p25.dst = (uint32_t)d[3] << 16 | d[4] << 8 | d[5]; p25.src = (uint32_t)d[6] << 16 | d[7] << 8 | d[8]; p25.group = 0;
+			p25.tg = 0; p25.dst = (uint32_t)d[3] << 16 | d[4] << 8 | d[5]; p25.group = 0;
 		}
+		// the name belongs to the caller: a lost terminator and another radio keying up on the same channel
+		// names a new source, and the old name must go until the new caller's own message comes
+		uint32_t src = (uint32_t)d[6] << 16 | d[7] << 8 | d[8];
+		if (src && p25.src && src != p25.src) { p25.name[0] = 0; p25.lsd_n = 0; p25.lsd_duid = 0; }
+		p25.src = src;
 		p25.lc_ok++;
 	} else {					// MI (72), algorithm (8), key (16): 0x80 is clear
 		p25.alg = d[9]; p25.key = (uint16_t)(d[10] << 8 | d[11]);

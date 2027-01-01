@@ -109,7 +109,7 @@ static void encode(const chan_t *c, uint8_t *r)
 	}
 }
 void chans_encode(const chan_t *c, uint8_t *r) { encode(c, r); }	// 1.4.1: any zone's channel as a record (pcread.c)
-static chan_t blank = { "-", 0, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, {0}, {0}, 0, 0, 0 };
+static chan_t blank = { .name = "-", .wide = 1, .cc = 1, .ts = 1, .group = 1 };
 const chan_t *chans_get(int z, int i)
 {
 	int rec = chans_rec_of(z, i);

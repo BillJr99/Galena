@@ -52,6 +52,20 @@ static void lsd_bits(uint8_t *bits, uint8_t a, uint8_t b)	// the two code words 
 		bits[info_air((uint16_t)(1520 + k))] = (uint8_t)(fec_lsd(b) >> (15 - k) & 1);
 	}
 }
+// A link-control block as the air brings it: LCF 0 (group voice), the talk group and the source.
+static void lc_src(uint8_t *bits, uint16_t tg, uint32_t src)
+{
+	for (int i = 0; i < 1728; i++) bits[i] = 0;
+	uint8_t d[12] = { 0x00, 0x00, 0x00, 0x00, (uint8_t)(tg >> 8), (uint8_t)tg,
+			  (uint8_t)(src >> 16), (uint8_t)(src >> 8), (uint8_t)src };
+	uint8_t hex[24] = { 0 };
+	for (int i = 0; i < 12; i++) { uint8_t v = 0; for (int b = 0; b < 6; b++) { int bit = 6 * i + b; v = (uint8_t)(v << 1 | ((d[bit >> 3] >> (7 - (bit & 7))) & 1)); } hex[i] = v; }
+	fec_rs(hex, 24, 12);
+	for (int w = 0; w < 24; w++) {
+		uint16_t v = fec_ham10(hex[w]);
+		for (int b = 0; b < 10; b++) bits[lc_pos[10 * w + b]] = (uint8_t)(v >> (9 - b) & 1);
+	}
+}
 
 int main(void)
 {
@@ -172,6 +186,18 @@ int main(void)
 	uint8_t bits[1728];
 	for (int i = 0; i < 12; i += 2) { lsd_bits(bits, nm[i], nm[i + 1]); lsd_name((uint8_t)(i % 4 == 0 ? 0x5 : 0xA), bits); }
 	check("the two low speed data octets of each LDU name the caller", !strcmp(p25.name, "N0CALL"));
+	// a lost terminator and another radio keying up on the same channel: the old name must clear
+	name_reset();
+	lc_init();
+	uint8_t lcbits[1728];
+	lc_src(lcbits, 4000, 111);
+	link_data(lcbits, 1);
+	check("the link control names the source", p25.src == 111);
+	for (int i = 0; i < 12; i += 2) name_feed((const uint8_t[2]){ nm[i], nm[i + 1] });
+	check("a call names the caller", !strcmp(p25.name, "N0CALL"));
+	lc_src(lcbits, 4000, 222);
+	link_data(lcbits, 1);
+	check("a new caller clears the old name", p25.src == 222 && p25.name[0] == 0);
 
 	if (fails) { printf("p25_trunk_test: %d of %d failed\n", fails, n); return 1; }
 	printf("p25_trunk_test: all %d passed\n", n);

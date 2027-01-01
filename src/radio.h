@@ -17,13 +17,13 @@ typedef struct {
 	uint8_t sq;		// 1.1.3: 0 the radio's setting, 1-10 = SQ 0-9
 	uint8_t am;		// 1.1.3: an FM channel received as 1 AM, 2 SSB
 	uint8_t rxg;		// 1.1.3: DMR receive talk group list (0 none)
-	uint8_t skip;		// 1.3: left out of scans
+	uint8_t skip : 1;		// 1.3: left out of scans
+	uint8_t alias : 1;		// our name in the P25 low speed data on this channel (record flags bit 7; off by default)
 	// WaveX 1.7 stores per-channel settings when x28 bit 2 is set. See chans.h.
 	uint8_t xt[4];		// record bytes 22-25 on a digital channel (an FM channel's tones are rx_tone / tx_tone)
 	uint8_t xb[5];		// record bytes 35-39
 	uint8_t x28;		// record byte 28 bits 5-7
 	uint8_t settings_mode;	// digital mode that owns the settings, in memory only
-	uint8_t alias;		// our name in the P25 low speed data on this channel (record flags bit 7; off by default)
 } chan_t;
 
 #define MAX_ZONES 12
