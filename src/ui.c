@@ -40,6 +40,7 @@
 #include "flex.h"
 #include "sats.h"
 #include "digivoice.h"
+#include "codec_module.h"
 #include "dmr.h"
 #include "iddb.h"
 #include "gps.h"
@@ -58,7 +59,7 @@
 
 radio_view_t rv;
 
-enum { S_HOME, S_APPS, S_SETTINGS, S_ABOUT, S_APP, S_PIN, S_PC };	// S_PC (1.3.1): the PC at work over the cable
+enum { S_HOME, S_APPS, S_SETTINGS, S_ABOUT, S_APP, S_PIN, S_PC, S_CODEC };	// S_PC (1.3.1): the PC at work over the cable; S_CODEC: the voice codec page
 enum { A_P25, A_SCOPE, A_SCAN, A_CONTACTS, A_ZONES, A_CHANNELS, A_RECENT, A_APRS, A_SAT, A_WEATHER, A_REPEAT,
        A_FM, A_PAGER, A_DUAL, A_CLOCK, A_TOOLS, A_TEXT, A_GPS, A_KEYTEST, A_RADIOCHK, A_SIGNALS, A_HUNT, A_GAME, A_RSSI, A_TONE, A_MORSE, A_CALL, A_REF, A_LIGHT, A_CB, A_CLONE, A_SMETER, A_WAYPT, A_DTMF, A_WIRESX, A_NET,
        A_CHEDIT, A_FIND, A_VOR, A_FCOUNT, A_TRACKAPP, A_WXALERT, A_NUMENT, A_SSTV, A_DMRCHK, A_GW, A_SSDV, A_MSGS, A_INBOX, A_DV, A_NONE };	// A_GW: Reflectors (gw.inc, EA7JRS); A_SSDV: SSDV images (ssdv.inc, EA7JRS)
@@ -295,7 +296,7 @@ static const uint32_t tg_ids[] = { 91, 93, 3100, 92, 95, 8, 9, 2, 310, 311, 9990
 enum { SET_MODE, SET_SQ, SET_STEP, SET_BW, SET_OFFS, SET_TONE, SET_DCS, SET_CC, SET_TS, SET_TG, SET_POWER, SET_TOT, SET_ROGER, SET_BUSY, SET_MIC,
        SET_LIGHT, SET_GPS, SET_TZ, SET_HOURS, SET_VOX, SET_DECODE, SET_MDC, SET_PERMIT, SET_PORT, SET_TRUNK, SET_ROAM, SET_TEXTBG, SET_BOOTSND, SET_THEME, SET_AUTOLOCK, SET_PIN, SET_DLEVEL, SET_APO, SET_LATCH, SET_CALLCH, SET_SCANRES, SET_SCANBOOT, SET_BTRIM, SET_AUTOOFS, SET_WIDERX, SET_SHAREPOS, SET_SK2, SET_TRIM, SET_BRIGHT, SET_DIM, SET_ENDBEEP,
        SET_SCANALL, SET_PRIOW, SET_SAVER, SET_SLEEP, SET_WXALERT, SET_TRACK, SET_SATALARM, SET_TALIAS, SET_SK1K, SET_SK1L, SET_SK2L, SET_P1L, SET_P2L, SET_WDOG,
-       SET_APRSF, SET_CBREG, SET_ZWX, SET_ZOLD, SET_LED, SET_APATH, SET_RTONE, SET_RDCS, SET_CTCSSM, SET_DCSM, SET_REGION, SET_PAGEALERT, SET_PAGERMODE, SET_MICD, SET_DRXG, SET_ROAMLVL, SET_ROAMT, SET_DTMFLEAD, SET_HIPOW, SET_FMRXG, SET_ROGLVL, SET_DREPLY, SET_TXTFMT, SET_ABOUT, SET_BEEPLVL, NSET };	// 1.2.1: the two receive rows	// 1.1.3: the four before About (saved at x[225..228])	// 1.3: APRS path and later rows at x[151..]
+       SET_APRSF, SET_CBREG, SET_ZWX, SET_ZOLD, SET_LED, SET_APATH, SET_RTONE, SET_RDCS, SET_CTCSSM, SET_DCSM, SET_REGION, SET_PAGEALERT, SET_PAGERMODE, SET_MICD, SET_DRXG, SET_ROAMLVL, SET_ROAMT, SET_DTMFLEAD, SET_HIPOW, SET_FMRXG, SET_ROGLVL, SET_DREPLY, SET_TXTFMT, SET_CODEC, SET_ABOUT, SET_BEEPLVL, NSET };	// 1.2.1: the two receive rows	// 1.1.3: the four before About (saved at x[225..228])	// 1.3: APRS path and later rows at x[151..]
 static setting_t settings[NSET] = {
 	[SET_MODE] = { "Mode", IC_RADIO, C_BLUE, 11, v_mode, 0 },
 	[SET_SQ] = { "Squelch", IC_SCOPE, C_BLUE, 10, v_sq, 4 },	// 1.1.3: 4 to start (2 before)
@@ -383,6 +384,7 @@ static setting_t settings[NSET] = {
 	[SET_ROGLVL] = { "Roger level", IC_CHAT, C_GREEN, 3, v_roglvl, 0 },	// 1.5: the roger tones' deviation (x[166])
 	[SET_DREPLY] = { "DMR replies", IC_P25, C_PURPLE, 2, v_onrev, 0 },	// 1.5 (#75): answer private-call requests, checks, alerts, texts (x[167])
 	[SET_TXTFMT] = { "Text format", IC_CHAT, C_PURPLE, 3, v_txtfmt, 0 },	// 1.5 (#75): DMR standard (UTF-16LE), ETSI (BE, as 1.4) or Motorola TMS texts (x[168])
+	[SET_CODEC] = { "Voice codec", IC_P25, C_PURPLE, 0, 0, 0 },	// the loaded module: name, status, Remove (codec_module.h)
 	[SET_ABOUT] = { "About", IC_RADIO, C_GRAY, 0, 0, 0 },
 };
 #if defined(WASM) || !defined(__csky__)
@@ -410,7 +412,7 @@ _Static_assert(NSET <= 102, "no room for another Settings row: x[151..187] is fu
 // 1.5.1: the FM presets (fmpre.h) right after the rows, the weather codes after them (weather.inc: x[178..187]). Rows 65 and
 // up take x[151 + (row - 65)] and the last row (About) is never kept: a new row needs room found first
 _Static_assert(FMP_N == 8, "the FM app says 8 presets (full, two columns of four)");
-_Static_assert(SET_ABOUT == NSET - 2 && SET_BEEPLVL == NSET - 1 && 86 + SET_ABOUT - 1 < FMP_AT, "no room for another Settings row: x[151..168] is full (x[169..177]: the FM presets); rows after About are kept in bits (slot)");
+_Static_assert(SET_ABOUT == NSET - 2 && SET_BEEPLVL == NSET - 1 && 86 + SET_CODEC - 1 < FMP_AT, "no room for another Settings row: x[151..168] is full (x[169..177]: the FM presets); rows after About are kept in bits (slot)");
 _Static_assert(FMP_AT + FMP_BYTES <= 178, "the FM presets run into the weather codes");
 static uint8_t beep_row;	// 1.6: Beep level is kept in x[45] bits 1-2 (no byte left for a row): its slot is this stand-in (settings_apply, settings_restore)
 static uint8_t *slot(int i) { return i == SET_BEEPLVL ? &beep_row : i < 19 ? &saved.v[i] : i < 28 ? &saved.x[32 + i] : i < 40 ? &saved.x[160 + i] : i < 65 ? &saved.x[165 + i] : &saved.x[86 + i]; }	// 1.3: rows 65 and up at x[151..187] (they ran into the waypoints at x[230..253])	// (x[200..204]: the PIN)	// where row i is kept (x[64..121] are taken)
@@ -701,10 +703,14 @@ static color_t ink_on(color_t c)
 	unsigned r = (unsigned)(c >> 11) << 3, g = (unsigned)((c >> 5) & 63) << 2, b = (unsigned)(c & 31) << 3;
 	return (77 * r + 150 * g + 29 * b) >> 8 > 140 ? RGB(0, 0, 0) : C_WHITE;
 }
-static char toast_last[80];			// tests: the last toast's text
+#ifdef GALENA_SIM
+static char toast_last[80];			// tests: the last toast's text (the radio does not need it)
+#endif
 static void toast_c(const char *s, color_t c)	// a toast in a colour (the mode button: the mode's own)
 {
+#ifdef GALENA_SIM
 	strncpy(toast_last, s, sizeof toast_last - 1); toast_last[sizeof toast_last - 1] = 0;
+#endif
 	// 1.3: a message too long for one line of the small type goes on two lines of the tiny one (it was cut off at both ends)
 	char l1[80], l2[80];
 	strncpy(l1, s, 79); l1[79] = 0; l2[0] = 0;
@@ -740,7 +746,9 @@ static void toast_c(const char *s, color_t c)	// a toast in a colour (the mode b
 }
 static void toast(const char *s) { toast_c(s, C_GROUP); }
 void ui_toast(const char *s) { toast(s); }
+#ifdef GALENA_SIM
 const char *ui_toast_text(void) { return toast_last; }
+#endif
 // 1.3.1: what the PC is doing over the cable (the Channel Manager, the website's pages), on the whole screen: what it
 // is, a bar and "n of m", "Keep the cable in"; then a page that says it is done, for a few seconds or until a key.
 // The screen it was on comes back after. Kept lit meanwhile (main.c, ui_pc_active). Not over the power-on PIN.
@@ -1175,7 +1183,7 @@ static void home_side_b(void)
 	} else if (sm == 8) {			// D-STAR: MY / UR from the slow data, the text message
 		SB_FIT(&f_small, 14, B_Y + 6, rv.rx ? "D-STAR CALL" NO_VOICE_MARK : "D-STAR", rv.rx ? C_GREEN : C_DIM);
 		SB_FIT(&f_med, 14, B_Y + 24, dstar.my[0] ? dstar.my : rv.rx ? "Voice" : "Listening", rv.rx ? C_CYAN : C_TEXT);
-		if (dstar.text[0]) put_s(t, dstar.text); else if (dstar.ur[0]) { p = put_s(t, "UR "); put_s(p, dstar.ur); } else if (!VOICE_BUILT) put_s(t, NO_VOICE_CARD); else { p = put_s(t, "My call "); put_s(p, saved.call[0] ? saved.call : "not set"); }
+		if (dstar.text[0]) put_s(t, dstar.text); else if (dstar.ur[0]) { p = put_s(t, "UR "); put_s(p, dstar.ur); } else if (!voice_ready) put_s(t, NO_VOICE_CARD); else { p = put_s(t, "My call "); put_s(p, saved.call[0] ? saved.call : "not set"); }
 		SB_FIT(&f_small, 14, B_Y + 46, t, rv.rx ? C_TEXT : C_DIM);
 	} else if (sm == 5) {			// dPMR (receive only): the caller's ID from the header
 		if (mu) mute_text(t, mu, "CC", (uint32_t)(dpmr.cc >= 0 ? dpmr.cc : 0), 0);
@@ -1183,13 +1191,13 @@ static void home_side_b(void)
 		SB_FIT(&f_small, 14, B_Y + 6, t, rv.rx && !mu ? C_GREEN : C_DIM);
 		if (dpmr.id) { p = put_s(t, "From "); put_u(p, dpmr.id, 1, ' '); } else put_s(t, rv.rx ? "Voice" : "Listening");
 		SB_FIT(&f_med, 14, B_Y + 24, t, rv.rx && !mu ? C_CYAN : C_TEXT);
-		if (!codec_ready() && (VOICE_BUILT || !dpmr.to)) put_s(t, NO_VOICE_CARD);	// 1.5 (#83): the called ID too, once both halves are in
+		if (!codec_ready() && (voice_ready || !dpmr.to)) put_s(t, NO_VOICE_CARD);	// 1.5 (#83): the called ID too, once both halves are in
 		else if (dpmr.to) { p = put_s(t, "To "); p = put_u(p, dpmr.to, 1, ' '); put_s(p, "   receive only"); }
 		else put_s(t, "Receive only");
 		SB_FIT(&f_small, 14, B_Y + 46, t, C_DIM);
 	} else if (sm == 3 || sm == 4) {	// NXDN: the caller from the VCALL
 		if (mu) mute_text(t, mu, "RAN", nxdn.ran, 0);
-		else { p = put_s(t, rv.rx ? (VOICE_BUILT ? "NXDN CALL   RAN " : "NXDN" NO_VOICE_MARK "  RAN ") : "NXDN   RAN "); put_u(p, nxdn.ran, 1, ' '); }		// 1.7: idle, the one sent
+		else { p = put_s(t, rv.rx ? (voice_ready ? "NXDN CALL   RAN " : "NXDN" NO_VOICE_MARK "  RAN ") : "NXDN   RAN "); put_u(p, nxdn.ran, 1, ' '); }		// 1.7: idle, the one sent
 		SB_FIT(&f_small, 14, B_Y + 6, t, rv.rx && !mu ? C_GREEN : C_DIM);
 		if (nxdn.ids) { p = put_s(t, nxdn.group ? "TG " : "To "); if (nxdn.group) put_tg(p, TGN_NXDN, nxdn.dst); else put_u(p, nxdn.dst, 1, ' '); }
 		else put_s(t, rv.rx ? "Voice" : "Listening");
@@ -4002,14 +4010,14 @@ static const char *const grp_name[] = { "Channel", "FM", "DMR & digital", "Displ
 	"CTCSS", "DCS" };	// 1.2.1: the last two are pages opened from the FM group, not groups of the first page
 static const uint8_t grp_icon[] = { IC_RADIO, IC_FM, IC_P25, IC_WEATHER, IC_TOOLS, IC_GPS, IC_RADIO, IC_ZONES, IC_RADIO };
 static const color_t grp_color[] = { C_BLUE, C_PINK, C_PURPLE, C_ORANGE, C_RED, C_GREEN, C_TEAL, C_TEAL, C_GRAY };
-static const int8_t grp_rows[][18] = {
+static const int8_t grp_rows[][19] = {
 	{ SET_MODE, SET_SQ, SET_STEP, SET_BW, SET_OFFS, SET_AUTOOFS, SET_POWER, SET_HIPOW, SET_TOT, SET_BUSY, -1 },
 #ifdef WAVEX_VOX
 	{ SET_CTCSSM, SET_DCSM, SET_ROGER, SET_ROGLVL, SET_MIC, SET_FMRXG, SET_VOX, SET_MDC, SET_DTMFLEAD, -1 },
 #else	// 1.5: no VOX for now (it is being reworked on the mic level the factory program reads)
 	{ SET_CTCSSM, SET_DCSM, SET_ROGER, SET_ROGLVL, SET_MIC, SET_FMRXG, SET_MDC, SET_DTMFLEAD, -1 },
 #endif
-	{ SET_CC, SET_TS, SET_TG, SET_TRUNK, SET_ROAM, SET_ROAMLVL, SET_ROAMT, SET_PERMIT, SET_MICD, SET_DLEVEL, SET_DRXG, SET_DECODE, SET_CALLCH, SET_SHAREPOS, SET_TALIAS, SET_DREPLY, SET_TXTFMT, -1 },
+	{ SET_CC, SET_TS, SET_TG, SET_TRUNK, SET_ROAM, SET_ROAMLVL, SET_ROAMT, SET_PERMIT, SET_MICD, SET_DLEVEL, SET_DRXG, SET_DECODE, SET_CALLCH, SET_SHAREPOS, SET_TALIAS, SET_DREPLY, SET_TXTFMT, SET_CODEC, -1 },
 	{ SET_THEME, SET_BRIGHT, SET_LIGHT, SET_DIM, SET_LED, SET_HOURS, SET_TZ, SET_BOOTSND, SET_ENDBEEP, SET_BEEPLVL, SET_PAGERMODE, SET_PAGEALERT, -1 },
 	{ SET_AUTOLOCK, SET_PIN, SET_APO, SET_SLEEP, SET_SAVER, SET_WDOG, SET_LATCH, SET_BTRIM, -1 },
 	{ SET_SCANRES, SET_SCANALL, SET_PRIOW, SET_SCANBOOT, SET_WXALERT, SET_TRACK, SET_SATALARM, SET_WIDERX, SET_TRIM, SET_GPS, SET_TEXTBG, SET_PORT, -1 },
@@ -4039,6 +4047,7 @@ static const char *set_text(int i, const char **val, int *icon, color_t *col)
 		if (!t) *q++ = '0'; else { *q++ = t < 0 ? '-' : '+'; q = put_u(q, (uint32_t)(a / 10), 1, ' '); *q++ = '.'; *q++ = (char)('0' + a % 10); }
 		*q = 0; *val = trs;
 	}
+	else if (set_id(i) == SET_CODEC) { const char *cn = codec_module_name(); *val = cn[0] ? cn : "none"; }
 	else if (st->n) *val = st->values[st->v];
 	else if (set_id(i) == SET_CTCSSM) *val = settings[SET_RTONE].v || settings[SET_TONE].v ? "On" : "Off";
 	else if (set_id(i) == SET_DCSM) *val = settings[SET_RDCS].v || settings[SET_DCS].v ? "On" : "Off";
@@ -4169,6 +4178,7 @@ static void settings_key(int k)
 	} else if (k == K_P2 || k == K_P1 || k == K_OK || k == K_HASH) {
 		int id = set_id(set_i);
 		setting_t *s = &settings[id];
+		if (id == SET_CODEC) { screen = S_CODEC; ui_redraw(); return; }	// the module's name, status and Remove
 		if (id == SET_CTCSSM || id == SET_DCSM) {	// 1.2.1: its own page (Receive, Transmit); # here turns both off
 			int rx = id == SET_CTCSSM ? SET_RTONE : SET_RDCS, tx = id == SET_CTCSSM ? SET_TONE : SET_DCS;
 			if (k == K_HASH) { settings[rx].v = settings[tx].v = 0; settings_apply(rx); settings_apply(tx); set_row(set_i); return; }
@@ -4205,6 +4215,37 @@ static void settings_key(int k)
 	set_row(old);
 	set_row(set_i);
 	if (set_grp >= 0 && (set_id(old) == SET_TZ || set_id(set_i) == SET_TZ || set_id(old) == SET_TRIM || set_id(set_i) == SET_TRIM || set_id(old) == SET_VOX || set_id(set_i) == SET_VOX)) set_hint();
+}
+
+static int codec_confirm;
+static void codec_draw(void)
+{
+	gfx_fill(0, 0, SAFE_W, SAFE_H, C_BG);
+	status_bar();
+	gfx_text_c(&f_med, SAFE_W / 2, 70, "Voice codec", C_TEXT, C_BG);
+	char t[80], *p = put_s(t, "Name  ");
+	const char *cn = codec_module_name();
+	p = put_s(p, cn[0] ? cn : "none");
+	*p = 0;
+	gfx_text_c(&f_small, SAFE_W / 2, 110, t, C_TEXT, C_BG);
+	p = put_s(t, "Status  ");
+	p = put_s(p, codec_module_status());
+	*p = 0;
+	gfx_text_c(&f_small, SAFE_W / 2, 134, t, C_DIM, C_BG);
+	gfx_text_c(&f_small, SAFE_W / 2, 190, codec_confirm ? "OK again to turn it off" : "OK  Turn off until restart", C_TEXT, C_BG);
+	gfx_text_c(&f_tiny, SAFE_W / 2, 214, "Use this to side load a legally obtained", C_DIM, C_BG);
+	gfx_text_c(&f_tiny, SAFE_W / 2, 228, "or licensed codec.", C_DIM, C_BG);
+	gfx_text_c(&f_small, SAFE_W / 2, 252, "Back  Settings", C_DIM, C_BG);
+}
+static void codec_key(int k)
+{
+	if (k == K_BACK) { codec_confirm = 0; screen = S_SETTINGS; settings_draw(); return; }
+	if (k != K_OK) return;
+	if (!codec_confirm) { codec_confirm = 1; codec_draw(); return; }
+	codec_module_remove();
+	codec_confirm = 0;
+	screen = S_SETTINGS; settings_draw();
+	toast("Codec off until restart");
 }
 
 static void about_draw(void)
@@ -4275,6 +4316,7 @@ void ui_redraw(void)
 	case S_APPS: apps_draw(); break;
 	case S_SETTINGS: settings_draw(); break;
 	case S_ABOUT: about_draw(); break;
+	case S_CODEC: codec_draw(); break;
 	case S_APP: app_draw(); break;
 	case S_PIN: pin_draw(); break;
 	case S_PC: pc_draw(0, 0); break;
@@ -4643,6 +4685,7 @@ static void ui_key2(int k)
 	case S_APPS: apps_key(k); break;
 	case S_SETTINGS: settings_key(k); break;
 	case S_ABOUT: if (k == K_BACK) { screen = S_SETTINGS; settings_draw(); } break;
+	case S_CODEC: codec_key(k); break;
 	case S_APP: app_key(k); break;
 	}
 }

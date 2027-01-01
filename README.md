@@ -53,6 +53,12 @@ What changes from WaveX:
   received voice is silent and PTT is refused with "No AMBE voice in this
   build". Voice in P25 (IMBE), YSF VW (receive), M17 (Codec 2) and FM works as in
   WaveX.
+- **Codec module slot.** A user can side load a voice codec module the radio then
+  uses; the published firmware checks it at start-up and refuses digital voice
+  without one. Galena never contains, builds, hosts, links to or names a source
+  for a codec. Settings > DMR & digital > Voice codec shows its name and status
+  and can turn it off until restart. See
+  [docs/CODEC-MODULE.md](docs/CODEC-MODULE.md).
 
 The dPMR receiver reads both IDs from a valid call header. If it misses
 the header, it can still assemble the IDs from the following frames.
@@ -192,8 +198,20 @@ or muted, not squawked.
 WaveX 1.7's per-channel transmit settings are kept in the channel record (src/chmode.c): a P25
 NAC and an NXDN RAN of their own, a YSF DG-ID, WIRES-X room and DN / VW choice. A P25 TX NAC or
 NXDN TX RAN that is not set reads as the receive value, so a channel from before 1.7 and a
-cleared field both send the receive setting. Nothing outside src/chmode.c reads them yet, so what
+cleared field both send the receive setting. The stored P25 TX NAC and
+NXDN TX RAN are not sent yet. Nothing outside src/chmode.c sends them, so what
 the radio sends is unchanged; the channel editor and Contacts read them.
+
+The Channel app's Edit screen shows the new rows where the mode has the field: TX NAC on P25,
+TX RAN on NXDN, DG-ID TX and WIRES-X room on YSF, and Voice (DN or VW) on YSF. Each is a picker
+of the same shape as the receive row beside it, so it never appears on a mode without that field.
+
+Bench mode writes one fixed 16-byte telemetry record over the cable (command 'v' from the
+companion app). It holds the uptime, the stack headroom the program never used, the start cause
+and count, the last crash vector and count, the supply millivolts, the GPS fix flags and the
+digital CRC-bad counter. A reading that is not known yet carries its not-known code, not zero.
+The companion Bench screen reads and formats the same fields; nothing in the record is sent by
+radio.
 
 CTCSS (51 tones) and DCS (104 codes) both ways,
 any repeater offset, 1750 Hz burst on SK1 while transmitting, roger beep.
@@ -382,8 +400,9 @@ bash tools/galena/screenshots/mkshots.sh build/sim docs/screenshots
 
 The Android apps live in `flasher/` (flash and restore) and `companion/`
 (read-only backup, cable readouts, a hand-entered contact log with ADIF import
-and export, a repeater list from a CHIRP or RepeaterBook CSV, net control with
-check-in selection and text and CSV export, and ICS-213 messages). Build and test either in a JDK 17 container with
+and export, a repeater list from a CHIRP or RepeaterBook CSV, a bench checklist from
+`docs/BENCH-TESTS.md`, an ordered one-evening walk of it in `docs/BENCH-EVENING.md`, net control with check-in selection and text and CSV export,
+and ICS-213 messages). Build and test either in a JDK 17 container with
 `bash tools/galena/flasher-build.sh test debug` or
 `bash tools/galena/companion-build.sh test debug`; see
 [docs/flasher.md](docs/flasher.md) and

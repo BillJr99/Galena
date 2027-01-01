@@ -18,6 +18,7 @@
 #include "rf.h"
 #include "gps.h"
 #include "dmr.h"
+#include "bench.h"
 #include "wxtext.h"
 #include "net.h"
 #include "sats.h"
@@ -374,6 +375,15 @@ static void pc_frame(uint8_t cmd, const uint8_t *p, int n)
 		if (!pcread_area(p[0], sc, p[3], sect)) break;
 		reply(cmd, sect, 1024);
 		if (p[3] == 0) ui_pc_note(pcread_area_name(p[0]), sc + 1, pcread_area_used(p[0]), 0);
+		return;
+	}
+	case 'v': {					// bench telemetry: no argument -> 16-byte record; 'c' -> clear and return it
+		if (n > 1 || (n == 1 && p[0] != 'c')) break;
+		if (n == 1 && p[0] == 'c') bench_clear();
+		bench_t b; bench_gather(&b);
+		uint8_t out[16];
+		memcpy(out, &b, sizeof b);	// LE on this target; docs/BENCH-TELEMETRY.md
+		reply(cmd, out, sizeof out);
 		return;
 	}
 	case 'h': {					// 1.4.1: a CRC-32 of each channel-area sector: area 0 -> 0, 48, 48 x u32

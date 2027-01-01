@@ -98,8 +98,8 @@ static int before(const contact_t *a, const uint8_t *r)	// a sorts before record
 		int x = (unsigned char)a->name[k], y = (unsigned char)b.name[k];
 		if (x >= 'a' && x <= 'z') x -= 32;
 		if (y >= 'a' && y <= 'z') y -= 32;
-		if (x < 32 || x >= 127) x = '?';	// as decode() shows it
-		if (y < 32 || y >= 127) y = '?';
+		if (x && (x < 32 || x >= 127)) x = '?';	// as decode() shows it; NUL stays NUL, or the end check never fires
+		if (y && (y < 32 || y >= 127)) y = '?';
 		if (x != y) return x < y;
 		if (!x) break;
 	}

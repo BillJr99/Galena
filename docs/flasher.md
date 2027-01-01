@@ -39,6 +39,15 @@ The manifest rules, both pages' wiring and the installer gate run as Node tests 
 
 See [Capsule+ Flasher and Galena](capsule-plus-flasher.md) for W5ADH’s DM-32UV browser flasher, its source credits and a comparison of backup recovery checks.
 
+## Side load a voice codec
+
+The app can also load a voice codec module into the radio's codec slot, without the PTT + SK1 update
+mode. Pick a codec module file, read the slot and back it up (96 KB, held by the app), then write the
+module. The write goes only to the slot (`0x030E8000` .. `0x03100000`) through the chip's boot ROM,
+and reads it back and compares. Remove restores the saved slot. Use this to side load a legally
+obtained or licensed codec. The module format is [docs/CODEC-MODULE.md](CODEC-MODULE.md); the same
+checks the firmware runs at start-up are in `CodecModule.kt`.
+
 ## Building and testing
 
 Run unit tests and build the debug APK inside a JDK 17 container:

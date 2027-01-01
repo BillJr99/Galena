@@ -16,9 +16,9 @@ volatile uint32_t *host_reg(uint32_t a);
 #define key_t wx_key_t		// (the driver's own name; the PC's headers have a type called that)
 // the slot engine is tested whether or not this build has the voice code: dmr_tx's one check of it is a switch here
 #include "../src/digivoice.h"
-#undef VOICE_BUILT
+#undef voice_ready
 static int voice_built = 1;
-#define VOICE_BUILT voice_built
+#define voice_ready voice_built
 #include "../src/dmr.c"
 
 // ---- the registers: the modem's (0x11000000), the timers' (0x14000000); everything else one spare word. The

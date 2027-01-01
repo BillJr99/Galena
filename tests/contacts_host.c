@@ -92,6 +92,17 @@ int main(void)
 		CHECK(contacts_count() == 2 && !strcmp(name_at(0), "ANA") && !strcmp(name_at(1), "JOSE"), "WaveX's own list loads");
 		CHECK(contacts_find(2431111, &f) == 1 && f.priv, "WaveX's JOSE is private");
 	}
+	{	// H1: NUL ends the name, so a shorter prefix sorts before a longer one (A before A1)
+		memset(mem, 0xFF, sizeof mem); contacts_reload();
+		c = mk("A1", 2, 0); CHECK(contacts_put(-1, &c) == 0, "A1 goes in");
+		c = mk("A", 1, 0); CHECK(contacts_put(-1, &c) == 0, "A goes in");
+		CHECK(contacts_count() == 2 && !strcmp(name_at(0), "A") && !strcmp(name_at(1), "A1"), "A sorts before A1 (NUL is the end)");
+		c = mk("A-1", 3, 0); CHECK(contacts_put(-1, &c) == 1, "A-1 goes between A and A1");
+		CHECK(!strcmp(name_at(0), "A") && !strcmp(name_at(1), "A-1") && !strcmp(name_at(2), "A1"), "A, A-1, A1");
+		char full[CT_NAME + 1]; memset(full, 'A', CT_NAME); full[CT_NAME] = 0;
+		c = mk(full, 4, 0); CHECK(contacts_put(-1, &c) == 3, "a full-length name goes in");
+		CHECK(!strcmp(name_at(3), full), "a full-length name reads back");
+	}
 	{	// a damaged sector is an empty list, not a crash
 		memset(mem[0], 0xA5, 4096); memset(mem[1], 0x5A, 4096); contacts_reload();
 		CHECK(contacts_count() == 0, "two damaged sectors: an empty list");

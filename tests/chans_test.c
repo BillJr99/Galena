@@ -173,6 +173,31 @@ int main(void) {
 		}
 		printf("ok: a names write cut at either step keeps the old list, a whole write the new one\n");
 	}
+	// M1: the sequence bytes are under the FNV check; a copy with a corrupted seq is refused
+	{
+		memset(fl + CH_TGN_AT2, 0xFF, 16384);	// both copies (44..47 sectors)
+		unsigned char *t = fl + CH_TGN_AT;
+		memcpy(t, "WXTN", 4); memset(t + 8, 0, 8);
+		unsigned char *r = t + 16;
+		uint32_t key = (uint32_t)TGN_DMR << 24 | 91;
+		r[0] = (unsigned char)key; r[1] = (unsigned char)(key >> 8); r[2] = (unsigned char)(key >> 16); r[3] = (unsigned char)(key >> 24);
+		memset(r + 4, 0, 12); sprintf((char *)r + 4, "D91");
+		t[4] = 1; t[5] = 0; t[6] = 16; t[7] = 0;
+		chans_load();
+		if (!chans_tg_set(TGN_DMR, 999, "NEW")) { printf("names seq: the first write failed\n"); return 1; }
+		if (!chans_tg_set(TGN_DMR, 999, "NEW2")) { printf("names seq: the second write failed\n"); return 1; }
+		chans_load();
+		if (chans_tg_names() != 2 || !chans_tg_name(TGN_DMR, 999) || strcmp(chans_tg_name(TGN_DMR, 999), "NEW2")) {
+			printf("names seq: the two-write list\n"); return 1;
+		}
+		unsigned char *a = fl + CH_TGN_AT2;	// the inactive copy (seq 1)
+		a[8] = a[9] = a[10] = a[11] = 0xFF;
+		chans_load();
+		if (chans_tg_names() != 2 || !chans_tg_name(TGN_DMR, 999) || strcmp(chans_tg_name(TGN_DMR, 999), "NEW2")) {
+			printf("names seq: a corrupted sequence copy was taken\n"); return 1;
+		}
+		printf("ok: a names copy with a corrupted sequence is refused\n");
+	}
 	// 1.7: a kind at the top of the range counts (no next kind to mark the end)
 	if (!chans_tg_set(255, 7, "K255")) { printf("names: a kind-255 name\n"); return 1; }
 	chans_load();

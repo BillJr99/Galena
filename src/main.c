@@ -15,9 +15,11 @@
 #include "c7000.h"
 #include "settings.h"
 #include "digivoice.h"
+#include "codec_module.h"
 #include "ui.h"
 #include "track.h"
 #include "boot.h"
+#include "bench.h"
 
 extern uint32_t __data_start, __data_end, __data_load, __bss_start, __bss_end, __noinit_end;
 int main(void);
@@ -68,6 +70,7 @@ static void read_battery(void)
 int main(void)
 {
 	board_init();
+	bench_start();
 	dbg_puts("\nWaveX DM-32 " WAVEX_VERSION "\n");
 	disp_init();
 	int own_pic = boot_screen();	// your own picture, if the PC page put one in
@@ -76,7 +79,11 @@ int main(void)
 	ui_init();
 	cal_load();		// the factory calibration: TX center, PA drive, deviation
 	c7_init(cal_tx_center());
-	codec_start();		// the AMBE voice codec, in a build that has one (digivoice.h)
+#ifdef VOICE_AMBE
+	codec_start();		// the built-in voice codec, in a build that has one (digivoice.h)
+#else
+	codec_module_load();	// a module in the slot, or no codec (codec_module.h)
+#endif
 	rf_init();		// the receiver: which RF section, then idle
 	boot_jingle(ui_boot_sound(), !own_pic);	// the WaveX notes (Settings > Start-up sound), the waves over our picture
 	radio_init();		// the codeplug's channels, the receiver on the first channel

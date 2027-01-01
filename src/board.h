@@ -13,6 +13,8 @@ uint32_t board_stack_free(void);	// 1.3: bytes of RAM the stack has not reached 
 void wd_start(void);			// 1.1: the watchdog (about 4 s)
 void wd_feed(void);
 void wd_stop(void);
+int wd_active(void);			// 1.7: is the watchdog running (a caller that arms it can put it back)
+void wd_arm_tmp(void);			// 1.7: arm it around a call this code does not own (the codec module)
 void wd_up_10s(void);
 void backlight(int on);			// on: the set brightness; off: dimmed, or dark (Settings)
 void backlight_set(int level, int dim, int dark);
