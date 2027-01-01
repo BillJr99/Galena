@@ -14,12 +14,16 @@ waiting on a decision. Receive only; nothing here keys a transmitter.
   `aprsmap_town.n2map` fixture (3 levels, 847 lines, 12 km square) when that file is present on the
   bench; the fixture is not committed here.
 - `src/aprs_map.c` / `src/aprs_map.h`: the same walk in C, with a segment callback so the caller can
-  draw each segment as it is decoded. `tests/aprs_map_test.c` builds a made-up town in memory, walks
-  it through both levels, checks the damaged-image and short-image refusals, and then runs a
-  deterministic fuzz loop (4,000 mutated or truncated images) that requires every image either to be
-  refused or to finish a bounded walk. Every offset and count from the file is checked against the
-  image length before it is used. This decoder keeps the whole image in RAM because the host test
-  supplies it; the flash-backed reader is a later step.
+  draw each segment as it is decoded. Every index and count from the file is checked against the
+  image length before it is used, grid dimensions use 64-bit math and are capped, a shift above 15
+  is refused, and coordinates outside the map's width and height are dropped. `aprs_map_walk()`
+  returns 0 when a cell is malformed; `aprs_map_walk_view()` walks only the cells overlapping a
+  metre rectangle and resumes at an exact byte offset after a per-call segment budget, so a radio
+  main loop never spends an unbounded time on the map.
+- `tests/aprs_map_test.c` and `tools/galena/aprs-map.test.mjs` share the committed image
+  `tests/data/n2mp_town.n2map`. Both build a made-up town, walk both levels, refuse damaged and
+  short images, and run a fixed-seed fuzz loop (4,000 mutations; half get a corrected CRC32 so the
+  checksum cannot hide a fault). The CI job also compiles and runs the C test under ASan and UBSan.
 
 The older static layer (`src/aprs_highways.inc`, `src/aprs_roads.inc`) stays as it is. This work adds a
 map loaded from data flash, not a replacement for the compiled extract.
@@ -67,6 +71,17 @@ writes the `N2MP` image; the user picks the centre and radius and sends it over 
 streets come from OpenStreetMap, the generator's page and About text carry the credit
 "© OpenStreetMap contributors, available under the Open Database Licence (ODbL)", and the map image
 itself is the derived data. No map data ships in the repository.
+
+## Damage and cost rules
+
+A map with a bad magic, version, length, shift, grid size, coordinate bound or CRC is refused. A cell
+whose bytes run out mid-line stops the walk instead of reading past the cell or the image; both
+readers agree on that (the C walk returns 0, the JavaScript reader throws). The committed fuzz loops
+cover mutated headers, indexes and payloads with and without a corrected CRC.
+
+The header CRC32 over 720,896 bytes takes about 6.9 ms in the host C reader (measured on the bench,
+not the radio). The write path will check it once after a whole-file write and keep the result next
+to the map header; boot and open will trust that flag rather than recompute the whole image.
 
 ## Next steps
 

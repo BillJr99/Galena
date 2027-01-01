@@ -4,6 +4,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { readMap, forEachLine, lineCount, renderPpm, crc32, MapError, MAP_HEADER } from "./aprs-map.mjs";
 
 const u16 = (b, o, v) => { b[o] = v & 0xff; b[o + 1] = v >> 8; };
@@ -108,4 +109,48 @@ test("the host draws the map and the checksum rejects a changed byte", () => {
 	assert.throws(() => readMap(bad), MapError);
 	const notMap = new Uint8Array(MAP_HEADER);
 	assert.throws(() => readMap(notMap), MapError);
+});
+
+// The same committed image drives the C reader in tests/aprs_map_test.c.
+test("the committed fixture is the made-up town", () => {
+	const bytes = new Uint8Array(readFileSync(new URL("../../tests/data/n2mp_town.n2map", import.meta.url)));
+	const m = readMap(bytes);
+	assert.equal(m.name, "Made Up");
+	assert.equal(lineCount(m), 2);
+	const seen = [];
+	forEachLine(m, 0, (cls, pts) => seen.push([cls, pts]));
+	forEachLine(m, 1, (cls, pts) => seen.push([cls, pts]));
+	assert.deepEqual(seen, [[0, [[0, 0], [4000, 4000]]], [5, [[500, 2500], [500, 2900]]]]);
+});
+
+// Fixed seed: a mutated image either fails to open or walks to an end. Half the mutations get a
+// corrected CRC so the checksum cannot hide a bounds fault.
+test("a fixed-seed fuzz of damaged images never hangs", () => {
+	let rng = 123456789;
+	const rnd = () => ((rng = (rng * 1664525 + 1013904223) >>> 0) / 4294967296);
+	const base = buildMap({
+		name: "Fuzz", lat0: 0, lon0: 0, width: 1000, height: 1000,
+		levels: [{ cell: 1000, shift: 0, nx: 1, ny: 1, cells: [[
+			{ cls: 0, pts: [[100, 500], [900, 500]] },
+			{ cls: 5, pts: [[500, 100], [500, 900]] },
+		]] }],
+	});
+	for (let it = 0; it < 4000; it++) {
+		const b = base.slice();
+		if (rnd() < 0.5) b[Math.floor(rnd() * b.length)] = Math.floor(rnd() * 256);
+		if (rnd() < 0.5) {
+			const v = crc32(b, MAP_HEADER);
+			b[12] = v & 0xff; b[13] = (v >>> 8) & 0xff; b[14] = (v >>> 16) & 0xff; b[15] = (v >>> 24) & 0xff;
+		}
+		let m;
+		try { m = readMap(b); } catch (e) { assert.ok(e instanceof MapError); continue; }
+		let segs = 0;
+		try {
+			for (let k = 0; k < m.levels.length; k++) {
+				forEachLine(m, k, () => { segs++; if (segs > 1e6) throw new Error("unbounded"); });
+			}
+		} catch (e) {
+			assert.ok(e instanceof MapError, e.message);	// malformed cell: both readers stop
+		}
+	}
 });

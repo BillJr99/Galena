@@ -7,6 +7,8 @@
 #define APRS_MAP_MAGIC 0x504D324Eu	// "N2MP"
 #define APRS_MAP_HEADER 256
 #define APRS_MAP_VERSION 1
+#define APRS_MAP_MAX_SHIFT 15		// a cell coordinate stays in 16 bits after scaling
+#define APRS_MAP_MAX_CELLS 262144	// 256k cells: far past any real level grid
 
 typedef struct {
 	const uint8_t *b;		// the whole image (the host test; flash streaming comes later)
@@ -18,15 +20,29 @@ typedef struct {
 } aprs_map_t;
 
 /**
- * Check and open an in-memory N2MP image. Returns 0 unless the magic, version, length and header
- * CRC32 all check out and the three header indexes stay inside the image.
+ * Check and open an in-memory N2MP image. Returns 0 unless the magic, version, length, shift, cell
+ * count, coordinate bounds and header CRC32 all check out and every level index stays inside the
+ * image.
  */
 int aprs_map_open(const uint8_t *b, uint32_t len, aprs_map_t *m);
+
 uint32_t aprs_map_crc32(const uint8_t *p, uint32_t n);
 
-/**
- * Walk one level's line segments. Each callback gets a class (0..11) and one segment in metres east
- * and north of the map's south-west corner; nothing but the previous point is kept.
- */
 typedef void (*aprs_map_seg_fn)(void *ctx, int cls, int x0, int y0, int x1, int y1);
-void aprs_map_walk(const aprs_map_t *m, int level, aprs_map_seg_fn fn, void *ctx);
+
+/**
+ * Walk one whole level. Returns 1 when the level was whole, 0 when a cell's data was malformed and
+ * the walk stopped early. Segments are dropped outside the map's width and height.
+ */
+int aprs_map_walk(const aprs_map_t *m, int level, aprs_map_seg_fn fn, void *ctx);
+
+/**
+ * Walk the cells overlapping a metre rectangle, row-major. Start with *next_cell = 0xFFFFFFFF and
+ * *next_off = 0. Stops after max_segs segments: the two state words resume at the next segment
+ * and 1 is returned. Returns 0 when the rectangle is done (both reset to the start values),
+ * -1 on malformed cell data.
+ * A caller in the radio's main loop can therefore spend a bounded time on the map each pass.
+ */
+int aprs_map_walk_view(const aprs_map_t *m, int level, int64_t x0, int64_t y0, int64_t x1, int64_t y1,
+		       uint32_t max_segs, uint32_t *next_cell, uint32_t *next_off,
+		       aprs_map_seg_fn fn, void *ctx);

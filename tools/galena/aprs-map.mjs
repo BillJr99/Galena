@@ -8,6 +8,8 @@
 export const MAP_MAGIC = 0x504d324e; // "N2MP"
 export const MAP_HEADER = 256;
 export const MAP_VERSION = 1;
+export const MAP_MAX_SHIFT = 15;
+export const MAP_MAX_CELLS = 262144;
 
 const CLS_COLORS = [
 	[220, 40, 40],		// 0 motorway
@@ -62,6 +64,8 @@ export function readMap(bytes) {
 	if (!nlev || 64 + nlev * 16 > MAP_HEADER) throw new MapError("bad level count");
 	const nameEnd = bytes.indexOf(0, 16);
 	const name = new TextDecoder().decode(bytes.subarray(16, nameEnd < 0 ? 40 : nameEnd)).replace(/[^\x20-\x7e]/g, "");
+	const width = u32(bytes, 56), height = u32(bytes, 60);
+	if (!width || width > 0x7fffffff || !height || height > 0x7fffffff) throw new MapError("bad map bounds");
 	const levels = [];
 	for (let k = 0; k < nlev; k++) {
 		const o = 64 + k * 16;
@@ -70,7 +74,9 @@ export function readMap(bytes) {
 			index: u32(bytes, o + 8), data: u32(bytes, o + 12),
 		};
 		if (!lv.cell || !lv.nx || !lv.ny) throw new MapError("empty level " + k);
+		if (lv.shift > MAP_MAX_SHIFT) throw new MapError("level " + k + " shift too large");
 		const cells = lv.nx * lv.ny;
+		if (cells < 1 || cells > MAP_MAX_CELLS) throw new MapError("level " + k + " grid too large");
 		if (lv.index + (cells + 1) * 4 > bytes.length || lv.data >= bytes.length) throw new MapError("level " + k + " out of range");
 		levels.push(lv);
 	}
@@ -78,7 +84,7 @@ export function readMap(bytes) {
 		name, bytes, size,
 		lat0: u32(bytes, 40) | 0, lon0: u32(bytes, 44) | 0,
 		kx: u32(bytes, 48) / 4294967296, ky: u32(bytes, 52) / 4294967296,
-		width: u32(bytes, 56), height: u32(bytes, 60), levels,
+		width, height, levels,
 	};
 }
 
@@ -97,12 +103,15 @@ export function forEachLine(map, level, cb) {
 		if (end < p || end > map.size) throw new MapError("cell index out of range");
 		const ox = (c % lv.nx) * lv.cell, oy = Math.floor(c / lv.nx) * lv.cell;
 		while (p < end) {
-			const cls = b[p++], n = b[p++];
+			if (p + 2 > end) throw new MapError("short line header");
+			const cls = b[p], n = b[p + 1];
+			p += 2;
 			if (n < 2 || p + 4 > end) throw new MapError(`short line: level ${level} cell ${c} p ${p} end ${end} n ${n} cls ${cls}`);
 			let x = i16(b, p), y = i16(b, p + 2);
 			p += 4;
 			const pts = [[ox + x * unit, oy + y * unit]];
 			for (let i = 1; i < n; i++) {
+				if (p + 2 > end) throw new MapError("short delta");
 				if (b[p] === 0x80) {
 					if (p + 5 > end) throw new MapError("long delta past the cell");
 					x += i16(b, p + 1); y += i16(b, p + 3); p += 5;

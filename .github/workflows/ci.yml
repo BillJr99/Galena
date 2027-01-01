@@ -85,6 +85,12 @@ jobs:
           bash tools/galena/tests/test_offline_build.sh
           bash tools/galena/tests/test_release_unsigned_failclosed.sh
 
+      - name: N2MP reader under ASan and UBSan
+        run: |
+          mkdir -p build
+          gcc -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc -o build/aprs_map_test_asan tests/aprs_map_test.c src/aprs_map.c
+          ./build/aprs_map_test_asan
+
       - name: Build simulator and run PC tests
         run: |
           make sim
