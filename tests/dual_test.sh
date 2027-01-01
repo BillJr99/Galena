@@ -51,5 +51,9 @@ for spec in "ctcss 885 -60 50 40" "dcs 32791 -60 70 60" "quiet 885 -128 20 6" "p
   check "  side B look $nm: samples of $n" "$v" "$expected"
 done
 check "SSTV left: the channel it was on (bug 29)"   "$(run "t:100 zone:0 open:243 t:100 back t:100 rvab")" "0 2M CALL 146520000 0 sq4 / 70CM CALL $B 0 t0|"
+# 1.8 (#188): APRS is decoded with dual watch on while the radio sits on the APRS frequency (side A busy, so no look at B)
+check "APRS decoder route with dual watch on APRS" "$(run "t:200 vfo:144390000 $DUAL st:0,144390000,-60 t:1500 route")" "1|"
+# 1.8 (#188): and the battery saver does not nap while APRS packets are listened for on the APRS frequency
+check "no nap with APRS listened for" "$(run "t:200 set:48,1 vfo:144390000 t:12000 nap")" "0|"
 [ $fails -eq 0 ] && echo "dual_test: all passed" || echo "dual_test: $fails failed"
 exit $fails
