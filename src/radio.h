@@ -23,6 +23,7 @@ typedef struct {
 	uint8_t xb[5];		// record bytes 35-39
 	uint8_t x28;		// record byte 28 bits 5-7
 	uint8_t settings_mode;	// digital mode that owns the settings, in memory only
+	uint8_t alias;		// our name in the P25 low speed data on this channel (record flags bit 7; off by default)
 } chan_t;
 
 #define MAX_ZONES 12

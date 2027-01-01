@@ -890,6 +890,12 @@ int radio_power(void) { return power; }
 // only its talk group, the all call, calls to this radio and its receive list. The decoders ask before each voice
 // frame (voice_gated, voice.h); a call that doesn't pass shows on the card but stays silent. The VFO lets all through
 static const chan_t *dch(void) { return vfo ? 0 : zone_chan(zone, idx);	}  // the channel's own settings (0: the VFO)
+static const char *p25_tx_name(void)			// our name in the low speed data: the channel's switch, off by default
+{
+	const chan_t *c = dch();
+	if (!c || !c->alias || !saved.call[0]) return 0;
+	return saved.call;
+}
 static uint32_t dpmr_me(const chan_t *c) { uint32_t id = c ? chm_own_id(c) : 0; return (id ? id : saved.dmr_id) % 10000000u; }
 int (*voice_gate)(void);
 static uint32_t dv_rx[CH_RXG_N]; static int dv_rx_n;	// the channel's receive list, loaded when it's tuned
@@ -1293,7 +1299,7 @@ int radio_ptt(int down)
 		if (!saved.dmr_id) { why = "Set your radio ID (Contacts)"; return 0; }
 		voice_stop();
 		const chan_t *xc = dch();
-		p25tx_cfg_t c = { (uint16_t)chm_nac_send(xc, p25_tx_nac), gw_once && gw_tg ? (uint16_t)gw_tg : p25_tx_tg, saved.dmr_id, 1, 2 };
+		p25tx_cfg_t c = { (uint16_t)chm_nac_send(xc, p25_tx_nac), gw_once && gw_tg ? (uint16_t)gw_tg : p25_tx_tg, saved.dmr_id, 1, 2, p25_tx_name() };
 		gw_once = 0;
 		p25tx_start(&c);
 		if (!phy_tx_begin(hz, power_now(), 1800, 0x5F, p25tx_chunk, p25tx_pcm)) {
@@ -2117,7 +2123,7 @@ void radio_tick(uint32_t ms)
 		} else if (p25_tx == 1 && !phy_busy()) {	// the watchdog stopped it
 			// test4: PTT is still held: key up again (a new header, the voice goes on after a short gap), up to three
 			// times in an over; only then give up with the message
-			p25tx_cfg_t c = { (uint16_t)chm_nac_send(dch(), p25_tx_nac), p25_tx_tg, saved.dmr_id, 1, 2 };
+			p25tx_cfg_t c = { (uint16_t)chm_nac_send(dch(), p25_tx_nac), p25_tx_tg, saved.dmr_id, 1, 2, p25_tx_name() };
 			if (p25_rekeys < 3) {
 				p25_rekeys++;
 				p25tx_start(&c);

@@ -229,6 +229,62 @@ static void link_data(const uint8_t *bits, int ldu1)
 	}
 }
 
+static uint16_t info_air(uint16_t i);	// (defined with the frame's head, below)
+
+// ---- the caller's name in the low speed data (a Phase 1 call) ----
+// Every LDU carries two low speed data octets, each in a (16,8,5) cyclic code word, and in the order sent
+// (LDU1, LDU2, ...) they are a byte stream. A radio may repeat a 12-octet message in it: 02 08, eight ASCII
+// characters padded with spaces, and two check octets (fec_lsd_name_check). The message is not from a published
+// standard: it was learned from the air by lyra XE1POC and is ported from RadioFoundry's n2ugs-cps p25_lsd.c
+// (MIT, The RadioFoundry Authors and lyra XE1POC, firmware-source 9240b786c).
+static int lsd_octet(const uint8_t *bits, int at)	// the code word at information bit at; its octet, or -1
+{
+	uint16_t cw = 0;
+	for (int b = 0; b < 16; b++) cw = (uint16_t)(cw << 1 | bits[info_air((uint16_t)(at + b))]);
+	int best = 99, d = 0;
+	for (int v = 0; v < 256; v++) {				// distance 5: at most one word within two
+		uint16_t x = (uint16_t)(fec_lsd((uint8_t)v) ^ cw);
+		int n = 0; while (x) { x &= x - 1; n++; }
+		if (n < best) { best = n; d = v; }
+	}
+	return best <= 2 ? d : -1;
+}
+// One octet of the stream into the collector. A message may start at any octet, so the search goes octet by octet.
+// 1: a whole copy's check octets held and p25.name is now that name.
+static int lsd_name_octet(uint8_t b)
+{
+	if (p25.lsd_n >= 2) {
+		int i = p25.lsd_n - 2;
+		if (i < LSD_NAME_MAX && (b < 0x20 || b > 0x7E)) { p25.lsd_n = b == 0x02 ? 1 : 0; return 0; }
+		p25.lsd_b[i] = b;
+		if (++p25.lsd_n < LSD_NAME_BYTES) return 0;
+		p25.lsd_n = 0;
+		uint8_t k[2];
+		fec_lsd_name_check(p25.lsd_b, k);
+		if (k[0] != p25.lsd_b[LSD_NAME_MAX] || k[1] != p25.lsd_b[LSD_NAME_MAX + 1]) return 0;
+		int len = LSD_NAME_MAX;
+		while (len > 0 && p25.lsd_b[len - 1] == ' ') len--;
+		if (!len) return 0;					// eight spaces: a radio with no name set
+		if (strlen(p25.name) == (size_t)len && !memcmp(p25.name, p25.lsd_b, (size_t)len)) return 0;
+		memcpy(p25.name, p25.lsd_b, (size_t)len);
+		p25.name[len] = 0;
+		return 1;
+	}
+	if (p25.lsd_n == 1 && b == 0x08) { p25.lsd_n = 2; return 0; }
+	if (p25.lsd_n == 0 && b == 0x02) { p25.lsd_n = 1; return 0; }
+	p25.lsd_n = b == 0x02 ? 1 : 0;
+	return 0;
+}
+static void lsd_name(uint8_t duid, const uint8_t *bits)	// the two octets of this LDU, in the order sent
+{
+	if (duid == p25.lsd_duid) p25.lsd_n = 0;		// two LDUs of one kind: one was lost, the stream has a gap
+	p25.lsd_duid = duid;
+	int a = lsd_octet(bits, 1504), b = lsd_octet(bits, 1520);
+	if (a < 0 || b < 0) { p25.lsd_n = 0; return; }	// an octet that failed its code: a gap
+	lsd_name_octet((uint8_t)a);
+	lsd_name_octet((uint8_t)b);
+}
+
 static uint8_t dibit(int8_t s) { return s == 3 ? 1 : s == 1 ? 0 : s == -1 ? 2 : 3; }
 static void frame_(const int8_t *s, int n);
 static void frame(const int8_t *s, int n) { uint32_t t0 = board_ticks(); frame_(s, n); p25_t_fec += board_ticks() - t0; }
@@ -263,8 +319,11 @@ static void frame_(const int8_t *s, int n)
 		if (p25.duid == 0x3 || p25.duid == 0xF) { p25.active = 0; p25.prot = 0; p25.alg = 0x80; }
 		return;
 	}
+	int was_active = p25.active;
 	p25.ldus++; p25.active = 1;
+	if (!was_active) { p25.name[0] = 0; p25.lsd_n = 0; p25.lsd_duid = 0; }	// a new call: no name yet
 	link_data(bits, p25.duid == 0x5);
+	lsd_name(p25.duid, bits);
 	static uint8_t cw[144], cr[144];
 	const uint8_t *sr = fsk4_rel_of(s);		// EA7JRS: each bit's sureness, for the soft Golay decoding
 	for (int v = 0; v < 9; v++) {
@@ -405,7 +464,7 @@ static int head(const int8_t *sy, int n)
 static const fsk4_cfg_t cfg = { 5, fs, 24, 864, frame, head, 360, 0, 1, 0 };	// (EA7JRS: integrate and dump)
 int p25_encrypted(void) { return p25.prot || (p25.es_ok && p25.alg != 0x80); }
 void p25_start(void) { memset(&p25, 0, sizeof p25); fec_init(); p25.alg = 0x80; ham_votes = 0; lc_init(); vf_head = vf_tail = 0; conceal_reset(&p25_conceal); imbe_init(); fsk4_start(&cfg); }
-void p25_rx_reset(void) { fsk4_start(&cfg); p25.active = 0; p25.alg = 0x80; p25.prot = 0; vf_tail = vf_head; conceal_reset(&p25_conceal); }	// (the last call's encryption forgotten)	// a new frequency
+void p25_rx_reset(void) { fsk4_start(&cfg); p25.active = 0; p25.alg = 0x80; p25.prot = 0; p25.name[0] = 0; p25.lsd_n = 0; p25.lsd_duid = 0; vf_tail = vf_head; conceal_reset(&p25_conceal); }	// (the last call's encryption forgotten)	// a new frequency
 // EA7JRS: where the P25 time goes (84 MHz ticks, for Radio check): the demodulator, the frames' codes, the vocoder
 uint32_t p25_t_dem, p25_t_fec, p25_t_voc;
 void p25_samples(const int16_t *x, int n)

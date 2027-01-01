@@ -163,5 +163,18 @@ int main(void) {
     CHECK(rff[28] == 0x1f, "re-encode clears the sentinel to color code and slot");
     CHECK(memcmp(rff + 22, VEC17FF + 22, 4) == 0, "tone bytes survive the sentinel round trip");
     CHECK(memcmp(rff + 35, VEC17FF + 35, 5) != 0, "settings bytes are not written back");
+    CHECK(ers.alias == 0, "an erased record has no P25 name switch");
+    // flags bit 7: our P25 name in the low speed data, off by default
+    chan_t al;
+    chans_decode(VECTOR, &al);
+    CHECK(al.alias == 0, "the P25 name switch is off by default");
+    al.alias = 1;
+    uint8_t ral[40];
+    chans_encode(&al, ral);
+    CHECK((ral[26] & 0x80) != 0, "the P25 name switch sets flags bit 7");
+    chan_t bal;
+    chans_decode(ral, &bal);
+    CHECK(bal.alias == 1 && bal.wide == al.wide && bal.skip == al.skip && bal.power == al.power,
+          "the P25 name switch round-trips without changing the other flags");
     return fails != 0;
 }

@@ -77,6 +77,7 @@ static void decode(const uint8_t *r, chan_t *c)
 	// (byte 34). An old record has zeros there (the radio's own settings); a byte of FF reads as 0 as well
 	c->power = r[26] == 0xFF ? 0 : (uint8_t)((r[26] >> 4) & 3);
 	c->skip = r[26] == 0xFF ? 0 : (uint8_t)((r[26] >> 6) & 1);	// 1.3: left out of scans (flags bit 6)
+	c->alias = r[26] == 0xFF ? 0 : (uint8_t)((r[26] >> 7) & 1);	// our name in the P25 low speed data (off by default)
 	c->am = r[26] == 0xFF || c->digital ? 0 : (uint8_t)((r[26] >> 2) & 3);
 	if (c->am == 3) c->am = 0;
 	c->sq = r[29] <= 10 ? r[29] : 0;
@@ -97,7 +98,7 @@ static void encode(const chan_t *c, uint8_t *r)
 	strncpy((char *)r, c->name, 14);
 	wr32(r + 14, c->rx); wr32(r + 18, c->tx);
 	wr16(r + 22, c->rx_tone); wr16(r + 24, c->tx_tone);
-	r[26] = (uint8_t)((c->wide & 1) | (c->group & 1) << 1 | (c->am & 3) << 2 | (c->power & 3) << 4 | (c->skip & 1) << 6);
+	r[26] = (uint8_t)((c->wide & 1) | (c->group & 1) << 1 | (c->am & 3) << 2 | (c->power & 3) << 4 | (c->skip & 1) << 6 | (c->alias & 1) << 7);
 	r[27] = c->digital;
 	r[28] = (uint8_t)((c->cc & 15) | (c->ts == 2 ? 0x10 : 0));
 	r[29] = c->sq <= 10 ? c->sq : 0;
@@ -108,7 +109,7 @@ static void encode(const chan_t *c, uint8_t *r)
 	}
 }
 void chans_encode(const chan_t *c, uint8_t *r) { encode(c, r); }	// 1.4.1: any zone's channel as a record (pcread.c)
-static chan_t blank = { "-", 0, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, {0}, {0}, 0, 0 };
+static chan_t blank = { "-", 0, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, {0}, {0}, 0, 0, 0 };
 const chan_t *chans_get(int z, int i)
 {
 	int rec = chans_rec_of(z, i);

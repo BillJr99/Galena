@@ -9,6 +9,10 @@ typedef struct {
 	uint32_t src, dst;			// the caller's ID, the called unit (unit-to-unit calls)
 	uint8_t active, duid, group, alg;	// in a call, the last frame type, a group call, algorithm (0x80 clear)
 	uint8_t prot;			// 1.7 (GitHub #178): the call's link control says "protected" (encrypted)
+	char name[9];			// the caller's name from the low speed data ("" none)
+	uint8_t lsd_n;			// the name collector: octets of the message in hand
+	uint8_t lsd_b[10];			// ... its eight characters and two check octets
+	uint8_t lsd_duid;			// the LDU kind its last octets came in (a gap when it repeats)
 } p25_state_t;
 extern p25_state_t p25;
 int p25_encrypted(void);		// 1.7 (GitHub #178): this call is encrypted, by its link control or its encryption sync

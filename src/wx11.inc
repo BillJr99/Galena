@@ -112,11 +112,11 @@ static void multitap(char *s, int max, int k)
 
 enum { EF_NAME, EF_RX, EF_TX, EF_MODE, EF_WIDE, EF_RXT, EF_TXT, EF_TG, EF_CC, EF_TS, EF_GRP, EF_RXG, EF_SQ, EF_POW, EF_SCAN,
 	EF_ID, EF_NAC, EF_TNAC, EF_SEL, EF_RAN, EF_TRAN, EF_DCC, EF_DGTX, EF_DGRX, EF_ROOM,
-	EF_CAN, EF_CANONLY, EF_M17TO, EF_M17REF, EF_M17MOD, EF_DSROUTE, EF_DSRPT, EF_DSUR, EF_DSREF, EF_DSNUM, EF_DSMOD, EF_YSFVW, EF_N };
+	EF_CAN, EF_CANONLY, EF_M17TO, EF_M17REF, EF_M17MOD, EF_DSROUTE, EF_DSRPT, EF_DSUR, EF_DSREF, EF_DSNUM, EF_DSMOD, EF_YSFVW, EF_ALIAS, EF_N };
 static const char *const ef_label[EF_N] = { "Name", "Receive", "Transmit", "Mode", "Width", "RX tone", "TX tone", "Talk group", "Color code",
 	"Timeslot", "Call", "RX list", "Squelch", "Power", "Scan",
 	"My ID", "NAC", "TX NAC", "Hear", "RAN", "TX RAN", "Color code", "DG-ID TX", "DG-ID RX", "Room",
-	"CAN", "Hear", "Talk to", "Reflector", "Module", "Route", "Repeater", "To (UR)", "Reflector", "Ref number", "Ref module", "Voice" };
+	"CAN", "Hear", "Talk to", "Reflector", "Module", "Route", "Repeater", "To (UR)", "Reflector", "Ref number", "Ref module", "Voice", "Send name" };
 // 1.1.3: every mode (dPMR was missing), and AM / SSB receive (100 / 101 here: the record's flags, chan_t.am)
 static const uint8_t ed_modes[] = { 0, 100, 101, 1, 2, 3, 4, 5, 6, 7, 8 };
 #define ED_NMODES ((int)sizeof ed_modes)
@@ -164,7 +164,7 @@ static uint32_t ed_parse_mhz(const char *b)	// "14652" -> 146.520 MHz; "*" is th
 static const uint8_t er_fm[] = { EF_NAME, EF_RX, EF_TX, EF_MODE, EF_WIDE, EF_RXT, EF_TXT, EF_SQ, EF_POW, EF_SCAN, END };
 static const uint8_t er_rx[] = { EF_NAME, EF_RX, EF_MODE, EF_WIDE, EF_SQ, EF_SCAN, END };	// AM, SSB: receive only
 static const uint8_t er_dmr[] = { EF_NAME, EF_RX, EF_TX, EF_MODE, EF_CC, EF_TS, EF_TG, EF_GRP, EF_RXG, EF_ID, EF_POW, EF_SCAN, END };
-static const uint8_t er_p25[] = { EF_NAME, EF_RX, EF_TX, EF_MODE, EF_NAC, EF_TNAC, EF_TG, EF_GRP, EF_RXG, EF_SEL, EF_ID, EF_POW, EF_SCAN, END };
+static const uint8_t er_p25[] = { EF_NAME, EF_RX, EF_TX, EF_MODE, EF_NAC, EF_TNAC, EF_TG, EF_GRP, EF_RXG, EF_SEL, EF_ID, EF_ALIAS, EF_POW, EF_SCAN, END };
 static const uint8_t er_nxdn[] = { EF_NAME, EF_RX, EF_TX, EF_MODE, EF_RAN, EF_TRAN, EF_TG, EF_GRP, EF_RXG, EF_SEL, EF_ID, EF_POW, EF_SCAN, END };
 static const uint8_t er_dpmr[] = { EF_NAME, EF_RX, EF_TX, EF_MODE, EF_DCC, EF_TG, EF_GRP, EF_RXG, EF_SEL, EF_ID, EF_POW, EF_SCAN, END };
 static const uint8_t er_ysf[] = { EF_NAME, EF_RX, EF_TX, EF_MODE, EF_YSFVW, EF_DGTX, EF_DGRX, EF_ROOM, EF_POW, EF_SCAN, END };	// 1.7: Voice DN / VW
@@ -240,6 +240,7 @@ static void ed_row(int i, char *a, char *b)
 	case EF_SQ: if (!ed_c.sq) put_s(b, "Default"); else put_u(b, (uint32_t)(ed_c.sq - 1), 1, ' '); break;
 	case EF_POW: put_s(b, ed_c.power == 1 ? "Low" : ed_c.power == 2 ? "Mid" : ed_c.power == 3 ? "High" : "Default"); break;
 	case EF_SCAN: put_s(b, ed_c.skip ? "Skip" : "On"); break;
+	case EF_ALIAS: put_s(b, ed_c.alias ? "On" : "Off"); break;
 	case EF_ID: if (!chm_own_id(&ed_c)) put_s(b, "Default"); else put_u(b, chm_own_id(&ed_c), 1, ' '); break;
 	case EF_NAC: v = chm_nac_rx(&ed_c); if (v < 0) put_s(b, "Default"); else if (v >= 0xF7E) put_s(b, "Any (F7E)"); else put_hex3(b, v); break;
 	case EF_TNAC: v = chm_nac_tx(&ed_c); if (v < 0) put_s(b, "Same"); else put_hex3(b, v); break;
@@ -367,6 +368,7 @@ static void ed_change(int f, int dir)	// OK (dir 1) and P1 / P2 on a row that st
 	case EF_SQ: ed_c.sq = (uint8_t)((ed_c.sq + dir + 11) % 11); break;
 	case EF_POW: ed_c.power = (uint8_t)((ed_c.power + dir + 4) % 4); break;
 	case EF_SCAN: ed_c.skip = !ed_c.skip; break;
+	case EF_ALIAS: ed_c.alias = !ed_c.alias; break;
 	case EF_WIDE: ed_c.wide = !ed_c.wide; break;
 	case EF_RXT: ed_c.rx_tone = tone_step(ed_c.rx_tone, dir); break;
 	case EF_TXT: ed_c.tx_tone = tone_step(ed_c.tx_tone, dir); break;

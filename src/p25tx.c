@@ -50,6 +50,8 @@ static volatile uint32_t q_last;		// the symbol count at which the transmission 
 int p25tx_queued(void) { return (int)(q_head - q_tail); }
 
 static p25tx_cfg_t c;
+static uint8_t lsd_msg[LSD_NAME_BYTES];	// our name message (fec_lsd_name_message); [0] 0: none sent
+static uint8_t lsd_at;
 static int next_ldu1, want_end, ended;
 static volatile int building;	// 1.4: the main loop is building a unit (the slot interrupt keeps off the shared buffer)
 static uint8_t bits[1728];
@@ -150,7 +152,10 @@ static void ldu(void)
 	}
 	static const uint16_t words_at[6] = { 400, 584, 768, 952, 1136, 1320 };
 	for (int w = 0; w < 24; w++) put((uint16_t)(words_at[w / 4] + 10 * (w % 4)), 10, fec_ham10(hex[w]));
-	put(1504, 16, fec_lsd(0)); put(1520, 16, fec_lsd(0));
+	// the caller's name in the low speed data (fec_lsd_name_message): the message repeats with no gap
+	uint8_t lsd[2] = { 0, 0 };
+	if (lsd_msg[0] == 0x02) { lsd[0] = lsd_msg[lsd_at]; lsd[1] = lsd_msg[lsd_at + 1]; lsd_at = (uint8_t)((lsd_at + 2) % LSD_NAME_BYTES); }
+	put(1504, 16, fec_lsd(lsd[0])); put(1520, 16, fec_lsd(lsd[1]));
 	unit_end(864);
 }
 
@@ -170,6 +175,8 @@ void p25tx_start(const p25tx_cfg_t *cfg)
 {
 	fec_init();
 	c = *cfg;
+	memset(lsd_msg, 0, sizeof lsd_msg); lsd_at = 0;
+	if (cfg->name && cfg->name[0]) fec_lsd_name_message(cfg->name, lsd_msg);
 	q_head = q_tail = 0; q_last = 0;
 	f_head = f_tail = 0; p_head = p_tail = 0; npcm = 0;
 	next_ldu1 = 1; want_end = 0; ended = 0;
