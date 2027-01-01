@@ -82,9 +82,9 @@ class MapFlowTest {
 
     @Test fun aBadMapFileIsRefusedBeforeAnythingIsSent() {
         val img = fixtureImage()
-        assertTrue(MapAreaController.checkImage(img) is MapAreaController.ImageCheck.Ok)
+        assertTrue(MapAreaController.checkImage(img) is ImageCheck.Ok)
         val badCrc = img.copyOf(); badCrc[12] = (badCrc[12].toInt() xor 0xFF).toByte()
-        assertTrue(MapAreaController.checkImage(badCrc) is MapAreaController.ImageCheck.Bad)
+        assertTrue(MapAreaController.checkImage(badCrc) is ImageCheck.Bad)
         val port = AreaFake(fixtureArea())
         val dir = tmp.newFolder()
         val c = MapAreaController({ Dm32Session(port) }, { File(dir, MAP_AREA_FILE_NAME) })
@@ -101,7 +101,7 @@ class MapFlowTest {
         val size = le32(other, 8)
         val crc = CRC32().apply { update(other, 256, size - 256) }.value
         writeLe32(other, 12, crc.toInt())
-        assertTrue(MapAreaController.checkImage(other) is MapAreaController.ImageCheck.Ok)
+        assertTrue(MapAreaController.checkImage(other) is ImageCheck.Ok)
 
         val port = AreaFake(fixtureArea())
         val dir = tmp.newFolder()

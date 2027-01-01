@@ -18,10 +18,15 @@ sealed interface MapAreaState {
     data class Damaged(val reason: String) : MapAreaState
 }
 
+/** What the chosen `.n2map` file check says. */
+sealed interface ImageCheck {
+    data class Ok(val size: Int) : ImageCheck
+    data class Bad(val reason: String) : ImageCheck
+}
+
 /**
- * Reads the N6 street-map area (`src/port.c` read-back area 4) and keeps the exact bytes as a file the
- * offline web page takes for its **Put the saved area back** action. This class never writes the radio:
- * the companion has no map write path, and only the web page sends `n`/`m`/`p` (`docs/APRS-MAP.md`).
+ * Reads the N6 street-map area (`src/port.c` read-back area 4), keeps the exact bytes as a file the
+ * offline web page can take back, and loads a checked `.n2map` into it after a confirmed save.
  */
 class MapAreaController(
     private val newSession: () -> Dm32Session,
@@ -158,12 +163,6 @@ class MapAreaController(
     }
 
     companion object {
-        /** What the chosen `.n2map` file check says. */
-        sealed interface ImageCheck {
-            data class Ok(val size: Int) : ImageCheck
-            data class Bad(val reason: String) : ImageCheck
-        }
-
         /**
          * Checks a picked map file the way the web page does: N2MP v1, header length 256, a level table
          * that fits the header, a size inside the area and a CRC32 over everything after the header.
