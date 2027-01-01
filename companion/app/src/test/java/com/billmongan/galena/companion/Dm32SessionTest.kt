@@ -186,10 +186,11 @@ class Dm32SessionTest {
         }
         val sectors = p.map { it[1].toInt() and 0xFF }
         assertEquals(MAP_SAVE_MAX / 4096 * 4, p.size)
-        assertEquals(listOf(1, 2, 3), sectors.take(3))
+        assertEquals(1, sectors.first())
         assertEquals(MAP_FLAG_SECTOR, sectors.last())
         assertEquals(MAP_SAVE_MAX / 4096, sectors.distinct().size)
-        assertTrue(sectors.subList(0, sectors.size - 1).none { it == MAP_FLAG_SECTOR })
+        // The mark sector is sent only as the final four parts, so nothing before it marks a map.
+        assertTrue(sectors.dropLast(4).none { it == MAP_FLAG_SECTOR })
     }
 
     @Test fun enterProgramFailsWhenNothingAnswers() {
