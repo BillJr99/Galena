@@ -217,12 +217,30 @@ val benchChecks: List<BenchCheck> = listOf(
         "galena-bench-telemetry-1231: bench telemetry read and clear",
     ),
     BenchCheck(
+        "G20",
+        "A user-loaded voice codec module",
+        true,
+        "With the slot empty, power on and open Settings > DMR & digital > Voice codec: the name is none and the status is none; key a digital voice mode and PTT refuses. Load a module with the flasher or the offline web page (it keeps the slot's one backup first), power on and check the codec page shows the module's name and status loaded; power on with SK2 held and the status is skipped. With the module loaded, key a digital voice mode into a dummy load on an allowed frequency and confirm the call goes out. Choose Turn off until restart and key again: the refusal returns until the next restart.",
+        "The module is used only when it is loaded and passes its self test, nothing transmits without one, and the transmit limits are unchanged.",
+        "galena-codec-sideload-1231: a user-loaded voice codec module",
+    ),
+    BenchCheck(
+        "G21",
+        "Contacts pages and your own DMR contacts",
+        false,
+        "Open Contacts on a DMR channel: the built-in talk groups and your contacts appear in name order; OK on one uses it on the channel. # on a contact, change its name and ID, Back to save. * twice deletes, * once does not. P1 / P2 to the P25 page, # on a talk group, name it, Back. P1 / P2 to the RX lists page, OK on a list, # to add a talk group, 0 to name it, Back. Add 255 contacts: the 256th is refused and a duplicate ID is refused.",
+        "The pages match the mode on a radio, and `sh tests/contacts_test.sh` and `./build/contacts_host` report 0 failed.",
+        "galena-wavex-17-contacts: Contacts pages and your own DMR contacts",
+    ),
+    BenchCheck(
         "G22",
         "The channel TX NAC and RAN on the air",
         true,
         "On a P25 channel set TX NAC to 0 and key into a dummy load at the lowest power while a second receiver listens: expect NAC 0; set FFF and expect FFF. On an NXDN and an NXDN96 channel set TX RAN to 0 then 63 and key: expect RAN 0 and 63 on the second receiver's call display. With the channel's RAN at 0 (Any) and TX RAN at Same: expect the Settings > Digital RAN, not 0; set TX RAN to 0 by hand and key: expect 0. With the channel's NAC at F7E (Any) and TX NAC at Same: expect the setting, not F7E; set TX NAC to F7E by hand and key: expect F7E.",
         "The channel's own field goes out as set, the limits hold, a wildcard receive value never goes out by accident, and nothing transmits without a hand on the PTT.",
         "galena-chtx-1231: the channel TX NAC and RAN on the air",
+    ),
+)
     ),
 )
 

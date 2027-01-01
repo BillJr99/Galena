@@ -21,7 +21,7 @@ class FakeSerialPort(private val respond: (ByteArray) -> ByteArray) : SerialPort
 /** Fake radio in programming mode serving [flash] for reads. */
 private val ack = byteArrayOf(0x06)
 
-fun programmingFake(flash: ByteArray): FakeSerialPort {
+fun programmingFake(flash: ByteArray, contacts: ByteArray = ByteArray(Dm32Protocol.CONTACTS_SIZE)): FakeSerialPort {
     return FakeSerialPort { w ->
             when {
                 w.contentEquals("PSEARCH".toByteArray()) -> byteArrayOf(0x06) + "DP570UV".toByteArray()
@@ -35,7 +35,10 @@ fun programmingFake(flash: ByteArray): FakeSerialPort {
                 w[0] == 0x52.toByte() && w.size == 6 -> {
                     val a = (w[1].toInt() and 0xFF) or ((w[2].toInt() and 0xFF) shl 8) or ((w[3].toInt() and 0xFF) shl 16)
                     val n = (w[4].toInt() and 0xFF) or ((w[5].toInt() and 0xFF) shl 8)
-                    w.copyOfRange(0, 6).also { it[0] = 0x57 } + flash.copyOfRange(a, a + n)
+                    val src = if (a >= Dm32Protocol.CONTACTS_START) contacts else flash
+                    val off = if (a >= Dm32Protocol.CONTACTS_START) a - Dm32Protocol.CONTACTS_START else a
+                    if (off < 0 || off + n > src.size) ByteArray(0)
+                    else w.copyOfRange(0, 6).also { it[0] = 0x57 } + src.copyOfRange(off, off + n)
                 }
                 else -> ByteArray(0)
             }
@@ -190,5 +193,62 @@ class Dm32SessionTest {
             )
         }
         assertTrue("no page may be written on calibration mismatch", writtenAddrs.isEmpty())
+    }
+
+    @Test fun backupWithContactsAppendsBothSectors() {
+        val flash = ByteArray(2 * Dm32Protocol.PAGE_SIZE)
+        val contacts = ByteArray(Dm32Protocol.CONTACTS_SIZE) { (it % 251).toByte() }
+        val port = FakeSerialPort { w ->
+            when {
+                w.contentEquals("PSEARCH".toByteArray()) -> byteArrayOf(0x06) + "DP570UV".toByteArray()
+                w.contentEquals("PASSSTA".toByteArray()) -> byteArrayOf(0x50, 0, 0)
+                w.contentEquals("SYSINFO".toByteArray()) -> ack
+                w[0] == 0x56.toByte() -> ByteArray(11)
+                w.size == 12 && w[4] == 0x0C.toByte() -> ack
+                w.size == 1 && w[0] == 0x02.toByte() -> ByteArray(8) { 0xFF.toByte() }
+                w.contentEquals(ack) -> ack
+                w[0] == 0x52.toByte() && w.size == 6 -> {
+                    val a = (w[1].toInt() and 0xFF) or ((w[2].toInt() and 0xFF) shl 8) or ((w[3].toInt() and 0xFF) shl 16)
+                    val n = (w[4].toInt() and 0xFF) or ((w[5].toInt() and 0xFF) shl 8)
+                    val src = if (a >= Dm32Protocol.CONTACTS_START) contacts else flash
+                    val off = if (a >= Dm32Protocol.CONTACTS_START) a - Dm32Protocol.CONTACTS_START else a
+                    w.copyOfRange(0, 6).also { it[0] = 0x57 } + src.copyOfRange(off, off + n)
+                }
+                else -> ByteArray(0)
+            }
+        }
+        val got = Dm32Session(port, FlashWorkflowState()) { }.let { it.enterProgram(); it.backup(flash.size, includeContacts = true) }
+        assertEquals(flash.size + Dm32Protocol.CONTACTS_SIZE, got.size)
+        assertArrayEquals(contacts, got.copyOfRange(flash.size, got.size))
+    }
+
+    @Test fun restoreWritesBothContactSectorsAfterTheCodeplug() {
+        val contacts = ByteArray(Dm32Protocol.CONTACTS_SIZE) { (it % 7).toByte() }
+        val data = ByteArray(FlasherController.BACKUP_END) + contacts
+        val written = mutableListOf<Pair<Int, ByteArray>>()
+        val port = FakeSerialPort { w ->
+            when {
+                w[0] == 0x52.toByte() && w.size == 6 -> {
+                    val n = (w[4].toInt() and 0xFF) or ((w[5].toInt() and 0xFF) shl 8)
+                    w.copyOfRange(0, 6).also { it[0] = 0x57 } + ByteArray(n)
+                }
+                w.size == 6 + Dm32Protocol.PAGE_SIZE -> {
+                    val a = (w[1].toInt() and 0xFF) or ((w[2].toInt() and 0xFF) shl 8) or ((w[3].toInt() and 0xFF) shl 16)
+                    written += a to w.copyOfRange(6, w.size)
+                    ack
+                }
+                else -> ByteArray(0)
+            }
+        }
+        Dm32Session(port, FlashWorkflowState()) { }.restore(
+            data, FirmwareImage.sha256Hex(data), allowCalibrationMismatch = true, contacts = true,
+        )
+        val addrs = written.map { it.first }
+        assertTrue("the first contacts sector is written", Dm32Protocol.CONTACTS_START in addrs)
+        assertTrue("the second contacts sector is written", Dm32Protocol.CONTACTS_START + Dm32Protocol.PAGE_SIZE in addrs)
+        val contactPages = written.filter { it.first >= Dm32Protocol.CONTACTS_START }
+        assertEquals(2, contactPages.size)
+        assertArrayEquals(contacts.copyOfRange(0, Dm32Protocol.PAGE_SIZE), contactPages[0].second)
+        assertArrayEquals(contacts.copyOfRange(Dm32Protocol.PAGE_SIZE, Dm32Protocol.CONTACTS_SIZE), contactPages[1].second)
     }
 }

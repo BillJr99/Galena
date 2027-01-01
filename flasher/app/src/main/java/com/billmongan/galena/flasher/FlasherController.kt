@@ -8,6 +8,7 @@ class FlasherController(
     val workflow: FlashWorkflowState,
     private val newSession: () -> Dm32Session,
     private val saveBackup: (ByteArray) -> Unit,
+    private val newBootRom: () -> CodecPort = { throw IllegalStateException("no boot ROM port") },
 ) {
     var status: String = "Preview: connect the radio, then back up its flash first."
         private set
@@ -32,7 +33,7 @@ class FlasherController(
             val s = newSession()
             s.enterProgram()
             inProgramMode = true
-            val bytes = s.backup(BACKUP_END)
+            val bytes = s.backup(BACKUP_END, includeContacts = true)
             try {
                 saveBackup(bytes)
             } catch (e: RuntimeException) {
@@ -44,6 +45,68 @@ class FlasherController(
 
     fun loadImage(fileBytes: ByteArray, expectedSha256: String): String = run("Image verified.") {
         workflow.loadVerifiedImage(FirmwareImage.verifyBaofengImage(fileBytes, expectedSha256))
+    }
+
+    // ---- the codec slot: a module file, the slot's one backup, and the write ----
+    var codecInfo: CodecModule.Info? = null
+        private set
+    private var codecRaw: ByteArray? = null
+    // The slot's original bytes, taken once and kept for good: a later write or Remove never replaces
+    // it, a failed write keeps it, and it is bound to the radio it came from (its calibration ID).
+    private var codecBackup: ByteArray? = null
+    private var codecBackupRadio: Long = 0L
+    val canWriteCodec: Boolean get() = codecInfo != null && codecBackup != null
+    val canRemoveCodec: Boolean get() = codecBackup != null
+
+    fun loadCodecModule(bytes: ByteArray): String = run("Module verified: ${CodecModule.validate(bytes).name}.") {
+        val info = CodecModule.validate(bytes)
+        codecInfo = info; codecRaw = bytes
+    }
+
+    /** Reads the slot's 96 KB; the first read is the backup, and it stays the backup. */
+    fun readCodecSlot(): String = run(if (codecBackup == null) "Codec slot backed up (96 KB)." else "Codec slot backup already saved.") {
+        val b = newBootRom()
+        if (!b.start()) throw IllegalStateException("this radio's bootloader doesn't name it a DM-32")
+        val id = b.radioId()
+        if (id == 0L) throw IllegalStateException("couldn't read this radio's calibration ID")
+        val slot = b.readSectors(0xE8000, CodecModule.SLOT_SIZE / CodecPort.SECTOR)
+        val backup = codecBackup
+        when {
+            backup == null -> { codecBackup = slot; codecBackupRadio = id }
+            id != codecBackupRadio -> throw IllegalStateException("this slot backup is from a different radio")
+        }
+    }
+
+    fun writeCodecModule(): String {
+        val info = codecInfo ?: run { status = "Pick a codec module first."; return status }
+        val backup = codecBackup ?: run { status = "Read the slot and back it up first."; return status }
+        return run("Codec loaded. The radio restarts.") {
+            val b = newBootRom()
+            if (!b.start()) throw IllegalStateException("this radio's bootloader doesn't name it a DM-32")
+            val id = b.radioId()
+            if (id == 0L) throw IllegalStateException("couldn't read this radio's calibration ID")
+            if (id != codecBackupRadio) throw IllegalStateException("this slot backup is from a different radio")
+            val slot = CodecModule.slotBytes(codecRaw!!, info.length)
+            b.writeProgram(slot, 0xE8000)
+            val back = b.readSectors(0xE8000, CodecModule.SLOT_SIZE / CodecPort.SECTOR)
+            if (!back.contentEquals(slot)) throw IllegalStateException("the codec slot read back differently")
+            // codecBackup is untouched: it stays the slot's original bytes.
+        }
+    }
+
+    fun removeCodec(): String {
+        val backup = codecBackup ?: run { status = "No slot backup to restore."; return status }
+        return run("Codec removed. The radio restarts.") {
+            val b = newBootRom()
+            if (!b.start()) throw IllegalStateException("this radio's bootloader doesn't name it a DM-32")
+            val id = b.radioId()
+            if (id == 0L) throw IllegalStateException("couldn't read this radio's calibration ID")
+            if (id != codecBackupRadio) throw IllegalStateException("this slot backup is from a different radio")
+            b.writeProgram(backup, 0xE8000)
+            val back = b.readSectors(0xE8000, CodecModule.SLOT_SIZE / CodecPort.SECTOR)
+            if (!back.contentEquals(backup)) throw IllegalStateException("the codec slot read back differently")
+            // codecBackup stays the original, so a second Remove writes the same bytes again.
+        }
     }
 
     fun flash(name: String): String {
@@ -66,18 +129,24 @@ class FlasherController(
     ): String {
         (eligibility as? RestoreCheck.Refused)?.let { status = it.reason; return status }
         val record = (eligibility as RestoreCheck.Ready).record
-        if (data.size != BACKUP_END || (record != null && checkRestore(record, data, true) !is RestoreCheck.Ready)) {
+        if ((data.size != BACKUP_SIZE && data.size != BACKUP_END) ||
+            (record != null && checkRestore(record, data, true) !is RestoreCheck.Ready)) {
             status = "Incomplete or changed backup. Restore refused."
             return status
         }
+        val contacts = data.size == BACKUP_SIZE
         return run("Restore complete. Turn the radio off and on.") {
             val s = newSession()
             s.enterProgram()
             inProgramMode = true
-            s.restore(data, record?.sha256 ?: FirmwareImage.sha256Hex(data))
+            s.restore(data, record?.sha256 ?: FirmwareImage.sha256Hex(data), contacts = contacts)
             onRestored()
         }
     }
 
-    companion object { const val BACKUP_END = 0x140000 }
+    companion object {
+        const val BACKUP_END = 0x140000
+        /** The codeplug image plus the two Galena contact sectors; a backup before this change is [BACKUP_END]. */
+        const val BACKUP_SIZE = BACKUP_END + Dm32Protocol.CONTACTS_SIZE
+    }
 }

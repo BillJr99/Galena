@@ -7,6 +7,8 @@
 #include "../src/flash.h"
 #include "../src/settings.h"
 #include "../src/ui.h"
+#include "../src/digivoice.h"
+#include "../src/codec_module.h"
 
 // A flash range test that cannot overflow: `a + n` wrapped in the old checks and let a
 // wild address through. `n <= end - a` needs no 64-bit arithmetic.
@@ -70,6 +72,7 @@ int flash_read(uint32_t addr, void *buf, uint32_t len)
 	{ int demo_flash(uint32_t, void *, uint32_t); if (demo_flash(addr, buf, len)) return 1; }
 #endif
 	{ int sim_ch_hit(uint32_t, uint32_t); extern unsigned char *sim_ch_mem(void); if (sim_ch_hit(addr, len)) { memcpy(buf, sim_ch_mem() + (addr - 0xF80000u), len); return 1; } }
+	{ int sim_ct_hit(uint32_t, uint32_t); if (sim_ct_hit(addr, len)) { int s = addr >= FLASH_CONTACTS2 ? 1 : 0; extern unsigned char *sim_ct_mem(int); memcpy(buf, sim_ct_mem(s) + (addr - (s ? FLASH_CONTACTS2 : FLASH_CONTACTS)), len); return 1; } }	// 1.7: the DMR contacts
 	{ int sim_ssdv_read(uint32_t, void *, uint32_t); if (sim_ssdv_read(addr, buf, len)) return 1; }	// APRS+ (EA7JRS)
 #ifndef WASM
 	{	// EA7JRS: pictures and tests: a repeater list (SIM_RPT, a file as the website or tools/repeaters.html writes it)
@@ -163,7 +166,21 @@ int sim_ch_hit(uint32_t a, uint32_t n)
 	}
 	return sim_range_hit(a, n, 0xF80000u, 0xFB0000u);
 }
-int flash_save(uint32_t a, const void *b, uint32_t n) { if (sim_ch_hit(a, n)) memcpy(sim_ch + (a - 0xF80000u), b, n); return 1; }
+// the DMR contacts (contacts.c) are kept in memory too, so the Contacts pages work in the simulators
+static unsigned char sim_ct[2][4096]; static int sim_ct_init;
+int sim_ct_hit(uint32_t a, uint32_t n)
+{
+	if (!sim_ct_init) { memset(sim_ct, 0xFF, sizeof sim_ct); sim_ct_init = 1; }
+	int s = a >= FLASH_CONTACTS && a < FLASH_CONTACTS + 4096 ? 0 : a >= FLASH_CONTACTS2 && a < FLASH_CONTACTS2 + 4096 ? 1 : -1;
+	return s >= 0 && n <= 4096 && a + n <= (s ? FLASH_CONTACTS2 : FLASH_CONTACTS) + 4096;
+}
+unsigned char *sim_ct_mem(int s) { return sim_ct[s]; }
+int flash_save(uint32_t a, const void *b, uint32_t n)
+{
+	if (sim_ch_hit(a, n)) { memcpy(sim_ch + (a - 0xF80000u), b, n); return 1; }
+	if (sim_ct_hit(a, n)) { int s = a >= FLASH_CONTACTS2 ? 1 : 0; memcpy(sim_ct[s] + (a - (s ? FLASH_CONTACTS2 : FLASH_CONTACTS)), b, n); }
+	return 1;
+}
 int sim_route; void rf_decode(int on) { sim_route = on; }	// 1.5: tests ("route")
 int sim_mic_adc = 90;	// 1.5: the mic level on ADC channel 1 (tests: "vox:<level>:<ms>"; about 90 when quiet)
 int adc_poll(int ch) { return ch == 1 ? sim_mic_adc : -1; }
@@ -173,10 +190,26 @@ int c7_audio_half(int16_t *o) { return 0; }
 uint32_t board_ticks(void) { return 0; }
 uint32_t millis(void) { return 0; }	// 1.3.1 (ui_pc_note: the PC notes are drawn on the radio only)
 int sim_codec;
-#ifdef VOICE_AMBE	// else digivoice.h's: none
+#ifdef VOICE_AMBE	// a build with the voice source: its own codec functions
+int voice_ready = 1;
 int codec_ready(void) { return sim_codec; }
 const char *codec_status(void) { return "no codec (sim)"; }
 int codec_selftest(void) { return 0; }
+#else			// the published build's stand-ins, as the radio has them with no module
+int voice_ready;
+int codec_start(void) { return 0; }
+int codec_ready(void) { return 0; }
+int codec_selftest(void) { return 0; }
+const char *codec_status(void) { return "no codec (sim)"; }
+void codec_decode(const uint8_t bits[49], int16_t pcm[CODEC_FRAME]) { (void)bits; memset(pcm, 0, CODEC_FRAME * sizeof *pcm); }
+void codec_encode(const int16_t pcm[CODEC_FRAME], uint8_t bits[49]) { (void)pcm; memset(bits, 0, 49); }
+int ambe_decode(const uint8_t frame[9], uint8_t bits[49]) { (void)frame; memset(bits, 0, 49); return 0; }
+int ambe_decode_e0(const uint8_t frame[9], uint8_t bits[49], int *e0) { *e0 = 0; return ambe_decode(frame, bits); }
+void ambe_encode(const uint8_t bits[49], uint8_t frame[9]) { (void)bits; memset(frame, 0, 9); }
+int conceal_ambe(conceal_t *c, uint8_t bits[49], int r, int e0) { (void)c; (void)bits; (void)r; (void)e0; return CONCEAL_MUTE; }
+const char *codec_module_name(void) { return ""; }
+const char *codec_module_status(void) { return "none"; }
+void codec_module_remove(void) {}
 #endif
 #include "../src/dmr.h"
 dmr_call_t dmr_call; dmr_stats_t dmr_stats;

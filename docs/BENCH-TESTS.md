@@ -343,6 +343,56 @@ radio's USB serial port in programming mode, with the handshake in tools/dm32-ba
 Pass: every field reads back, a power cycle raises the reset count, the clear zeroes it, and nothing
 keys a transmitter.
 
+## galena-codec-sideload-1231: a user-loaded voice codec module
+
+Unverified on hardware. The only step that keys a transmitter is step 3, into a dummy load on an
+allowed frequency. No real AMBE codec, source or binary is used, read or tested; a made-up module
+that puts out a tone and fixed bits stands in.
+
+1. With the slot empty, power on and open Settings > DMR & digital > Voice codec: the name is
+   `none` and the status is `none`. Key a digital voice mode: PTT refuses with "No AMBE voice in
+   this build" and the idle screens keep the "(silent)" mark.
+2. Load a module with the Companion app or the offline web page (it keeps a verified backup of the
+   old slot content first). Power on: the codec page shows the module's name and status `loaded`.
+   Power on with SK2 held: the status is `skipped` and PTT refuses as with no module.
+3. With the module loaded, key a digital voice mode into a dummy load on an allowed frequency: the
+   call goes out, and the refusal texts and the "(silent)" mark follow the module rather than the
+   no-codec texts. The band, power, timeout and encryption limits are unchanged.
+4. On the codec page choose Turn off until restart and key again: the refusal returns until the
+   next restart. The slot still holds the module, so a restart loads it again.
+
+Pass: the module is used only when it is loaded and passes its self test, nothing transmits
+without one, and the transmit limits are unchanged.
+## galena-wavex-17-contacts: Contacts pages and your own DMR contacts
+
+Unverified on hardware. Nothing here keys a transmitter.
+
+The Contacts app has a page per mode (P1 / P2): your own DMR contacts (the built-in talk groups are put in on
+the first start), P25 / NXDN / dPMR talk groups, YSF rooms, FM MDC IDs and the 16 receive lists. Each mode's
+settings page holds your IDs and the radio's own values. OK on a contact uses it: on a channel of that mode
+until you change channel, else on the VFO in that mode. # edits, * twice deletes.
+
+On the PC simulator `make test` builds `build/sim` and runs `tests/contacts_test.sh`, which adds a contact,
+uses it on a repeater channel, edits and deletes it, walks the built-in talk groups, the channel's own talk
+group and the last caller, and checks the destination read back. `tests/contacts_host.c` checks the flash
+sector: sorting, the ID limit, a duplicate ID, a 12-character name, a full list, a damaged sector, WaveX's own
+single-sector list, and a write cut off after the erase (the other sector keeps the last good list).
+
+On a radio:
+
+1. Open Contacts on a DMR channel. Expect the built-in talk groups (Worldwide, Local, ...) and any contacts
+   you made, in name order. OK on one: the channel's talk group changes and Home shows it.
+2. # on a contact, change its name and ID, Back to save. Expect it in its new sorted place.
+3. * twice on a contact deletes it. * once does not.
+4. P1 / P2 to the P25 page, # on a talk group, name it, Back. Expect the name in Contacts and on the P25
+   channel's talk group row.
+5. P1 / P2 to the RX lists page, OK on a list, # to add a talk group, 0 to name the list, Back. Expect the
+   list's groups and name.
+6. Add 255 contacts. Expect the 256th refused with a clear message, and a duplicate ID refused.
+
+Pass: the pages match the mode on a radio, and `sh tests/contacts_test.sh` and `./build/contacts_host` report
+0 failed.
+
 ## galena-chtx-1231: the channel TX NAC and RAN on the air
 
 Unverified on hardware. A channel's own P25 TX NAC or NXDN TX RAN goes out; a field left at `Same`

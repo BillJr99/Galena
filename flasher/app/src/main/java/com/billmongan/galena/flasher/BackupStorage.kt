@@ -15,9 +15,9 @@ data class SpaceBudget(
 
 /** A full same-radio backup, its package slack and the restore working copy. */
 fun defaultSpaceBudget(): SpaceBudget = SpaceBudget(
-    backupBytes = FlasherController.BACKUP_END.toLong(),
-    packageBytes = FlasherController.BACKUP_END.toLong() + PACKAGE_SLACK_BYTES,
-    restoreWorkingBytes = FlasherController.BACKUP_END.toLong(),
+    backupBytes = FlasherController.BACKUP_SIZE.toLong(),
+    packageBytes = FlasherController.BACKUP_SIZE.toLong() + PACKAGE_SLACK_BYTES,
+    restoreWorkingBytes = FlasherController.BACKUP_SIZE.toLong(),
 )
 
 const val PACKAGE_SLACK_BYTES: Long = 65536L
@@ -65,8 +65,9 @@ data class SavedBackup(val bytes: ByteArray, val record: BackupRecord?)
 private fun readBundle(file: File): SavedBackup = file.inputStream().buffered().use { stream ->
     val input = java.io.DataInputStream(stream)
     val record = checkNotNull(parseSidecar(input.readUTF())) { "Invalid backup record" }
-    check(record.sizeBytes == FlasherController.BACKUP_END.toLong()) { "Incomplete backup" }
-    val bytes = ByteArray(FlasherController.BACKUP_END)
+    check(record.sizeBytes == FlasherController.BACKUP_SIZE.toLong() ||
+          record.sizeBytes == FlasherController.BACKUP_END.toLong()) { "Incomplete backup" }
+    val bytes = ByteArray(record.sizeBytes.toInt())
     input.readFully(bytes)
     check(input.read() == -1 && FirmwareImage.sha256Hex(bytes) == record.sha256) { "Damaged backup" }
     SavedBackup(bytes, record)
@@ -90,7 +91,9 @@ fun persistBackup(
     bytes: ByteArray,
     failAfter: PersistFailPoint = PersistFailPoint.NONE,
 ): BackupRecord {
-    require(bytes.size == FlasherController.BACKUP_END) { "Incomplete radio backup" }
+    require(bytes.size == FlasherController.BACKUP_SIZE || bytes.size == FlasherController.BACKUP_END) {
+        "Incomplete radio backup"
+    }
     val record = BackupRecord(FirmwareImage.sha256Hex(bytes), bytes.size.toLong(), System.currentTimeMillis())
     val tmp = File(dir, "$BACKUP_FILE_NAME.tmp")
     try {

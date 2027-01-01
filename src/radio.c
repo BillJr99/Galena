@@ -457,6 +457,12 @@ int radio_dmr_in_use(void) { return vfo ? vfo_dmr == 1 : zone_chan(zone, idx)->d
 static uint32_t ch_tg(void) { if (vfo) return vfo_tg; return roam_keep ? roam_k_tg : ch_over_tg ? ch_over_tg : zone_chan(zone, idx)->tg; }
 static int ch_ts(void) { if (vfo) return vfo_ts; return roam_keep ? roam_k_ts : zone_chan(zone, idx)->ts; }
 static int ch_group(void) { if (vfo) return vfo_grp; return roam_keep ? roam_k_grp : ch_over_tg ? ch_over_grp : zone_chan(zone, idx)->group; }
+// Contacts (contacts.inc): a contact picked for the channel in use goes through radio_chan_call; these read it back
+void radio_dst_set(uint32_t id, int group) { if (!vfo) roam_keep = 0; radio_chan_call(id, group); changed = 1; }
+void radio_dst_clear(void) { ch_over_tg = 0; view(); changed = 1; }
+int radio_dst_active(void) { return !vfo && !roam_keep && ch_over_tg; }
+int radio_dst_group(void) { return ch_group(); }
+uint32_t radio_chan_own_tg(void) { if (vfo) return vfo_tg; return roam_keep ? roam_k_tg : zone_chan(zone, idx)->tg; }
 
 // ---- Dual watch with side B's whole state (GitHub bugs 25 and 31, OE1PNN; Copyright (C) 2026 Manuel - EA7JRS,
 // GPL-3.0-or-later). Before, dual watch looked at B as FM without its tone: a DMR B was never heard, and with DMR (or
@@ -1224,7 +1230,7 @@ int radio_ptt(int down)
 	// refuse with the real reason instead of silently sending DN.
 	if (digital_now() == 6 && radio_ysf_vw()) { gw_once = 0; why = "YSF VW transmit is not supported"; return 0; }
 	// no AMBE code in this build: P25 (IMBE), dPMR (receive only, below) and M17 (Codec 2) go on, the other digital modes stop here
-	if (!VOICE_BUILT && digital_now() && digital_now() != 3 && digital_now() != 5 && digital_now() != 7) { gw_once = 0; why = NO_VOICE; return 0; }
+	if (!voice_ready && digital_now() && digital_now() != 3 && digital_now() != 5 && digital_now() != 7) { gw_once = 0; why = NO_VOICE; return 0; }
 	if (digital_now() && permit) permit_tone();
 	if (digital_now() == 3) {			// P25: the physical layer, voice from the IMBE encoder
 		if (!saved.dmr_id) { why = "Set your radio ID (Contacts)"; return 0; }

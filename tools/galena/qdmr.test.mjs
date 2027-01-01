@@ -48,6 +48,24 @@ test("literal and folded block scalars keep their text", () => {
   assert.equal(strip.a, "one\ntwo");
 });
 
+// Chomping: `+` keeps every trailing line break the block carried, `-` drops them all, and the default
+// (clip) keeps exactly one. A block that stops at the next key still carries its last line's break.
+test("keep chomping holds every trailing line break", () => {
+  assert.equal(doc("a: |+\n  one\n\n").a, "one\n\n");
+  assert.equal(doc("a: |+\n  one\n\nb: 2\n").a, "one\n\n");
+  assert.equal(doc("a: >+\n  one\n  two\n\n").a, "one two\n\n");
+  assert.equal(doc("a: |\n  one\n\nb: 2\n").a, "one\n");
+  assert.equal(doc("a: |-\n  one\n\nb: 2\n").a, "one");
+  assert.equal(doc("a: |+\nb: 2\n").a, "");
+});
+
+// A folded blank line is one line break, not a break for the blank line and another for the line after it.
+test("a folded blank line is one break", () => {
+  assert.equal(doc("a: >\n  one\n\n  two\n").a, "one\ntwo\n");
+  assert.equal(doc("a: >\n  one\n\n\n  two\n").a, "one\n\ntwo\n");
+  assert.equal(doc("a: >\n\n  one\n").a, "\none\n");
+});
+
 test("a local tag parses to a Tag", () => {
   const v = doc("a: !default \"Local\"\n");
   assert.ok(v.a instanceof Tag);

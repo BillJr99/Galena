@@ -22,6 +22,11 @@ object Dm32Protocol {
     /** Page ID byte at page+0xFFF marking a calibration/protected page (tools/dm32-backup.html). */
     const val CALIBRATION_PAGE_ID: Byte = 0x02
 
+    /** Galena's own DMR contacts (src/contacts.h): two sectors used in turn, backed up after the codeplug. */
+    const val CONTACTS_START = 0xFBC000
+    const val CONTACTS_PAGES = 2
+    const val CONTACTS_SIZE = CONTACTS_PAGES * PAGE_SIZE
+
     const val CMD_HELLO: Byte = 0x52
     const val CMD_ACK: Byte = 0x06
     const val CMD_READY: Byte = 0x43

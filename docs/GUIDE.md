@@ -310,6 +310,8 @@ Pick a mode with <kbd>SK1</kbd> on the VFO, in Settings \> Channel \> Mode, or o
 
 P25, M17, FM and the receive-only YSF VW mode have voice. Where the rest of this guide says that a call plays or that you can talk in one of the AMBE modes, it describes WaveX with that code.
 
+**Side load a codec.** If you already have a voice codec module, the Companion app or the offline web page can load it into the radio's codec slot. The radio checks it at start-up; Settings > DMR & digital > Voice codec shows its name and status and can turn it off until restart. Use this to side load a legally obtained or licensed codec. The module format is [docs/CODEC-MODULE.md](CODEC-MODULE.md).
+
 ### DMR
 
 - **Your DMR ID**: CONTACTS \> My DMR ID (type it, <kbd>OK</kbd>), or the [WaveX CPS](https://wavexradio.com/dm32/cps). Your call sign goes in APRS.
@@ -668,7 +670,7 @@ See the table in [When the radio will not transmit](#talk). The usual ones: "Out
 <details>
 <summary>&quot;No AMBE voice in this build&quot;, or a digital call that stays silent</summary>
 
-This is how Galena is built, not a fault. DMR, NXDN, YSF DN, dPMR and D-STAR voice needs AMBE code that Galena leaves out ([why](#digital)). The radio shows who is calling and receives texts, but plays nothing and does not transmit voice in those modes. Use P25, M17 or FM to talk.
+This is how Galena is built, not a fault. DMR, NXDN, YSF DN, dPMR and D-STAR voice needs AMBE code that Galena leaves out ([why](#digital)). The radio shows who is calling and receives texts, but plays nothing and does not transmit voice in those modes. Use P25, M17 or FM to talk. If you have a codec module, Settings > DMR & digital > Voice codec shows whether one is loaded (see [Side load a codec](#digital)).
 
 </details>
 
