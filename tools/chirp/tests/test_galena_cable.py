@@ -363,6 +363,28 @@ class Guards(AreaTestCase):
             radio._write_area()
 
 
+class FlagsBit7(AreaTestCase):
+    """Flags bit 7 (our P25 caller-name switch) is kept when a record is rewritten."""
+
+    def test_bit_7_survives_a_write(self):
+        r = self.radio()
+        d = r._decode(0)
+        d["raw"][26] |= 0x80
+        r._records[0] = d
+        r._dirty.add(0)
+        r._write_image()
+        self.assertEqual(r._record_raw(0)[26] & 0x80, 0x80)
+
+    def test_a_cleared_bit_7_stays_cleared(self):
+        r = self.radio()
+        d = r._decode(0)
+        d["raw"][26] &= 0x7F
+        r._records[0] = d
+        r._dirty.add(0)
+        r._write_image()
+        self.assertEqual(r._record_raw(0)[26] & 0x80, 0)
+
+
 class Wavex17(AreaTestCase):
     """An erased byte 28 is not a WaveX 1.7 marker (the review's M2)."""
 
