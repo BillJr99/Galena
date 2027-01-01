@@ -484,8 +484,8 @@ to it. On Home a 6.25 kHz channel shows its 10 Hz digits (446.10625) small after
 1. With no battery clock (a radio whose RTC has never been set), power on and open Clock: expect the
    time from the GPS when it has one, and no time before. The power-on seed refuses a missing,
    stopped or invalid clock.
-2. Set the time by hand (Clock, Down), power the radio off and on: expect the clock at that time
-   before the GPS speaks, and the GPS time when it arrives.
+2. Set the time by hand (Clock, Down), power the radio off and on: expect the hand-set time gone
+   after the power cycle, the clock then from the radio's own clock or the GPS.
 3. Open Clock and press Up: expect the GPS time and the radio's clock compared. Press OK while the
    GPS has the time: expect "Radio's clock set". Power the radio off and on: expect the clock at the
    GPS time.

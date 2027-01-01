@@ -14,4 +14,12 @@ check "an invalid clock (valid bit) is refused" "$(run "rtc:000000E64F0200 rtcse
 check "the GPS takes over when it has the time" "$(run "rtc:000000E64F0201 rtcseed gps t:3000 rtcinfo")" "1|src=1 08:30:15 2026-12-06|"
 # 2025-12-31 23:59:59 local -> 2026-01-01 07:59:59 UTC; three seconds later the date has rolled over
 check "midnight rolls the RTC's day over" "$(run "rtc:3B3B17E54F0201 rtcseed run:3 rtcinfo")" "1|src=4 08:00:02 2026-01-01|"
+# The write path (sim rtcw): Clock, Up, OK with the GPS time writes the radio's clock once, the source stays GPS.
+check "Up then OK with the GPS time writes the radio's clock once" \
+  "$(run "gps t:3000 open:214 up ok rtcw rtcinfo cttoast")" \
+  "20793 0 30 15 1|src=1 08:30:15 2026-12-06|Radio's clock set|"
+check "OK without the GPS time writes nothing and says so" \
+  "$(run "open:214 up ok rtcw cttoast")" "0 0 0 0 0|Wait for the GPS time|"
+check "Back writes nothing" \
+  "$(run "gps t:3000 open:214 up back rtcw cttoast")" "0 0 0 0 0||"
 echo "$n checks, $fails failed"; [ $fails = 0 ]

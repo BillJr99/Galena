@@ -245,9 +245,10 @@ Take the second radio away and put the antenna on. Nothing in this phase keys th
   call display, to the person or talk group the chat is with. Telemetry: `crc_bad` rises with the
   digital frames; nothing transmits without OK in the chat.
 - **G28** With no battery clock, power on and open Clock: expect the GPS time when it has one and none
-  before. Set the time by hand (Clock, Down), power off and on: expect that time before the GPS speaks,
-  then the GPS time. Open Clock, Up, OK while the GPS has the time: expect Radio's clock set, and a
-  power cycle keeps it. Tune to 446.10625 MHz: expect 446.10625, not 446.1062. Telemetry: none.
+  before. Set the time by hand (Clock, Down), power off and on: expect the hand-set time gone, the clock
+  from the radio's own clock or the GPS. Open Clock, Up, OK while the GPS has the time: expect Radio's
+  clock set, and a power cycle keeps it. Tune to 446.10625 MHz: expect 446.10625, not 446.1062.
+  Telemetry: none.
 When every phase is done, tap **Report** and save the text or JSON through the file picker. The
 report carries the firmware version, the marks, notes and every telemetry diff, so nothing has to be
 written down by hand.

@@ -268,7 +268,7 @@ val benchChecks: List<BenchCheck> = listOf(
         "G28",
         "The radio's clock and 6.25 kHz digits",
         false,
-        "With no battery clock, power on and open Clock: expect the GPS time when it has one and none before; the seed refuses a missing, stopped or invalid clock. Set the time by hand (Clock, Down), power off and on: expect that time before the GPS speaks, then the GPS time. Open Clock and press Up: expect the GPS time and the radio's clock compared; OK while the GPS has the time reports Radio's clock set, and a power cycle keeps it. Tune to 446.10625 MHz: expect 446.10625, not 446.1062; tune to 446.103125: expect 446.103125.",
+        "With no battery clock, power on and open Clock: expect the GPS time when it has one and none before; the seed refuses a missing, stopped or invalid clock. Set the time by hand (Clock, Down), power off and on: expect the hand-set time gone, the clock from the radio's own clock or the GPS. Open Clock and press Up: expect the GPS time and the radio's clock compared; OK while the GPS has the time reports Radio's clock set, and a power cycle keeps it. Tune to 446.10625 MHz: expect 446.10625, not 446.1062; tune to 446.103125: expect 446.103125.",
         "The RTC seeds the clock at power-on, the GPS takes over, OK writes the GPS time to the RTC, a 6.25 kHz frequency shows its 10 Hz digits, and nothing transmits.",
         "galena-wavex-17-clock-0101: the radio's clock and 6.25 kHz digits",
     ),
