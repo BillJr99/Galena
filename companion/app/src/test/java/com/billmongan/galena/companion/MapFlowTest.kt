@@ -161,10 +161,12 @@ class MapFlowTest {
         c.saveArea({ done, _ -> last = done }, { false })
         assertEquals(MAP_SAVE_MAX / 4096 * 4, last)
 
-        val cancelled = MapAreaController({ Dm32Session(AreaFake(area)) }, savedFile)
+        val cancelledDir = tmp.newFolder()
+        val cancelledFile = { File(cancelledDir, MAP_AREA_FILE_NAME) }
+        val cancelled = MapAreaController({ Dm32Session(AreaFake(area)) }, cancelledFile)
             .saveArea({ _, _ -> }, { true })
         assertTrue(cancelled.contains("Cancelled"))
-        assertFalse(savedFile().exists())
+        assertFalse(cancelledFile().exists())
     }
 
     @Test fun aTruncatedOrShortAreaIsDamaged() {

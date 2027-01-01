@@ -16,7 +16,7 @@ class BackupController(
         private set
 
     /** The result of trying to read the street-map area twice. */
-    private data class MapRead(val bytes: ByteArray?, val savedWithout: Boolean, val message: String)
+    private data class MapRead(val bytes: ByteArray?, val abort: Boolean, val message: String)
 
     fun backUp(storage: StorageCheck? = null): String {
         (storage as? StorageCheck.Refused)?.let { status = "Backup refused: ${it.reason}"; return status }
@@ -29,11 +29,11 @@ class BackupController(
             // refuses area 4 and the backup still saves the two parts; a lost cable or a short read is
             // not a refusal, so nothing is saved from a session that may be unsound.
             val map = readStreetMap(s)
-            if (map.savedWithout) {
+            if (map.abort) {
                 map.message
             } else {
                 lastRecord = saveBackup(bytes, channels, map.bytes)
-                "Backup saved."
+                if (map.bytes == null) map.message else "Backup saved."
             }
         } catch (e: RuntimeException) {
             e.message ?: "failed"
