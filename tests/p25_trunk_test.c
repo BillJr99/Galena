@@ -55,6 +55,7 @@ static void lsd_bits(uint8_t *bits, uint8_t a, uint8_t b)	// the two code words 
 
 int main(void)
 {
+	patch_tests();
 	// ---- a channel identifier sets the base, the spacing and the TDMA flag
 	reset();
 	ident(0x33, 3, 146520000u, 12500u, 0);
@@ -175,4 +176,31 @@ int main(void)
 	if (fails) { printf("p25_trunk_test: %d of %d failed\n", fails, n); return 1; }
 	printf("p25_trunk_test: all %d passed\n", n);
 	return 0;
+}
+
+// ---- patches (supergroups), receive only (the second push)
+static void patch_tests(void)
+{
+	reset(); p25t.want_tg = 4000;
+	block(0x00, (uint64_t)5000 << 48 | (uint64_t)4000 << 32, 0x90);	// Motorola patch add: supergroup 5000, member 4000
+	check("a Motorola patch add holds the member we follow", p25t_patch_member(5000) == 4000);
+	block(0x00, (uint64_t)5000 << 48 | (uint64_t)4001 << 32, 0x90);
+	check("a patch member that is not the channel's talk group is not held", p25t_patch_member(5000) == 4000);
+	block(0x01, (uint64_t)5000 << 48 | (uint64_t)4000 << 32, 0x90);	// Motorola patch delete
+	check("a Motorola patch delete drops it", p25t_patch_member(5000) == 0);
+	block(0x30, (uint64_t)0x60 << 56 | (uint64_t)5000 << 40 | (uint64_t)4000, 0xA4);	// Harris: active, a group's
+	check("a Harris regroup command holds the member we follow", p25t_patch_member(5000) == 4000);
+	block(0x30, (uint64_t)0x40 << 56 | (uint64_t)5000 << 40 | (uint64_t)4000, 0xA4);	// not active
+	check("an inactive Harris regroup drops it", p25t_patch_member(5000) == 0);
+	block(0x00, (uint64_t)5000 << 48 | (uint64_t)4000 << 32, 0x90);
+	ident(0x33, 2, 146520000u, 12500u, 0);
+	block(0x00, (uint64_t)4000 << 24 | (uint64_t)((2u << 12) | 0) << 40, 0);	// a grant to the member itself
+	check("a grant to the member itself drops the patch", p25t_patch_member(5000) == 0);
+	reset(); p25t.want_tg = 4000;
+	ident(0x33, 2, 146520000u, 12500u, 0);
+	block(0x00, (uint64_t)5000 << 48 | (uint64_t)4000 << 32, 0x90);
+	block(0x02, (uint64_t)((2u << 12) | 0) << 40 | (uint64_t)5000 << 24 | (uint64_t)0x123456, 0x90);	// patch grant
+	check("a patch grant is queued with its supergroup", p25t.g_head == 1 && p25t.g[0].tg == 5000 && p25t_patch_member(5000) == 4000);
+	block(0x02, (uint64_t)0x40 << 56 | (uint64_t)((2u << 12) | 0) << 40 | (uint64_t)5000 << 24, 0x90);	// encrypted patch grant
+	check("an encrypted patch grant is not queued", p25t.g_head == 1 && p25t.enc == 1);
 }

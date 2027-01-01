@@ -288,6 +288,14 @@ val benchChecks: List<BenchCheck> = listOf(
         "The RTC seeds the clock at power-on, the GPS takes over, OK writes the GPS time to the RTC, a 6.25 kHz frequency shows its 10 Hz digits, and nothing transmits.",
         "galena-wavex-17-clock-0101: the radio's clock and 6.25 kHz digits",
     ),
+    BenchCheck(
+        "G35",
+        "P25 caller names and patches",
+        true,
+        "Receive only unless a step says it keys. On a local P25 Phase 1 channel listen to a call whose radio sends its name in the low speed data: expect the name in place of the caller ID on Home and in the P25 app, from a late entry or a repeater too, and the ID when no name or eight spaces is sent. On a P25 Phase 1 control channel whose patch (supergroup) holds the channel's talk group, expect the supergroup's call to be followed as the member; a patch that does not hold it is not followed, and a grant to the member ends the patch. Into a dummy load at the lowest power on an amateur band, on a stored P25 channel whose editor row Send name is On (off by default), key by hand while a second radio listens: expect our name in place of the ID, and no name with the row Off.",
+        "A received caller's name replaces the ID, a patch holding the channel's talk group is followed, and the channel's Send name row sends our name into the load.",
+        "galena-p25-names-0101: P25 caller names and patches",
+    ),
 )
 
 /** Every card on the bench, the three backup checks first. */

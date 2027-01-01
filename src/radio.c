@@ -375,7 +375,7 @@ static int pager_on;			// the Pager app is open: POCSAG from the flat discrimina
 static int ssdv_baud;			// APRS+ (EA7JRS): the SSDV app is open: FSK images from the flat audio (tap 12), 4800 or 2400 Bd
 static int text_on, text_tx, sms_tx;	// text_on 1: the Text app (raw audio), 2: in the background (Text alerts, normal FM audio)	// the Text app listening (WaveX texts), a text going out, a DMR text going out
 int radio_sending_data(void) { return sms_tx || text_tx; }	// 1.5 (#76): a text, a reply or a position going out (no mic)
-void radio_set_p25(uint16_t nac, uint16_t tg) { p25_tx_nac = nac & 0xFFF; p25_tx_tg = tg; }
+void radio_set_p25(uint16_t nac, uint16_t tg) { p25_tx_nac = nac & 0xFFF; p25_tx_tg = tg; p25t.want_tg = tg; }
 uint16_t radio_p25_nac(void) { return p25_tx_nac; }
 uint16_t radio_p25_tg(void) { return p25_tx_tg; }
 int radio_p25_tx(void) { return p25_tx; }
@@ -675,7 +675,7 @@ int radio_trunk(int on)
 	if (on && tap_mode != 3) return 0;
 	trunk_on = on; trunk_voice = 0;
 	if (on) {
-		trunk_cc = vfo ? vfo_hz : zone_chan(zone, idx)->rx; memset(&p25t, 0, sizeof p25t); trunk_cur = 0; trunk_idle_ms = 0;
+		trunk_cc = vfo ? vfo_hz : zone_chan(zone, idx)->rx; memset(&p25t, 0, sizeof p25t); p25t.want_tg = p25_tx_tg; trunk_cur = 0; trunk_idle_ms = 0;
 		trunk_home = trunk_cc; trunk_cc_try = 0; trunk_cc_ms = 0; trunk_cc_seen = 0; trunk_nlock = 0;
 		for (int i = 0; i < trunk_nsys; i++) if (trunk_sys[i] == trunk_cc) trunk_cur = i;
 	}
@@ -790,6 +790,8 @@ static void trunk_tick(uint32_t ms)
 		while (p25t.g_tail != p25t.g_head) {
 			uint32_t hz = p25t.g[p25t.g_tail % 8].hz; uint16_t tg = p25t.g[p25t.g_tail % 8].tg;
 			p25t.g_tail++;
+			uint16_t mbr = p25t_patch_member(tg);			// a patch's supergroup as its member
+			if (mbr) { if (mbr != p25_tx_tg) continue; tg = mbr; }
 			if (trunk_filter && tg != trunk_filter) continue;
 			if (trunk_locked(tg)) continue;
 			if (hz < 30000000u || hz > 1000000000u) continue;

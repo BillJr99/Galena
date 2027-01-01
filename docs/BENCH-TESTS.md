@@ -544,3 +544,27 @@ to it. On Home a 6.25 kHz channel shows its 10 Hz digits (446.10625) small after
 
 Pass: the RTC seeds the clock at power-on, the GPS takes over, OK writes the GPS time to the RTC, a
 6.25 kHz frequency shows its 10 Hz digits, and nothing transmits.
+
+## galena-p25-names-0101: P25 caller names and patches
+
+Unverified on hardware. Receive only unless a step says it keys the transmitter, and then only into a dummy load
+at the lowest power on an amateur band. No agent keys the radio.
+
+1. Receive only. On a local amateur P25 Phase 1 conventional channel, listen to a call from a station whose radio
+   sends its name in the low speed data (a Motorola or Harris portable; most radios send nothing). Expect the
+   name in place of the numeric caller ID on Home and in the P25 app, filling in as the message repeats (about
+   every 1.1 s). A call with no name shows the ID as before.
+2. A call that starts while you are already listening (a late entry), and a call heard through a repeater whose
+   output starts after the header: expect the name all the same.
+3. A call from a radio with no name set (its message is eight spaces): expect the ID, not a blank name.
+4. Trunking, receive only. On a P25 Phase 1 control channel whose system announces a patch (a supergroup) that
+   includes the channel's talk group, with the P25 app's Trunking on and that talk group set: expect a call on
+   the supergroup to be followed and shown as the member talk group. A patch that does not hold the channel's
+   talk group is not followed. A grant to the member itself ends the patch.
+5. Into a dummy load at the lowest power on an amateur band, on a stored P25 channel whose editor row
+   **Send name** is On (off by default), key by hand and receive the call on a second radio of that make: expect
+   the name sent in the low speed data to show in place of the ID. On a channel with the row Off, expect no name.
+   Nothing here keys a transmitter by itself.
+
+Pass: a received caller's name replaces the ID, a patch holding the channel's talk group is followed, and the
+channel's **Send name** row sends our name into the load.

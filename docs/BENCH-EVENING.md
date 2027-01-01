@@ -194,6 +194,13 @@ it close by or through an attenuator. Never radiate on a band neither radio is l
 - **G17** With the dummy load still on, key the subject's YSF channel at the lowest power while the
   second receiver listens. Expect the DG-ID you set on its YSF call display. Telemetry: `crc_bad`
   rises with the digital frames.
+- **G35** With the dummy load on, set a stored P25 channel's **Send name** row to On, key at the
+  lowest power and listen on the second radio: expect our name in place of the ID, and no name with
+  the row Off. Take the load off and receive a P25 Phase 1 call whose radio sends its name in the
+  low speed data: expect the name in place of the ID on Home and in the P25 app, and the ID as
+  before when no name or eight spaces is sent. On a trunked P25 Phase 1 control channel whose patch
+  holds the channel's talk group, expect the supergroup's call to be followed as the member.
+  Telemetry: `crc_bad` proves frames arrived.
 
 ## Antenna, receive only
 

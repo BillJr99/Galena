@@ -34,6 +34,9 @@ typedef struct {
 	uint32_t alt[2];			// secondary control channels the site announced (Hz)
 	struct { uint32_t hz, src; uint16_t tg; } g[8];
 	uint32_t g_head, g_tail;
+	uint16_t want_tg;			// a patch member must be this talk group to be followed
+	struct { uint16_t sg, mbr; } patch[4];	// patches (supergroups) announced, and the member each is followed for
 } p25_trunk_t;
 extern p25_trunk_t p25t;
 uint32_t p25t_hz(uint32_t ch);
+uint16_t p25t_patch_member(uint16_t sg);	// the member a supergroup patch is followed for (0: not a patch of ours)

@@ -341,10 +341,73 @@ static void frame_(const int8_t *s, int n)
 p25_trunk_t p25t;
 void p25t_grant(uint32_t ch, uint16_t tg, uint32_t src, int full, uint8_t svc);
 static uint16_t info_air(uint16_t i) { uint16_t k = i >> 1; return (uint16_t)(2 * (k + k / 35) + (i & 1)); }
+
+// ---- patches (supergroups), receive only ----
+// A patch is a supergroup that carries several talk groups' calls. Motorola's control channel announces one with
+// MFID 0x90 opcodes 0-3, Harris's Phase 1 with MFID 0xA4 opcode 0x30 (the layouts after sm00Z's work on
+// RadioFoundry, n2ugs-cps 00375ec35). A patch whose member list holds the channel's talk group (p25t.want_tg)
+// is followed: a grant to its supergroup is taken as that member's call. Receive only.
+#define P25_PATCHES 4
+static void patch_set(uint16_t sg, uint16_t mbr)
+{
+	if (!sg || !mbr || mbr == sg || mbr != p25t.want_tg) return;
+	for (int i = 0; i < P25_PATCHES; i++) if (p25t.patch[i].sg == sg) { p25t.patch[i].mbr = mbr; return; }
+	for (int i = 0; i < P25_PATCHES; i++) if (!p25t.patch[i].sg) { p25t.patch[i].sg = sg; p25t.patch[i].mbr = mbr; return; }
+	p25t.patch[0].sg = sg; p25t.patch[0].mbr = mbr;			// every place taken: replace the first
+}
+static void patch_drop(uint16_t sg)
+{
+	for (int i = 0; i < P25_PATCHES; i++) if (sg && p25t.patch[i].sg == sg) { p25t.patch[i].sg = 0; p25t.patch[i].mbr = 0; }
+}
+uint16_t p25t_patch_member(uint16_t sg)
+{
+	for (int i = 0; sg && i < P25_PATCHES; i++) if (p25t.patch[i].sg == sg) return p25t.patch[i].mbr;
+	return 0;
+}
+static void patch_member_grant(uint16_t tg)			// a grant to the member itself ends its patch
+{
+	for (int i = 0; i < P25_PATCHES; i++) if (p25t.patch[i].sg && p25t.patch[i].mbr == tg) { p25t.patch[i].sg = 0; p25t.patch[i].mbr = 0; }
+}
+static uint16_t patch_word(const uint8_t *p) { return (uint16_t)(p[0] << 8 | p[1]); }
+static void patch_block(const uint8_t *b)
+{
+	int op = b[0] & 0x3F;
+	if (b[1] == 0xA4 && op == 0x30) {			// Harris: a group regrouping command
+		uint8_t opts = b[2];
+		uint16_t sg = patch_word(b + 3), tg = patch_word(b + 8);
+		if (!(opts & 0x20)) { patch_drop(sg); return; }	// not active: the patch is over
+		if (sg && (opts & 0x40)) patch_set(sg, tg);
+		return;
+	}
+	if (b[1] != 0x90) return;
+	switch (op) {
+	case 0: case 1: {					// patch group add, delete: supergroup, three members
+		uint16_t sg = patch_word(b + 2);
+		for (int i = 0; i < 3; i++) {
+			uint16_t tg = patch_word(b + 4 + 2 * i);
+			if (!tg) continue;
+			if (!op) { if (tg != sg) patch_set(sg, tg); }
+			else if (tg == sg || tg == p25t_patch_member(sg)) { patch_drop(sg); return; }
+		}
+		break;
+	}
+	case 2:							// patch group voice channel grant
+		p25t_grant(patch_word(b + 3), patch_word(b + 5), (uint32_t)b[7] << 16 | b[8] << 8 | b[9], 1, b[2]);
+		break;
+	case 3: {							// patch group voice channel update: channel and supergroup, twice
+		uint16_t sg = patch_word(b + 4);
+		p25t_grant(patch_word(b + 2), sg, 0, 0, 0);
+		if (!p25t_patch_member(sg) && patch_word(b + 6)) p25t_grant(patch_word(b + 6), patch_word(b + 8), 0, 0, 0);
+		break;
+	}
+	}
+}
+
 static void tsbk(const uint8_t *b)
 {
 	p25t.tsbks++;
 	int op = b[0] & 0x3F;
+	if (!(b[0] & 0x40) && (b[1] == 0x90 || (b[1] == 0xA4 && op == 0x30))) { patch_block(b); p25t.seen = 1; return; }
 	if (b[1] > 1 || (b[0] & 0x40)) return;		// a manufacturer's own, or protected
 	uint32_t a[8];
 	for (int i = 0; i < 8; i++) a[i] = b[2 + i];
@@ -354,13 +417,17 @@ static void tsbk(const uint8_t *b)
 	switch (op) {
 	case 0x00:					// group voice grant: options, channel, group, source
 		p25t_grant(ARG(8, 16), (uint16_t)ARG(24, 16), ARG(40, 24), 1, (uint8_t)ARG(0, 8));
+		patch_member_grant((uint16_t)ARG(24, 16));
 		break;
 	case 0x02:					// group voice grant update: two channels and groups
 		p25t_grant(ARG(0, 16), (uint16_t)ARG(16, 16), 0, 0, 0);
 		p25t_grant(ARG(32, 16), (uint16_t)ARG(48, 16), 0, 0, 0);
+		patch_member_grant((uint16_t)ARG(16, 16));
+		patch_member_grant((uint16_t)ARG(48, 16));
 		break;
 	case 0x03:					// the explicit form: the site's transmit channel
 		p25t_grant(ARG(16, 16), (uint16_t)ARG(48, 16), 0, 0, (uint8_t)ARG(0, 8));
+		patch_member_grant((uint16_t)ARG(48, 16));
 		break;
 	case 0x33: case 0x34: case 0x3D: {		// channel identifier: base (5 Hz), spacing (125 Hz)
 		int id = (int)ARG(0, 4);
