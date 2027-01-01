@@ -1533,10 +1533,12 @@ static void p25_draw(int full)
 			p = put_s(t, t3.follow ? "Con+ following" : "Con+ seen, not decoded");
 		}
 		else if (t3.mode == TRUNK_CAPPLUS) {
-			p = put_s(t, t3.follow ? "CP following" : "CP seen, not decoded");
+			if (t3.follow) { p = put_s(t, "CP following ("); p = put_s(p, t3.rep_src == 1 ? "zone)" : t3.rep_src == 2 ? "plan)" : "no reps)"); }
+			else p = put_s(t, "CP seen, not decoded");
 		}
 		else if (t3.mode == TRUNK_XPT) {
-			p = put_s(t, t3.follow ? "XPT following" : "XPT seen, not decoded");
+			if (t3.follow) { p = put_s(t, "XPT following ("); p = put_s(p, t3.rep_src == 1 ? "zone)" : t3.rep_src == 2 ? "plan)" : "no reps)"); }
+			else p = put_s(t, "XPT seen, not decoded");
 		}
 		else if (tvoice) { p = put_s(t, rv.rx ? "TRUNK CALL  " : "TRUNK  "); p = put_freq(p, thz, 4); }
 		else if (radio_trunk_cc_lost()) put_s(t, radio_p25_monitoring() ? "Control ch. lost" : "Control ch. lost: trying");

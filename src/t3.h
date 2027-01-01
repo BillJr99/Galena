@@ -21,6 +21,7 @@ typedef struct {
 	// Capacity Plus / XPT (receive only): the rest channel as an LSN, the call followed, and counts.
 	uint8_t cap_rest, cap_call, cap_slot, cap_free;
 	uint16_t cap_calls, cap_unmapped, cap_hunts, cap_returns;
+	uint8_t rep_src, rep_n;			// repeater table: 0 none, 1 zone channels, 2 the PC plan; and its count
 } t3_view_t;
 enum { T3_OFF, T3_HUNT, T3_CAMPED, T3_FOLLOW };
 extern t3_view_t t3;
@@ -28,8 +29,11 @@ void t3_start(uint32_t tscc_hz, uint32_t my_id, uint32_t tg_only);
 void t3_start_conplus(uint32_t tscc_hz, uint32_t my_id, uint32_t tg_only, int follow);
 void t3_start_capplus(uint32_t hz, uint32_t my_id, uint32_t tg_only, int follow);
 void t3_start_xpt(uint32_t hz, uint32_t my_id, uint32_t tg_only, int follow);
+// The repeater table (place n = repeater n): the current zone's channels. hz[i] is the receive
+// frequency of repeater i + 1, cc[i] its colour code. n 0 clears it. A zero hz entry is not used.
+void t3_reps(const uint32_t *hz, const uint8_t *cc, int n, uint8_t def_cc);
 int t3_conplus_capture(uint8_t *out, int max);	// bench export: magic, counters, then the last 16 raw payloads
 void t3_stop(void);
 void t3_plan(uint32_t base_hz, uint16_t first, uint8_t spacing_code, int32_t rx_offset_hz);
-void t3_rx(int dtype, const volatile uint8_t *b, int crc_ok, int slot);	// every control burst heard (interrupt time)
+void t3_rx(int dtype, const volatile uint8_t *b, int crc_ok, int slot, int cc);	// every control burst heard (interrupt time)
 int t3_poll(uint32_t ms, int voice_active, int call_ended, uint32_t *hz, int *ts);	// 1: tune hz, slot ts (0 both)

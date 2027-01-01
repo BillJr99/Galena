@@ -27,6 +27,17 @@
 #define CAP_CSBKO_PREAMBLE	0x3D
 #define CAP_CSBKO_SITE_STATUS	0x3E
 
+// The rest-channel rules, from N2UGS capplus.h (the reason the engine works).
+#define CAP_DWELL_MS		2600	// hunting: time on a repeater. The rest beacon comes every 2 s
+#define CAP_NOSIG_MS		5000	// nothing of Capacity Plus on the rest channel this long: hunt
+#define CAP_XPT_NOSIG_MS	20000	// ... of XPT: an idle repeater's beacon may be every 18 s
+#define CAP_SETTLE_MS		60	// after a retune: what is heard before this belongs to the old channel
+#define CAP_GAP_MS		2500	// following: no voice this long, and no terminator: back
+#define CAP_HANG_MS		4000	// ... after a terminator: the reply's time
+#define CAP_CALL_MAX_MS		300000	// a call this long is over
+#define CAP_REGRANT_MS		2000	// a status may still list the call just left: not followed again this soon
+#define CAP_STATUS_GAP_MS	600	// between the blocks of one status
+
 // Hytera XPT: the free repeater is the rest channel, and every repeater's site status lists the
 // calls of the whole site.
 #define XPT_FID			0x68

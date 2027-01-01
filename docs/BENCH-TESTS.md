@@ -549,17 +549,20 @@ Pass: the RTC seeds the clock at power-on, the GPS takes over, OK writes the GPS
 
 Unverified on hardware. Receive only: nothing here keys a transmitter. The layouts are the facts in
 `src/capplus.h` (Capacity Plus from N2UGS `78ec13f5e`, MIT RadioFoundry Authors via W2WFP radioworks).
-The repeater table is the PC page's DMR plan (base, first LPCN, spacing, RX offset): repeater
-`n = (LSN + 1) / 2`. A site has no control channel; idle radios wait on a rest channel, a call starts
+Repeater `n = (LSN + 1) / 2`. The repeater table comes from the current zone's channels in place
+(place n = repeater n), each with its own colour code; the PC page's DMR plan (base, first LPCN,
+spacing, RX offset) is the fallback for a repeater the zone does not hold. The status line names
+the source in use. A site has no control channel; idle radios wait on a rest channel, a call starts
 there, and the rest moves.
 
 1. Tune to a Capacity Plus rest channel (a system you own or are licensed to receive) and set
    Trunking to "CP listen". Read the status line: it shows "CP seen, not decoded". Read the bench
    capture over the cable (command `w`): the magic is `GTC2`, with the messages seen, the calls, the
    unmapped count and the last 16 raw CSBK payloads.
-2. Set Trunking to "CP follow". Listen through a call: the receiver follows the rest channel, follows
-   a listed call whose talkgroup passes the filter, and returns to the rest channel after the call.
-   Read the capture: the rest LSN, the call LSN, the slot and the talkgroup.
+2. Set Trunking to "CP follow" (the status line names the repeater source, `zone` or `plan`). Listen
+   through a call: the receiver follows the rest channel, follows a listed call whose talkgroup
+   passes the filter, and returns to the rest channel after the call. Read the capture: the rest LSN,
+   the call LSN, the slot and the talkgroup.
 3. Set the talkgroup filter (My group) and repeat with a call on another talkgroup: expect it not to
    be followed. A private call to our own DMR ID is followed.
 
@@ -570,13 +573,16 @@ comes back, and nothing transmits.
 
 Unverified on hardware. Receive only: nothing here keys a transmitter. The layouts are the facts in
 `src/capplus.h` (XPT from N2UGS `9240b786c`, Jeremy Medinac N2UGS, GPL-3.0-or-later). The free
-repeater is the rest channel; every repeater's site status lists the whole site's calls.
+repeater is the rest channel; every repeater's site status lists the whole site's calls. The repeater
+table and its colour codes come from the current zone's channels in place, the PC plan as the
+fallback; the status line names the source.
 
 1. Tune to an XPT repeater (a system you own or are licensed to receive) and set Trunking to
    "XPT listen". Read the status line and the capture (`GTC2`): the messages seen, the free repeater
    taken as the rest, and the last raw payloads.
-2. Set Trunking to "XPT follow". Expect the receiver to wait on the free repeater, follow a listed
-   group call whose talkgroup passes the filter, and return to the free repeater after the call.
+2. Set Trunking to "XPT follow" (the status line names the repeater source). Expect the receiver to
+   wait on the free repeater, follow a listed group call whose talkgroup passes the filter, and
+   return to the free repeater after the call.
 3. Set the talkgroup filter and repeat with a call on another talkgroup: expect it not followed.
 
 Pass: listen mode counts without retuning, follow mode follows the free repeater and the wanted

@@ -4,8 +4,12 @@
 #include "../src/conplus.h"
 static int fails;
 #define CHECK(c, m) do { if (!(c)) { printf("FAIL %s\n", m); fails++; } else printf("ok   %s\n", m); } while (0)
+// every control burst carries the channel's colour code; the tests use 1. A test of another code
+// calls (t3_rx)(...) to reach the function itself.
+#define t3_rx(dt, b, ok, slot) (t3_rx)((dt), (b), (ok), (slot), 1)
 static void put(uint8_t *b, int from, int n, uint32_t v) { for (int i = 0; i < n; i++) { int p = from + i, bit = (v >> (n - 1 - i)) & 1; if (bit) b[p >> 3] |= (uint8_t)(0x80 >> (p & 7)); else b[p >> 3] &= (uint8_t)~(0x80 >> (p & 7)); } }
 static uint16_t crc16(const uint8_t *p, int n) { uint16_t c = 0; for (int i = 0; i < n; i++) { c ^= (uint16_t)(p[i] << 8); for (int k = 0; k < 8; k++) c = c & 0x8000 ? (uint16_t)((c << 1) ^ 0x1021) : (uint16_t)(c << 1); } return (uint16_t)~c; }
+static void cblk(uint8_t *b, int part, int rest, const uint8_t *p) { memset(b, 0, 12); b[0] = 0x3E; b[1] = 0x10; b[2] = (uint8_t)(part << 6 | rest); if (p) memcpy(b + 3, p, 7); }
 int main(void)
 {
 	uint32_t hz; int ts;
@@ -107,6 +111,7 @@ int main(void)
 	// ---- Capacity Plus (receive only) ----
 	// Synthetic vectors for OUR decoder, from the facts in src/capplus.h. Not proof of the protocol.
 	t3_plan(451000000u, 1, 3, 0);			// repeater 1 = 451.000, 12.5 kHz steps
+	t3_reps(NULL, NULL, 0, 1);			// no zone table: the plan, colour code 1
 	t3_start_capplus(451000000u, 3112345, 0, 1);
 	uint8_t cnb[12] = { 0x3B, 0x10, 1 };			// neighbour: the rest channel is LSN 1
 	t3_rx(3, cnb, 1, 0);
@@ -142,10 +147,13 @@ int main(void)
 	t3_rx(3, ss, 0, 0);
 	CHECK(!t3_poll(30, 0, 0, &hz, &ts) && t3.state == T3_CAMPED && t3.cap_calls == 0 && t3.cp_crc_bad == 1,
 	      "CP CRC: a bad block is counted, never followed");
-	// no plan: an unmapped repeater is not followed
+	// a repeater not in the zone and not in the plan is not followed
+	uint32_t uhz[1] = { 451000000u }; uint8_t ucc[1] = { 4 };
+	t3_reps(uhz, ucc, 1, 1);
 	t3_plan(0, 0, 0, 0);
 	t3_start_capplus(451000000u, 3112345, 0, 1);
-	t3_rx(3, ss, 1, 0);
+	uint8_t rnU[12] = { 0x3B, 0x10, 5 };	// rest LSN 5 -> repeater 3, unmapped
+	(t3_rx)(3, rnU, 1, 0, 4);
 	CHECK(!t3_poll(30, 0, 0, &hz, &ts) && t3.cap_calls == 0 && t3.cap_unmapped > 0, "CP: an unmapped repeater is not followed");
 	t3_plan(451000000u, 1, 3, 0);
 	t3_start_capplus(451000000u, 3112345, 0, 1);
@@ -154,6 +162,7 @@ int main(void)
 	      "CP capture: GTC2 header and size");
 
 	// ---- Hytera XPT (receive only) ----
+	t3_reps(NULL, NULL, 0, 1);			// the plan, colour code 1
 	t3_start_xpt(451000000u, 3112345, 0, 1);
 	// bank 0, free repeater 2, slot 1 a group call TG 42
 	uint8_t xs[12] = { 0x0A, 0x68, (uint8_t)(2u << 4 | 0x0C), 0x00, 42, 0, 0, 0, 0, 0, 0, 0 };
@@ -174,6 +183,76 @@ int main(void)
 	CHECK(!t3_poll(30, 0, 0, &hz, &ts) && t3.cap_calls == 0 && t3.cp_crc_bad == 1, "XPT CRC: a bad block is counted, never followed");
 	uint8_t xcap[242];
 	CHECK(t3_conplus_capture(xcap, sizeof xcap) == 224 && !memcmp(xcap, "GTC2", 4) && xcap[4] == TRUNK_XPT, "XPT capture: GTC2 header and mode");
+
+	// ---- the rest-channel rules (each from N2UGS capplus.h) ----
+	t3_plan(451000000u, 1, 3, 0);
+	t3_reps(NULL, NULL, 0, 1);			// no zone table: the plan, colour code 1
+	// colour code: a burst of another code never moves us
+	t3_start_capplus(451000000u, 3112345, 0, 1);
+	(t3_rx)(3, cnb, 1, 0, 2);			// rest LSN 1, code 2
+	CHECK(!t3_poll(30, 0, 0, &hz, &ts) && t3.cap_rest == 0, "CP code: another colour code never camps us");
+	t3_rx(3, cnb, 1, 0);			// code 1
+	CHECK(!t3_poll(30, 0, 0, &hz, &ts) && t3.cap_rest == 1 && t3.state == T3_CAMPED, "CP code: our code camps");
+	// settle: 60 ms after a retune, what is heard belongs to the old channel
+	uint8_t rn3[12] = { 0x3B, 0x10, 3 };	// rest LSN 3 -> repeater 2
+	t3_rx(3, rn3, 1, 0);
+	CHECK(t3_poll(30, 0, 0, &hz, &ts) && hz == 451012500u, "CP rest: the rest moves to repeater 2");
+	t3_rx(3, cnb, 1, 0);			// rest LSN 1, heard at once
+	CHECK(!t3_poll(10, 0, 0, &hz, &ts) && t3.cap_rest == 3, "CP settle: a block in the first 60 ms is left out");
+	t3_rx(3, cnb, 1, 0);
+	CHECK(t3_poll(60, 0, 0, &hz, &ts) && hz == 451000000u && t3.cap_rest == 1, "CP settle: after 60 ms the rest moves");
+	// no sign of life: 5000 ms in CAMPED -> HUNT; 2600 ms of dwell -> the next repeater
+	CHECK(!t3_poll(5001, 0, 0, &hz, &ts) && t3.state == T3_HUNT, "CP hunt: 5000 ms without a sign of life starts a hunt");
+	CHECK(t3_poll(30, 0, 0, &hz, &ts) && hz == 451012500u, "CP hunt: 2600 ms of dwell moves to the next repeater");
+	// 2500 ms gap, no terminator: back
+	t3_start_capplus(451000000u, 3112345, 0, 1);
+	t3_rx(3, ss, 1, 0);
+	CHECK(t3_poll(30, 0, 0, &hz, &ts) && t3.state == T3_FOLLOW, "CP gap: the call starts");
+	CHECK(!t3_poll(2400, 0, 0, &hz, &ts) && t3.state == T3_FOLLOW, "CP gap: 2400 ms of silence still follows");
+	CHECK(t3_poll(200, 0, 0, &hz, &ts) && t3.state == T3_CAMPED && hz == 451000000u, "CP gap: 2500 ms of silence goes back");
+	// a call 300 s long is over
+	t3_start_capplus(451000000u, 3112345, 0, 1);
+	t3_rx(3, ss, 1, 0);
+	t3_poll(30, 1, 0, &hz, &ts);
+	CHECK(!t3_poll(299000, 1, 0, &hz, &ts) && t3.state == T3_FOLLOW, "CP limit: 299 s still follows");
+	CHECK(t3_poll(2000, 1, 0, &hz, &ts) && t3.state == T3_CAMPED, "CP limit: 300 s ends the call");
+	// a call just left is not re-joined for 2000 ms
+	t3_start_capplus(451000000u, 3112345, 42, 1);
+	t3_rx(3, ss, 1, 0);
+	CHECK(t3_poll(30, 0, 0, &hz, &ts) && t3.state == T3_FOLLOW && t3.tg == 42, "CP regrant: the call starts");
+	t3_poll(30, 0, 1, &hz, &ts);			// a terminator
+	t3_poll(5000, 0, 0, &hz, &ts);			// back to rest
+	t3_rx(3, ss, 1, 0);				// the status may still list it
+	CHECK(!t3_poll(30, 0, 0, &hz, &ts) && t3.state == T3_CAMPED, "CP regrant: a call just left is not followed again");
+	t3_rx(3, ss, 1, 0);
+	CHECK(t3_poll(3000, 0, 0, &hz, &ts) && t3.state == T3_FOLLOW, "CP regrant: after 2000 ms it is followed again");
+	// a cut status and an overlong one are both dropped
+	t3_start_capplus(451000000u, 3112345, 0, 1);
+	uint8_t cut[12]; uint8_t cutp[7] = { 0xFF, 1, 2, 3, 4, 5, 6 };
+	cblk(cut, 3, 1, cutp);
+	t3_rx(3, cut, 1, 0);
+	CHECK(!t3_poll(30, 0, 0, &hz, &ts) && t3.cap_calls == 0, "CP status: a cut bank is dropped");
+	uint8_t zero[7] = { 0, 0, 0, 0, 0, 0, 0 };
+	uint8_t okp[7] = { 0x20, 0xC1, 0, 0, 0, 0, 0 };
+	t3_start_capplus(451000000u, 3112345, 0, 1);
+	for (int i = 0; i < 7; i++) { uint8_t b[12]; cblk(b, i == 0 ? 2 : 0, 1, i == 0 ? okp : zero); t3_rx(3, b, 1, 0); }
+	uint8_t lb[12]; cblk(lb, 1, 1, zero); t3_rx(3, lb, 1, 0);
+	CHECK(t3_poll(30, 0, 0, &hz, &ts) && t3.state == T3_FOLLOW, "CP status: a whole 56-octet status follows");
+	t3_start_capplus(451000000u, 3112345, 0, 1);
+	for (int i = 0; i < 8; i++) { uint8_t b[12]; cblk(b, i == 0 ? 2 : 0, 1, i == 0 ? okp : zero); t3_rx(3, b, 1, 0); }
+	uint8_t lb2[12]; cblk(lb2, 1, 1, zero); t3_rx(3, lb2, 1, 0);
+	CHECK(!t3_poll(30, 0, 0, &hz, &ts) && t3.cap_calls == 0 && t3.state == T3_CAMPED, "CP status: an overlong one is dropped");
+	// the zone channels are the repeater table; the plan is the fallback
+	uint32_t zhz[2] = { 451000000u, 452000000u }; uint8_t zcc[2] = { 4, 4 };
+	t3_reps(zhz, zcc, 2, 1);
+	t3_start_capplus(451000000u, 3112345, 0, 1);
+	CHECK(t3.rep_src == 1 && t3.rep_n == 2 && t3.state == T3_CAMPED, "CP reps: the zone table is in use");
+	(t3_rx)(3, rn3, 1, 0, 4);			// rest LSN 3 -> repeater 2
+	CHECK(t3_poll(30, 0, 0, &hz, &ts) && hz == 452000000u, "CP reps: an uneven zone raster is followed");
+	uint8_t rn5[12] = { 0x3B, 0x10, 5 };	// rest LSN 5 -> repeater 3, beyond the zone
+	(t3_rx)(3, rn5, 1, 0, 4);
+	CHECK(t3_poll(60, 0, 0, &hz, &ts) && hz == 451025000u, "CP reps: a repeater beyond the zone uses the plan");
+	t3_reps(NULL, NULL, 0, 1);
 
 	t3_start(450500000u, 3112345, 0);			// Tier III
 	t3_rx(3, cg, 1, 0);
