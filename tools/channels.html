@@ -65,11 +65,24 @@
       <button id="restore" class="alt" disabled>Put a backup back</button></div>
     <p class="status" id="st3" role="status"></p>
   </div>
+
+  <div class="card" id="mapcard">
+    <h2>Street map (APRS)</h2>
+    <p class="lede">Receive only. A host tool builds a made-up or OpenStreetMap-derived .n2map file. The first load saves
+      the old area to a file and reads it back to compare; nothing is written before you say yes.</p>
+    <div class="row"><label>Street map file <input type="file" id="mapFile" accept=".n2map,application/octet-stream"></label></div>
+    <div class="row"><button id="mapOld" class="alt" disabled>Save the area now</button>
+      <button id="mapLoad" class="alt" disabled>Load this map</button></div>
+    <div class="row"><label>Saved old area <input type="file" id="mapBackFile" accept=".bin,application/octet-stream"></label>
+      <button id="mapBack" class="alt" disabled>Put the saved area back</button></div>
+    <p class="status" id="st4" role="status"></p>
+  </div>
 </main>
 
 <script type="module">
 import { MODES, POWER, txAllowed, US_2M_70CM, checkChannels, serializeChannels, parseChannels, isDigitalGroup, setDigitalGroup } from "./galena/channels.mjs";
 import { planForRadio, writeToRadio, planStillHolds, restoreBackup, checkBackup, BACKUP_SECTORS } from "./galena/channels-radio.mjs";
+import { readArea, sameBytes, describeArea, writeMap, putBack, MAP_MAX } from "./galena/aprs-map-host.mjs";
 // The page: it reads the file, checks it, saves a copy, or sends the file to the radio over the cable. The channel
 // rules live in galena/channels.mjs, the radio layout in galena/channels-radio.mjs.
 const $ = id => document.getElementById(id);
@@ -291,7 +304,67 @@ async function connectRadio() {
   const r = await radioCmd("I", [], 3000);
   let name = ""; for (let i = 0; i < 24 && r[i]; i++) name += String.fromCharCode(r[i]);
   say($("st3"), "Connected: " + name.trim(), true);
+  for (const id of ["mapOld", "mapLoad", "mapBack"]) $(id).disabled = false;
 }
+
+// ---- the N6 street map: save the old area first, then write with the header last ----
+const mapIo = {
+  readPart: async (area, sec, part) => {
+    const r = await radioCmd("r", [area, sec & 255, sec >> 8, part]);
+    if (r.length !== 1024) throw new Error(`short read at sector ${sec} part ${part}`);
+    return r;
+  },
+  command: (cmd, payload) => radioCmd(cmd, payload),
+};
+let savedArea = null;
+function downloadBytes(name, bytes, type) {
+  const a = document.createElement("a");
+  const url = URL.createObjectURL(new Blob([bytes], { type: type || "application/octet-stream" }));
+  a.href = url; a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+const dateStamp = () => new Date().toISOString().slice(0, 10);
+async function mapAreaChecked() {			// the whole area, once, and again for the comparison
+  const first = await readArea(mapIo);
+  downloadBytes("dm32-street-area-" + dateStamp() + ".bin", first);
+  const again = await readArea(mapIo);
+  if (!sameBytes(first, again)) throw new Error("the area changed while it was read; try again");
+  return first;
+}
+$("mapOld").onclick = async () => {
+  if (!port) await connectRadio();
+  try {
+    savedArea = await mapAreaChecked();
+    say($("st4"), "Saved the street-map area (" + describeArea(savedArea) + "). Nothing was written.", true);
+  } catch (e) { say($("st4"), String(e.message || e), false); }
+};
+$("mapLoad").onclick = async () => {
+  if (!port) await connectRadio();
+  const f = $("mapFile").files[0];
+  if (!f) { say($("st4"), "Choose a .n2map file first.", false); return; }
+  try {
+    let old = savedArea;
+    if (!old) old = await mapAreaChecked();
+    const bytes = new Uint8Array(await f.arrayBuffer());
+    if (!confirm("Replace the street-map area holding " + describeArea(old) +
+        " with " + f.name + " (" + bytes.length + " bytes)? Your saved copy can be put back later. Continue writes it.")) return;
+    const r = await writeMap(mapIo, bytes, { confirmed: true });
+    say($("st4"), r.ok ? "Street map loaded. Open the APRS map at 1 km and 5 km." : "The radio refused the map.", r.ok);
+  } catch (e) { say($("st4"), "Map load: " + (e.message || e), false); }
+};
+$("mapBack").onclick = async () => {
+  if (!port) await connectRadio();
+  const f = $("mapBackFile").files[0];
+  if (!f) { say($("st4"), "Choose the saved area file.", false); return; }
+  try {
+    const bytes = new Uint8Array(await f.arrayBuffer());
+    if (bytes.length !== MAP_MAX) { say($("st4"), "That file is " + bytes.length + " bytes, not the " + MAP_MAX + "-byte area.", false); return; }
+    if (!confirm("Write the saved bytes back over the street-map area?")) return;
+    const r = await putBack(mapIo, bytes, { confirmed: true });
+    savedArea = null;
+    say($("st4"), r.ok ? "Old area restored. There is no map until one is loaded again." : "The radio refused the restore.", r.ok);
+  } catch (e) { say($("st4"), "Put back: " + (e.message || e), false); }
+};
 
 $("connect").onclick = async () => {
   if (!("serial" in navigator)) { say($("st3"), "This browser has no serial ports. Open this file in Google Chrome or Microsoft Edge.", false); return; }
