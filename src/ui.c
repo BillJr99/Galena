@@ -1763,10 +1763,12 @@ static void hunt_tick(void)		// a sweep finished: the next window, then the fine
 	for (int i = 0; i < SCOPE_N; i++) { sum += scope_dbm[i]; if (scope_dbm[i] > scope_dbm[best]) best = i; }
 	int avg = sum / SCOPE_N, peak = scope_dbm[best];
 	uint32_t hz = scope_center() + (uint32_t)((best - SCOPE_N / 2) * (int)scope_step());
-	if (hunt_fine) {			// the fine sweep's peak is the answer; then round again
+	if (hunt_fine == 2) {			// the last settled pass's peak is the answer; then round again
 		hunt_found = (int16_t)peak; hunt_found_hz = hz;
 		if (peak > -105) hunt_note(hz, peak);	// 1.5: the list (a reading in the noise is not one)
 		hunt_start();
+	} else if (hunt_fine) {			// the 10 kHz pass done: a last settled pass at 2500 Hz (+-50 kHz), so the result is within 1250 Hz
+		hunt_fine = 2; scope_settle(1); scope_start(hz, 2500); hunt_seen = scope_pass();
 	} else {
 		// the strongest reading of the whole sweep wins: a radio close by overloads the front end, so it also shows
 		// (weaker) all over the band, and the first window that "stands out" was often the wrong one

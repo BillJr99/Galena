@@ -663,6 +663,7 @@ static int send(const uint8_t *f, int n)		// on the APRS frequency; 0 if it coul
 static uint32_t beacon_every(int mode)	// the time between beacons now, ms (mode: saved.beacon, 6 an emergency; not 0 or 4)
 {
 	uint32_t due;
+	if (mode > 13) return 0;			// an unknown stored index is Off, never a wild table read
 	if (mode == 6) due = 60000;				// your emergency: every minute
 	else if (mode <= 3 || mode >= 7) { static const uint16_t fixed_s[] = { 0, 300, 600, 1800, 0, 0, 0, 120, 120, 120, 180, 900, 1200, 3600 }; due = fixed_s[mode] * 1000u; }
 	else {
@@ -679,11 +680,14 @@ static uint32_t beacon_every(int mode)	// the time between beacons now, ms (mode
 	}
 	return due;
 }
+#ifdef APRS_TEST_DUE
+uint32_t aprs_test_beacon_every(int mode) { return beacon_every(mode); }	// tests: the interval table, 7..13 and unknown
+#endif
 // 1.5 (GitHub #75): for the APRS app's My beacon page. What holds the timed beacons now (0: nothing), and the seconds
 // until the next one (0xFFFFFFFF: none timed)
 const char *aprs_beacon_hold(uint32_t *next_s)
 {
-	int mode = emerg_on ? 6 : saved.beacon;
+	int mode = emerg_on ? 6 : (saved.beacon <= 13 ? saved.beacon : 0);
 	*next_s = 0xFFFFFFFFu;
 	if (!mode) return "Off: # turns it on";
 	if (!saved.call[0]) return "no callsign: * sets it";
@@ -697,8 +701,7 @@ const char *aprs_beacon_hold(uint32_t *next_s)
 static void beacon_timers(uint32_t ms)
 {
 	if (since_beacon < 0xFFFFFFF) since_beacon += ms;
-	int mode = saved.beacon;
-	if (emerg_on) mode = 6;
+	int mode = emerg_on ? 6 : (saved.beacon <= 13 ? saved.beacon : 0);
 	if (!mode || mode == 4 || !gps.fix || !saved.call[0]) return;	// (After TX: radio.c)
 	if (!gps_good() && mode != 6) return;			// a poor fix (HDOP over 5): wait for a better one; an emergency goes anyway
 	uint32_t due = beacon_every(mode);

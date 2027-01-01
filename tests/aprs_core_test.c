@@ -192,6 +192,10 @@ int main(void)
 	{ int b; gps.speed_kmh10 = 0;
 	  saved.beacon = 7; b = beacons; run(121000); CHECK(beacons - b == 1, "a 2 min beacon: %d in 121 s", beacons - b);
 	  saved.beacon = 13; b = beacons; run(61000); CHECK(beacons - b == 0, "a 60 min beacon: %d in 61 s", beacons - b); }
+	{ extern uint32_t aprs_test_beacon_every(int); static const uint32_t want[] = { 0, 300, 600, 1800, 120, 120, 120, 180, 900, 1200, 3600 };
+	  int modes[] = { 0, 1, 2, 3, 7, 8, 9, 10, 11, 12, 13 };
+	  for (int i = 0; i < 11; i++) CHECK(aprs_test_beacon_every(modes[i]) == want[i] * 1000u, "beacon mode %d: %u s", modes[i], (unsigned)(aprs_test_beacon_every(modes[i]) / 1000));
+	  CHECK(aprs_test_beacon_every(14) == 0 && aprs_test_beacon_every(255) == 0, "an unknown beacon index is Off"); }
 	saved.beacon = 0;
 
 	// messages are kept: what was saved comes back, and one still waiting for its ack comes back as not delivered

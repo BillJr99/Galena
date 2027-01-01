@@ -188,7 +188,7 @@ test: tetra-host sim ax25short p25trunk pcreadchans gate_link gate_drop codecmod
 	./build/aprs_test
 	gcc -O2 -Wall -Wextra -Isrc -o build/m17_refl_test tests/m17_refl_test.c
 	./build/m17_refl_test
-	gcc -O2 -Wall -Wextra -Wno-unused-parameter -Isrc -o build/aprs_core_test tests/aprs_core_test.c src/aprs.c src/gps.c src/geo.c src/fmath.c $(APRS_TEST) -lm
+	gcc -O2 -Wall -Wextra -Wno-unused-parameter -DAPRS_TEST_DUE -Isrc -o build/aprs_core_test tests/aprs_core_test.c src/aprs.c src/gps.c src/geo.c src/fmath.c $(APRS_TEST) -lm
 	./build/aprs_core_test
 	gcc -O2 -Wall -Wextra -Wno-unused-parameter -Isrc -o build/ysf_gps_test tests/ysf_gps_test.c src/ysf_gps.c $(APRS_TEST) -lm
 	./build/ysf_gps_test

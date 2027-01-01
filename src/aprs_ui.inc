@@ -9,8 +9,15 @@
 //   Setup: Up/Down a row  OK/P2 the next value  P1 the one before  Back saves; Symbol: a grid to pick from;
 //          Emergency: OK twice starts Mic-E Emergency beacons every minute, OK stops them
 
-static const char *const v_beacon[] = { "Off", "5 min", "10 min", "30 min", "After TX", "Smart", "EMERGENCY", "30 s", "1 min", "2 min", "3 min", "15 min", "20 min", "60 min" };	// 1.8 (#220): 30 s to 60 min
-static uint8_t beacon_next(uint8_t m) { static const uint8_t ord[11] = { 0, 9, 10, 1, 2, 11, 12, 3, 13, 4, 5 }; for (int i = 0; i < 11; i++) if (ord[i] == m) return ord[(i + 1) % 11]; return 0; }
+static const char *const v_beacon[] = { "Off", "5 min", "10 min", "30 min", "After TX", "Smart", "EMERGENCY", "2 min", "2 min", "2 min", "3 min", "15 min", "20 min", "60 min" };	// 1.8 (#220): nothing under 2 min (7, 8 and 9 all send every 120 s)
+static const uint8_t beacon_order[] = { 0, 9, 10, 1, 2, 11, 12, 3, 13, 4, 5 };	// # and Setup walk these, forward and back; EMERGENCY (6) is never selectable
+#define N_BEACON_ORDER ((int)(sizeof beacon_order / sizeof beacon_order[0]))
+static uint8_t beacon_step(uint8_t m, int dir) { for (int i = 0; i < N_BEACON_ORDER; i++) if (beacon_order[i] == m) return beacon_order[(i + dir + N_BEACON_ORDER) % N_BEACON_ORDER]; return beacon_order[0]; }	// an unknown stored value goes to Off
+#ifdef GALENA_SIM
+void ui_demo_beacon_set(int v) { saved.beacon = (uint8_t)v; }					// tests: a stored beacon index
+int ui_demo_beacon_step(int dir) { saved.beacon = beacon_step(saved.beacon, dir); return saved.beacon; }	// tests: Setup's walk, both ways
+const char *ui_demo_beacon_label(void) { return saved.beacon < 14 ? v_beacon[saved.beacon] : "Off"; }	// tests: what the screen says
+#endif
 static int call_edit, call_len, tap_key, tap_n;
 static uint32_t tap_ms;
 enum { AV_LIST, AV_INFO, AV_MSGS, AV_SETUP, AV_EDIT, AV_SYM, AV_GROUP, AV_BEACON };	// AV_BEACON (1.5): My beacon
@@ -537,7 +544,7 @@ static void asu_change(int dir)
 {
 	#define CYC(v, n) v = (uint8_t)(((int)(v) + dir + (n)) % (n))
 	switch (lst_i) {
-	case ASU_BEACON: CYC(saved.beacon, 14); settings_dirty(); return;
+	case ASU_BEACON: saved.beacon = beacon_step(saved.beacon, dir); settings_dirty(); return;
 	case ASU_SB: CYC(aprs_cfg.sb, N_SB); break;
 	case ASU_FMT: CYC(aprs_cfg.fmt, FMT_N); break;
 	case ASU_FEC: CYC(aprs_cfg.fec, FEC_N); break;
@@ -707,8 +714,8 @@ static void aprs_beacon_draw(int full)
 		gfx_text_c(&f_tiny, SAFE_W / 2, 288, "*: callsign   Back: the list", C_DIM, C_BG);
 	}
 	aprs_my_call(t); bk_line(0, "Callsign", t[0] ? t : "none: * sets it", t[0] ? C_TEXT : C_ORANGE);
-	int mode = aprs_emergency_on() ? 6 : saved.beacon;
-	bk_line(1, "Beacon", mode == 6 ? "EMERGENCY" : mode < 14 ? v_beacon[mode] : "?", mode == 6 ? C_RED : mode ? C_TEXT : C_ORANGE);
+	int mode = aprs_emergency_on() ? 6 : (saved.beacon <= 13 ? saved.beacon : 0);
+	bk_line(1, "Beacon", mode == 6 ? "EMERGENCY" : mode < 14 ? v_beacon[mode] : "Off", mode == 6 ? C_RED : mode ? C_TEXT : C_ORANGE);
 	if (rv.mode == 1) put_s(t, "DMR, to BrandMeister");
 	else { p = put_freq(t, radio_aprs_hz(), 3); put_s(p, " FM"); }
 	bk_line(2, "Goes out", t, rv.mode == 1 ? C_ORANGE : C_TEXT);
@@ -865,7 +872,7 @@ static void aprs_key(int k)
 	if (aprs_v == AV_GROUP) { aprs_group_key(k); return; }
 	if (aprs_v == AV_BEACON) {		// 1.5: My beacon
 		if (k == K_P2) { const char *w = radio_beacon(); aprs_beacon_draw(0); toast(w); }
-		else if (k == K_HASH) { saved.beacon = beacon_next(saved.beacon); settings_dirty(); aprs_beacon_draw(0); }
+		else if (k == K_HASH) { saved.beacon = beacon_step(saved.beacon, 1); settings_dirty(); aprs_beacon_draw(0); }
 		else if (k == K_STAR) { call_edit = 1; call_len = (int)strlen(saved.call); tap_key = 0; aprs_v = AV_LIST; aprs_list_set(); aprs_draw(); }
 		return;
 	}
@@ -958,7 +965,7 @@ static void aprs_key(int k)
 	if (k == K_5) { aprs_v = AV_GROUP; aprs_group_draw(1); return; }		// the group (GM)
 	if (k == K_2) { aprs_v = AV_BEACON; aprs_beacon_draw(1); return; }	// 1.5: My beacon
 	if (k == K_STAR) { call_edit = 1; call_len = (int)strlen(saved.call); tap_key = 0; aprs_draw(); return; }
-	if (k == K_HASH) { saved.beacon = beacon_next(saved.beacon); settings_dirty(); aprs_draw(); return; }
+	if (k == K_HASH) { saved.beacon = beacon_step(saved.beacon, 1); settings_dirty(); aprs_draw(); return; }
 	if (k == K_P2) { const char *w = radio_beacon(); aprs_draw(); toast(w); return; }
 	if (k == K_OK && lst_n) { aprs_info_i = lst_i; aprs_v = AV_INFO; aprs_draw(); return; }
 	list_key(k);
