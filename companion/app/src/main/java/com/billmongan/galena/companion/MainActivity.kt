@@ -175,6 +175,9 @@ fun CompanionScreen() {
     var hasSavedArea by remember { mutableStateOf(mapController.savedArea() != null) }
     var pendingBackupMap by remember { mutableStateOf<ByteArray?>(null) }
     var confirmSaveMap by remember { mutableStateOf(false) }
+    var pendingMap by remember { mutableStateOf<ByteArray?>(null) }
+    var confirmLoad by remember { mutableStateOf(false) }
+    var confirmRestore by remember { mutableStateOf(false) }
     val canSaveBackupMap = pendingBackupMap?.let { pm ->
         val cur = mapController.savedArea()
         cur == null || !cur.contentEquals(pm)
@@ -188,6 +191,37 @@ fun CompanionScreen() {
             android.os.Handler(ctx.mainLooper).post {
                 status = r; record = controller.lastRecord; busy = false; connector.end()
                 if (r == BackupController.CABLE_UNPLUGGED || r == BackupController.UNEXPECTED_ANSWER) connector.closePort()
+            }
+        }
+    }
+
+    val openMapFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        mapStatus = "Reading the street-map file."
+        thread {
+            var result: Result<ByteArray> = Result.failure(Exception("could not read"))
+            runCatching {
+                val size = ctx.contentResolver.openAssetFileDescriptor(uri, "r")?.length ?: -1L
+                require(size in 1..(MAP_MAX + 1L) || size < 0) { "That file is larger than a street map." }
+                val raw = ctx.contentResolver.openInputStream(uri)?.use { stream ->
+                    val cap = MAP_MAX + 1
+                    val buf = ByteArray(cap)
+                    var got = 0
+                    while (got < cap) {
+                        val n = stream.read(buf, got, cap - got)
+                        if (n < 0) break
+                        got += n
+                    }
+                    if (got == 0) error("Could not read the file.")
+                    if (got < cap) buf.copyOf(got) else error("That file is larger than a street map.")
+                } ?: error("Could not read the file.")
+                require(raw.size.toLong() == size || size < 0) { "That file changed while it was read." }
+                result = Result.success(raw)
+            }
+            android.os.Handler(ctx.mainLooper).post {
+                runCatching { pendingMap = result.getOrThrow() }.onFailure {
+                    mapStatus = it.message ?: "That file is not a street map."
+                }
             }
         }
     }
@@ -267,13 +301,13 @@ fun CompanionScreen() {
         }
     }
 
-    /** The street-map read, with progress and a cancel the screen can press. */
-    fun readAreaWork() {
+    /** Any street-map job, with progress and a cancel the screen can press. */
+    fun mapJob(block: (onProgress: (Int, Int) -> Unit) -> String) {
         if (busy) return
-        busy = true; connector.begin(); mapStatus = "Reading the street-map area. Do not unplug the cable."
+        busy = true; connector.begin(); mapStatus = "Working with the street-map area. Do not unplug the cable."
         thread {
             val r = try {
-                mapController.saveArea { done, total -> mapStatus = "Reading the street-map area: $done / $total bytes" }
+                block { done, total -> mapStatus = "Street map: $done / $total bytes" }
             } catch (_: Exception) { "Operation failed. Check the cable and saved area." }
             android.os.Handler(ctx.mainLooper).post {
                 mapStatus = r
@@ -283,6 +317,8 @@ fun CompanionScreen() {
             }
         }
     }
+
+    fun readAreaWork() { mapJob { mapController.saveArea(it) } }
 
     fun openLast() {
         status = "Reading backup."
@@ -376,8 +412,11 @@ fun CompanionScreen() {
                     hasSavedArea = hasSavedArea,
                     busy = busy && port != null,
                     canSaveBackupMap = canSaveBackupMap,
+                    canRestore = hasSavedArea,
                     onReadArea = { readAreaWork() },
                     onSaveBackupMap = { confirmSaveMap = true },
+                    onLoadMap = { openMapFile.launch(arrayOf("*/*")) },
+                    onRestore = { confirmRestore = true },
                     onCancel = { mapController.cancel() },
                 )
             }
@@ -413,6 +452,46 @@ fun CompanionScreen() {
                 }
             }
         }
+    }
+
+    pendingMap?.let { file ->
+        AlertDialog(
+            onDismissRequest = { pendingMap = null },
+            title = { Text("Load this street map?") },
+            text = {
+                Text(
+                    "Load this ${file.size}-byte file? It replaces the map now in the radio's street-map area. The " +
+                        "current area is read first and kept in a file you can put back later.",
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    mapJob { p -> mapController.loadMap(file, p) }
+                    pendingMap = null
+                }) { Text("Write") }
+            },
+            dismissButton = {
+                OutlinedButton(onClick = { pendingMap = null }) { Text("Cancel") }
+            },
+        )
+    }
+
+    if (confirmRestore) {
+        AlertDialog(
+            onDismissRequest = { confirmRestore = false },
+            title = { Text("Put the saved area back?") },
+            text = { Text("Write the saved bytes back over the street-map area, mark sector included?") },
+            confirmButton = {
+                Button(onClick = {
+                    val saved = mapController.savedArea()
+                    if (saved != null) mapJob { p -> mapController.restoreArea(saved, p) }
+                    confirmRestore = false
+                }) { Text("Write") }
+            },
+            dismissButton = {
+                OutlinedButton(onClick = { confirmRestore = false }) { Text("Cancel") }
+            },
+        )
     }
 
     if (confirmSaveMap) {

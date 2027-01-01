@@ -263,7 +263,8 @@ Take the second radio away and put the antenna on. Nothing in this phase keys th
 
 - **G24** With the cable on, load a made-up street map through the offline web page (answer the area
   check and the save prompt). Open the APRS map at 1 km and 5 km: expect streets. Unplug partway
-  through a second load: expect no map and every other app working. Telemetry: none.
+  through a second load: expect no map and every other app working. Then start a Companion load
+  and unplug half way: expect no map, every other app working and a second load working. Telemetry: none.
 - **G25** On a DMR channel open MESSAGES > Chats, open a chat, type a text and press OK into the load
   at the lowest power on an allowed frequency while a second receiver listens. Expect the text on its
   call display, to the person or talk group the chat is with. Telemetry: `crc_bad` rises with the

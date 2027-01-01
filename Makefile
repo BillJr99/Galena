@@ -155,8 +155,19 @@ codecmodule: | build
 	gcc -O2 -Wall -Wextra -Wno-unused-parameter -Isrc -o build/codec_module_test tests/codec_module_test.c src/codec_module.c
 	./build/codec_module_test
 
+# Generated TETRA signals only. Keep this target out of the radio and simulator.
+.PHONY: tetra-host
+tetra-host: | build
+	gcc -O2 -Wall -Wextra -Werror -ffreestanding -r -nostdlib -o build/tetra_host.o tests/tetra/tetra_*.c
+	@nm -u build/tetra_host.o > build/tetra_imports.txt
+	@awk '$$NF !~ /^(memcpy|memmove|memset)$$/ { print "Unexpected receiver dependency:", $$NF; bad=1 } END { exit bad }' build/tetra_imports.txt
+	gcc -O2 -Wall -Wextra -Werror -o build/tetra_tmo tests/tetra/tetraTest.c build/tetra_host.o -lm
+	gcc -O2 -Wall -Wextra -Werror -o build/tetra_dmo tests/tetra/tetraDmoTest.c build/tetra_host.o -lm
+	./build/tetra_tmo
+	./build/tetra_dmo
+
 # The tests that run on the PC (the ones that need other projects' reference code are not here)
-test: sim ax25short p25trunk pcreadchans gate_link gate_drop codecmodule
+test: tetra-host sim ax25short p25trunk pcreadchans gate_link gate_drop codecmodule
 	sh tests/sim_tx_key_test.sh
 	sh tests/mdc_home_test.sh
 	sh tests/mdc_recent_test.sh
