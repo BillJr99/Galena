@@ -153,6 +153,15 @@ jobs:
         with:
           node-version: "20"
 
+      - name: No committed conflict markers
+        run: |
+          set -euo pipefail
+          if git grep -nE '^(<<<<<<<|=======$|>>>>>>>)'; then
+            echo "::error::a committed conflict marker was found"
+            exit 1
+          fi
+          echo "no conflict markers"
+
       - name: Shared formats and the tool unit tests
         run: |
           bash tools/ci/shared-tests.sh
@@ -160,6 +169,7 @@ jobs:
           node --test tools/galena/qdmr.test.mjs
           node --test tools/galena/mdc-header-web.test.mjs
           node --test tools/galena/dm32-backup.test.mjs
+          node --test tools/galena/wavex-18-w6.test.mjs
           node --test tools/galena/codec-module.test.mjs
           node --test tools/galena/aprs-map.test.mjs
           node --test tools/galena/aprs-map-host.test.mjs

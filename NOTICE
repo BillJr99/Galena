@@ -91,7 +91,6 @@ The RTC keeps the local time while the radio is off and the GPS takes over when
 it has the time; a 6.25 kHz channel shows its 10 Hz digits (446.10625) small
 after the fourth decimal on Home.
 
-<<<<<<< Updated upstream
 WaveX 1.8 D-STAR audio, text and transmit deviation (`src/dstar.c`, `src/m17.c`,
 `src/radio.c`, `src/radio.h`, `src/ui.c`) are taken from WaveX commit
 `170df846d` (1.8 firmware source, tag v1.8), by queztor (WaveX #175, #248, #251,

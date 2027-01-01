@@ -32,6 +32,7 @@ upstream notices.
 | M17 reflector list (`src/m17_refl.h`, from M17-Project hostfiles, DVRef data) | CC BY 4.0 | generator noted in the header |
 | APRS device identifier names: the four new entries in `src/aprs_fmt.c` from aprsorg/aprs-deviceid `tocalls.yaml`, commit 57c2a0b385 (facts/data, no code; the rest of the table came in with the WaveX import, not from that file); names shortened by us | CC BY-SA 2.0 | [CC BY-SA 2.0](http://creativecommons.org/licenses/by-sa/2.0/) ; mention the source aprsorg/aprs-deviceid |
 | `shared/` (the shared channel file and any other MIT formats: the reader, writer, tests and fixtures) | MIT | `shared/LICENSE` |
+| WaveX 1.8 host fixes (the backup page's PSEARCH retry and FF FF no-password rule, the installer's hello retry, and the freestanding libc guards in `src/mini.c`; from WaveX `c245d15b9`, tag v1.8; vincentlarkin for the Fedora guards, wavex-uv32 #196, #185, #238) | GPL-3.0-or-later | LICENSE |
 
 Full Galena sources, including the linked-in pieces above, ship with every
 Galena release, as the GPL requires for the combined firmware.
@@ -68,4 +69,3 @@ run `make test` and `make all`, and include the refreshed tables with the
 release source. The firmware build uses the checked-in tables offline.
 It compares the raw image with a build that omits the map and fails if
 the increase exceeds 73,728 bytes. See the [bench checks](docs/BENCH-TESTS.md#aprs-highway-map).
-| WaveX 1.8 host fixes (the backup page's PSEARCH retry and FF FF no-password rule, the installer's hello retry, and the freestanding libc guards in `src/mini.c`; from WaveX `c245d15b9`, tag v1.8; vincentlarkin for the Fedora guards, wavex-uv32 #196, #185, #238) | GPL-3.0-or-later | LICENSE |
