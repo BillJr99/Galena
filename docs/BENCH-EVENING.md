@@ -288,6 +288,13 @@ Take the second radio away and put the antenna on. Nothing in this phase keys th
 - **G32** Receive a D-STAR call that sends a text message: expect the whole text in the inbox under the
   caller shown as CALL/SUFX. A text started mid-call: the blocks out of order are dropped and the
   message is taken only when block 0 starts it again. Telemetry: none.
+- **G34** Start a scan on a quiet zone: expect about 20 ms a channel and Home naming the channel
+  as it goes. Back while searching: expect the channel the scan started on; start again, stop on a
+  signal, Back: expect it to stay. On an FM channel open Channels, # to edit, step CTCSS tail through
+  180, 120, 55 Hz and Off, Back to save. With a tail set, key the channel into a dummy load on an amateur
+  band while a second receiver listens: expect its squelch to close on the tail. Set Off and key again:
+  expect no tail. Receive a strong station whose CTCSS tone stops while its carrier stays: expect the speaker
+  to shut as soon as the tone goes. Telemetry: none.
 
 When every phase is done, tap **Save results** to write `galena-bench-YYYYMMDD-HHMM.json` through
 the file picker, or **Share** to send that same file through the Android share sheet. The same two

@@ -12,6 +12,7 @@ typedef struct {
 	uint8_t wide;
 	uint8_t cc, ts;		// DMR color code, timeslot 1/2
 	uint8_t group;		// DMR: 1 group call, 0 private
+	uint8_t ctcss_tail;	// 1.7 (N2UGS): FM CTCSS tail at the end of a transmission: 0 Off, 1 180, 2 120, 3 55 Hz (in the record's padding)
 	uint32_t tg;		// DMR: the talkgroup or ID called
 	uint8_t power;		// 1.1.3: 0 the radio's setting, 1 low, 2 mid, 3 high
 	uint8_t sq;		// 1.1.3: 0 the radio's setting, 1-10 = SQ 0-9
@@ -119,6 +120,7 @@ int radio_measure(uint32_t hz);		// one signal reading on hz (dBm), the receiver
 
 // Scan: the current zone's channels, or the VFO's band from the frequency up
 void radio_scan(int on);
+void radio_scan_stop(void);		// 1.7: stop without going back to the start (a send or a mode change)
 void radio_scan_mode(int m);		// 0 resume 3 s after the signal, 1 after 5 s anyway, 2 stop on a signal
 void radio_scan_skip(int dir);		// while scanning: on at once, this way (Up / Down)
 void radio_scan_lockout(void);		// while scanning: this one out until power-off

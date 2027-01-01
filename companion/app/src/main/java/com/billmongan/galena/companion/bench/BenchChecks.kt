@@ -320,6 +320,14 @@ val benchChecks: List<BenchCheck> = listOf(
         "The speaker shuts when an M17 or D-STAR call ends, the D-STAR text and CALL/SUFX are whole, and the deviation steps and is kept, with nothing keyed on air by the agent.",
         "galena-wavex-18-dstar-audio-0101: M17 and D-STAR audio, text and deviation",
     ),
+    BenchCheck(
+        "G34",
+        "Faster scan and the CTCSS tail",
+        true,
+        "Start a scan on a quiet zone: expect about 20 ms a channel and Home naming the channel as it goes. Back while searching: expect the channel the scan started on; start again, stop on a signal, Back: expect it to stay. On an FM channel open Channels, # to edit, step CTCSS tail through 180, 120, 55 Hz and Off, Back to save. With a tail set, key the channel into a dummy load on an amateur band while a second receiver listens: expect its squelch to close on the tail (a reverse burst for 180 or 120, a 55 Hz tone for 55 Hz). Set Off and key again: expect no tail. Receive a strong station whose CTCSS tone stops while its carrier stays: expect this radio's speaker to shut as soon as the tone goes.",
+        "The scan is about 20 ms a channel and Home names it, stopping a searching scan returns to its start, a second receiver hears the CTCSS tail and Off is unchanged, and a received tone going shuts the speaker at once.",
+        "galena-n2ugs-scan-tones-0101: faster scan and the CTCSS tail",
+    ),
 )
 
 /** Every card on the bench, the three backup checks first. */

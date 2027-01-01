@@ -1238,7 +1238,7 @@ void radio_mic(uint8_t fm_db, uint8_t dig_db) { mic_fm_db = fm_db; mic_dig_db = 
 static int tx_ready(int digital)
 {
 	if (settings_pc_write) { why = "Settings are being written"; return 0; }
-	if (scanning) radio_scan(0);		// stop the scan first: the send goes on the channel shown
+	if (scanning) radio_scan_stop();		// stop the scan first: the send goes on the channel shown
 	if (on_b) { b_peek = 0; b_back(1); }	// dual watch: transmit on side A
 	if (busylock && (rf.open || rf.carrier)) { why = "Channel busy"; return 0; }
 	if (vfo && vfo_ssb) { why = "SSB is receive only"; return 0; }
@@ -1389,7 +1389,8 @@ int radio_ptt(int down)
 		txing = 1; tx_ms = 0; rv.tx = 1; rv.rx = 0; changed = 1;
 		return 1;
 	}
-	if (!rf_tx_on(hz, radio_wide(), power_now(), type, (uint16_t)(type >= 2 ? (t & 0x1FF) : t))) {
+	if (!rf_tx_on(hz, radio_wide(), power_now(), type, (uint16_t)(type >= 2 ? (t & 0x1FF) : t),
+			dch() ? dch()->ctcss_tail : 0)) {
 		why = rf_tx_why(radio_tx_hz(), digital_now());
 		return 0;
 	}
@@ -1491,6 +1492,8 @@ static uint8_t level_of(int dbm)
 // ---- scan ----
 static uint32_t scan_ms, scan_on_ms;
 static int scan_heard, scan_dbm, scan_mode;
+// 1.7: where the scan started, so stopping it while still searching goes back there (a held signal stays put)
+static int scan_org_vfo, scan_org_zone, scan_org_idx, scan_org_hz, scan_has_org;
 void radio_scan_mode(int m) { scan_mode = m; }
 // The scan listens on plain FM (the noise squelch works there; the digital set-ups keep it open all the time) and
 // starts the channel's own decoder only once something is heard
@@ -1499,7 +1502,7 @@ static void scan_peek(void)
 	uint32_t hz = vfo ? vfo_hz : zone_chan(zone, idx)->rx;
 	tap_stop();
 	if (dmr_active()) dmr_stop();
-	rf_tune(hz, 1, 0);
+	rf_scan_tune(hz);
 	rf_peek_mute(digital_now() != 0);	// 1.7: a digital channel's carrier opens the squelch, not the speaker (it popped)
 	rf.hz = hz;
 	view();
@@ -1567,7 +1570,24 @@ static void scan_next(void)
 	scan_peek();
 }
 int radio_transmitting(void) { return txing || bursting; }
-void radio_scan(int on) { if (tetra_view()) return; if (on && settings_pc_write) return; c7_wide_close(); scanning = on; scan_ms = 0; scan_heard = 0; if (on) scan_peek(); else tune(); }
+void radio_scan(int on)
+{
+	if (tetra_view()) return;
+	if (on && settings_pc_write) return;
+	c7_wide_close();
+	if (on) {
+		scan_org_vfo = vfo; scan_org_zone = zone; scan_org_idx = idx; scan_org_hz = (int)rx_now(); scan_has_org = 1;
+		scanning = 1; scan_ms = 0; scan_heard = 0; scan_peek();
+	} else {
+		int held = scan_heard;		// stopped on a signal: stay there
+		scanning = 0; scan_ms = 0; scan_heard = 0;
+		if (held || !scan_has_org) tune();
+		else if (scan_org_vfo) radio_vfo((uint32_t)scan_org_hz);
+		else radio_select(scan_org_zone, scan_org_idx);
+	}
+}
+// 1.7: a send or a mode change stops the scan but keeps the channel it is on (never another one)
+void radio_scan_stop(void) { if (!scanning) return; c7_wide_close(); scanning = 0; scan_ms = 0; scan_heard = 0; tune(); }
 
 // ---- dual watch: a look at side B every 300 ms while A is quiet ----
 void radio_dual(int on) { if (on && settings_pc_write) return; if (!on) b_back(0); dual = on; b_peek = 0; dual_ms = 0; b_dry = 0; tune(); view(); }
@@ -1883,7 +1903,7 @@ static const char *beacon_go(void)
 	}
 	if ((rf.open || aprs_rx_busy) && rf.hz == aprs_freq) return "Channel busy";	// (1.5: a packet coming in, heard or not)
 	if (!radio_duty_ok()) return radio_tx_why();		// 1.5 (PR #86)
-	if (!rf_tx_on(aprs_freq, 1, power, 0, 0)) return rf_tx_why(aprs_freq, 0);
+	if (!rf_tx_on(aprs_freq, 1, power, 0, 0, 0)) return rf_tx_why(aprs_freq, 0);
 	delay_ms(150);
 	aprs_beacon_now();		// APRS+: the format, symbol, comment and FEC from the APRS app's Setup
 	delay_ms(30);
@@ -1967,7 +1987,7 @@ int radio_aprs_raw(const uint8_t *f, int n)	// a frame on the APRS frequency: KI
 	if (tetra_view()) return 0;
 	if (txing || digital_now() || ((rf.open || aprs_rx_busy) && rf.hz == aprs_freq)) return 0;
 	if (!radio_duty_ok()) return 0;				// 1.5 (PR #86)
-	if (!rf_tx_on(aprs_freq, 1, power, 0, 0)) return 0;
+	if (!rf_tx_on(aprs_freq, 1, power, 0, 0, 0)) return 0;
 	delay_ms(150);
 	int ok = aprs_send_raw(f, n);
 	delay_ms(30);
@@ -2372,7 +2392,8 @@ void radio_tick(uint32_t ms)
 			if (rf.open) { zone = prio_z; idx = prio_i; scan_peek(); scan_heard = 1; scan_on_ms = 0; scan_dbm = rf.dbm - 12; tune(); why = "Priority channel"; changed = 1; return; }
 			scan_peek();
 		}
-		if (scan_ms >= (scan_heard ? 3000u : 80u)) { scan_ms = 0; scan_heard = 0; scan_next(); }
+		if (rf.unsure) return;		// the receiver has not settled: hold this stop for a reading
+		if (scan_ms >= (scan_heard ? 3000u : 20u)) { scan_ms = 0; scan_heard = 0; scan_next(); }
 		return;
 	}
 	dual_tick(dt, rx);

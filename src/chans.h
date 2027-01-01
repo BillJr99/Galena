@@ -12,6 +12,7 @@
 //             26 flags: bit 0 wide, bit 1 group call, bits 4-5 power (0 the radio's setting, 1 low, 2 mid, 3 high)
 //             27 digital: 0 FM, 1 DMR, 2 NXDN, 3 P25, 4 NXDN 9600, 5 dPMR, 6 YSF, 7 M17, 8 D-STAR
 //             28 DMR color code (low 4 bits), timeslot 2 (bit 4)   29 squelch   30 talk group or ID (u32)   34 receive list
+//             37 CTCSS tail (FM only, N2UGS): 0 Off, 1 180, 2 120, 3 55 Hz; a digital record's byte 37 is its own
 //   WaveX 1.7 digital records with byte 28 bit 7 set and byte 28 different from FF
 //   use bytes 22-25, 35-39 and bits 5-6 of byte 28 for mode settings. The cable
 //   channel list replaces bytes 35-36 with the last two name characters.
