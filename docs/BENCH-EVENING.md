@@ -325,4 +325,9 @@ holds no radio serial, no contacts and no channel names, and nothing is sent by 
 
 Keep the file, or send it to whoever works on the firmware.
 
+- **G29** Open Tools > Ships AIS with the antenna on: expect the app to open on 161.975 MHz with its
+  channel and rate, P1 / P2 to step A, B and both in turn, and OK to open a ship's detail. Listen where
+  ships transmit: expect their MMSIs and names, a position with its distance and direction, and the list
+  in the order last heard. Leave with Back: expect the receiver as it was. Key PTT while it is open:
+  expect a refusal and no transmission. Telemetry: none, nothing here transmits.
 - **G38** On the wired bench, follow the fixed-channel TETRA check in BENCH-TESTS.md. Compare both modes with the generated signals, check the rate, drops and stack, then restore the previous receiver.

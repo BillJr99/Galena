@@ -35,6 +35,7 @@
 #include "pocsag.h"
 #include "same.h"
 #include "ssdv.h"		// APRS+ (EA7JRS): SSDV images in FSK (tap 12)
+#include "aisrx.h"		// Tools > Ships AIS: the 9600 bit/s GMSK receiver on the wide tap (src/widetap.c)
 #include "sstv.h"
 #include "tonefind.h"
 #include "region.h"
@@ -659,6 +660,7 @@ static uint16_t trunk_lock[8]; static int trunk_nlock;
 uint8_t dsp_load;		// % of the time in the NXDN / P25 demodulator and vocoder (Radio check)
 uint8_t p25_load[3];		// EA7JRS: P25's share, demodulator / codes / vocoder (%)
 static int tap_mode;
+static int ais_on;			// the AIS app: the wide tap (src/widetap.c) is on, the 9600 bit/s receiver fed
 static int t3_on, nxt_on, roam_on, hot_on;
 static void tune(void);		// a software-demodulated mode is on (2 NXDN)
 static void tap_stop(void) { c7_wide_close(); trunk_on = 0; p25_trunked(0); trunk_voice = 0; nxt_on = 0; if (tap_mode) { c7_tap(0); rf_dmr(0, 0); voice_stop(); tap_mode = 0; dsp_load = 0; } }
@@ -2085,6 +2087,7 @@ int radio_tetra(int mode, int polarity)
 		}
 		return 1;
 	}
+	if (ais_on) return 0;		// the wide tap is the AIS app's while it is open
 	if (!tetra_view()) {
 		if (txing || bursting || hot_on || scope_on || settings_pc_write) return 0;
 		radio_wake();
@@ -2102,6 +2105,25 @@ int radio_tetra(int mode, int polarity)
 	return 1;
 }
 
+// Tools > Ships AIS (src/aisrx.c): the wide tap and the 9600 bit/s receiver. The app owns them while it is open
+void radio_ais(int on)
+{
+	if (on == ais_on) return;
+	if (on && (tetra_view() || txing || bursting || hot_on || scope_on || settings_pc_write)) return;
+	ais_on = on != 0;
+	if (ais_on) {
+		radio_wake();
+		if (scanning) radio_scan(0);
+		radio_b_back();
+		tap_stop();
+		if (dmr_active()) dmr_stop();
+		rf_decode(0);
+		rf_dmr(1, rx_now());
+		if (!ais_open(1)) ais_on = 0;	// the wide tap would not open: the screen says so
+	} else ais_open(0);
+	tune();
+}
+
 static void tetra_poll(tetra_view_t *v)
 {
 	wide_info_t info;
@@ -2115,6 +2137,14 @@ void radio_tick(uint32_t ms)
 {
 	tetra_view_t *v = tetra_view();
 	if (v) { tetra_poll(v); return; }
+	if (ais_on) {		// the AIS app: the wide tap's samples (src/widetap.c)
+		static int16_t wbuf[256];
+		int n;
+		while ((n = c7_wide_read(wbuf)) != 0)
+			ais_samples(wbuf, n);
+		ais_tick(ms);
+		return;
+	}
 	cat_tick(ms);
 	// 1.5 (PR #86): digital transmissions counted here (FM's by rf_tx_off). Not phy_busy(): with the physical layer
 	// off it turns the modem's interrupts off too (DMR's, VOX's): called every tick, DMR stopped working (test8, test9)

@@ -352,6 +352,14 @@ val benchChecks: List<BenchCheck> = listOf(
         "DMR, YSF and NXDN voice sits 6 dB below 1.7 and stays clean on a shout, P25 is unchanged, and nothing here keys the transmitter by itself.",
         "galena-wavex-18-mic-0101: the digital microphone level",
     ),
+    BenchCheck(
+        "G29",
+        "Ships AIS",
+        false,
+        "Open Tools > Ships AIS with the antenna on: expect the app to open on 161.975 MHz with its channel and rate, P1 / P2 to step A, B and both in turn, and OK to open a ship's detail. Listen where ships transmit (a harbour, a river, a coast): expect the ships' MMSIs to appear, their names when they send one, a position with its distance and direction when your own fix is on, and the list in the order last heard. Leave with Back: expect the receiver as it was. Key PTT while the app is open: expect a refusal and no transmission.",
+        "The ships heard appear with their names and positions, the two channels work, a position shows the distance and direction, nothing transmits, and the app closes cleanly back to the receiver it found.",
+        "galena-ships-ais-0101: Ships AIS",
+    ),
 )
 
 /** Every card on the bench, the three backup checks first. */

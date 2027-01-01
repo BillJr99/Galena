@@ -713,3 +713,26 @@ where 1.7 had +12 dB (1019), which many microphones found too hot and distorted 
 
 Pass: DMR, YSF and NXDN voice sits 6 dB below 1.7 and stays clean on a shout, P25 is unchanged, and
 nothing here keys the transmitter by itself.
+
+## galena-ships-ais-0101: Ships AIS
+
+Unverified on hardware. Receive only. Tools > Ships AIS listens on 161.975 and 162.025 MHz for the AIS
+transmissions of ships, base stations and aids to navigation (ITU-R M.1371-5), decodes their 9600 bit/s
+GMSK and shows the ships by MMSI and name. The 9600 bit/s GMSK needs the discriminator from near 0 Hz to
+about 5 kHz, so the app runs on the radio's wide tap (32 kHz) and the 8 kHz voice tap cannot feed it.
+Nothing here keys a transmitter.
+
+1. Open Tools > Ships AIS with the antenna on: expect the app to open on 161.975 MHz and the screen to
+   name the channel and the rate. P1 / P2 step channel A, B and both in turn; OK on a row opens the ship's
+   detail; Back closes it and Back again returns the receiver to what it was.
+2. Listen where ships transmit (a harbour, a river, a coast): expect the ships' MMSIs to appear, their
+   names when they send a type 5 or 24, and the list in the order last heard.
+3. Open a ship with a position: expect its latitude, longitude, speed and course, and with your own GPS
+   fix the distance and direction. A ship heard with no position shows its MMSI only.
+4. Leave the app on noise alone: expect no ship and no crash.
+5. Try the app on a radio whose wide tap will not open (a receiver refused at the RF chip, or a voice
+   build with the wide tap out): expect the screen to say so and nothing else to change.
+6. Key PTT while the app is open: expect a refusal and no transmission.
+
+Pass: the ships heard appear with their names and positions, the two channels work, a position shows the
+distance and direction, nothing transmits, and the app closes cleanly back to the receiver it found.
