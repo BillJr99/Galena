@@ -390,6 +390,12 @@ has not been tried on a real cable.
 own firmware installs again with the same steps, even after a failed
 install. If a flash fails halfway, start again at step 2.
 
+The backup page and the installer ask for the radio again when the cable
+loses what they sent first (a Prolific PL2303 on macOS does this): the backup
+page says PSEARCH up to three times, and the installer says its hello up to
+three times, a second apart, while the radio stays silent. A radio whose
+password bytes read FF FF has no password, as the backup page reports.
+
 ### The offline web folder
 
 The channel editor previews qdmr YAML imports as receive-only channels.

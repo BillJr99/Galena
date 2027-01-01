@@ -68,3 +68,4 @@ run `make test` and `make all`, and include the refreshed tables with the
 release source. The firmware build uses the checked-in tables offline.
 It compares the raw image with a build that omits the map and fails if
 the increase exceeds 73,728 bytes. See the [bench checks](docs/BENCH-TESTS.md#aprs-highway-map).
+| WaveX 1.8 host fixes (the backup page's PSEARCH retry and FF FF no-password rule, the installer's hello retry, and the freestanding libc guards in `src/mini.c`; from WaveX `c245d15b9`, tag v1.8; vincentlarkin for the Fedora guards, wavex-uv32 #196, #185, #238) | GPL-3.0-or-later | LICENSE |

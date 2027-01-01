@@ -91,6 +91,7 @@ The RTC keeps the local time while the radio is off and the GPS takes over when
 it has the time; a 6.25 kHz channel shows its 10 Hz digits (446.10625) small
 after the fourth decimal on Home.
 
+<<<<<<< Updated upstream
 WaveX 1.8 D-STAR audio, text and transmit deviation (`src/dstar.c`, `src/m17.c`,
 `src/radio.c`, `src/radio.h`, `src/ui.c`) are taken from WaveX commit
 `170df846d` (1.8 firmware source, tag v1.8), by queztor (WaveX #175, #248, #251,
@@ -98,3 +99,11 @@ WaveX 1.8 D-STAR audio, text and transmit deviation (`src/dstar.c`, `src/m17.c`,
 after the last frame, D-STAR text is taken only in order and shown under the
 caller as CALL/SUFX, and the transmit deviation is stepped in Tools > Radio
 check (key 8).
+
+The freestanding libc guards in `src/mini.c` (the simulator and the host tests keep
+the C library's own functions) are from WaveX 1.8 commit `c245d15b9`, by
+vincentlarkin (wavex-uv32 #238), GPL-3.0-or-later.
+
+The backup page's PSEARCH retry and its FF FF (no password) rule, and the
+installer's update-mode hello retry, are from the same WaveX 1.8 commit
+`c245d15b9` (wavex-uv32 #196 and #185), GPL-3.0-or-later.
