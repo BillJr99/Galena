@@ -812,8 +812,9 @@ int radio_text_send_to(const char *t, uint32_t dst, int group)	// a DMR text to 
 	if (!(digital_now() == 1 && dmr_active())) { why = "Be on a DMR channel"; return 0; }
 	if (!saved.dmr_id) { why = "Set your DMR ID (Contacts)"; return 0; }
 	if (!dst || dst > 0xFFFFFF) { why = "No one to send it to"; return 0; }
+	if (!tx_ready(1)) return 0;
 	if (!dmr_send_text(radio_tx_hz(), power_now(), dst, group != 0, saved.dmr_id, t)) { why = "Can't send now"; return 0; }
-	sms_tx = 1; txing = 1; rv.tx = 1; changed = 1;
+	sms_tx = 1; txing = 1; tx_ms = 0; rv.tx = 1; changed = 1;
 	return 1;
 }
 static void text_sent(int ok)		// a DMR text went out (or not): its state in the list, for Chats
@@ -829,6 +830,7 @@ int radio_text_send(const char *t)
 		return radio_text_send_to(t, tg ? tg : 9, ch_group());
 	}
 	if (!text_on) return 0;
+	if (!tx_ready(0)) return 0;
 	return wxtext_send(t);
 }
 // The Call app: a private DMR call to one ID. call_dst set: PTT talks to that ID only (private call); the ring,
@@ -1195,6 +1197,24 @@ static void permit_tone(void)		// two short beeps on the speaker before a digita
 // EA7JRS (#76): the mic gain for FM and, when set apart, for the digital modes (Settings > FM > Mic gain TX / Mic digital TX)
 static uint8_t mic_fm_db = 10, mic_dig_db = 0xFF;
 void radio_mic(uint8_t fm_db, uint8_t dig_db) { mic_fm_db = fm_db; mic_dig_db = dig_db; if (!txing) c7_mic_gain(fm_db); }
+// The checks every transmission makes before it keys: a PC session writing the live block, a scan (stopped first),
+// dual watch side B, busylock, a receive-only mode or channel, and the band and limit policy. why is set on a
+// refusal. digital: 1 for a digital transmission (a DMR text), 0 for voice.
+static int tx_ready(int digital)
+{
+	if (settings_pc_write) { why = "Settings are being written"; return 0; }
+	if (scanning) radio_scan(0);		// stop the scan first: the send goes on the channel shown
+	if (on_b) { b_peek = 0; b_back(1); }	// dual watch: transmit on side A
+	if (busylock && (rf.open || rf.carrier)) { why = "Channel busy"; return 0; }
+	if (vfo && vfo_ssb) { why = "SSB is receive only"; return 0; }
+	if (vfo && vfo_am) { why = "AM is receive only"; return 0; }
+	if (!vfo && zone_chan(zone, idx)->am) { why = zone_chan(zone, idx)->am == 2 ? "SSB is receive only" : "AM is receive only"; return 0; }
+	if (!vfo && !zone_chan(zone, idx)->tx) { why = "Receive-only channel\n(no TX frequency set)"; return 0; }
+	uint32_t hz = radio_tx_hz();
+	if (!hz) { why = "Receive-only channel\n(no TX frequency set)"; return 0; }
+	if (!tx_policy_ok(hz, digital)) { why = rf_tx_why(hz, digital); return 0; }
+	return 1;
+}
 int radio_ptt(int down)
 {
 	if (down && !txing) { b_peek = 0; if (on_b) b_back(1); }	// dual watch: PTT talks on side A
@@ -1239,12 +1259,7 @@ int radio_ptt(int down)
 	// press was lost and the radio went back to receive with PTT held)
 	if (txing && (p25_tx == 2 || nx_tx == 2 || nx_tx == 4 || nx_tx == 6 || nx_tx == 8)) { ptt_again = 1; return 1; }
 	if (txing) { if (vox_tx) { vox_tx = 0; rv.vox = 0; vox_hold = 1; changed = 1; } return 1; }	// 1.1.3: PTT takes over a VOX transmission
-	if (scanning) radio_scan(0);
-	if (busylock && (rf.open || rf.carrier)) { why = "Channel busy"; return 0; }	// 1.2.1: a carrier with another tone is busy too
-	if (vfo && vfo_ssb) { why = "SSB is receive only"; return 0; }
-	if (vfo && vfo_am) { why = "AM is receive only"; return 0; }
-	if (!vfo && zone_chan(zone, idx)->am) { why = zone_chan(zone, idx)->am == 2 ? "SSB is receive only" : "AM is receive only"; return 0; }	// 1.1.3
-	if (!vfo && !zone_chan(zone, idx)->tx) { why = "Receive-only channel\n(no TX frequency set)"; return 0; }
+	if (!tx_ready(0)) return 0;
 	uint32_t hz = radio_tx_hz();
 	uint16_t t = radio_tx_tone();
 	int type = t & 0x8000 ? (t & 0x4000 ? 3 : 2) : t ? 1 : 0;

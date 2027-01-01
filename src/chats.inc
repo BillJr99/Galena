@@ -1,22 +1,32 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
-// ---- Chats (1.7): MESSAGES > Chats. The DMR texts (dmr_msgs, the last DMR_NMSG heard and sent) as conversations,
+// WaveX DM-32: Chats (MESSAGES > Chats). The DMR texts (dmr_msgs, the last DMR_NMSG heard and sent) as conversations,
 // iMessage style: one per person (private texts, either way) or talk group, newest first, with the unread ones bright.
 // "+ New message" on top picks who: a number typed (7 digits or more: a person, else a talk group), this channel's
 // destination, or one of your contacts. A chat shows its bubbles (yours on the right, with Sending / Sent / Not sent;
 // in a talk group, who wrote each), and the text being typed at the bottom (multi-tap): OK sends it to that person or
-// talk group on the DMR channel in use, its frequency, colour code and slot; the channel's own destination stays.
+// talk group on the DMR channel in use, its frequency, color code and slot; the channel's own destination stays.
 // Contacts' 0 (on the DMR page: a contact or the last caller) opens the chat with them, the Inbox's # the chat a DMR
 // text came in. Kept in RAM for now.
-// Adapted from WaveX 1.7 src/chats.inc (e57b8ac), Copyright (C) 2026 William Mongan and contributors, GPL-3.0.
-// Galena sends only when Send is pressed: one press is one transmission, with no resend on a timeout, a missing ack,
-// a reboot or a screen change, and a failed send stays in the chat as "Not sent".
 // Included by ui.c after contacts.inc.
+// Copyright (C) 2026 Manuel - EA7JRS, GPL-3.0-or-later.
+// Galena changes: Copyright (C) 2026 William Mongan and contributors. Galena sends only when Send is pressed: one
+// press is one transmission, with no resend on a timeout, a missing ack, a reboot or a screen change, and a failed
+// send stays in the chat as "Not sent".
 
 enum { CHV_LIST, CHV_CHAT, CHV_NEW };
 #define NCHATS 16
 static uint8_t chv, chat_grp, chat_keep;		// the view; the chat open is a talk group; open_app keeps the view (chat_from_ct: opened from Contacts, ui.c)
 static uint32_t chat_peer;				// the person or talk group of the chat open
 static uint32_t chat_drawn_seq;			// dmr_msg_seq when the chat or the list was drawn
+static uint32_t chat_via_hz;				// the channel the Via line last showed (a change while typing refuses one OK)
+static int chat_via_vfo, chat_via_z, chat_via_i;
+static void chat_via_capture(void)			// the channel (or VFO) the texts would go out on
+{
+	chat_via_hz = radio_tx_hz(); chat_vfo = radio_is_vfo(); chat_via_z = radio_zone(); chat_via_i = radio_index();
+}
+static int chat_via_same(void)			// 1: the channel is the one the Via line showed
+{
+	return radio_tx_hz() == chat_via_hz && radio_is_vfo() == chat_vfo && radio_zone() == chat_via_z && radio_index() == chat_via_i;
+}
 static int chat_scroll;					// texts skipped from the newest (Up shows older ones)
 static char nw_buf[10];					// "+ New message": the number typed
 static struct { uint32_t peer; uint8_t group, unread; int16_t last; } cht[NCHATS];
@@ -91,6 +101,7 @@ static void chat_via(void)		// under the title: the channel (or VFO), frequency 
 		p = put_freq(p, rv.hz, 3); p = put_s(p, "  TS"); put_u(p, rv.ts ? rv.ts : 1, 1, ' ');
 	}
 	gfx_text_box(&f_tiny, 0, 46, SAFE_W, 16, (SAFE_W - gfx_text_w(&f_tiny, t)) / 2, 0, t, ok ? C_DIM : C_ORANGE, C_BG);
+	chat_via_capture();
 }
 static void chat_draw(int full)
 {
@@ -159,6 +170,8 @@ static void chat_key(int k)
 	if (k == K_DOWN) { if (chat_scroll) chat_scroll--; chat_draw(0); return; }
 	if ((k == K_STAR || k == K_HASH) && tx_clen) { tx_comp[--tx_clen] = 0; compose_draw("Type a text"); return; }
 	if (k == K_OK && tx_clen) {
+		if (scanning) radio_scan(0);		// OK stops a scan, as PTT does: the send goes on the channel shown
+		if (!chat_via_same()) { chat_draw(0); toast("Channel changed, press OK again"); return; }
 		if (radio_text_send_to(tx_comp, chat_peer, chat_grp)) { tx_clen = 0; tx_comp[0] = 0; chat_scroll = 0; chat_draw(0); }
 		else toast(radio_tx_why()[0] ? radio_tx_why() : "Can't send now");
 	}
@@ -237,6 +250,10 @@ static void chats_with(uint32_t peer, int group)	// open Chats on this person's 
 	chat_peer = peer; chat_grp = (uint8_t)(group != 0); chat_scroll = 0; chv = CHV_CHAT;
 	tx_clen = 0; tx_comp[0] = 0; tx_tapkey = -1;
 	chat_keep = 1; open_app(A_CHATS);	// (it draws the chat)
+}
+static void chat_tick(void)			// the channel changed while the chat is open: redraw the Via line
+{
+	if (chv == CHV_CHAT && !chat_via_same()) chat_draw(0);
 }
 #ifdef GALENA_SIM
 #include <stdio.h>

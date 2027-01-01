@@ -5061,6 +5061,7 @@ void ui_tick(uint32_t ms)
 		p25_track();
 		if (screen == S_APP && app_id == A_P25) p25_draw(0);
 		{ static uint32_t ts1, ts2; if (screen == S_APP && app_id == A_TEXT && (wxt.seq != ts1 || dmr_msg_seq != ts2)) { ts1 = wxt.seq; ts2 = dmr_msg_seq; text_draw(0); } }
+		if (screen == S_APP && app_id == A_CHATS) chat_tick();
 		{ static uint32_t sig_seen; if (screen == S_APP && app_id == A_SIGNALS && an_heard.seq != sig_seen) { sig_seen = an_heard.seq; signals_draw(0); } }
 		{ static uint32_t mdc_seen; if (screen == S_HOME && show_mdc() && an_heard.seq != mdc_seen) { mdc_seen = an_heard.seq; home_info(); } }
 		uint32_t gmu = screen == S_HOME && rv.rx && voice_gated() ? (uint32_t)radio_gate_why() << 29 : 0;	// 1.7 test2: muted or playing redraws the card

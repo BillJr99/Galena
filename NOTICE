@@ -30,9 +30,16 @@ and stay GPL-3.0-or-later.
 
 WaveX 1.7 broadcast FM RDS extras (the programme type, TP / TA, RT+, the clock
 time, EON other networks, and alternative frequencies tried when the signal is
-weak) are taken from WaveX commit `e57b8ac9239e10d9f5f6cba9d8aaf2173eaf379c`
+Weak) are taken from WaveX commit `e57b8ac9239e10d9f5f6cba9d8aaf2173eaf379c`
 (source) and `7ce3c726a298468fb05dc46bdc5aaa4939e07a28` (tests), tag v1.7, by
 Manuel - EA7JRS, Copyright (C) 2026 Manuel - EA7JRS, and stay GPL-3.0-or-later.
+
+WaveX 1.7 DMR chats (`src/chats.inc`, the MESSAGES > Chats conversations over the
+DMR texts kept) are taken from WaveX commit
+`e57b8ac9239e10d9f5f6cba9d8aaf2173eaf379c`, tag v1.7, by Manuel - EA7JRS,
+Copyright (C) 2026 Manuel - EA7JRS, and stay GPL-3.0-or-later. Galena sends a text
+only when Send is pressed: one press is one transmission, with no resend, and a
+failed send stays in the chat as Not sent.
 
 Third-party parts keep their own licences (see THIRD-PARTY-LICENSES.md):
 WaveX code (GPL-3.0-or-later), Codec 2 (LGPL-2.1), the MBE voice pieces

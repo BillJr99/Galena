@@ -402,6 +402,8 @@ int main(int argc, char **argv)
 			if (!strcmp(t, "chstate")) { extern void ui_chats_state(void); ui_chats_state(); continue; }	// tests: the chat open
 			if (!strcmp(t, "chmsgs")) { extern void ui_chats_msgs(void); ui_chats_msgs(); continue; }	// tests: the DMR texts kept
 			if (!strcmp(t, "chtx")) { extern uint32_t sim_chtx_hz, sim_chtx_dst; extern int sim_chtx_grp, sim_chtx_ts, sim_chtx_cc, sim_chtx_n; printf("%d|%u|%u|%d|%d|%d|", sim_chtx_n, sim_chtx_hz, sim_chtx_dst, sim_chtx_grp, sim_chtx_ts, sim_chtx_cc); continue; }	// tests: the last DMR text sent (hz, dst, group, slot, colour code)
+			if (!strncmp(t, "pcw:", 4)) { extern int settings_pc_write; settings_pc_write = atoi(t + 4); continue; }	// tests: a PC session writing the live block
+			if (!strcmp(t, "scanon")) { radio_scan(1); continue; }	// tests: start a scan
 			if (!strcmp(t, "fmp")) { int n = fmp_count(saved.x + FMP_AT); printf("%d", n); for (int i = 0; i < n; i++) printf(":%d", fmp_get(saved.x + FMP_AT, i)); printf("|"); continue; }	// 1.5.1: the FM presets
 			if (!strcmp(t, "hz")) { printf("%u%s|", (unsigned)rv.hz, rv.scan ? "s" : ""); continue; }	// 1.5: tests: the frequency the radio is on (s: scanning)
 			if (!strncmp(t, "p25call:", 8)) {	// tests: a P25 group call heard on this talk group
