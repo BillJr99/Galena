@@ -197,10 +197,11 @@ or muted, not squawked.
 
 WaveX 1.7's per-channel transmit settings are kept in the channel record (src/chmode.c): a P25
 NAC and an NXDN RAN of their own, a YSF DG-ID, WIRES-X room and DN / VW choice. A P25 TX NAC or
-NXDN TX RAN that is not set reads as the receive value, so a channel from before 1.7 and a
-cleared field both send the receive setting. The stored P25 TX NAC and
-NXDN TX RAN are not sent yet. Nothing outside src/chmode.c sends them, so what
-the radio sends is unchanged; the channel editor and Contacts read them.
+NXDN TX RAN that is not set reads as the channel's receive value, so a channel from before 1.7 and
+a cleared field both send the receive setting. On a channel the transmitter sends the channel's
+own field; on the VFO it sends the Settings > Digital one, as before. A receive Any (a P25 NAC of
+F7E or an NXDN RAN of 0) with the transmit field at Same sends the Settings value, so the wildcard
+never goes out by accident; an explicit transmit field of that same value does go out.
 
 The Channel app's Edit screen shows the new rows where the mode has the field: TX NAC on P25,
 TX RAN on NXDN, DG-ID TX and WIRES-X room on YSF, and Voice (DN or VW) on YSF. Each is a picker

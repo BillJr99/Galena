@@ -121,8 +121,23 @@ so the telemetry before/after pair still works for every card in this phase.
 
 ## Second radio
 
-Replace the dummy load with a second handheld, close by or through an attenuator, as the signal
-source and receiver. Never radiate on a band neither radio is licensed for.
+The dummy load stays on for the G17 transmit checks, so a second handheld can listen to what goes
+out; take it off for the receive checks below, where the second handheld is the signal source. Keep
+it close by or through an attenuator. Never radiate on a band neither radio is licensed for.
+
+- **G17** With the dummy load still on, key the subject's P25 channel at the lowest power while the
+  second receiver listens. Expect the TX NAC you set on its call display. Telemetry: `batt` falls,
+  `uptime` advances.
+- **G17** Do the same on an NXDN and an NXDN96 channel. Expect the TX RAN you set on the second
+  receiver's call display. Telemetry: `crc_bad` rises with the digital frames.
+- **G23** P25 limits: set TX NAC to 0, key into the load, and expect NAC 0 on the second receiver;
+  set FFF and expect FFF. Telemetry: `batt` falls, `uptime` advances.
+- **G23** NXDN limits: set TX RAN to 0 then 63 on an NXDN and an NXDN96 channel, keying into the load:
+  expect 0 and 63. Telemetry: `crc_bad` rises.
+- **G23** With the channel's RAN at Any (0) and TX RAN at Same, key: expect the Settings > Digital
+  RAN, not 0. Set TX RAN to 0 by hand and key: expect 0. Telemetry: none.
+- **G23** With the channel's NAC at F7E (Any) and TX NAC at Same, key: expect the Settings > Digital
+  NAC, not F7E. Set TX NAC to F7E by hand and key: expect F7E. Telemetry: none.
 
 - **G03** Tune a steady FM carrier with a CTCSS tone from the second radio and listen 30 s on
   section A and B. Expect clean audio with no buzz building after about 2 s. Telemetry: none.
@@ -159,9 +174,9 @@ source and receiver. Never radiate on a band neither radio is licensed for.
   none.
 - **G06** Press 6 to exit, then 0 to follow calls. Expect the receiver to wait for a new grant.
   Telemetry: none.
-- **G17** Listen on the second radio while the subject keys its YSF channel into the load. Expect
-  the DG-ID and room you set on the second receiver's call display. Telemetry: `crc_bad` rises with
-  the digital frames.
+- **G17** With the dummy load still on, key the subject's YSF channel at the lowest power while the
+  second receiver listens. Expect the DG-ID you set on its YSF call display. Telemetry: `crc_bad`
+  rises with the digital frames.
 
 ## Antenna, receive only
 

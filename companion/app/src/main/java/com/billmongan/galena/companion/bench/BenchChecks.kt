@@ -196,8 +196,8 @@ val benchChecks: List<BenchCheck> = listOf(
         "G17",
         "Per-mode transmit fields",
         true,
-        "On a P25 channel step TX NAC once from Same to a value of its own, Back, reopen: TX NAC reads the new value and NAC keeps its own. On an NXDN channel step TX RAN once from Same, Back, reopen: TX RAN reads the new value and RAN keeps its own. On a YSF channel set DG-ID TX, DG-ID RX and Room, Back, reopen: all three read back and Voice reads Default (DN). Key into a dummy load at the lowest power while a second receiver listens: expect the DG-ID you set on its YSF call display. Set Voice to VW and press PTT: expect 'YSF VW transmit is not supported'.",
-        "Every field reads back after a save, the YSF DG-ID goes out as set, VW is refused with its reason, and no transmission happens without a hand on the PTT.",
+        "On a P25 channel step TX NAC once from Same to a value of its own, Back, reopen: TX NAC reads the new value and NAC keeps its own. On an NXDN channel step TX RAN once from Same, Back, reopen: TX RAN reads the new value and RAN keeps its own. On a YSF channel set DG-ID TX, DG-ID RX and Room, Back, reopen: all three read back and Voice reads Default (DN). Key into a dummy load at the lowest power while a second receiver listens: expect the P25 NAC or NXDN RAN you set on its call display. On a YSF channel key into the same load with a second receiver listening: expect the DG-ID you set. Set Voice to VW and press PTT: expect 'YSF VW transmit is not supported'.",
+        "Every field reads back after a save, the P25 NAC, NXDN RAN and YSF DG-ID go out as set, VW is refused with its reason, and no transmission happens without a hand on the PTT.",
         "galena-chmode-tx-1231: per-mode transmit fields",
     ),
     BenchCheck(
@@ -231,6 +231,14 @@ val benchChecks: List<BenchCheck> = listOf(
         "Open Contacts on a DMR channel: the built-in talk groups and your contacts appear in name order; OK on one uses it on the channel. # on a contact, change its name and ID, Back to save. * twice deletes, * once does not. P1 / P2 to the P25 page, # on a talk group, name it, Back. P1 / P2 to the RX lists page, OK on a list, # to add a talk group, 0 to name it, Back. Add 255 contacts: the 256th is refused and a duplicate ID is refused.",
         "The pages match the mode on a radio, and `sh tests/contacts_test.sh` and `./build/contacts_host` report 0 failed.",
         "galena-wavex-17-contacts: Contacts pages and your own DMR contacts",
+    ),
+    BenchCheck(
+        "G23",
+        "The channel TX NAC and RAN on the air",
+        true,
+        "On a P25 channel set TX NAC to 0 and key into a dummy load at the lowest power while a second receiver listens: expect NAC 0; set FFF and expect FFF. On an NXDN and an NXDN96 channel set TX RAN to 0 then 63 and key: expect RAN 0 and 63 on the second receiver's call display. With the channel's RAN at 0 (Any) and TX RAN at Same: expect the Settings > Digital RAN, not 0; set TX RAN to 0 by hand and key: expect 0. With the channel's NAC at F7E (Any) and TX NAC at Same: expect the setting, not F7E; set TX NAC to F7E by hand and key: expect F7E.",
+        "The channel's own field goes out as set, the limits hold, a wildcard receive value never goes out by accident, and nothing transmits without a hand on the PTT.",
+        "galena-chtx-1231: the channel TX NAC and RAN on the air",
     ),
 )
 

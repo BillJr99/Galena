@@ -150,12 +150,13 @@ class NetStore(file: File, initial: Net = Net()) : SavedListStore(file) {
         checkIns.last()
     }
 
-    /** Replaces the check-in with [id]; the number and the order do not change. */
+    /** Replaces the check-in with [id]; the number and the order do not change. The call is upper case and
+     *  trimmed, as [checkIn] makes it, so an edit cannot leave a call a new check-in would not match. */
     fun edit(id: String, changed: NetCheckIn): List<NetCheckIn> = synchronized(writeLock) {
         val at = checkIns.indexOfFirst { it.id == id }
         if (at < 0) return checkIns
         val next = checkIns.toMutableList()
-        next[at] = changed.copy(number = checkIns[at].number)
+        next[at] = changed.copy(number = checkIns[at].number, call = changed.call.trim().uppercase())
         commit(next)
         checkIns
     }
