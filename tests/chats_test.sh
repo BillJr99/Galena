@@ -1,0 +1,56 @@
+#!/bin/sh
+# DMR chats (chats.inc) over the DMR texts kept (dmr_msgs). The image holds one zone, AT, with two DMR
+# repeater channels: AT1 on TG 2141 slot 1, AT2 on TG 9 slot 2. "dmrtext:ID" adds a received private text
+# from that ID, "dmrtextg:TG" a talk group text. Chats opens on the list (row 1 is "+ New message", row 2
+# the first chat: Down then OK opens it); digits type, OK sends. "chdump" lists the chats (peer, group or
+# private, unread, the last text), "chstate" the open chat and what is typed, "chmsgs" the texts kept
+# (src>dst:mine group unread state:text), "chtx" the last text sent (its frequency, destination, slot and
+# colour code). Sending needs a DMR channel; the simulator has no DMR voice, but a text goes out without it.
+# Galena sends only on OK: leaving the screen never sends, and a failed send stays in the chat.
+sim=${SIM:-build/sim}; fails=0; n=0
+python3 - /tmp/chats_test.bin <<'PY'
+import struct, sys
+def rec(name, rx, tg, ts):
+    r = bytearray(40); r[0:len(name)] = name.encode(); struct.pack_into('<II', r, 14, rx, rx - 7600000)
+    r[26] = 2; r[27] = 1; r[28] = 1 | (0x10 if ts == 2 else 0); struct.pack_into('<I', r, 30, tg); return bytes(r)
+chs = [('AT1', 438000000, 2141, 1), ('AT2', 438100000, 9, 2)]
+img = bytearray(b'\xFF' * (48 * 4096))
+e = bytearray(24); e[0:2] = b'AT'; struct.pack_into('<HH', e, 16, 0, len(chs))
+hdr = bytearray(16); hdr[0:4] = b'WXC1'; struct.pack_into('<HH', hdr, 4, 1, len(chs)); img[0:16] = hdr; img[16:40] = e
+for i in range(len(chs)): struct.pack_into('<H', img, 4096 + 2 * i, i); img[3 * 4096 + 40 * i:3 * 4096 + 40 * i + 40] = rec(*chs[i])
+open(sys.argv[1], 'wb').write(img)
+PY
+P="v0=0,v1=4,x254=3,d=3136001"
+AT="sel:0,0"
+CHATS="open:250"
+run() { SIM_FLASH=/nonexistent SIM_CODEC=1 SIM_CH=/tmp/chats_test.bin SIM_POKE="$P" $sim "quiet $AT t:300 $1" /tmp/chats_test.rgb565 | tr -d '\n'; }
+runf() { SIM_DMRFAIL=1 SIM_FLASH=/nonexistent SIM_CODEC=1 SIM_CH=/tmp/chats_test.bin SIM_POKE="$P" $sim "quiet $AT t:300 $1" /tmp/chats_test.rgb565 | tr -d '\n'; }
+check() { n=$((n+1)); if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1"; echo "  got  $2"; echo "  want $3"; fails=$((fails+1)); fi; }
+
+# a received private text makes a chat with one unread; opening it clears the unread
+check "a received text opens a chat with one unread" \
+	"$(run "dmrtext:3106789 $CHATS chdump")" "1|3106789p:1:HELLO FROM DMR|"
+check "opening the chat clears the unread" \
+	"$(run "dmrtext:3106789 $CHATS down ok chstate chdump")" "1|3106789|0||1|3106789p:0:HELLO FROM DMR|"
+# a talk group text makes a group chat
+check "a talk group text makes a group chat" \
+	"$(run "dmrtextg:2141 $CHATS chdump")" "1|2141g:1:HELLO FROM DMR|"
+# typing and OK sends on the channel in use: the destination, slot and colour code
+check "OK sends on the channel's slot and colour code" \
+	"$(run "dmrtext:3106789 $CHATS down ok 4 chstate ok t:300 chtx chmsgs")" "1|3106789|0|G|1|430400000|3106789|0|1|1|2|3106789>3136001:0000:HELLO FROM DMR|3136001>3106789:1002:G|"
+# leaving the screen does not send
+check "leaving the screen does not send" \
+	"$(run "dmrtext:3106789 $CHATS down ok 4 back back chtx chstate")" "0|0|0|0|0|0|0|3106789|0||"
+# a failed send stays Not sent, and is not repeated after leaving and coming back
+check "a failed send is not sent" \
+	"$(runf "dmrtext:3106789 $CHATS down ok 4 ok t:300 chmsgs")" "2|3106789>3136001:0000:HELLO FROM DMR|3136001>3106789:1003:G|"
+check "the failed send stays failed after a visit" \
+	"$(runf "dmrtext:3106789 $CHATS down ok 4 ok t:300 back back $CHATS down ok t:300 chtx chstate chmsgs")" "1|430400000|3106789|0|1|1|1|3106789|0||2|3106789>3136001:0000:HELLO FROM DMR|3136001>3106789:1003:G|"
+# a refused send (not on DMR) leaves the text typed and sends nothing
+check "not on DMR: the send is refused and nothing goes out" \
+	"$(run "dmrtext:3106789 vfo:438500000 vfomode:0 $CHATS down ok 4 ok t:300 chtx chstate")" "0|0|0|0|0|0|1|3106789|0|G|"
+# the full message store keeps the newest 32
+many=$(python3 -c "print(' '.join(['dmrtext:3106789'] * 35))")
+check "the store keeps the newest 32 texts" \
+	"$(run "$many $CHATS chmsgs" | cut -d'|' -f1)" "32"
+echo "$n checks, $fails failed"; [ $fails = 0 ]

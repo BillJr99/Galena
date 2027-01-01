@@ -806,16 +806,27 @@ void radio_text_listen(int on)		// the Text app: WaveX texts on this frequency (
 	if (on) wxtext_init((uint8_t)((saved.dmr_id ? saved.dmr_id : board_ticks()) & 0xFF) | 1u);
 	tune();
 }
+int radio_text_send_to(const char *t, uint32_t dst, int group)	// a DMR text to one person or talk group (Chats)
+{
+	if (txing) { why = "Still sending the last one"; return 0; }
+	if (!(digital_now() == 1 && dmr_active())) { why = "Be on a DMR channel"; return 0; }
+	if (!saved.dmr_id) { why = "Set your DMR ID (Contacts)"; return 0; }
+	if (!dst || dst > 0xFFFFFF) { why = "No one to send it to"; return 0; }
+	if (!dmr_send_text(radio_tx_hz(), power_now(), dst, group != 0, saved.dmr_id, t)) { why = "Can't send now"; return 0; }
+	sms_tx = 1; txing = 1; rv.tx = 1; changed = 1;
+	return 1;
+}
+static void text_sent(int ok)		// a DMR text went out (or not): its state in the list, for Chats
+{
+	for (int i = dmr_nmsg - 1; i >= 0; i--)
+		if (dmr_msgs[i].mine && dmr_msgs[i].st == DMR_ST_SENDING) { dmr_msgs[i].st = (uint8_t)(ok ? DMR_ST_SENT : DMR_ST_FAILED); dmr_msg_seq++; break; }
+}
 int radio_text_send(const char *t)
 {
 	if (txing) return 0;
 	if (digital_now() == 1 && dmr_active()) {	// DMR: an ETSI IP text to the talk group (or the private ID)
-		if (!saved.dmr_id) { why = "Set your DMR ID (Contacts)"; return 0; }
 		uint32_t tg = ch_tg();
-		int grp = ch_group();
-		if (!dmr_send_text(radio_tx_hz(), power_now(), tg ? tg : 9, grp, saved.dmr_id, t)) { why = "Can't send now"; return 0; }
-		sms_tx = 1; txing = 1; rv.tx = 1; changed = 1;
-		return 1;
+		return radio_text_send_to(t, tg ? tg : 9, ch_group());
 	}
 	if (!text_on) return 0;
 	return wxtext_send(t);
@@ -2152,6 +2163,7 @@ void radio_tick(uint32_t ms)
 			if (dmr_tx_failed()) rpt_fail = 1;
 			if (dmr_tx_failed() && roam_on && !vfo) { roam_bad_add(zone_chan(zone, idx)->rx); radio_roam_now(); }	// EA7JRS: left out for 5 min
 			why = dmr_tx_failed() == 2 ? "Repeater lost" : dmr_tx_failed() ? "Repeater didn't answer" : sms_tx == 2 ? "Position sent" : sms_tx == 4 ? "" : sms_tx == 3 ? "Call update sent" : sms_tx ? "Message sent" : "Transmission ended";
+			if (sms_tx == 1) text_sent(!dmr_tx_failed());
 			sms_tx = 0;
 			return;
 		}

@@ -248,6 +248,14 @@ val benchChecks: List<BenchCheck> = listOf(
         "The channel's own field goes out as set, the limits hold, a wildcard receive value never goes out by accident, and nothing transmits without a hand on the PTT.",
         "galena-chtx-1231: the channel TX NAC and RAN on the air",
     ),
+    BenchCheck(
+        "G24",
+        "DMR chats",
+        true,
+        "On a DMR channel open MESSAGES > Chats, open a chat, type a text and press OK into a dummy load at the lowest power on an allowed frequency while a second receiver listens: expect the text on its call display, to the person or talk group the chat is with. Send with no DMR channel: expect a refusal and the text left typed. Have a transmission fail: expect Not sent, and no second attempt after leaving and coming back. Type a text and leave with Back without OK: expect nothing sent.",
+        "A chat sends once on the channel in use, a failed send stays Not sent and is never repeated, and nothing transmits without OK in the chat.",
+        "galena-chats-0101: DMR chats",
+    ),
 )
 
 /** Every card on the bench, the three backup checks first. */
