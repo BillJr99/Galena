@@ -26,6 +26,13 @@ r = R.rows(rd('chirp_sample.csv'), {});
 check(r.list[0].txTone === 1230 && r.list[0].rxTone === 0 && r.list[0].tx === 145012500 && r.list[0].wide === 0, 'CHIRP Tone: 123.0 to send, NFM, duplex -0.6');
 check(r.list[1].txTone === 885 && r.list[1].rxTone === 885 && r.list[1].tx === 430600000, 'CHIRP TSQL: 88.5 both ways, -7.6');
 check(r.list[2].txTone === (0x8000 | 0o47) && r.list[2].rxTone === (0x8000 | 0x4000 | 0o47), 'CHIRP DTCS 047 NR: normal out, inverted in');
+// CHIRP Cross rows: the tones each way are kept, not dropped (the arrow is transmit then receive)
+r = R.rows(rd('chirp_cross_sample.csv'), {});
+check(r.list.length === 4, 'four cross rows read');
+check(r.list[0].txTone === 1000 && r.list[0].rxTone === 885, 'CHIRP Cross Tone->Tone: 100.0 out, 88.5 in');
+check(r.list[1].txTone === (0x8000 | 0o47) && r.list[1].rxTone === 0, 'CHIRP Cross DTCS->: DCS out, no in');
+check(r.list[2].txTone === 1000 && r.list[2].rxTone === (0x8000 | 0x4000 | 0o47), 'CHIRP Cross Tone->DTCS: CTCSS out, inverted DCS in');
+check(r.list[3].txTone === (0x8000 | 0o23) && r.list[3].rxTone === (0x8000 | 0o47), 'CHIRP Cross DTCS->DTCS: each code its own');
 // Anytone
 r = R.rows(rd('anytone_sample.csv'), {});
 check(r.list[0].mode === 1 && r.list[0].cc === 3 && r.list[0].ts === 1 && r.list[0].tg === 214, 'Anytone DMR: CC3, slot 1, TG 214');

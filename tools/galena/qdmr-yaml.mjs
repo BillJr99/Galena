@@ -205,6 +205,7 @@ class BlockParser {
 		const chomp = head.includes("-") ? "strip" : head.includes("+") ? "keep" : "clip";
 		const body = [];
 		let ind = null;
+		let atEnd = false;
 		while (!this.done()) {
 			const l = this.cur();
 			const lead = l.raw.length - l.raw.trimStart().length;
@@ -212,20 +213,26 @@ class BlockParser {
 			if (ind === null && l.raw.trim() !== "") ind = lead;
 			body.push(l.raw.trim() === "" ? "" : l.raw.slice(ind ?? lead));
 			this.i++;
+			if (this.done()) atEnd = true;
 		}
 		let s;
 		if (folded) {
 			s = "";
 			body.forEach((x, k) => {
-				if (k === 0) s = x;
-				else if (x === "" || body[k - 1] === "") s += "\n" + x;
+				if (x === "") s += "\n";
+				else if (k === 0 || body[k - 1] === "") s += x;
 				else s += " " + x;
 			});
 		} else s = body.join("\n");
-		s = s.replace(/\n+$/, "");
-		if (chomp === "clip" && s) s += "\n";
-		if (chomp === "keep") s += "\n";
-		return s;
+		// A block that stops at the next key still carries its last line's break; the line split only
+		// shows that break as a trailing empty segment when the block runs to the end of the text.
+		if (!atEnd && body.length) s += "\n";
+		if (chomp === "strip") return s.replace(/\n+$/, "");
+		if (chomp === "clip") {
+			s = s.replace(/\n+$/, "");
+			return s ? s + "\n" : s;
+		}
+		return s; // keep: every trailing line break the block carried stays
 	}
 }
 
