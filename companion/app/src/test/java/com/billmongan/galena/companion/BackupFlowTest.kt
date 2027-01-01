@@ -65,7 +65,7 @@ class BackupFlowTest {
 
         /** `AB CD cmd|0x80 len=1 payload 0 sum`: the radio refuses a command it does not know. */
         private fun pcRefusal(cmd: Byte): ByteArray =
-            pcAnswer(cmd, byteArrayOf(0))
+            pcAnswer(cmd.toInt().toChar(), byteArrayOf(0))
 
         private fun pcAnswer(cmd: Char, payload: ByteArray): ByteArray {
             val f = ByteArray(6 + payload.size)
@@ -100,7 +100,7 @@ class BackupFlowTest {
         assertTrue("it read the flash", port.writes > 100)
 
         val saved = loadBackup(dir)!!
-        assertNull(saved.map)!
+        assertNull(saved.map)
         val img = BackupImage.parse(saved.bytes, saved.channels)
         assertTrue("the channel area came back", img.hasChannels)
         assertEquals(listOf("Made Up"), img.zones.map { it.name })
