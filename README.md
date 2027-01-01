@@ -495,8 +495,9 @@ fails if a screenshot or relative link in this README is missing.
 Thanks to the WaveX authors (including the 1.7 chats in src/chats.inc, adapted here) and to **Manuel EA7JRS** (APRS, GPS, compass,
 S-meter, scan, distances, reflectors), **Jlecouffe** (SSTV, POCSAG),
 **W4PFI** (YSF through hotspots), **Lyra XE1POC** (DM32-nxdn-p25 voice
-framing, FM receive continuity tests), **The RadioFoundry Authors** (DMR talker alias and GPS Info
-decoding, and the FD6818 AFC-off fix in FM receive, #1958, MIT) and **compuvin** (the stock DM-32UV codeplug layout in WaffleCPS) for the work Galena builds on, and to everyone who tested and
+framing, FM receive continuity tests, and the P25 caller name in the low speed data, from
+`n2ugs-cps` firmware-source 9240b786c), **The RadioFoundry Authors** (DMR talker alias and GPS Info
+decoding, the P25 caller name in the low speed data, and the FD6818 AFC-off fix in FM receive, #1958; P25 patch layouts from `n2ugs-cps` 00375ec35; MIT) and **compuvin** (the stock DM-32UV codeplug layout in WaffleCPS) for the work Galena builds on, and to everyone who tested and
 reported upstream.
 
 ### Shared wide input for AIS and TETRA

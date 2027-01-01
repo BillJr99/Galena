@@ -17,7 +17,7 @@
 //   use bytes 22-25, 35-39 and bits 5-6 of byte 28 for mode settings. The cable
 //   channel list replaces bytes 35-36 with the last two name characters.
 //   1.1.3: flags bits 2-3 receive AM (1) / SSB (2) on an FM channel; byte 29 squelch (0 the radio's setting, 1-10 = SQ 0-9);
-//   1.3: flags bit 6: left out of scans.
+//   1.3: flags bit 6: left out of scans. Our P25 name in the low speed data: flags bit 7 (off by default).
 //             byte 34 receive talk group list (0 none: every group plays; 1-16). Sector 0 from 0xC20: the 16 lists, 56 bytes
 //             each: name (8, zero padded), 12 talk groups (u32; 0 or FFFFFFFF unused)
 #pragma once

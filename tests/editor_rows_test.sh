@@ -21,7 +21,7 @@ check "AM (RX) rows" "$(labels "$E $M p2 p2 p2 p2 rows")" "Name Receive Mode Wid
 check "SSB (RX) rows" "$(labels "$E $M p2 p2 p2 p2 p2 rows")" "Name Receive Mode Width Squelch Scan"
 check "DMR rows" "$(labels "$E $M p2 p2 p2 p2 p2 p2 rows")" "Name Receive Transmit Mode Color code Timeslot Talk group Call RX list My ID Power Scan"
 check "NXDN rows" "$(labels "$E $M p2 p2 p2 p2 p2 p2 p2 rows")" "Name Receive Transmit Mode RAN TX RAN Talk group Call RX list Hear My ID Power Scan"
-check "P25 rows" "$(labels "$E $M p2 p2 p2 p2 p2 p2 p2 p2 rows")" "Name Receive Transmit Mode NAC TX NAC Talk group Call RX list Hear My ID Power Scan"
+check "P25 rows" "$(labels "$E $M p2 p2 p2 p2 p2 p2 p2 p2 rows")" "Name Receive Transmit Mode NAC TX NAC Talk group Call RX list Hear My ID Send name Power Scan"
 check "NXDN96 rows" "$(labels "$E $M p2 p2 p2 p2 p2 p2 p2 p2 p2 rows")" "Name Receive Transmit Mode RAN TX RAN Talk group Call RX list Hear My ID Power Scan"
 check "dPMR rows" "$(labels "$E $M p2 p2 p2 p2 p2 p2 p2 p2 p2 p2 rows")" "Name Receive Transmit Mode Color code Talk to Call RX list Hear My ID Power Scan"
 check "back to YSF" "$(labels "$E $M p2 p2 p2 p2 p2 p2 p2 p2 p2 p2 p2 rows")" "Name Receive Transmit Mode Voice DG-ID TX DG-ID RX Room Power Scan"

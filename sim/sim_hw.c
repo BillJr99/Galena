@@ -340,6 +340,7 @@ int phy_tx_begin(uint32_t hz, int p, uint16_t d, uint8_t i, phy_source_t s, phy_
 int sim_phy_off_asks;	// 1.5: phy_busy() asked with the layer off (the firmware's turns the modem's interrupts off then)
 void phy_poll(void) {} int phy_busy(void) { if (!sim_tx) sim_phy_off_asks++; return sim_tx; } void phy_abort(void) { sim_tx = 0; }
 p25_trunk_t p25t;
+uint16_t p25t_patch_member(uint16_t sg) { (void)sg; return 0; }	// as src/p25.c, for the sim
 void p25_rx_reset(void) { p25.alg = 0x80; p25.prot = 0; }	// 1.5: (as p25.c: the last call's encryption forgotten; 1.7 #178 clears prot too)
 #include "../src/nxdntx.h"
 nxdntx_stats_t nxdntx_stats;

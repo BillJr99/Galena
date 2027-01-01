@@ -1187,7 +1187,7 @@ static void home_side_b(void)
 		else { p = put_s(t, "Private "); put_u(p, p25.dst, 1, ' '); }
 		SB_FIT(&f_med, 14, B_Y + 24, t, rv.rx && !mu ? C_CYAN : C_TEXT);
 		if (p25.es_ok && p25.alg != 0x80) { p = put_s(t, "Encrypted, algorithm "); *p++ = hx[p25.alg >> 4]; *p++ = hx[p25.alg & 15]; *p = 0; }
-		else if (p25.lc_ok && p25.src) { p = put_s(t, "From "); put_u(p, p25.src, 1, ' '); }
+		else if (p25.lc_ok && p25.src) { if (p25.name[0]) put_s(t, p25.name); else { p = put_s(t, "From "); put_u(p, p25.src, 1, ' '); } }
 		else put_s(t, "P25 app: calls and details");
 		SB_FIT(&f_small, 14, B_Y + 46, t, p25.es_ok && p25.alg != 0x80 ? C_ORANGE : rv.rx ? C_TEXT : C_DIM);
 	} else if (sm == 6) {			// YSF: callsigns from the header / DN data channel
@@ -1546,7 +1546,7 @@ static void p25_draw(int full)
 		*p = 0;
 		fit_item(&it[ni], bf[ni], &f_small, 14, 96, t, C_CYAN, 200); ni++;
 		if (p25.es_ok && p25.alg != 0x80) { p = put_s(t, "Encrypted (alg "); *p++ = hx[p25.alg >> 4]; *p++ = hx[p25.alg & 15]; put_s(p, ")"); }
-		else if (p25.lc_ok && p25.src) { p = put_s(t, "From "); put_u(p, p25.src, 1, ' '); }
+		else if (p25.lc_ok && p25.src) { if (p25.name[0]) put_s(t, p25.name); else { p = put_s(t, "From "); put_u(p, p25.src, 1, ' '); } }
 		else put_s(t, p25.ldus ? "Clear voice" : "No P25 heard yet");
 		P_ADD(&f_small, 14, 116, t, p25.es_ok && p25.alg != 0x80 ? C_ORANGE : C_TEXT);
 	}
