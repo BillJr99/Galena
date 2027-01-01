@@ -3,7 +3,7 @@
 [x] works on the radio  [b] built and checked in the simulator, not yet on the radio  [ ] to do
 
 ## 1.8
-- [x] D-STAR (queztor, #175, #248, #251, #252, #254): the M17 and D-STAR speaker shuts 200 ms after the last voice frame; clearer receive, a narrower transmit signal (1000 Hz deviation, stepped in Tools > Radio check, key 8) that an IC-9700 reads better, whole text messages only, and the caller as CALL/SUFX. Tests: tests/dstar_test.c; bench steps G32 docs/BENCH-TESTS.md.
+- [b] D-STAR (queztor, #175, #248, #251, #252, #254): the M17 and D-STAR speaker shuts 200 ms after the last voice frame; clearer receive, a narrower transmit signal (1000 Hz deviation, stepped in Tools > Radio check, key 8) that an IC-9700 reads better, whole text messages only, and the caller as CALL/SUFX. Tests: tests/dstar_test.c (the CALL/SUFX header and a whole text) and tests/dstar_text_test.c (the in-order blocks); bench steps G32 docs/BENCH-TESTS.md.
 
 **No AMBE voice in Galena.** The list below is WaveX's. Galena leaves out the AMBE voice code because a US patent on it is listed as running until May 2028: DMR, NXDN, YSF DN, dPMR and D-STAR voice is silent on receive and PTT is refused in those modes. Their IDs, texts and data work, and so does voice in P25, M17, YSF VW (receive) and FM.
 
