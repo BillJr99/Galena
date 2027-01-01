@@ -188,7 +188,9 @@ static void session_end(void)
 	undo_clear();
 	staged = 0;
 	settings_pc_session = 0;
+	settings_pc_write = 0;
 	settings_flush();		// a UI edit during the session, if any
+	ui_reapply();			// the radio's cached keys and signalling back to the old values
 }
 uint8_t port_sect[4096];	// also chans.c's write buffer
 #define sect port_sect
@@ -258,7 +260,9 @@ static void pc_frame(uint8_t cmd, const uint8_t *p, int n)
 		if (n < 2) break;
 		uint32_t off = (uint32_t)(p[0] | p[1] << 8), len = (uint32_t)(n - 2);
 		if (off < 4 || off + len > sizeof(saved_t) - 4) break;	// never the magic or the check word
+		if (radio_transmitting()) break;	// a transmission is running: answer busy, write nothing
 		if (!staged) { staged = 1; undo_clear(); settings_pc_session = 1; }
+		settings_pc_write = 1;
 		undo_add(off, (const uint8_t *)&saved + off, p + 2, len);
 		memcpy((uint8_t *)&saved + off, p + 2, len);
 		a[0] = 1; reply(cmd, a, 1);
@@ -267,7 +271,7 @@ static void pc_frame(uint8_t cmd, const uint8_t *p, int n)
 	}
 	case 'C': {					// commit: the edits become the settings, saved now
 		if (!staged) break;
-		staged = 0; settings_pc_session = 0; undo_clear();
+		staged = 0; settings_pc_session = 0; settings_pc_write = 0; undo_clear();
 		settings_dirty(); settings_flush();
 		ui_reapply();
 		uint32_t cnt; a[0] = (uint8_t)(settings_state(&cnt) == 1);

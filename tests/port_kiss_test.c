@@ -25,6 +25,8 @@ uint32_t host_dummy;
 static uint8_t flash[0x1000000];
 static int flush_count, dirty_flag;
 int settings_pc_session;
+int settings_pc_write;
+static int test_tx, scan_blocked, dual_blocked;
 void settings_dirty(void) { dirty_flag = 1; }
 void settings_flush(void) { if (settings_pc_session) return; if (!dirty_flag) return; dirty_flag = 0; flush_count++; }
 int settings_state(uint32_t *c) { *c = 1; return 1; }
@@ -61,7 +63,12 @@ void backlight(int on) { (void)on; }
 int chans_zones(void) { return 0; } uint32_t iddb_count(void) { return 0; }
 int iddb_find(uint32_t id, char *c, char *n) { (void)id; (void)c; (void)n; return 0; } void iddb_reset(void) {}
 void net_byte(int c) { (void)c; } void net_poll(uint32_t d) { (void)d; } void net_reset(void) {}
-void radio_channels_reload(void) {} int radio_monitoring(void) { return 0; } int radio_ptt(int on) { (void)on; return 0; }
+void radio_channels_reload(void) {} int radio_monitoring(void) { return 0; }
+int radio_transmitting(void) { return test_tx; }
+int radio_ptt(int on) { if (on && settings_pc_write) return 0; return 1; }
+void radio_scan(int on) { if (on && settings_pc_write) { scan_blocked++; return; } }
+void radio_dual(int on) { if (on && settings_pc_write) { dual_blocked++; return; } }
+const char *radio_beacon(void) { return settings_pc_write ? "Settings are being written" : "Beacon sent"; }
 void radio_repeaters_reload(void) {} int radio_repeaters_web(void) { return 0; }
 int radio_text_send(const char *t) { (void)t; return 0; }
 void radio_vfo(uint32_t hz) { (void)hz; } uint32_t rf_rx_max(void) { return 740000000u; }
@@ -284,6 +291,28 @@ int main(void)
 	ok("settings M1: a bare write starts a session", !strcmp(saved.call, "K7ABC") && settings_pc_session);
 	for (int i = 0; i < PORT_SESSION_TIMEOUT_MS + 10; i++) port_poll();
 	ok("settings M1: the timeout puts the bare session back", !strcmp(saved.call, "N7WAV") && !settings_pc_session);
+
+	// M2: a write while a transmission runs is refused, and a write blocks every key-up path
+	test_tx = 1; scan_blocked = dual_blocked = 0;
+	send_pc_frame('O', 0, 0);
+	send_pc_frame('W', w, 8);
+	ok("settings M2: a write while transmitting is refused", reply_checksum_ok(1) && out[5] == 0 && !strcmp(saved.call, "N7WAV") && !settings_pc_write);
+	test_tx = 0;
+	send_pc_frame('W', w, 8);
+	ok("settings M2: a write blocks PTT", settings_pc_write && !radio_ptt(1));
+	radio_scan(1); radio_dual(1);
+	ok("settings M2: a write holds scan and dual watch", scan_blocked == 1 && dual_blocked == 1);
+	ok("settings M2: a write holds the beacon", !strcmp(radio_beacon(), "Settings are being written"));
+	send_pc_frame('C', 0, 0);
+	ok("settings M2: the commit lets the key-up paths run", !settings_pc_write && radio_ptt(1));
+
+	// M2: a session with only 'O' or 'R' does not block
+	send_pc_frame('O', 0, 0);
+	uint8_t rq2[4] = { 0x28, 0x07, 16, 0 };
+	send_pc_frame('R', rq2, 4);
+	ok("settings M2: only 'O'/'R' does not block", !settings_pc_write && radio_ptt(1));
+	send_pc_frame('O', 0, 0);
+	ok("settings M2: a new open ends the read-only session", !settings_pc_write);
 
 	printf("port_kiss_test: %d of %d checks passed\n", checks - fails, checks);
 	return fails != 0;

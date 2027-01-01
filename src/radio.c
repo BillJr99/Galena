@@ -1211,6 +1211,7 @@ int radio_ptt(int down)
 		tune();
 		return 0;
 	}
+	if (down && settings_pc_write) { why = "Settings are being written"; return 0; }	// a PC session is writing the live block
 	// test4: PTT pressed again while the last digital over still sends its end: a new over follows it (until now the
 	// press was lost and the radio went back to receive with PTT held)
 	if (txing && (p25_tx == 2 || nx_tx == 2 || nx_tx == 4 || nx_tx == 6 || nx_tx == 8)) { ptt_again = 1; return 1; }
@@ -1489,10 +1490,11 @@ static void scan_next(void)
 	}
 	scan_peek();
 }
-void radio_scan(int on) { scanning = on; scan_ms = 0; scan_heard = 0; if (on) scan_peek(); else tune(); }
+int radio_transmitting(void) { return txing || bursting; }
+void radio_scan(int on) { if (on && settings_pc_write) return; scanning = on; scan_ms = 0; scan_heard = 0; if (on) scan_peek(); else tune(); }
 
 // ---- dual watch: a look at side B every 300 ms while A is quiet ----
-void radio_dual(int on) { if (!on) b_back(0); dual = on; b_peek = 0; dual_ms = 0; b_dry = 0; tune(); view(); }
+void radio_dual(int on) { if (on && settings_pc_write) return; if (!on) b_back(0); dual = on; b_peek = 0; dual_ms = 0; b_dry = 0; tune(); view(); }
 // EA7JRS (issue #88: SSTV heard on other radios, not here): while an app decodes the FM audio, the receiver stays in FM
 // on its frequency: a VFO left in DMR or another digital mode took the audio (the modem has the receiver), and dual
 // watch or a scan hopping away turned the decoders off. All back as they were when the app closes
@@ -1791,6 +1793,7 @@ const char *radio_beacon(void)
 static const char *beacon_go(void)
 {
 	if (txing) return "Transmitting";
+	if (settings_pc_write) return "Settings are being written";
 	if (!saved.call[0]) return "Set your callsign first";
 	if (!gps.fix) return "No GPS fix yet";
 	if (digital_now() == 1 && dmr_active()) {	// on DMR: an LRRP report to BrandMeister's APRS gateway (310999)

@@ -7,6 +7,7 @@
 #define MAGIC4 0x57580334u	// layout 4 (0.6.x): carried over
 saved_t saved;
 int settings_pc_session;		// a PC settings session is open: settings_flush holds
+int settings_pc_write;		// the session is writing the live block: no key-up
 static int dirty;
 static uint32_t wait_ms;
 
