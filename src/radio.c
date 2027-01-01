@@ -6,6 +6,7 @@
 #include "m17.h"
 #include "dstar.h"
 #include "t3.h"
+#include "capplus.h"
 #include "rf.h"
 #include "iddb.h"
 #include "flash.h"
@@ -710,6 +711,48 @@ int radio_trunk_conplus(int follow)
 	t3_on = 1;
 	t3_tscc = rf.hz;
 	t3_start_conplus(t3_tscc, saved.dmr_id, trunk_filter, follow);
+	changed = 1;
+	return 1;
+}
+// Capacity Plus and Hytera XPT (receive only): a DMR channel only. The repeater table is the current
+// zone's channels in place (place n = repeater n); the PC plan is the fallback for a repeater the zone
+// does not hold, and only when it is set. The colour code comes from the same channel.
+static void trunk_reps(uint32_t *hz, uint8_t *cc, int *n)
+{
+	int m = 0, len = zone_len(zone);
+	for (int i = 0; i < len && m < CAP_REP_MAX; i++) {
+		const chan_t *c = zone_chan(zone, i);
+		if (!c || !c->rx) continue;
+		hz[m] = c->rx; cc[m] = c->cc; m++;
+	}
+	*n = m;
+}
+static void trunk_reps_load(void)
+{
+	uint32_t hz[CAP_REP_MAX]; uint8_t cc[CAP_REP_MAX]; int n = 0;
+	trunk_reps(hz, cc, &n);
+	t3_reps(hz, cc, n, (uint8_t)(vfo ? vfo_cc : zone_chan(zone, idx)->cc));
+}
+// Following is a separate switch; listen mode counts and never retunes.
+int radio_trunk_capplus(int follow)
+{
+	if (!(dmr_active() && !txing)) return 0;
+	plans();
+	trunk_reps_load();
+	t3_on = 1;
+	t3_tscc = rf.hz;
+	t3_start_capplus(t3_tscc, saved.dmr_id, trunk_filter, follow);
+	changed = 1;
+	return 1;
+}
+int radio_trunk_xpt(int follow)
+{
+	if (!(dmr_active() && !txing)) return 0;
+	plans();
+	trunk_reps_load();
+	t3_on = 1;
+	t3_tscc = rf.hz;
+	t3_start_xpt(t3_tscc, saved.dmr_id, trunk_filter, follow);
 	changed = 1;
 	return 1;
 }

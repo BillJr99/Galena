@@ -368,6 +368,22 @@ val benchChecks: List<BenchCheck> = listOf(
         "APRS decodes with dual watch or the saver, gust and rain show, key 9 drops only that station, an FM channel on 27 MHz stays FM, and accented RDS letters show plain.",
         "galena-wavex-18-p9: APRS decode, station card and 27 MHz FM",
     ),
+    BenchCheck(
+        "G36",
+        "Capacity Plus receive (listen only)",
+        false,
+        "Tune to a Capacity Plus rest channel and set Trunking to CP listen: the status line reads 'CP seen, not decoded' and the capture (cable command w, magic GTC2) counts messages, calls and unmapped repeaters with the last 16 raw payloads. Set CP follow: the status line names the repeater source (zone channels, or the PC plan as the fallback); the receiver follows the rest channel, follows a listed call whose talkgroup passes the filter, and returns to the rest after the call; read the capture's rest LSN, call LSN, slot and talkgroup. Set My group and repeat with another talkgroup: expect it not followed; a private call to our own DMR ID is followed.",
+        "Listen mode counts without retuning, follow mode follows the rest and the wanted calls and comes back, and nothing transmits.",
+        "galena-capplus: Capacity Plus receive (listen only)",
+    ),
+    BenchCheck(
+        "G37",
+        "Hytera XPT receive (listen only)",
+        false,
+        "Tune to an XPT repeater and set Trunking to XPT listen: the status line reads 'XPT seen, not decoded' and the capture (cable command w, magic GTC2) counts messages and the free repeater taken as the rest. Set XPT follow: the status line names the repeater source (zone channels, or the PC plan as the fallback); the receiver waits on the free repeater, follows a listed group call whose talkgroup passes the filter, and returns to the free repeater after the call. Set My group and repeat with another talkgroup: expect it not followed.",
+        "Listen mode counts without retuning, follow mode follows the free repeater and the wanted calls and comes back, and nothing transmits.",
+        "galena-xpt: Hytera XPT receive (listen only)",
+    ),
 )
 
 /** Every card on the bench, the three backup checks first. */

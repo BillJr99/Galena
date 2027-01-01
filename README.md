@@ -514,7 +514,9 @@ S-meter, scan, distances, reflectors), **Jlecouffe** (SSTV, POCSAG),
 **W4PFI** (YSF through hotspots), **Lyra XE1POC** (DM32-nxdn-p25 voice
 framing, FM receive continuity tests, and the P25 caller name in the low speed data, from
 `n2ugs-cps` firmware-source 9240b786c), **The RadioFoundry Authors** (DMR talker alias and GPS Info
-decoding, the P25 caller name in the low speed data, and the FD6818 AFC-off fix in FM receive, #1958; P25 patch layouts from `n2ugs-cps` 00375ec35; MIT) and **compuvin** (the stock DM-32UV codeplug layout in WaffleCPS) for the work Galena builds on, and to everyone who tested and
+decoding, the P25 caller name in the low speed data, and the FD6818 AFC-off fix in FM receive, #1958; P25 patch layouts from `n2ugs-cps` 00375ec35; MIT), **The RadioFoundry Authors**
+(Capacity Plus layouts, MIT, via N2UGS `78ec13f5e` and W2WFP radioworks) and **Jeremy Medinac
+N2UGS** (Hytera XPT layouts, GPL-3.0-or-later, N2UGS `9240b786c`) and **compuvin** (the stock DM-32UV codeplug layout in WaffleCPS) for the work Galena builds on, and to everyone who tested and
 reported upstream.
 
 ### Shared wide input for AIS and TETRA

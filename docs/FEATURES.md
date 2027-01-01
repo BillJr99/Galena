@@ -17,6 +17,8 @@
 
 ## 1.6
 - [b] Connect Plus (experimental, receive only): listens to a MOTOTRBO Connect Plus control channel and counts its CSBK messages by opcode, with a good/bad CRC split for the unconfirmed FID 0x06 mask; following stays off until the LCN plan is filled (src/conplus.c). No TX.
+- [b] Capacity Plus (receive only): follows a rest channel, follows a listed group call through the talkgroup filter, and returns to the rest (src/capplus.c, src/t3.c). The current zone's channels are the repeater table (place n = repeater n, colour code per channel); the PC page's DMR plan is the fallback, and the status line names the source. Listen and follow modes, bench capture `GTC2`. No TX.
+- [b] Hytera XPT (receive only): waits on the free repeater, follows a listed group call through the talkgroup filter, and returns to the free repeater (src/capplus.c, src/t3.c). The zone repeater table and colour codes as Capacity Plus. Listen and follow modes, bench capture `GTC2`. No TX.
 - [x] MESSAGES home tile: Inbox of everything received as text (APRS messages and bulletins, POCSAG, FLEX, DMR, WaveX, D-STAR and M17 texts; 16 newest until power-off, the same sender and text within ten minutes once), APRS messages, Pager and Text; badge with the new count; opening it clears the top bar's message icon (EA7JRS, #133)
 - [x] DIGITAL home tile in P25's place: P25 trunking, Reflectors, WIRES-X, DMR check (out of TOOLS); M17, D-STAR and P25 receive share 11.6 KB (src/dvmem.h) (EA7JRS, #124)
 - [x] DMR texts: banner with the sender (callsign from the ID database), screen wakes, message icon with the count until Text is opened (#136, bug 41)

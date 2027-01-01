@@ -431,7 +431,7 @@ static void deframe(void)
 	dmr_call.cc = (uint8_t)((info >> 4) & 15);
 	last_burst_t = board_ticks();
 	if (dmr_raw_rx) dmr_raw_rx(burst ? 0x100 | burst : dtype, burst ? VRAM : RXRAM, crc_ok, slot);
-	if (!burst && (dtype == 3 || dtype == 4 || dtype == 5)) t3_rx(dtype, RXRAM, crc_ok, slot);	// Tier III control
+	if (!burst && (dtype == 3 || dtype == 4 || dtype == 5)) t3_rx(dtype, RXRAM, crc_ok, slot, dmr_call.cc);	// Tier III control
 	if (!following) { following = 1; C7(0x408) = 0x40; }
 	if (burst) {
 		if (want_ts && ts && ts != want_ts) return;	// the other timeslot

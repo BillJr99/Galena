@@ -194,6 +194,8 @@ int radio_roam_mode(void);
 int radio_roam_kept(void);		// on a repeater reached by roaming, with the talk group you brought
 int radio_trunk(int on);			// trunking on the current frequency (the control channel)
 int radio_trunk_conplus(int follow);	// Connect Plus (experimental, receive only): DMR only, 0 elsewhere
+int radio_trunk_capplus(int follow);	// Capacity Plus (receive only): DMR only, 0 elsewhere
+int radio_trunk_xpt(int follow);		// Hytera XPT (receive only): DMR only, 0 elsewhere
 int radio_trunking(void);
 int radio_p25_monitoring(void);
 int radio_p25_monitor(int on);		// stay on the tuned control channel, without following grants

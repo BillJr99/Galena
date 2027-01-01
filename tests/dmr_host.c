@@ -108,7 +108,7 @@ void codec_encode(const int16_t pcm[CODEC_FRAME], uint8_t bits[49]) { (void)pcm;
 int ambe_decode(const uint8_t *in9, uint8_t *bits49) { (void)in9; memset(bits49, 0, 49); return 0; }
 void ambe_encode(const uint8_t *bits49, uint8_t *out9) { (void)bits49; memset(out9, 0, 9); }
 #endif
-void t3_rx(int dtype, const volatile uint8_t *b, int crc_ok, int slot) { (void)dtype; (void)b; (void)crc_ok; (void)slot; }
+void t3_rx(int dtype, const volatile uint8_t *b, int crc_ok, int slot, int cc) { (void)dtype; (void)b; (void)crc_ok; (void)slot; (void)cc; }
 void voice_init(void) {}
 int voice_room(void) { return 1; }
 static int stat_loud;			// samples that are not silence

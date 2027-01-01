@@ -284,7 +284,7 @@ static const char *const v_txtfmt[] = { "Standard", "ETSI", "Motorola" };	// 1.5
 static const int8_t drxg_db[] = { 0, 3, 6, 9, 12, -6, -3 };
 static const char *const v_vox[] = { "Off", "1", "2", "3", "4", "5" };
 // Con+ listen/follow are experimental and receive only (src/conplus.h): they never key a transmitter.
-static const char *const v_trunk[] = { "Off", "All calls", "My group", "Con+ listen", "Con+ follow" };
+static const char *const v_trunk[] = { "Off", "All calls", "My group", "Con+ listen", "Con+ follow", "CP listen", "CP follow", "XPT listen", "XPT follow" };
 // EA7JRS (#66): roaming keeping your talk group; its level and wait; the DTMF dialer's lead-in (the first is the default)
 static const char *const v_roam[] = { "Off", "On", "Keep TG" };
 static const char *const v_roamlvl[] = { "-105 dBm", "-100 dBm", "-95 dBm", "-90 dBm", "-115 dBm", "-110 dBm" };
@@ -373,7 +373,7 @@ static setting_t settings[NSET] = {
 	[SET_MDC] = { "MDC ID", IC_CHAT, C_ORANGE, 4, v_mdc, 0 },
 	[SET_PERMIT] = { "Talk tone", IC_FM, C_TEAL, 2, v_onoff, 0 },
 	[SET_PORT] = { "Cable", IC_RADIO, C_BLUE, PORT_N, port_names, 0 },
-	[SET_TRUNK] = { "Trunking", IC_REPEAT, C_ORANGE, 5, v_trunk, 0 },
+	[SET_TRUNK] = { "Trunking", IC_REPEAT, C_ORANGE, 9, v_trunk, 0 },
 	[SET_ROAM] = { "Roaming", IC_REPEAT, C_TEAL, 3, v_roam, 0 },	// EA7JRS (#66): Off / On / Keep TG
 	[SET_ROAMLVL] = { "Roam below", IC_REPEAT, C_TEAL, 6, v_roamlvl, 0 },	// EA7JRS (#66): the repeater counts as gone under this
 	[SET_ROAMT] = { "Roam after", IC_REPEAT, C_TEAL, 6, v_roamt, 0 },	// and after this long
@@ -538,14 +538,18 @@ static void settings_apply(int i)	// a row's value to the radio, and kept for th
 		if (restoring) { settings[i].v = 0; break; }	// never on by itself at power-on: the channel decides
 		{
 			int want = v;
-			int started = want >= 3 ? radio_trunk_conplus(want == 4) : radio_trunk(want > 0);
-			if (!started) {			// not a control channel: the row goes off, and no stale TG filter stays
+			int started = want >= 7 ? radio_trunk_xpt(want == 8)
+				: want >= 5 ? radio_trunk_capplus(want == 6)
+				: want >= 3 ? radio_trunk_conplus(want == 4) : radio_trunk(want > 0);
+			if (!started) {			// not a DMR channel: the row goes off, and no stale TG filter stays
 				settings[i].v = 0; v = 0; radio_trunk_filter(0);
-				toast(want >= 3 ? "Con+ needs a DMR control channel" : "Trunking: tune a DMR, NXDN or P25 control channel");
+				toast(want >= 7 ? "XPT needs a DMR channel" : want >= 5 ? "Capacity Plus needs a DMR channel" : want >= 3 ? "Con+ needs a DMR control channel" : "Trunking: tune a DMR, NXDN or P25 control channel");
 			} else {
 				uint32_t tg = rv.mode == 2 ? radio_p25_tg() : (rv.mode == 3 || rv.mode == 4) ? (saved.nxdn_tg ? saved.nxdn_tg : 1) : rv.tg;
-				radio_trunk_filter(want >= 2 ? (uint16_t)tg : 0);	// My group and both Con+ modes keep the group filter
-				toast(want == 3 ? "Con+ listen: counting, not following" : want == 4 ? "Con+ follow: following mapped grants" : want ? "Trunking: following calls from this control channel" : "Trunking off");
+				radio_trunk_filter(want >= 2 ? (uint16_t)tg : 0);	// My group and the CP / XPT modes keep the group filter
+				toast(want == 5 ? "CP listen: counting, not following" : want == 6 ? "CP follow: the rest channel and its calls"
+					: want == 7 ? "XPT listen: counting, not following" : want == 8 ? "XPT follow: the free repeater and its calls"
+					: want == 3 ? "Con+ listen: counting, not following" : want == 4 ? "Con+ follow: following mapped grants" : want ? "Trunking: following calls from this control channel" : "Trunking off");
 			}
 		}
 		break;
@@ -1529,6 +1533,14 @@ static void p25_draw(int full)
 	else if (radio_trunking()) {
 		if (t3.mode == TRUNK_CONPLUS_EXP) {
 			p = put_s(t, t3.follow ? "Con+ following" : "Con+ seen, not decoded");
+		}
+		else if (t3.mode == TRUNK_CAPPLUS) {
+			if (t3.follow) { p = put_s(t, "CP following ("); p = put_s(p, t3.rep_src == 1 ? "zone)" : t3.rep_src == 2 ? "plan)" : "no reps)"); }
+			else p = put_s(t, "CP seen, not decoded");
+		}
+		else if (t3.mode == TRUNK_XPT) {
+			if (t3.follow) { p = put_s(t, "XPT following ("); p = put_s(p, t3.rep_src == 1 ? "zone)" : t3.rep_src == 2 ? "plan)" : "no reps)"); }
+			else p = put_s(t, "XPT seen, not decoded");
 		}
 		else if (tvoice) { p = put_s(t, rv.rx ? "TRUNK CALL  " : "TRUNK  "); p = put_freq(p, thz, 4); }
 		else if (radio_trunk_cc_lost()) put_s(t, radio_p25_monitoring() ? "Control ch. lost" : "Control ch. lost: trying");

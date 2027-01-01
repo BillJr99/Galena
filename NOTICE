@@ -115,3 +115,9 @@ gust and rain show on its card, a channel set to FM on 27 MHz stays FM, and RDS
 shows the EBU accented letters as the same letter without its accent. The APRS
 and RDS parts are Copyright (C) 2026 Manuel - EA7JRS. Upstream text was read as
 data only.
+Capacity Plus and Hytera XPT receive-only layouts (`src/capplus.c`,
+`src/capplus.h`) are facts from N2UGS commits `78ec13f5e` (Capacity Plus,
+The RadioFoundry Authors, MIT, via W2WFP's radioworks) and `9240b786c`
+(Hytera XPT, Jeremy Medinac N2UGS, GPL-3.0-or-later). No manufacturer code is
+used and nothing here keys a transmitter: the engine in `src/t3.c` only
+retunes the receiver.

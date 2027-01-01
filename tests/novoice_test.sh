@@ -16,4 +16,7 @@ for m in "0 FM" "3 P25" "7 M17"; do
 done
 check "dPMR: receive only" "$(run "vfomode:5 $ptt")" "0|dPMR: receive only|"
 check "after a refusal FM still transmits" "$(run "vfomode:1 t:300 PTT t:200 PTTUP t:200 vfomode:0 $ptt")" "1||"
+# Capacity Plus and XPT are receive only: the mode starts on a DMR channel, and PTT is refused with the reason.
+check "Capacity Plus: PTT $say" "$(run "vfomode:1 set:24,6 $ptt")" "$amb"
+check "XPT: PTT $say" "$(run "vfomode:1 set:24,8 $ptt")" "$amb"
 echo "$n checks, $fails failed"; [ $fails = 0 ]
