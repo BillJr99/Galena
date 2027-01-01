@@ -65,6 +65,27 @@ static void seg(void *ctx, int cls, int x0, int y0, int x1, int y1)
 	bad++;
 }
 
+static uint32_t rng = 123456789u;
+static uint32_t rnd(void) { rng = rng * 1664525u + 1013904223u; return rng; }
+
+// A damaged file must never hang, read outside its area or call the callback unboundedly.
+static int fuzz(uint8_t *base, uint32_t size, uint8_t *work)
+{
+	for (int it = 0; it < 4000; it++) {
+		memcpy(work, base, size);
+		uint32_t len = size;
+		if (rnd() & 1) len = rnd() % (size + 1);			// a cut file: the size field will not match
+		int nmut = 1 + rnd() % 8;
+		for (int k = 0; k < nmut && len; k++) work[rnd() % len] = (uint8_t)rnd();
+		aprs_map_t fm;
+		if (!aprs_map_open(work, len, &fm)) continue;
+		segs = 0; bad = 0;
+		for (int k = 0; k < fm.nlev; k++) aprs_map_walk(&fm, k, seg, 0);
+		if (segs > 1000000) { printf("FAIL fuzz: unbounded walk\n"); return 1; }
+	}
+	return 0;
+}
+
 int main(void)
 {
 	static uint8_t buf[APRS_MAP_HEADER + 8 + 8 * 8 * 4 + 4 + 64];
@@ -78,6 +99,8 @@ int main(void)
 	buf[size - 1] ^= 1;
 	if (aprs_map_open(buf, size, &m)) { printf("FAIL damaged image accepted\n"); return 1; }
 	if (aprs_map_open(buf, 8, &m)) { printf("FAIL short image accepted\n"); return 1; }
+	static uint8_t work[APRS_MAP_HEADER + 8 + 8 * 8 * 4 + 4 + 64];
+	if (fuzz(buf, size, work)) return 1;
 	printf("all passed\n");
 	return 0;
 }
