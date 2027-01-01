@@ -376,17 +376,23 @@ async function expect(link, send, want, ms, what) {
 // answer: a byte some cables make when the port opens (00 from an FTDI cable on macOS, GitHub #28), or what the radio
 // sent before (its boot ROM's greeting at power-on, still in the cable's buffer). The line settles 0.4 s and is flushed
 // first, and any byte that isn't 06 is skipped while the answer is awaited
+// 1.8: said up to three times, a second apart, while the radio stays silent: some cables (a Prolific PL2303 on macOS,
+// wavex-uv32 #196) lose what is sent first after the port opens. Nothing is erased before the "start" further on
 async function hello(link) {
   await sleep(400); link.drop();
-  await link.write(Uint8Array.of(0x52));
-  const t0 = performance.now(), seen = [];
-  while (performance.now() - t0 < 1500) {
-    const r = await link.read(1, 1500 - (performance.now() - t0));
-    if (!r.length) break;
-    if (r[0] === 0x06) { log("hello -> " + (seen.length ? hex(Uint8Array.from(seen)) + " (skipped), " : "") + "06"); return true; }
-    seen.push(r[0]);
+  for (let k = 0; k < 3; k++) {
+    if (k) { await sleep(1000); link.drop(); }
+    await link.write(Uint8Array.of(0x52));
+    const t0 = performance.now(), seen = [];
+    while (performance.now() - t0 < 1500) {
+      const r = await link.read(1, 1500 - (performance.now() - t0));
+      if (!r.length) break;
+      if (r[0] === 0x06) { log("hello -> " + (seen.length ? hex(Uint8Array.from(seen)) + " (skipped), " : "") + "06"); return true; }
+      seen.push(r[0]);
+    }
+    log("hello -> " + (seen.length ? hex(Uint8Array.from(seen)) : "(no answer)"));
+    if (seen.length) return false;
   }
-  log("hello -> " + (seen.length ? hex(Uint8Array.from(seen)) : "(no answer)"));
   return false;
 }
 
