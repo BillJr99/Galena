@@ -21,11 +21,11 @@ static uint32_t chat_via_hz;				// the channel the Via line last showed (a chang
 static int chat_via_vfo, chat_via_z, chat_via_i;
 static void chat_via_capture(void)			// the channel (or VFO) the texts would go out on
 {
-	chat_via_hz = radio_tx_hz(); chat_vfo = radio_is_vfo(); chat_via_z = radio_zone(); chat_via_i = radio_index();
+	chat_via_hz = radio_tx_hz(); chat_via_vfo = radio_is_vfo(); chat_via_z = radio_zone(); chat_via_i = radio_index();
 }
 static int chat_via_same(void)			// 1: the channel is the one the Via line showed
 {
-	return radio_tx_hz() == chat_via_hz && radio_is_vfo() == chat_vfo && radio_zone() == chat_via_z && radio_index() == chat_via_i;
+	return radio_tx_hz() == chat_via_hz && radio_is_vfo() == chat_via_vfo && radio_zone() == chat_via_z && radio_index() == chat_via_i;
 }
 static int chat_scroll;					// texts skipped from the newest (Up shows older ones)
 static char nw_buf[10];					// "+ New message": the number typed
@@ -170,7 +170,7 @@ static void chat_key(int k)
 	if (k == K_DOWN) { if (chat_scroll) chat_scroll--; chat_draw(0); return; }
 	if ((k == K_STAR || k == K_HASH) && tx_clen) { tx_comp[--tx_clen] = 0; compose_draw("Type a text"); return; }
 	if (k == K_OK && tx_clen) {
-		if (scanning) radio_scan(0);		// OK stops a scan, as PTT does: the send goes on the channel shown
+		if (radio_scanning()) radio_scan(0);		// OK stops a scan, as PTT does: the send goes on the channel shown
 		if (!chat_via_same()) { chat_draw(0); toast("Channel changed, press OK again"); return; }
 		if (radio_text_send_to(tx_comp, chat_peer, chat_grp)) { tx_clen = 0; tx_comp[0] = 0; chat_scroll = 0; chat_draw(0); }
 		else toast(radio_tx_why()[0] ? radio_tx_why() : "Can't send now");

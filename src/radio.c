@@ -797,6 +797,7 @@ static void trunk_tick(uint32_t ms)
 }
 
 static void tune(void);
+static int tx_ready(int digital);
 void radio_text_listen(int on)		// the Text app: WaveX texts on this frequency (not in DMR: DMR has its own texts)
 {
 	if (on == text_on) return;
