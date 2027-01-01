@@ -566,6 +566,7 @@ static void morse_draw(int full)
 static int morse_send(const char *s, int air)	// plays (air: keys the radio, a tone instead of the mic); 0 refused
 {
 	uint32_t dot = 1200 / (uint32_t)mo_wpm;
+	if (air && radio_digital()) { toast("Morse needs an FM channel"); return 0; }	// WaveX 1.8 (c245d15) test10: it keyed up the DMR talk group
 	if (air) { if (!radio_ptt(1)) { toast(radio_tx_why()); return 0; } delay_ms(300); }
 	for (; *s; s++) {
 		wd_feed();		// 1.5: a long text at 5 wpm takes longer than the watchdog's 4 s (Settings > Watchdog)

@@ -50,6 +50,8 @@ void irq_restore(uint32_t p) { (void)p; }
 static uint32_t t_ms; uint32_t millis(void) { return t_ms; }	// 1.5 (PR #86): the transmit time counted for the 50 % limit
 static uint32_t duty_got; void radio_duty_add(uint32_t ms) { duty_got += ms; }
 // ---- the HR_C7000 and the calibration ----
+static int wide_open;
+void c7_wide_close(void) { wide_open = 0; }
 static int c7_tone_type = -1, c7_tx;
 void c7_tx_tone(int type, uint16_t value) { (void)value; c7_tone_type = type; }
 void c7_fm_tx(int wide) { (void)wide; c7_tx = 1; }
@@ -111,6 +113,9 @@ int main(void)
 		start(sec ? 0x4829 : 0x4819);
 		snprintf(d, sizeof d, "section %c id %04x", section, rf.chip_id);
 		check(N("the chip's ID picks the section"), section == S, d);
+		// ---- the FD6818B (section B) audio register: WaveX 1.8 / N2UGS cp36 write 7D=E92C on B, not the classic E35E
+		snprintf(d, sizeof d, "last 7D = %04x", last(0, 0x7D));
+		check(N("the audio register 7D matches the section"), last(0, 0x7D) == (sec ? 0xE92C : 0xE35E), d);
 
 		// ---- AFC (RadioFoundry #1958): FM receive has the chip's frequency control off (0x73 bit 4), on both sections
 		const uint16_t AFC_ON = sec ? 0x6681 : 0x4682, AFC_OFF = sec ? 0x6691 : 0x4692;
@@ -226,7 +231,9 @@ int main(void)
 		// ---- 1.3 test6: section B's DMR receive set-ups (rf_dmr_b_set). The DMR entry leaves the power-on frequency
 		// control alone; set-up 1 (the stock firmware's) ends on 47=0140 after the receiver is on, set-up 3 on 47=6943
 		// with 73=6691; the classic section is never touched
+		wide_open = 1;
 		n0 = nlog; rf_dmr(1, 441000000);
+		check(N("DMR entry closes the wide input"), !wide_open, "");
 		if (sec) {
 			check(N("DMR entry: 47=6943, 73=6681 (the AFC on, as DMR had it before FM turned it off)"), wrote(n0, 0x47, 0x6943) >= 0 && last(n0, 0x73) == 0x6681, logstr(n0));
 			n0 = nlog; rf_dmr_b_set(1, 1);
@@ -265,7 +272,9 @@ int main(void)
 		// ---- transmit
 		rf_tune_tone(146550000, 1, 0, 0x13);
 		n0 = nlog; c7_tone_type = -1;
+		wide_open = 1;
 		int ok = rf_tx_on(146550000, 1, 0, 2, 0x13);
+		check(N("FM transmit closes the wide input"), !wide_open, "");
 		uint16_t want = sec ? 0xA02A : 0x802A;
 		i7 = wrote(n0, 0x07, 0x0AD7); i8a = wrote(n0, 0x08, 0x0813); i8b = wrote(n0, 0x08, 0x8763); i51 = wrote(n0, 0x51, want); int i52 = wrote(n0, 0x52, 0x028F), itx = wrote(n0, 0x30, 0xC1FE), i50 = wrote(n0, 0x50, 0x3B18);
 		check(N(sec ? "transmit D023N: 07=0AD7, 08=0813, 08=8763, 51=A02A (the FD6818B's normal), 52=028F, then 30=C1FE, 50=3B18" : "transmit D023N: 07=0AD7, 08=0813, 08=8763, 51=802A, 52=028F, then 30=C1FE, 50=3B18"),
@@ -276,6 +285,7 @@ int main(void)
 		check(N("end of a DCS transmission: 52=828F (the 134.4 Hz turn-off code)"), t == 1 && nlog == n0 + 1 && wlog[n0].r == 0x52 && wlog[n0].v == 0x828F, logstr(n0));
 		n0 = nlog; rf_tx_off();
 		check(N("after it: 51=0 at once, then the receive code again with 52=028F and the receiver on"), wrote(n0, 0x51, 0x0000) >= 0 && last(n0, 0x51) == 0x802A && last(n0, 0x52) == 0x028F && last(n0, 0x30) == 0xBFF1 && !c7_tx, logstr(n0));
+		check(N("after TX: 24 back at its receive word (B 8C7E, A 0000)"), last(n0, 0x24) == (sec ? 0x8C7E : 0x0000), logstr(n0));
 		n0 = nlog; rf_tx_on(146550000, 1, 0, 3, 0x13);
 		check(N(sec ? "transmit D023I: 51=802A on the FD6818B" : "transmit D023I: 51=A02A"), last(n0, 0x51) == (sec ? 0x802A : 0xA02A), logstr(n0));
 		rf_tx_off();

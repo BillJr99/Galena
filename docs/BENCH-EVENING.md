@@ -256,7 +256,8 @@ Take the second radio away and put the antenna on. Nothing in this phase keys th
 
 - **G24** With the cable on, load a made-up street map through the offline web page (answer the area
   check and the save prompt). Open the APRS map at 1 km and 5 km: expect streets. Unplug partway
-  through a second load: expect no map and every other app working. Telemetry: none.
+  through a second load: expect no map and every other app working. Then start a Companion load
+  and unplug half way: expect no map, every other app working and a second load working. Telemetry: none.
 - **G25** On a DMR channel open MESSAGES > Chats, open a chat, type a text and press OK into the load
   at the lowest power on an allowed frequency while a second receiver listens. Expect the text on its
   call display, to the person or talk group the chat is with. Telemetry: `crc_bad` rises with the
@@ -270,6 +271,13 @@ Take the second radio away and put the antenna on. Nothing in this phase keys th
   from the radio's own clock or the GPS. Open Clock, Up, OK while the GPS has the time: expect Radio's
   clock set, and a power cycle keeps it. Tune to 446.10625 MHz: expect 446.10625, not 446.1062.
   Telemetry: none.
+- **G30** On an FM channel, turn on the APRS emergency signal (beeps, Morse, open microphone), the Morse
+  app's send, the CW beacon and ARTS: expect each to key into the dummy load and stop. On a DMR, P25, YSF,
+  M17 and D-STAR channel, turn the same four on: expect each refused with the reason on screen and no
+  carrier, while the APRS position still goes out over DMR once a minute. Telemetry: none.
+- **G31** Read the RF section (0x4829 is the newer section B, 0x4819 the classic A). On the newer radio,
+  key FM into a dummy load and listen on a second receiver: expect clear audio, not muffled, on a wide and
+  a narrow channel. On the classic radio expect the audio as before. Telemetry: none.
 - **G33** On a DMR channel into a dummy load, key by hand and speak a steady tone: expect the deviation
   about 6 dB below the 1.7 level and a loud shout clean. Repeat on YSF and NXDN. On P25: expect it
   unchanged. Telemetry: none.
