@@ -587,3 +587,26 @@ unchanged.
 Use a wired test source and a shielded receiver. Note the current channel and mode. Open Tools > TETRA receive. Feed a generated trunked signal, then press OK and feed a direct call. Check both RF sections at 25 kHz IF, the measured rate near 32 kHz, the change in mean at +1 kHz (about 1,200 counts), polarity with # and response through 9 kHz. Check the network and call IDs against the source. Watch Lost during redraws and after a gap. Check the stack low mark. Press Back and verify the original channel, mode and normal 8 kHz reception.
 
 Pass when both modes decode the test IDs without audio or transmission. Lost stays at zero during normal redraws. After a gap the receiver resynchronizes. The stack retains headroom and the old receiver works on exit.
+## galena-wavex-18-dstar-audio-0101: M17 and D-STAR audio, text and deviation
+
+Unverified on hardware. WaveX 1.8 (queztor, #175, #248, #251, #252, #254). The M17 and D-STAR
+speaker now shuts 200 ms after the last voice frame, so an open speaker is not left on when a call
+ends. D-STAR receive keeps the text blocks only in order within one transmission and shows the caller
+as CALL/SUFX ("N0CALL/D75"), and the transmit deviation is stepped in Tools > Radio check, key 8
+(1000, 1100, 1200, 1300, 1400 Hz), for tests against a hotspot's BER.
+
+### G32. M17 and D-STAR audio, text and deviation
+
+1. Receive an M17 call and let it end: expect the speaker to go quiet within a fraction of a second,
+   and the next call to play from its first frame. Do the same on D-STAR: the speaker stops at the
+   end pattern and a signal that just disappears is muted.
+2. Receive a D-STAR call that sends a text message: expect the whole text in the inbox under the
+   caller shown as CALL/SUFX. Catch a text started mid-transmission: expect the blocks that arrive
+   out of order dropped and the message taken only when block 0 starts it again.
+3. Open Tools > Radio check and press 8: expect the D-STAR TX deviation to step 1000, 1100, 1200,
+   1300, 1400 Hz and the screen to show the trimmed value. Key a D-STAR call into a dummy load at
+   the lowest power on an allowed frequency while a hotspot shows the BER: expect the cleanest link
+   at 1000 Hz.
+
+Pass: the speaker shuts when an M17 or D-STAR call ends, the D-STAR text and CALL/SUFX are whole,
+and the deviation steps and is kept, with nothing keyed on air by the agent.

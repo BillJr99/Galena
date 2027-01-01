@@ -217,6 +217,11 @@ goes out over DMR once a minute. The newer RF section (chip id 0x4829, set-up B)
 register (0x7D = 0xE92C), GPIO 5 as function 1, and clears 0x24 in FM transmit and sets it back at receive
 (N2UGS cp36, 43d6d9bd8), so its FM transmit audio is not muffled; the classic section is unchanged.
 
+WaveX 1.8's D-STAR audio work (queztor, #175, #248, #251, #252, #254): the M17 and D-STAR
+speaker shuts 200 ms after the last voice frame, a D-STAR text is taken only in order within a
+transmission and shown under the caller as CALL/SUFX, and Tools > Radio check, key 8, steps the
+transmit deviation (1000, 1100, 1200, 1300, 1400 Hz) for tests against a hotspot's BER.
+
 ### Reflectors and Quick settings
 
 Tools > Reflectors (DIGITAL) links D-STAR, M17, P25, NXDN, YSF and DMR. On DMR it also

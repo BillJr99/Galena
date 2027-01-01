@@ -3258,6 +3258,7 @@ static void radiochk_draw(int full)
 	}
 	RC_ADD(&f_small, 16, y, t, C_TEXT); y += 24;
 	p = put_s(t, "Freq "); p = put_freq(p, rf.hz, 4); p = put_s(p, "  no-lock "); put_u(p, rf.pll_fail, 1, ' ');
+	if (radio_dstar_dev(-1) != 1000) { p = put_s(p, "  DS "); put_u(p, (uint32_t)radio_dstar_dev(-1), 1, ' '); }	// (#175: a trimmed D-STAR deviation shows)
 	RC_ADD(&f_small, 16, y, t, C_TEXT); y += 24;
 	{ char ct[80]; p = put_s(ct, "Codec: "); strncpy(p, codec_status(), 50); p[50] = 0;
 	  RC_FIT(&f_tiny, 16, y + 2, ct, codec_ready() ? C_GREEN : C_ORANGE, 206); }
@@ -3746,6 +3747,7 @@ static void app_key(int k)
 	}
 	switch (app_id) {
 	case A_RADIOCHK:
+		if (k == K_8) { static char m[40]; char *p = put_s(m, "D-STAR TX dev "); p = put_u(p, (uint32_t)radio_dstar_dev(1), 1, ' '); put_s(p, " Hz"); toast(m); radiochk_draw(1); break; }	// 1.8 (#175)
 		if (k == K_OK && codec_ready()) { toast("Testing codec..."); codec_selftest(); toast_ms = 0; radiochk_draw(1); }
 		break;
 	case A_DMRCHK: dmrchk_key(k); break;

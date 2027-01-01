@@ -135,6 +135,10 @@ so the telemetry before/after pair still works for every card in this phase.
 - **G27** OK on Unlink (4000) and Link status (5000): expect the private call with the prefix, and the
   row clearing on unlink. Step Gateway prefix: expect None, 1, 2 ... 9, None, and the M17 Talk to row
   keeping its own bit. Telemetry: `crc_bad` may rise.
+- **G32** On a D-STAR channel open Tools > Radio check and press 8: the D-STAR TX deviation steps
+  1000, 1100, 1200, 1300, 1400 Hz and the screen shows the trimmed value. Key a D-STAR call into the
+  load at the lowest power on an allowed frequency while a hotspot shows the BER: expect the cleanest
+  link at 1000 Hz. Telemetry: `crc_bad` proves the digital frames.
 
 ## Second radio
 
@@ -278,6 +282,12 @@ Take the second radio away and put the antenna on. Nothing in this phase keys th
 - **G31** Read the RF section (0x4829 is the newer section B, 0x4819 the classic A). On the newer radio,
   key FM into a dummy load and listen on a second receiver: expect clear audio, not muffled, on a wide and
   a narrow channel. On the classic radio expect the audio as before. Telemetry: none.
+- **G32** Receive an M17 call and let it end, then a D-STAR call: expect the speaker to go quiet within
+  a fraction of a second at the end, and the next call to play from its first frame. Telemetry: `crc_bad`
+  proves the frames were read.
+- **G32** Receive a D-STAR call that sends a text message: expect the whole text in the inbox under the
+  caller shown as CALL/SUFX. A text started mid-call: the blocks out of order are dropped and the
+  message is taken only when block 0 starts it again. Telemetry: none.
 
 When every phase is done, tap **Save results** to write `galena-bench-YYYYMMDD-HHMM.json` through
 the file picker, or **Share** to send that same file through the Android share sheet. The same two
