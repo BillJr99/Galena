@@ -108,7 +108,7 @@ static int confirmed;
 static void txt_reset(void) { txt_have = 0; txt_ready = 0; my_fresh = 0; }
 static void hdr_apply(const uint8_t *h)	// a radio header's callsigns (from the slow data, or EA7JRS: from the air)
 {
-txt_have = 0;	// a new header starts a new text message (the blocks are only taken in order within one transmission)
+	txt_have = 0;	// a new header starts a new text message (the blocks are only taken in order within one transmission)
 	char was[sizeof dstar.my]; memcpy(was, dstar.my, sizeof was);
 	// MY as D-STAR radios show it, "N0CALL/D75": the callsign without its padding, then the suffix when there is one.
 	int n = 8; while (n > 0 && h[27 + n - 1] == ' ') n--;
