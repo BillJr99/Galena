@@ -6,6 +6,9 @@ class CableUnpluggedException : IllegalStateException(BackupController.CABLE_UNP
 /** The radio answered a flash read with something that is not its response. */
 class UnexpectedAnswerException : IllegalStateException(BackupController.UNEXPECTED_ANSWER)
 
+/** A street-map read the person cancelled from the screen. */
+class MapReadCancelledException : RuntimeException("the street-map read was cancelled")
+
 /**
  * A PC-link answer that does not fit the screen that asked. [screen] is in every message, so a short,
  * stalled or refused read is told apart by name rather than as a generic failure.
@@ -22,7 +25,11 @@ internal const val PC_MAX_REPLY = 1030
 internal const val SETTINGS_BYTES = 2120
 
 /** Sectors each `r` area has, keyed by the area id in `src/pcread.h`. */
-internal val PC_AREA_SECTORS = mapOf(0 to 40, 1 to 1912, 2 to 48, 3 to 1)
+internal val PC_AREA_SECTORS = mapOf(0 to 40, 1 to 1912, 2 to 48, 3 to 1, 4 to 176)
+
+/** N6: the map image cap (sectors 0..174) and the whole saved area (mark sector included). */
+internal const val MAP_MAX = 0xAF000
+internal const val MAP_SAVE_MAX = 0xB0000
 
 /** Sectors in the channel area, the only area `h` answers for (`src/flash.h`). */
 internal const val CH_SECTORS = 48
@@ -48,10 +55,9 @@ internal const val CRCS_BYTES = 2 + 4 * CH_SECTORS
 internal const val BENCH_TELEMETRY_BYTES = 16
 
 /**
- * Drives the DM-32 programming mode over a [SerialPort], read only.
- *
- * This class deliberately has no restore, flash or page-write path: it only puts the radio into
- * programming mode and reads flash. The flasher app owns every write path.
+ * Drives the DM-32 programming mode over a [SerialPort]. Read only: it puts the radio into programming
+ * mode and reads flash and the nine PC-link areas, including the N6 street-map area. It deliberately has
+ * no loader, page-write, restore or map-write frame; the flasher and the offline web page own writes.
  */
 class Dm32Session(
     private val port: SerialPort,
@@ -95,6 +101,10 @@ class Dm32Session(
         maxLen: Int = PC_MAX_REPLY,
         timeoutMs: Long = 3000,
     ): ByteArray {
+        // The read-only invariant, enforced at runtime: only the nine read commands plus the bench
+        // telemetry record, and `v` never carries the clear argument.
+        require(cmd in "ISRNkcLrhv") { "the companion never sends the $cmd command" }
+        if (cmd == 'v') require(payload.isEmpty()) { "v takes no payload" }
         port.drop()
         port.write(buildPcFrame(cmd, payload))
         // The answer header is five bytes (`src/port.c` reply): AB CD cmd|0x80 len(2, LE), then the
@@ -239,6 +249,29 @@ class Dm32Session(
             area.toByte(), (sector and 0xFF).toByte(), (sector shr 8 and 0xFF).toByte(), part.toByte(),
         )
         return pcAsk("Area readback", 'r', payload, PART_BYTES)
+    }
+
+    /**
+     * N6 street map: the whole saved area, mark sector included, read through the nine read commands
+     * (`r`). Read only: the companion never sends `n`, `m` or `p`; the offline web page writes a map.
+     * [onProgress] is called per 1 KB part with byte counts; [shouldStop] lets the screen cancel.
+     */
+    fun mapArea(
+        onProgress: (doneBytes: Int, totalBytes: Int) -> Unit = { _, _ -> },
+        shouldStop: () -> Boolean = { false },
+    ): ByteArray {
+        val out = ByteArray(MAP_SAVE_MAX)
+        var done = 0
+        for (sector in 0 until MAP_SAVE_MAX / 4096)
+            for (part in 0 until 4) {
+                if (shouldStop()) throw MapReadCancelledException()
+                val b = areaReadback(4, sector, part)
+                check(b.size == PART_BYTES) { "short map read at sector $sector part $part" }
+                b.copyInto(out, sector * 4096 + part * 1024)
+                done += PART_BYTES
+                onProgress(done, MAP_SAVE_MAX)
+            }
+        return out
     }
 
     /** `h`: a CRC-32 per channel-area sector; only area 0 answers (`src/pcread.c`). */

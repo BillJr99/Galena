@@ -154,7 +154,13 @@ fun CompanionScreen() {
     val controller = remember {
         BackupController(
             { Dm32Session(port ?: error("Connect the radio first")) },
-            { bytes, channels -> persistBackup(ctx.filesDir, bytes, channels) },
+            { bytes, channels, map -> persistBackup(ctx.filesDir, bytes, channels, map = map) },
+        )
+    }
+    val mapController = remember {
+        MapAreaController(
+            { Dm32Session(port ?: error("Connect the radio first")) },
+            { File(ctx.filesDir, MAP_AREA_FILE_NAME) },
         )
     }
     var status by remember { mutableStateOf(controller.status) }
@@ -165,6 +171,14 @@ fun CompanionScreen() {
     var openedOwn by remember { mutableStateOf(false) }
     var shareUri by remember { mutableStateOf<Uri?>(null) }
     var confirmShare by remember { mutableStateOf(false) }
+    var mapStatus by remember { mutableStateOf(mapController.status) }
+    var hasSavedArea by remember { mutableStateOf(mapController.savedArea() != null) }
+    var pendingBackupMap by remember { mutableStateOf<ByteArray?>(null) }
+    var confirmSaveMap by remember { mutableStateOf(false) }
+    val canSaveBackupMap = pendingBackupMap?.let { pm ->
+        val cur = mapController.savedArea()
+        cur == null || !cur.contentEquals(pm)
+    } == true
 
     fun work(action: () -> String) {
         if (busy) return
@@ -184,6 +198,16 @@ fun CompanionScreen() {
         error(status)
     }
 
+    /** Says what a backup's street-map part holds and stages it for the save button. */
+    fun noteBundleMap(map: ByteArray?) {
+        pendingBackupMap = map
+        mapStatus = if (map == null) {
+            "This backup holds no street-map part; nothing was saved."
+        } else {
+            "This backup holds ${MapAreaController.text(MapAreaController.describe(map))}. Choose Save below to keep it as the area file."
+        }
+    }
+
     fun readOpened(uri: Uri, raw: ByteArray) {
         openedOwn = false
         // This app's own bundle names its parts; a raw web backup is the whole chip or its first 0x140000 bytes.
@@ -193,6 +217,7 @@ fun CompanionScreen() {
             rows = Rows(img.zones, img.hasChannels)
             openedName = displayName(ctx, uri)
             shareUri = uri
+            noteBundleMap(bundle.map)
             status = "Opened ${openedName ?: "backup"}."
             return
         }
@@ -202,6 +227,8 @@ fun CompanionScreen() {
         rows = Rows(img.zones, img.hasChannels)
         openedName = displayName(ctx, uri)
         shareUri = uri
+        pendingBackupMap = null
+        mapStatus = "A raw flash file has no named parts, so it has no saved street-map area."
         status = "Opened ${openedName ?: "backup"}."
     }
 
@@ -240,6 +267,23 @@ fun CompanionScreen() {
         }
     }
 
+    /** The street-map read, with progress and a cancel the screen can press. */
+    fun readAreaWork() {
+        if (busy) return
+        busy = true; connector.begin(); mapStatus = "Reading the street-map area. Do not unplug the cable."
+        thread {
+            val r = try {
+                mapController.saveArea { done, total -> mapStatus = "Reading the street-map area: $done / $total bytes" }
+            } catch (_: Exception) { "Operation failed. Check the cable and saved area." }
+            android.os.Handler(ctx.mainLooper).post {
+                mapStatus = r
+                hasSavedArea = mapController.savedArea() != null
+                busy = false; connector.end()
+                if (r == BackupController.CABLE_UNPLUGGED || r == BackupController.UNEXPECTED_ANSWER) connector.closePort()
+            }
+        }
+    }
+
     fun openLast() {
         status = "Reading backup."
         thread {
@@ -247,6 +291,7 @@ fun CompanionScreen() {
             android.os.Handler(ctx.mainLooper).post {
                 if (saved == null) {
                     status = "No saved backup yet."; openedName = null; shareUri = null; rows = null; openedOwn = false
+                    noteBundleMap(null)
                 } else {
                     val img = runCatching { BackupImage.parse(saved.bytes, saved.channels) }.getOrNull()
                     if (img == null) {
@@ -256,6 +301,7 @@ fun CompanionScreen() {
                         openedName = "last backup"
                         shareUri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", File(ctx.filesDir, BACKUP_FILE_NAME))
                         openedOwn = true
+                        noteBundleMap(saved.map)
                         status = if (img.hasChannels) "Opened last backup: ${img.zones.size} zones." else "Opened last backup: no channel area."
                     }
                 }
@@ -324,6 +370,18 @@ fun CompanionScreen() {
 
             item { ChannelEditorSection() }
 
+            item {
+                StreetMapSection(
+                    status = mapStatus,
+                    hasSavedArea = hasSavedArea,
+                    busy = busy && port != null,
+                    canSaveBackupMap = canSaveBackupMap,
+                    onReadArea = { readAreaWork() },
+                    onSaveBackupMap = { confirmSaveMap = true },
+                    onCancel = { mapController.cancel() },
+                )
+            }
+
             item { RepeaterSection(repeaterStore, port = { port }, onDisconnected = { connector.closePort() }) }
 
             item { BenchSection(port = { port }, onDisconnected = { connector.closePort() }) }
@@ -355,6 +413,32 @@ fun CompanionScreen() {
                 }
             }
         }
+    }
+
+    if (confirmSaveMap) {
+        AlertDialog(
+            onDismissRequest = { confirmSaveMap = false },
+            title = { Text("Save this backup's street-map area?") },
+            text = {
+                Text(
+                    "Write the saved area file from this backup? It holds ${pendingBackupMap?.size ?: 0} bytes, " +
+                        "mark sector included, and the web page takes it for put-back.",
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    pendingBackupMap?.let { pm ->
+                        runCatching { writeDurable(File(ctx.filesDir, MAP_AREA_FILE_NAME), pm) }
+                            .onSuccess { hasSavedArea = true }
+                    }
+                    pendingBackupMap = null
+                    confirmSaveMap = false
+                }) { Text("Save") }
+            },
+            dismissButton = {
+                OutlinedButton(onClick = { confirmSaveMap = false }) { Text("Cancel") }
+            },
+        )
     }
 
     if (confirmShare) {
