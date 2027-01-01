@@ -194,10 +194,18 @@ var RPT = (function () {
       var txt = 0, rxt = 0, chirp = String(pick(o, ['tone'])).toUpperCase();
       if (chirp === 'TONE' || chirp === 'TSQL' || chirp === 'DTCS' || chirp === 'CROSS' || ('rtonefreq' in o)) {
         var dpol = String(pick(o, ['dtcspolarity']) || 'NN').toUpperCase();
-        var dcs = function (pol) { var c = parseInt(pick(o, ['dtcscode']) || '23', 10); return 0x8000 | parseInt(String(c), 8) | (pol === 'R' ? 0x4000 : 0); };
+        var dcs = function (pol, code) { var c = parseInt(code !== undefined && code !== '' ? code : (pick(o, ['dtcscode']) || '23'), 10); return 0x8000 | parseInt(String(c), 8) | (pol === 'R' ? 0x4000 : 0); };
         if (chirp === 'TONE') txt = tone(pick(o, ['rtonefreq']));
         else if (chirp === 'TSQL') { txt = tone(pick(o, ['ctonefreq'])); rxt = txt; }
         else if (chirp === 'DTCS') { txt = dcs(dpol[0]); rxt = dcs(dpol[1] || dpol[0]); }
+        else if (chirp === 'CROSS') {
+          // The arrow names the transmit side first: `Tone->DTCS` sends CTCSS and squelches on DCS.
+          var cross = String(pick(o, ['crossmode'])).trim();
+          if (cross.indexOf('DTCS') === 0) txt = dcs(dpol[0]);
+          else if (cross.indexOf('Tone') === 0) txt = tone(pick(o, ['rtonefreq']));
+          if (cross.lastIndexOf('DTCS') === cross.length - 4) rxt = dcs(dpol[1] || dpol[0], pick(o, ['rxdtcscode']));
+          else if (cross.lastIndexOf('Tone') === cross.length - 4) rxt = tone(pick(o, ['ctonefreq']));
+        }
       } else {
         txt = tone(pick(o, ['pl', 'uplinktone', 'ctcss', 'ctcssdcsencode', 'encode', 'txtone', 'toneencode', 'ctcssencode']));
         rxt = tone(pick(o, ['tsq', 'downlinktone', 'ctcssdcsdecode', 'decode', 'rxtone', 'tonedecode', 'ctcssdecode']));
