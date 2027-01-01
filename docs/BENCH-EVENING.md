@@ -32,7 +32,7 @@ The radio is powered on the bench with no antenna, no cable and nothing else.
 - **G17** On an NXDN channel step TX RAN once from `Same`, Back, reopen. Expect TX RAN to read the
   new value and RAN to keep its own. Telemetry: none.
 - **G17** On a YSF channel set DG-ID TX, DG-ID RX and Room, Back, reopen. Expect all three to read
-  back and Voice to read Default (DN). Telemetry: none.
+  back and Voice to read Default (the radio's YSF default, DN unless changed). Telemetry: none.
 - **G21** Open Contacts on a DMR channel. Expect the built-in talk groups and your contacts in name
   order. OK on one: the channel's talk group changes and Home shows it. Telemetry: none.
 - **G21** `#` on a contact, change its name and ID, Back to save. Expect it in its new sorted place.
@@ -48,10 +48,10 @@ The radio is powered on the bench with no antenna, no cable and nothing else.
 - **G15** Tune to 146.520 MHz FM: expect no note. Set a digital mode on 144.390 MHz: expect the data
   segment and `Not for digital voice`. Telemetry: none.
 - **G05** On the PC, read a codeplug from a real DM-32UV with the stock CPS, save it as a `.data`
-  file and import it with the host importer. Expect names, frequencies, mode, color code, time slot
-  and zones to match the CPS. Telemetry: none, the radio under test is not attached.
-- **G05** Try a file of the wrong size and a file saved for another model. Expect a refusal and no
-  crash. Telemetry: none.
+  file and run `make cps-show FILE=<file>.data`. Expect the printed names, frequencies, mode, color
+  code, time slot and zones to match the CPS. Telemetry: none, the radio under test is not attached.
+- **G05** Try a file of the wrong size and a file saved for another model. Expect a refusal and a
+  non-zero exit, no crash. Telemetry: none.
 
 ## Cable attached
 
@@ -72,7 +72,8 @@ Plug in the USB programming cable. Leave it plugged in for the next phase too.
 - **G19** Clear and read twice more. Expect `resets` to stay 0 and `uptime` to keep counting.
   Telemetry: `resets` stays 0, `uptime` advances.
 - **G00** Save an image with tools/dm32-backup.html or the flasher's backup, then read it with CHIRP.
-  Expect the same channel names, frequencies, zones and digital settings the radio's menu shows.
+  Expect the same channel names, frequencies, zones and digital mode (FM, DMR, NXDN, P25 or DV) the
+  radio's menu shows; CHIRP carries no color code, time slot or talk group.
   Telemetry: none, the cable carries the read.
 - **G00** Change one channel in CHIRP, write it back and read it again. Expect only that page to be
   written and the change to read back the same. Telemetry: none.
@@ -86,7 +87,8 @@ Plug in the USB programming cable. Leave it plugged in for the next phase too.
   rows nearest first and a skipped count naming the first out-of-band row. Telemetry: none, the
   list lives on the phone.
 - **G18** Import a CHIRP CSV and compare, then read the radio's own position over the cable and check
-  the order again. Expect the same rows in the same order. Telemetry: none.
+  the order again. Expect the same rows in the same order; a CHIRP file without Latitude and Longitude
+  leaves its rows unpositioned, in name order. Telemetry: none.
 - **G18** Import a file with no usable row, and type a position out of range. Expect a refusal that
   leaves the saved list unchanged. Telemetry: none.
 
@@ -95,9 +97,9 @@ Plug in the USB programming cable. Leave it plugged in for the next phase too.
 Put the antenna port on a dummy load at the lowest power on an amateur band. The cable stays attached,
 so the telemetry before/after pair still works for every card in this phase.
 
-- **G01** Key by hand into the load and compare the reported deviation with a meter. Expect the
-  deviation to match the meter and the clamp to hold. Telemetry: `batt` falls slightly and `uptime`
-  advances; `resets` and `crashes` stay put.
+- **G01** Key by hand into the load and read the deviation on an outside meter; the radio reports none.
+  Expect the limiter's ceiling (`src/mbe/miclimit.h`, about -1.4 dBFS) to hold the mic peaks and so the
+  deviation. Telemetry: `batt` falls slightly and `uptime` advances; `resets` and `crashes` stay put.
 - **G10** With hands-free (VOX) on, transmit and release five times and speak after each. Expect
   hands-free to key the radio every time. Telemetry: `resets` stays put.
 - **G10** If Radio check counts a synthesizer miss, listen on the same channel right after it.
@@ -233,8 +235,8 @@ Take the second radio away and put the antenna on. Nothing in this phase keys th
   the CRC good/bad split. Telemetry: `crc_bad` may rise; the split answers whether the FID 0x06 mask
   is the ETSI `0xA5A5`.
 - **G22** Fill the LCN plan from a real capture, set Con+ follow, and read the capture after a grant.
-  Expect the last grant's LCN, timeslot, source and group, and the unmapped count when the LCN is not
-  in the table. Telemetry: none.
+  Expect the last grant's LCN, timeslot, source and group, and the follow switch; the unmapped LCN
+  shows when the LCN is not in the table. Telemetry: none.
 
 
 - **G24** With the cable on, load a made-up street map through the offline web page (answer the area
