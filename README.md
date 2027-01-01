@@ -222,6 +222,11 @@ speaker shuts 200 ms after the last voice frame, a D-STAR text is taken only in 
 transmission and shown under the caller as CALL/SUFX, and Tools > Radio check, key 8, steps the
 transmit deviation (1000, 1100, 1200, 1300, 1400 Hz) for tests against a hotspot's BER.
 
+WaveX 1.8's WIRES-X work (#207, #243, #204): Tools > WIRES-X lists the node's rooms (P1 all, P2 the FCS
+ones, 20 at a time), searches them by name, and connects to one by its exact ID (a numeric room or an
+openSPOT code). SK1 or SK2 hold, set to "PTT side B" in Settings > Keys, talks on side B while it is held
+and goes back to side A when let go.
+
 ### Reflectors and Quick settings
 
 Tools > Reflectors (DIGITAL) links D-STAR, M17, P25, NXDN, YSF and DMR. On DMR it also

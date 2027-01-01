@@ -4,6 +4,9 @@
 // Included by ui.c just before the key handling.
 
 static int light_home; static void home_live(void); static void ched_draw(void);
+static void fm_toggle(void); static void scope_off_for_tx(void); static void pttb_begin(void);
+static void multitap(char *s, int max, int k);	// (wx11.inc) letters on 0-9
+static void wx_mt_reset(void);			// (wx11.inc) forget the multi-tap letter
 
 // Quick settings (remko janse, PR #153): a short Settings page for the field, by a key action (SK2 held on a new radio):
 // what the channel in use has of its own first (1.7: DMR talk group, timeslot and colour code; the talk group of a P25,
@@ -45,7 +48,41 @@ static void key_action(int a)
 	case 14: open_app(A_WEATHER); return;
 	case 15: open_app(A_FIND); return;
 	case 16: quick_open(); return;	// (PR #153)
+	case 17: pttb_begin(); return;	// (thiccnugget, PR #204) SK1/SK2 held: talk on side B
 	}
+}
+// (thiccnugget, PR #204) SK1 hold / SK2 hold = PTT B: from 0.7 s until release, talk on side B. A short press stays the
+// key's own job
+int pttb_hold;
+static void pttb_begin(void)
+{
+	int ok;
+	if ((screen == S_PIN && !pin_new) || rv.tx || pttb_hold) return;
+	radio_wake();
+	if (side_b_now()) {
+		if (fm_on) fm_toggle();
+		scope_off_for_tx();
+		ok = radio_ptt(1);
+	} else if (saved.x[140] != 0xB1) {
+		toast("Side B is not set");
+		return;
+	} else {
+		if (fm_on) fm_toggle();
+		scope_off_for_tx();
+		ok = radio_ptt_other(1);
+	}
+	if (!ok) { toast(radio_tx_why()); return; }
+	pttb_hold = 1;
+	if (screen == S_HOME) home_live();
+	else toast("TX B");
+}
+static void pttb_end(void)
+{
+	if (!pttb_hold) return;
+	pttb_hold = 0;
+	if (side_b_now()) { if (rv.tx) radio_ptt(0); }
+	else radio_ptt_other(0);
+	if (screen == S_HOME) home_live();
 }
 static int pend_key, pend_fired, k11_bypass;
 static uint32_t pend_ms;
@@ -77,14 +114,19 @@ static void keys11_tick(uint32_t ms)
 		pend_ms += ms;
 		if (pend_ms >= 700 && !pend_fired) {
 			int ls = long_setting(pend_key); pend_fired = 1;
-			if (ls >= 0 && settings[ls].v) key_action(settings[ls].v);
+			if ((pend_key == K_SK1 || pend_key == K_SK2) && ls >= 0 && settings[ls].v == 17) pttb_begin();	// (PR #204)
+			else if (ls >= 0 && settings[ls].v) key_action(settings[ls].v);
 			else if (pend_key == K_SK1 && screen == S_HOME && radio_is_vfo()) { if (rv.scan) radio_scan(0); to_channels(); home_draw(); if (!radio_is_vfo()) ch_note(); }	// 1.3
 			else if (pend_key == K_SK1 && screen == S_HOME && radio_zone_ch_jump()) { home_draw(); ch_note(); }
 		}
 		return;
 	}
 	int k = pend_key; pend_key = 0;
-	if (pend_fired) return;
+	if (pend_fired) {
+		int ls = long_setting(k);
+		if ((k == K_SK1 || k == K_SK2) && ls >= 0 && settings[ls].v == 17) pttb_end();	// (PR #204)
+		return;
+	}
 	// 1.1.2: a quick SK1 press does the "SK1 key" action when one is set, also with an "SK1 hold" action (it fell back
 	// to the default job then, whatever SK1 key said)
 	if (k == K_SK1 && settings[SET_SK1K].v && screen == S_HOME) { key_action(settings[SET_SK1K].v); return; }
@@ -101,6 +143,7 @@ static void multitap(char *s, int max, int k)
 	else if (n < max) { mt_i = 0; s[n] = nt[d][0]; s[n + 1] = 0; }
 	mt_tap = d; mt_ms = 0;
 }
+static void wx_mt_reset(void) { mt_tap = -1; }	// a new text starts with the first letter of a key
 
 // SPDX-License-Identifier: GPL-3.0-or-later
 // ---- the channel editor (your zones): Up/Down field, P1 P2 / OK change, digits type, Back saves, * cancels ----
