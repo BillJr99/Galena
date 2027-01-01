@@ -133,7 +133,7 @@ void wxtext_samples_hp(const int16_t *x, int n)
 		int k = n > 160 ? 160 : n;
 		for (int i = 0; i < k; i++) {
 			sum += x[i] * 256 - sum / 2048;	// leak: a quarter second (long against a bit, 18 samples)
-			int32_t v = x[i] + (int32_t)((sum * 236) >> 16);	// wc / fs = 2 pi 300 / 8000 = 0.236 (sum is x256)
+			int32_t v = x[i] + (int32_t)((sum * 236) >> 18);	// wc / fs = 2 pi 300 / 8000 = 0.236 (sum is x256)
 			y[i] = (int16_t)(v > 32767 ? 32767 : v < -32768 ? -32768 : v);
 		}
 		wxtext_samples(y, k);
