@@ -41,6 +41,9 @@ class MapAreaController(
 
     private val stop = java.util.concurrent.atomic.AtomicBoolean(false)
 
+    /** The rename used by [moveAside]; a test can make it fail on purpose. */
+    internal var renameOp: (java.io.File, java.io.File) -> Boolean = { from, to -> from.renameTo(to) }
+
     /** Stops the next part of a running read or write. Safe to call from any thread. */
     fun cancel() {
         stop.set(true)
@@ -88,7 +91,7 @@ class MapAreaController(
         var target = File(file.parentFile, "galena-street-area-$stamp.bin")
         var n = 1
         while (target.exists()) { n++; target = File(file.parentFile, "galena-street-area-$stamp-$n.bin") }
-        if (!file.renameTo(target)) throw IllegalStateException("could not keep the old copy: renaming ${file.name} failed")
+        if (!renameOp(file, target)) throw IllegalStateException("could not keep the old copy: renaming ${file.name} failed")
         val copies = file.parentFile?.listFiles { f ->
             f.name.startsWith("galena-street-area-") && f.name.endsWith(".bin")
         }?.sortedBy { it.name } ?: emptyList()
