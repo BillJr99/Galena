@@ -795,3 +795,69 @@ fallback; the status line names the source.
 
 Pass: listen mode counts without retuning, follow mode follows the free repeater and the wanted
 calls and comes back, and nothing transmits.
+## galena-wavex-18-join-0101: queued knob clicks and the dPMR hunt gate
+
+Unverified on hardware. WaveX 1.8 performance fixes (Alex Harvey and contributors; #213 #237 queztor,
+#214 PR #245 wvunderground): on a dPMR channel the sync hunt runs only while a carrier is there, so an
+empty channel no longer slows keys and menus while a call still opens; the channel knob's quadrature
+decoder queues clicks through long draws and a flash sector erase, and several clicks on the VFO make
+one retune.
+
+### G42. The knob during a slow draw, and dPMR hunt on an empty channel
+
+1. On an FM channel, turn the channel knob quickly while a busy page is drawing (for example a full
+   zone or contacts) or while a settings save writes flash: expect every click to be counted, with no
+   lost step.
+2. On the VFO, turn the knob several clicks at once: expect every click applied, with one retune after
+   the first step.
+3. On an empty dPMR channel, press keys and turn the knob: expect them quick, as on FM. On a dPMR
+   call, expect the call to open and decode.
+
+Pass: knob clicks are not lost during slow draws or flash writes, several VFO clicks make one retune,
+and an empty dPMR channel stays quick while a dPMR call still opens.
+
+## galena-wavex-18-join-0101: zone name, S-meter peak and Hunt
+
+Unverified on hardware. WaveX 1.8 (#212 PR #246 wvunderground, #218 #242 hb9gfg, #201): the Home card
+can show the zone name over a channel name (Settings > Display & sound > Zone name, Off by default,
+channels only); the S-meter holds its peak for 2 s and reads the digital-call level ten times a second;
+Hunt uses 50 kHz coarse steps on round frequencies, then a settled 10 kHz pass and a last settled
+2500 Hz pass, so it lands within 1250 Hz.
+
+### G43. Zone name, the S-meter peak and Hunt
+
+1. Open Settings > Display & sound > Zone name and turn it On. On a channel, expect the zone name
+   above the channel name on Home; on the VFO, while typing a frequency and on FM radio, expect no
+   zone line. Turn it Off: expect the old layout.
+2. On an FM signal, watch the S-meter: the peak segment stays for 2 s after the signal drops, then
+   lets go. In a digital call (DMR, P25, NXDN, YSF, M17 or D-STAR), expect the level to follow the
+   signal about ten times a second instead of standing at S9.
+3. Open Hunt with a nearby transmitter on 446.00625 MHz: expect the coarse sweep in 50 kHz windows on
+   round frequencies, then the fine passes, and the result within 1250 Hz of the transmitter. Repeat
+   on a transmitter at 145.500 MHz: expect it found exactly there.
+
+Pass: the zone name shows only on a channel when the row is on, the peak holds 2 s and the digital call
+level moves, and Hunt finds a transmitter within 1250 Hz.
+
+## galena-wavex-18-join-0101: beacon times, quick texts and MY POSITION
+
+Unverified on hardware. WaveX 1.8 (#233 #189 #220): APRS beacon times run from 2 to 60 min; Setup and
+My beacon's # walk one order list that skips EMERGENCY, 7, 8 and 9 all show 2 min (120 s), and an
+unknown stored index counts as Off. The Text app's quick texts add the ham Q codes and MY POSITION
+(grid and position from the GPS), and a station card's type gets the full card width. Steps 2 and 4
+key into a dummy load on an amateur band at the lowest power.
+
+### G44. Beacon times, quick texts and MY POSITION
+
+1. Open APRS > Setup > Beacon and step with P1 and P2, then My beacon with #: expect the same order
+   both ways, never EMERGENCY, and no time below 2 min (7 and 8 show 2 min). With an old saved index
+   the radio does not know, expect Off.
+2. Set a beacon time, then key the APRS beacon into a dummy load: expect the position at the chosen
+   interval (2, 3, 5, 10, 15, 20, 30 or 60 min).
+3. Open the Text app and cycle P2 through the quick texts: expect the Q codes (QRZ?, QRL?, QSY, QRX,
+   QRT, QRV, THANKS, URGENT) and MY POSITION, which shows the grid locator and position from the GPS,
+   or says a fix is needed. Send MY POSITION to a DMR talk group in a dummy load: expect the whole text.
+4. On a station card, expect the station type across the full width, not cut beside the symbol.
+
+Pass: the beacon list skips EMERGENCY and nothing under 2 min, known times send at their interval, the
+quick texts and MY POSITION compose and send whole, and the station type uses the full card width.

@@ -121,3 +121,25 @@ The RadioFoundry Authors, MIT, via W2WFP's radioworks) and `9240b786c`
 (Hytera XPT, Jeremy Medinac N2UGS, GPL-3.0-or-later). No manufacturer code is
 used and nothing here keys a transmitter: the engine in `src/t3.c` only
 retunes the receiver.
+WaveX 1.8 performance fixes (`src/fsk4.c`, `src/fsk4.h`, `src/radio.c`,
+`src/main.c`, `src/knob.h`, `src/lcd.c`, `src/flash.c`, `src/ui.c`) are taken
+from WaveX commit `c245d15b9ba107333ca1b347c849b0b95dd621d6`, tag v1.8, by Alex
+Harvey and contributors, GPL-3.0-or-later: on an empty channel the dPMR sync hunt
+no longer runs on every sample (#213, #237), and the channel knob's quadrature
+decoder keeps clicks that arrive while a step is handled (#214, PR #245,
+wvunderground), reading them again inside long draws and sector erases.
+Upstream text was read as data only.
+
+WaveX 1.8 home-screen and hunt work (`src/ui.c`, `src/radio.c`) is taken from WaveX commit `c245d15b9ba107333ca1b347c849b0b95dd621d6`,
+tag v1.8, by Alex Harvey and contributors, GPL-3.0-or-later: the zone's name over a
+large channel name on the home card (#212, PR #246, wvunderground), the S-meter's
+peak held two seconds and its level read ten times a second in a digital call
+(#218, #242, hb9gfg), and Hunt's coarse step of 50 kHz with a settled 10 kHz fine
+sweep (#201). Upstream text was read as data only.
+
+WaveX 1.8 text and beacon work (`src/ui.c`, `src/aprs.c`, `src/aprs_ui.inc`,
+`tests/w18_text_test.sh`) is taken from WaveX commit
+`c245d15b9ba107333ca1b347c849b0b95dd621d6`, tag v1.8, by Alex Harvey and
+contributors, GPL-3.0-or-later: the ham quick texts and MY POSITION from the GPS
+(#233, #189), a station's type given the whole card width (#230), and more beacon
+times up to 60 min (#220). Upstream text was read as data only.

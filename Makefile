@@ -188,7 +188,7 @@ test: tetra-host sim ax25short p25trunk pcreadchans gate_link gate_drop codecmod
 	./build/aprs_test
 	gcc -O2 -Wall -Wextra -Isrc -o build/m17_refl_test tests/m17_refl_test.c
 	./build/m17_refl_test
-	gcc -O2 -Wall -Wextra -Wno-unused-parameter -Isrc -o build/aprs_core_test tests/aprs_core_test.c src/aprs.c src/gps.c src/geo.c src/fmath.c $(APRS_TEST) -lm
+	gcc -O2 -Wall -Wextra -Wno-unused-parameter -DAPRS_TEST_DUE -Isrc -o build/aprs_core_test tests/aprs_core_test.c src/aprs.c src/gps.c src/geo.c src/fmath.c $(APRS_TEST) -lm
 	./build/aprs_core_test
 	gcc -O2 -Wall -Wextra -Wno-unused-parameter -Isrc -o build/ysf_gps_test tests/ysf_gps_test.c src/ysf_gps.c $(APRS_TEST) -lm
 	./build/ysf_gps_test
@@ -216,6 +216,10 @@ test: tetra-host sim ax25short p25trunk pcreadchans gate_link gate_drop codecmod
 	./build/fmpre_test
 	gcc -O2 -Wall -Wextra -Isrc -o build/rds_test tests/rds_test.c src/rds.c
 	./build/rds_test
+	gcc -O2 -w -Isrc -o build/fsk4_idle_test tests/fsk4_idle_test.c src/fsk4.c -lm
+	./build/fsk4_idle_test
+	gcc -O2 -Wall -Wextra -Isrc -o build/knob_test tests/knob_test.c
+	./build/knob_test
 	gcc -O2 -Wall -Wextra -Isrc -o build/bandplan_test tests/bandplan_test.c src/bandplan.c
 	./build/bandplan_test
 	gcc -O2 -Wall -Wextra -Isrc -o build/inbox_test tests/inbox_test.c src/inbox.c
@@ -342,6 +346,9 @@ endif
 	sh tests/dual_test.sh
 	sh tests/side_ab_test.sh
 	sh tests/w18_tone_test.sh
+	sh tests/knob_queue_test.sh
+	sh tests/w18_ui_test.sh
+	sh tests/w18_text_test.sh
 	sh tests/flex_test.sh
 	sh tests/flicker_test.sh
 	sh tests/banner_fit_test.sh

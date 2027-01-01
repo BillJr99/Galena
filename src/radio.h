@@ -71,6 +71,7 @@ void radio_set_aprs_hz(uint32_t hz);	// 1.1.3: Settings > APRS frequency
 uint32_t radio_aprs_hz(void);
 void radio_codeplug_hide(int on);	// 1.1.3: Settings > Old radio zones
 void radio_step(int dir);		// Up / Down: next channel, or the VFO by the step
+void radio_vfo_steps(int n);		// PR #245: n VFO steps with one retune (the knob's queued clicks)
 void radio_toggle_vfo(void);		// SK1: VFO <-> channel
 uint32_t radio_step_hz(void);
 void radio_set_step(uint32_t hz);
@@ -155,6 +156,7 @@ uint32_t radio_quick_tg(void);		// the talk group the channel (or the VFO) talks
 // Band scope: n samples of the signal around the frequency, step apart
 #define SCOPE_N 41
 void scope_start(uint32_t center, uint32_t step);
+void scope_settle(int ticks);		// 1.8: extra ticks before each scope reading (Hunt 1, Scope 0)
 void scope_stop(void);
 int scope_pass(void);			// full sweeps done
 extern int16_t scope_dbm[SCOPE_N];

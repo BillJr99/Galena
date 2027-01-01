@@ -341,3 +341,17 @@ Keep the file, or send it to whoever works on the firmware.
 - **G45** Follow the WaveX 1.8 receive and APRS check in BENCH-TESTS.md: APRS with dual watch or the saver,
   the weather card's gust and rain, key 9 dropping one station, an FM channel on 27 MHz, and the accented
   RDS letters. Telemetry: none.
+- **G42** On an FM channel, turn the channel knob quickly while a busy page draws or settings save to
+  flash: expect every click counted, no lost step. On the VFO several clicks make one retune after the
+  first step. On an empty dPMR channel keys and the knob stay quick; on a dPMR call the call opens.
+  Telemetry: none.
+- **G43** Turn on Settings > Display & sound > Zone name: expect the zone above a channel name on
+  Home, not on the VFO, while typing or on FM radio. On an FM signal the S-meter peak holds 2 s; in a
+  digital call the level moves ten times a second. Hunt a 446.00625 MHz transmitter: expect the coarse
+  50 kHz sweep and the fine passes, landing within 1250 Hz; 145.500 MHz lands exactly.
+  Telemetry: none.
+- **G44** Step APRS > Setup > Beacon and # in My beacon: one order both ways, never EMERGENCY, 7 and
+  8 show 2 min, an unknown saved index is Off. Key a beacon time into a dummy load: expect the
+  interval. Cycle Text quick texts: expect the Q codes and MY POSITION (grid and GPS position). Send
+  MY POSITION to a DMR talk group in the load: expect it whole. A station card's type uses the full
+  width. Telemetry: none.
