@@ -95,19 +95,32 @@ static double gauss(void)
 	return s - 6;
 }
 
-// 4800 symbols/s to 8 kHz audio, smoothed and with a little noise, as tests/nxdn_loop.c does.
-static int audio_from_syms(const uint8_t *sym, int ns, int16_t *au, int cap)
+// NXDN's transmitter shaping (root raised cosine, alpha 0.2) as tests/dig_air_test.c has it, taken as
+// the discriminator output the demodulator wants: 4800 symbols/s sampled at 8 kHz, deviation scaled
+// per rate. This is the whole 4800 symbol stream, last frame included.
+static double rrc_a(double t, double a)
+{
+	if (fabs(t) < 1e-9) return 1 - a + 4 * a / M_PI;
+	if (fabs(fabs(t) - 1 / (4 * a)) < 1e-9)
+		return a / sqrt(2) * ((1 + 2 / M_PI) * sin(M_PI / (4 * a)) + (1 - 2 / M_PI) * cos(M_PI / (4 * a)));
+	return (sin(M_PI * t * (1 - a)) + 4 * a * t * cos(M_PI * t * (1 + a))) / (M_PI * t * (1 - 16 * a * a * t * t));
+}
+static int nxdn_audio_from_syms(const uint8_t *sym, int ns, int rate9600, int16_t *au, int cap)
 {
 	int na = (int)((long)ns * 8000 / 4800);
 	if (na > cap) na = cap;
-	double y = 0;
+	double dev = rate9600 ? 800.0 : 350.0;
 	for (int n = 0; n < na; n++) {
-		int k = (int)((long)n * 4800 / 8000);
-		if (k >= ns) k = ns - 1;
-		int d = sym[k];
-		double v = d == 1 ? 3 : d == 0 ? 1 : d == 2 ? -1 : -3;
-		y += (v - y) * 0.6;
-		au[n] = (int16_t)(y * 2400 + gauss() * 300);
+		double t = n * 4800.0 / 8000.0;
+		int k0 = (int)t;
+		double f = 0;
+		for (int k = k0 - 8; k <= k0 + 8; k++) {
+			if (k < 0 || k >= ns) continue;
+			int d = sym[k];
+			double v = d == 1 ? 3 : d == 0 ? 1 : d == 2 ? -1 : -3;
+			f += v * rrc_a(t - k, 0.2);
+		}
+		au[n] = (int16_t)(f * dev * 4 + gauss() * 300);
 	}
 	return na;
 }
@@ -170,7 +183,10 @@ static uint16_t p25_nac_through(uint16_t nac)
 	for (int f = 0; f < 100; f++) {				// 2 s of voice
 		p25tx_pcm(pcm, 160); if (f == 99) p25tx_stop();
 		for (int k = 0; k < 3; k++) p25tx_poll();
-		int r; while ((r = p25tx_chunk(chunk))) { unpack(sym, &ns, 200000, chunk); if (r == 2) break; }
+		// p25tx_chunk refills a short queue from the main loop (the 1.4 rescue), so a host drain must
+		// take a bounded number of slots rather than loop until the queue is empty.
+		int r, nch = 0;
+		while (nch++ < 12 && (r = p25tx_chunk(chunk))) { unpack(sym, &ns, 200000, chunk); if (r == 2) break; }
 	}
 	for (int k = 0; k < 40; k++) { p25tx_poll(); int r; while ((r = p25tx_chunk(chunk))) { unpack(sym, &ns, 200000, chunk); if (r == 2) break; } }
 	int na = p25_audio_from_syms(sym, ns, au, 1000000);
@@ -193,7 +209,7 @@ static int nxdn_ran_through(int ran, int rate9600)
 		int r; while ((r = nxdntx_chunk(chunk))) { unpack(sym, &ns, 200000, chunk); if (r == 2) break; }
 	}
 	for (int k = 0; k < 40; k++) { nxdntx_poll(); int r; while ((r = nxdntx_chunk(chunk))) { unpack(sym, &ns, 200000, chunk); if (r == 2) break; } }
-	int na = audio_from_syms(sym, ns, au, 1000000);
+	int na = nxdn_audio_from_syms(sym, ns, rate9600, au, 1000000);
 	for (int n = 0; n < na; n += 80) { nxdn_samples(au + n, na - n < 80 ? na - n : 80); tk += 840000; nxdn_poll(); }
 	CHECK(nxdn.frames > 0, "NXDN%s RAN %d: frames decoded", rate9600 ? "96" : "", ran);
 	return nxdn.ran;
