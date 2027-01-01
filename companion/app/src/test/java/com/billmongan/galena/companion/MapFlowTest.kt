@@ -15,8 +15,13 @@ class MapFlowTest {
     @get:Rule val tmp = TemporaryFolder()
 
     /** A fake radio that serves [area] as read-back area 4, one 1 KB part at a time. */
-    private inner class AreaFake(private val area: ByteArray) : SerialPort {
+    private inner class AreaFake(
+        private val area: ByteArray,
+        private val failReads: Boolean = false,
+        private val writeBudget: Int = Int.MAX_VALUE,
+    ) : SerialPort {
         val writes = mutableListOf<ByteArray>()
+        var budget = writeBudget
         override fun write(data: ByteArray) {
             writes += data
             pending += respond(data)
@@ -30,12 +35,19 @@ class MapFlowTest {
             w.size == 1 && w[0] == 0x02.toByte() -> ByteArray(8) { 0xFF.toByte() }
             w.contentEquals(byteArrayOf(0x06)) -> byteArrayOf(0x06)
             w.size >= 6 && w[0] == 0xAB.toByte() && w[1] == 0xCD.toByte() && w[2] == 'r'.code.toByte() -> {
-                val payload = w.copyOfRange(5, w.size - 1)
-                val sector = (payload[1].toInt() and 0xFF) or ((payload[2].toInt() and 0xFF) shl 8)
-                val part = payload[3].toInt()
-                val at = sector * 4096 + part * 1024
-                pcAnswer('r', area.copyOfRange(at, at + 1024))
+                if (failReads) ByteArray(0) else {
+                    val payload = w.copyOfRange(5, w.size - 1)
+                    val sector = (payload[1].toInt() and 0xFF) or ((payload[2].toInt() and 0xFF) shl 8)
+                    val part = payload[3].toInt()
+                    val at = sector * 4096 + part * 1024
+                    pcAnswer('r', area.copyOfRange(at, at + 1024))
+                }
             }
+            w.size >= 6 && w[0] == 0xAB.toByte() && w[1] == 0xCD.toByte() && w[2] == 'n'.code.toByte() ->
+                pcAnswer('n', byteArrayOf(1))
+            w.size >= 6 && w[0] == 0xAB.toByte() && w[1] == 0xCD.toByte() &&
+                (w[2] == 'm'.code.toByte() || w[2] == 'p'.code.toByte()) ->
+                if (budget > 0) { budget--; pcAnswer(w[2].toInt().toChar(), byteArrayOf(1)) } else ByteArray(0)
             else -> ByteArray(0)
         }
 
@@ -46,6 +58,80 @@ class MapFlowTest {
         }
         override fun drop() { pending = ByteArray(0) }
     }
+
+    /** A fake radio whose street-map area really changes when m/p sectors are written. */
+    private inner class LiveFake(
+        private val initial: ByteArray,
+        private val writeBudget: Int = Int.MAX_VALUE,
+    ) : SerialPort {
+        var radio = initial.copyOf()
+        val writes = mutableListOf<ByteArray>()
+        private var pending = ByteArray(0)
+        var budget = writeBudget
+
+        override fun write(data: ByteArray) { writes += data; pending += respond(data) }
+
+        override fun read(count: Int, timeoutMs: Long): ByteArray {
+            val n = minOf(count, pending.size)
+            return pending.copyOfRange(0, n).also { pending = pending.copyOfRange(n, pending.size) }
+        }
+
+        override fun drop() { pending = ByteArray(0) }
+
+        private fun respond(w: ByteArray): ByteArray = when {
+            w.contentEquals("PSEARCH".toByteArray()) -> byteArrayOf(0x06) + "DP570UV".toByteArray()
+            w.contentEquals("PASSSTA".toByteArray()) -> byteArrayOf(0x50, 0, 0)
+            w.contentEquals("SYSINFO".toByteArray()) -> byteArrayOf(0x06)
+            w.size == 12 && w[4] == 0x0C.toByte() -> byteArrayOf(0x06)
+            w.size == 1 && w[0] == 0x02.toByte() -> ByteArray(8) { 0xFF.toByte() }
+            w.contentEquals(byteArrayOf(0x06)) -> byteArrayOf(0x06)
+            w.size >= 6 && w[0] == 0xAB.toByte() && w[1] == 0xCD.toByte() && w[2] == 'r'.code.toByte() -> {
+                val payload = w.copyOfRange(5, w.size - 1)
+                val at = ((payload[1].toInt() and 0xFF) or ((payload[2].toInt() and 0xFF) shl 8)) * 4096 +
+                    payload[3].toInt() * 1024
+                pcAnswer('r', radio.copyOfRange(at, at + 1024))
+            }
+            w.size >= 6 && w[0] == 0xAB.toByte() && w[1] == 0xCD.toByte() && w[2] == 'n'.code.toByte() -> {
+                // The firmware blanks its mark on a start, before any sector.
+                for (i in MAP_SAVE_MAX - 4096 until MAP_SAVE_MAX - 4096 + 4) radio[i] = 0xFF.toByte()
+                pcAnswer('n', byteArrayOf(1))
+            }
+            w.size >= 6 && w[0] == 0xAB.toByte() && w[1] == 0xCD.toByte() &&
+                (w[2] == 'm'.code.toByte() || w[2] == 'p'.code.toByte()) -> {
+                if (budget > 0) {
+                    budget--
+                    val payload = w.copyOfRange(5, w.size - 1)
+                    val sector = (payload[1].toInt() and 0xFF) or ((payload[2].toInt() and 0xFF) shl 8)
+                    val part = payload[3].toInt()
+                    val data = payload.copyOfRange(4, 4 + 1024)
+                    data.copyInto(radio, sector * 4096 + part * 1024)
+                    if (w[2] == 'm'.code.toByte() && sector == 0 && part == 3) mark(radio)
+                    pcAnswer(w[2].toInt().toChar(), byteArrayOf(1))
+                } else ByteArray(0)
+            }
+            else -> ByteArray(0)
+        }
+    }
+
+    /** Sets the OK mark in an area's last sector (`src/aprs_map.h`). */
+    private fun mark(area: ByteArray) {
+        val at = MAP_SAVE_MAX - 4096
+        area[at] = 0x4E.toByte(); area[at + 1] = 0x32.toByte()
+        area[at + 2] = 0x4F.toByte(); area[at + 3] = 0x4B.toByte()
+    }
+
+    /** A clean, marked, valid map with [variant] folded into one payload byte. */
+    private fun goodArea(variant: Int): ByteArray {
+        val area = fixtureArea()
+        area[300] = (area[300].toInt() xor (variant * 7 + 1)).toByte()
+        val size = le32(area, 8)
+        writeLe32(area, 12, CRC32().apply { update(area, 256, size - 256) }.value.toInt())
+        mark(area)
+        return area
+    }
+
+    /** The same map as a picked `.n2map` file, header length only. */
+    private fun mapFile(variant: Int): ByteArray = goodArea(variant).copyOf(le32(goodArea(variant), 8))
 
     /** The committed saved-area fixture: the made-up town in an otherwise blank area. */
     private fun fixtureArea(): ByteArray {
@@ -78,6 +164,120 @@ class MapFlowTest {
         assertEquals(176 * 4, port.writes.count {
             it.size >= 6 && it[0] == 0xAB.toByte() && it[1] == 0xCD.toByte() && it[2] == 'r'.code.toByte()
         })
+    }
+
+    @Test fun aFailedLoadThenRetryKeepsTheFirstCopyAndPutBackRestoresIt() {
+        val fake = LiveFake(goodArea(0), writeBudget = 1)
+        val dir = tmp.newFolder()
+        val savedFile = File(dir, MAP_AREA_FILE_NAME)
+        val first = MapAreaController({ Dm32Session(fake) }, { savedFile })
+        val died = first.loadMap(mapFile(1))
+        assertTrue(died, died.contains("old mark is gone"))
+        assertArrayEquals(goodArea(0), savedFile.readBytes())
+
+        fake.budget = Int.MAX_VALUE
+        val retry = MapAreaController({ Dm32Session(fake) }, { savedFile })
+        val loaded = retry.loadMap(mapFile(1))
+        assertTrue(loaded, loaded.contains("Street map loaded"))
+
+        val back = MapAreaController({ Dm32Session(fake) }, { savedFile })
+        assertTrue(back.restoreArea(savedFile.readBytes()).contains("restored"))
+        assertArrayEquals(goodArea(0), fake.radio)
+    }
+
+    @Test fun aCutRightAfterTheMarkWentStillRestoresTheFirstCopy() {
+        val fake = LiveFake(goodArea(0), writeBudget = 0)
+        val dir = tmp.newFolder()
+        val savedFile = File(dir, MAP_AREA_FILE_NAME)
+        writeDurable(savedFile, goodArea(0))
+        val cut = MapAreaController({ Dm32Session(fake) }, { savedFile })
+        assertTrue(cut.loadMap(mapFile(1)).contains("old mark is gone"))
+        // The header still reads Valid, but the mark is gone, so the saved copy is kept.
+        assertArrayEquals(goodArea(0), savedFile.readBytes())
+
+        fake.budget = Int.MAX_VALUE
+        val retry = MapAreaController({ Dm32Session(fake) }, { savedFile })
+        assertTrue(retry.loadMap(mapFile(1)).contains("Street map loaded"))
+        val back = MapAreaController({ Dm32Session(fake) }, { savedFile })
+        assertTrue(back.restoreArea(savedFile.readBytes()).contains("restored"))
+        assertArrayEquals(goodArea(0), fake.radio)
+    }
+
+    @Test fun sevenGoodMapsKeepTheFirstCopyByName() {
+        val fake = LiveFake(goodArea(0))
+        val dir = tmp.newFolder()
+        val savedFile = File(dir, MAP_AREA_FILE_NAME)
+        for (v in 1..7) {
+            val c = MapAreaController({ Dm32Session(fake) }, { savedFile })
+            assertTrue("map $v loaded", c.loadMap(mapFile(v)).contains("Street map loaded"))
+        }
+        val copies = dir.listFiles { f -> f.name.startsWith("galena-street-area-") } ?: arrayOf()
+        assertTrue("first copy lost: ${copies.map { it.name }}", copies.any { it.readBytes().contentEquals(goodArea(0)) })
+        assertTrue("kept ${copies.size} copies", copies.size <= 5)
+    }
+
+    @Test fun aBadMapFileIsRefusedBeforeAnythingIsSent() {
+        val img = fixtureImage()
+        assertTrue(MapAreaController.checkImage(img) is ImageCheck.Ok)
+        val bad = img.copyOf(); bad[12] = (bad[12].toInt() xor 0xFF).toByte()
+        assertTrue(MapAreaController.checkImage(bad) is ImageCheck.Bad)
+        val fake = LiveFake(goodArea(0))
+        val dir = tmp.newFolder()
+        val c = MapAreaController({ Dm32Session(fake) }, { File(dir, MAP_AREA_FILE_NAME) })
+        val status = c.loadMap(bad)
+        assertTrue(status, status.contains("not loaded"))
+        assertTrue(fake.writes.none {
+            it.size >= 6 && it[0] == 0xAB.toByte() && it[1] == 0xCD.toByte()
+        })
+    }
+
+    @Test fun aCancelDuringTheWriteSaysTheRadioHasNoMap() {
+        val fake = LiveFake(goodArea(0))
+        val dir = tmp.newFolder()
+        val savedFile = File(dir, MAP_AREA_FILE_NAME)
+        val c = MapAreaController({ Dm32Session(fake) }, { savedFile })
+        val fired = java.util.concurrent.atomic.AtomicBoolean(false)
+        val worker = kotlin.concurrent.thread {
+            c.loadMap(mapFile(1)) { _, _ ->
+                if (!fired.get() && c.phase == "writing") { fired.set(true); c.cancel() }
+            }
+        }
+        worker.join(10_000)
+        assertTrue(c.status, c.status.contains("no map"))
+        assertArrayEquals(goodArea(0), savedFile.readBytes())
+    }
+
+    @Test fun aCutDuringRestoreSaysToTryAgain() {
+        val fake = LiveFake(goodArea(0), writeBudget = 2)
+        val c = MapAreaController({ Dm32Session(fake) }, { File(tmp.newFolder(), MAP_AREA_FILE_NAME) })
+        val status = c.restoreArea(goodArea(0))
+        assertTrue(status, status.contains("may show no map"))
+    }
+
+    @Test fun aFailedMoveWritesNothingToTheRadioOrTheFile() {
+        val dir = tmp.newFolder()
+        val savedFile = File(dir, MAP_AREA_FILE_NAME)
+        writeDurable(savedFile, goodArea(0))
+        val fake = LiveFake(goodArea(1))
+        val c = MapAreaController({ Dm32Session(fake) }, { savedFile })
+        c.renameOp = { _, _ -> false }
+        val status = c.loadMap(mapFile(2))
+        assertTrue(status, status.contains("could not keep"))
+        assertArrayEquals(goodArea(0), savedFile.readBytes())
+        assertTrue(fake.writes.none {
+            it.size >= 6 && it[0] == 0xAB.toByte() && it[1] == 0xCD.toByte() &&
+                it[2].toInt().toChar() in charArrayOf('n', 'm', 'p')
+        })
+    }
+
+    private fun fixtureImage(): ByteArray {
+        var dir: File? = File(System.getProperty("user.dir") ?: ".")
+        while (dir != null) {
+            val candidate = File(dir, "tests/data/n2mp_town.n2map")
+            if (candidate.isFile) return candidate.readBytes()
+            dir = dir.parentFile
+        }
+        throw AssertionError("tests/data/n2mp_town.n2map not found above ${System.getProperty("user.dir")}")
     }
 
     @Test fun describeNamesNoMapValidMapAndDamaged() {
@@ -138,7 +338,7 @@ class MapFlowTest {
         val savedFile = { File(dir, MAP_AREA_FILE_NAME) }
         val c = MapAreaController({ Dm32Session(AreaFake(area)) }, savedFile)
         val status = c.saveArea()
-        assertTrue(status.contains("Saved the street-map area"))
+        assertTrue(status, status.contains("the first copy"))
         assertTrue(c.hasSavedArea)
         assertArrayEquals(area, savedFile().readBytes())
     }
@@ -149,7 +349,8 @@ class MapFlowTest {
         val file = File(dir, MAP_AREA_FILE_NAME)
         writeDurable(file, area)
         val c = MapAreaController({ Dm32Session(AreaFake(area)) }, { file })
-        assertTrue(c.saveArea().contains("unchanged"))
+        val again = c.saveArea()
+        assertTrue(again, again.contains("already holds"))
     }
 
     @Test fun progressReportsBytesAndACancelWritesNothing() {
