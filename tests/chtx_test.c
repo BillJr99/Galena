@@ -33,7 +33,8 @@ static uint64_t p25_nid_on_air(uint16_t nac)
 	p25tx_start(&c);
 	uint8_t sym[288]; int ns = 0; uint8_t chunk[36];
 	while (ns < 288) { int r = p25tx_chunk(chunk); if (!r) break;	// 1 or 2
-		for (int i = 0; i < 36; i++) sym[ns++] = (uint8_t)((chunk[i] >> (6 - 2 * (i & 3))) & 3); }
+		for (int i = 0; i < 36; i++) for (int j = 0; j < 4; j++)
+			sym[ns++] = (uint8_t)((chunk[i] >> (6 - 2 * j)) & 3); }
 	CHECK(ns >= 112, "P25 header symbols collected: %d", ns);
 	uint64_t nid = 0;
 	for (int i = 0; i < 64; i++) {
@@ -55,7 +56,8 @@ static int nxdn_ran_on_air(int ran, int rate9600)
 	int rep = rate9600 ? 1 : 2, need = 24 * rep + 192 * rep;
 	uint8_t q[900]; int ns = 0; uint8_t chunk[36];
 	while (ns < need) { int r = nxdntx_chunk(chunk); if (!r) break;
-		for (int i = 0; i < 36; i++) q[ns++] = (uint8_t)((chunk[i] >> (6 - 2 * (i & 3))) & 3); }
+		for (int i = 0; i < 36; i++) for (int j = 0; j < 4; j++)
+			q[ns++] = (uint8_t)((chunk[i] >> (6 - 2 * j)) & 3); }
 	CHECK(ns >= need, "NXDN%s frame symbols collected: %d of %d", rate9600 ? "96" : "", ns, need);
 	uint8_t f[192];
 	for (int k = 0; k < 192; k++) f[k] = q[24 * rep + k * rep];
