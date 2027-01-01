@@ -458,7 +458,7 @@ static int wiresx_back(void)
 static void wiresx_tick(uint32_t ms)
 {
 	if (screen != S_APP || app_id != A_WIRESX) return;
-	if (dvmem_owner != DV_YSFLIST || !ysf_wx_list) { wx_view = 0; return; }	// another mode took the shared RAM
+	if (dvmem_owner != DV_YSFLIST || !ysf_wx_list) { wx_view = 0; wiresx_draw(1); return; }	// another mode took the shared RAM
 	if (wx_view == 1 && !WXL->n && !WXL->done && wx_wait_ms < 20000 && (wx_wait_ms += ms) >= 20000) wiresx_draw(1);	// no answer
 	if (WXL->seq != wxl_seen && wx_view == 1) wiresx_list_draw();
 	else if (ysf.wx_seq != wx_seen && !wx_view) wiresx_draw(0);

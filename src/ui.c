@@ -5014,6 +5014,7 @@ void ui_tick(uint32_t ms)
 	{ static uint32_t up_ms, ib_seq; up_ms += ms; inbox_clock(rv.hour, rv.minute, up_ms / 60000u); dmr_clock_min = (uint16_t)(rv.hour * 60 + rv.minute);	// EA7JRS: the inbox's clock; a new message shows
 	  if (inbox_seq != ib_seq) { ib_seq = inbox_seq; if (screen == S_APPS) apps_draw(); else if (screen == S_APP && (app_id == A_INBOX || app_id == A_MSGS)) app_draw(); } }
 	if (pttb_hold && raw_key != pttb_key) pttb_end();	// (PR #204) fail-safe: the held key is gone
+	if (!(screen == S_APP && app_id == A_WIRESX)) wiresx_done();	// leave by any route: the shared RAM goes back
 	keys11_tick(ms); star_tick(ms); gw_tick(ms); ssdv_tick(); wiresx_tick(ms); mt_ms += ms; del_ms += ms; tr_clear_ms += ms; if (skip_ms < 999999) skip_ms += ms;
 	wx_same_tick(ms); wxalert_tick(ms); sleep11_tick(ms); pass_alarm_tick(ms);
 	contacts_tick(ms);
