@@ -330,7 +330,8 @@ class MapFlowTest {
         val file = File(dir, MAP_AREA_FILE_NAME)
         writeDurable(file, area)
         val c = MapAreaController({ Dm32Session(AreaFake(area)) }, { file })
-        assertTrue(c.status, c.status.contains("already holds"))
+        val again = c.saveArea()
+        assertTrue(again, again.contains("already holds"))
     }
 
     @Test fun progressReportsBytesAndACancelWritesNothing() {
