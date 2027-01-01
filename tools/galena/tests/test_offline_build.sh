@@ -24,7 +24,7 @@ mkdir -p "$TMP/tools/galena" "$TMP/tools/ci" "$TMP/shared/channels" "$TMP/shared
 cp "$REPO_ROOT"/tools/galena/offline-build.sh "$TMP/tools/galena/"
 cp "$REPO_ROOT"/tools/galena/inline-pages.py "$TMP/tools/galena/"
 cp "$REPO_ROOT"/tools/channels.html "$REPO_ROOT"/tools/dm32-backup.html "$REPO_ROOT"/tools/repeaters.html "$TMP/tools/"
-for m in channels.mjs backup-manifest.mjs channels-radio.mjs; do
+for m in channels.mjs backup-manifest.mjs channels-radio.mjs aprs-map.mjs aprs-map-host.mjs; do
   cp "$REPO_ROOT/tools/galena/$m" "$TMP/tools/galena/"
 done
 cp "$REPO_ROOT"/shared/channels/channels.mjs "$TMP/shared/channels/"
