@@ -483,6 +483,23 @@ static void pc_frame(uint8_t cmd, const uint8_t *p, int n)
 		a[0] = 1; reply(cmd, a, 1);
 		return;
 	}
+	case 'p': {				// put the saved old area back, byte for byte (host checked it first)
+		if (n != 4 + 1024 || !p[0]) break;
+		uint32_t sc = (uint32_t)(p[1] | p[2] << 8);
+		int part = p[3];
+		if (sc >= (FLASH_MAP_END - FLASH_MAP) / 4096u || part > 3) break;
+		memcpy(port_sect + 1024 * part, p + 4, 1024);
+		if (part < 3) { a[0] = 1; reply(cmd, a, 1); return; }
+		a[0] = (uint8_t)flash_save(FLASH_MAP + 4096u * sc, port_sect, 4096);
+		if (!a[0]) { reply(cmd, a, 1); return; }
+		if (sc == 0) {
+			flash_save(FLASH_MAP_FLAG, &(uint32_t){ ~APRS_MAP_FLAG }, 4);
+			memset(map_seen, 0, sizeof map_seen); map_last = 0;
+			ui_pc_note("Old street-map area restored", 0, 0, 1);
+		}
+		reply(cmd, a, 1);
+		return;
+	}
 case 'E': {					// no boot screen
 		memset(sect, 0xFF, sizeof sect);
 		a[0] = (uint8_t)flash_save(BOOT_IMG_ADDR, sect, 4096);
