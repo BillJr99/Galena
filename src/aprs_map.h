@@ -10,8 +10,19 @@
 #define APRS_MAP_MAX_SHIFT 15		// a cell coordinate stays in 16 bits after scaling
 #define APRS_MAP_MAX_CELLS 262144	// 256k cells: far past any real level grid
 
+// A byte source: 1 on success, 0 when the range is not available. The flash provider reads straight
+// from data flash; the host provider copies from memory.
+typedef int (*aprs_map_get_fn)(void *ctx, uint32_t off, void *buf, uint32_t len);
+
 typedef struct {
-	const uint8_t *b;		// the whole image (the host test; flash streaming comes later)
+	void *ctx;
+	aprs_map_get_fn get;
+} aprs_map_src_t;
+
+typedef struct {
+	aprs_map_src_t src;
+	const uint8_t *mem;		// host image, when src is memory
+	uint32_t mem_len;
 	uint32_t size;
 	int32_t lat0, lon0;		// the south-west corner, degrees * 1e7
 	uint32_t width, height;		// the area, metres
@@ -25,6 +36,15 @@ typedef struct {
  * image.
  */
 int aprs_map_open(const uint8_t *b, uint32_t len, aprs_map_t *m);
+
+/**
+ * Open an image through a byte source, for the data flash. [checked] must come from the write path's
+ * own CRC check (aprs_map_check); this function does not recompute the CRC of a whole file.
+ */
+int aprs_map_open_flash(void *ctx, aprs_map_get_fn get, uint32_t len, int checked, aprs_map_t *m);
+
+/** Check a whole image's header CRC32 through a byte source; 1 when it matches. */
+int aprs_map_check(void *ctx, aprs_map_get_fn get, uint32_t len);
 
 uint32_t aprs_map_crc32(const uint8_t *p, uint32_t n);
 
@@ -40,8 +60,8 @@ int aprs_map_walk(const aprs_map_t *m, int level, aprs_map_seg_fn fn, void *ctx)
  * Walk the cells overlapping a metre rectangle, row-major. Start with *next_cell = 0xFFFFFFFF and
  * *next_off = 0. Stops after max_segs segments: the two state words resume at the next segment
  * and 1 is returned. Returns 0 when the rectangle is done (both reset to the start values),
- * -1 on malformed cell data.
- * A caller in the radio's main loop can therefore spend a bounded time on the map each pass.
+ * -1 on malformed cell data. A caller in the radio's main loop can therefore spend a bounded time
+ * on the map each pass.
  */
 int aprs_map_walk_view(const aprs_map_t *m, int level, int64_t x0, int64_t y0, int64_t x1, int64_t y1,
 		       uint32_t max_segs, uint32_t *next_cell, uint32_t *next_off,

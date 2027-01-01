@@ -57,6 +57,21 @@ static uint32_t make_map(uint8_t *b)
 	return size;
 }
 
+struct src {
+	const uint8_t *b;
+	uint32_t len;
+	uint32_t highest;
+	int oob;
+};
+static int src_get(void *ctx, uint32_t off, void *buf, uint32_t n)
+{
+	struct src *s = ctx;
+	if (off > s->len || n > s->len - off) { s->oob++; return 0; }
+	if (off + n > s->highest) s->highest = off + n;
+	memcpy(buf, s->b + off, n);
+	return 1;
+}
+
 static int segs, bad;
 static void seg(void *ctx, int cls, int x0, int y0, int x1, int y1)
 {
@@ -127,6 +142,19 @@ int main(int argc, char **argv)
 	fclose(f);
 	if (got != size || memcmp(file, buf, size)) { printf("FAIL fixture differs from the built map\n"); return 1; }
 	if (!aprs_map_open(file, got, &m) || walk_all(&m, 1) || segs != 2 || bad) { printf("FAIL fixture walk\n"); return 1; }
+
+	// The flash-style byte source: checked only by the write path, never re-reading 700 KB at boot.
+	struct src fs = { buf, size, 0, 0 };
+	if (!aprs_map_open_flash(&fs, src_get, size, 1, &m)) { printf("FAIL flash source open\n"); return 1; }
+	if (aprs_map_open_flash(&fs, src_get, size, 0, &m)) { printf("FAIL unchecked flash open\n"); return 1; }
+	segs = 0; bad = 0;
+	for (int k = 0; k < m.nlev; k++) if (aprs_map_walk(&m, k, seg, 0) != 1) { printf("FAIL flash source walk\n"); return 1; }
+	if (segs != 2 || bad || fs.oob || fs.highest > size) { printf("FAIL flash source bounds\n"); return 1; }
+	if (!aprs_map_check(&fs, src_get, size)) { printf("FAIL check good image\n"); return 1; }
+	memcpy(work, buf, size);
+	work[size - 1] ^= 1;
+	struct src badfs = { work, size, 0, 0 };
+	if (aprs_map_check(&badfs, src_get, size)) { printf("FAIL check damaged image\n"); return 1; }
 
 	// H1: nx = ny = 0x8000 once wrapped the 32-bit index-size check. 64-bit math must refuse it.
 	memcpy(work, buf, size);

@@ -19,7 +19,10 @@ waiting on a decision. Receive only; nothing here keys a transmitter.
   is refused, and coordinates outside the map's width and height are dropped. `aprs_map_walk()`
   returns 0 when a cell is malformed; `aprs_map_walk_view()` walks only the cells overlapping a
   metre rectangle and resumes at an exact byte offset after a per-call segment budget, so a radio
-  main loop never spends an unbounded time on the map.
+  main loop never spends an unbounded time on the map. The image is read through a byte-source
+  callback (`aprs_map_get_fn`): the host test copies from memory, the data-flash provider reads
+  straight with `flash_read`. `aprs_map_open_flash()` takes the length and a checked flag and does not
+  recompute the CRC; `aprs_map_check()` streams the CRC once after a write.
 - `tests/aprs_map_test.c` and `tools/galena/aprs-map.test.mjs` share the committed image
   `tests/data/n2mp_town.n2map`. Both build a made-up town, walk both levels, refuse damaged and
   short images, and run a fixed-seed fuzz loop (4,000 mutations; half get a corrected CRC32 so the
