@@ -394,6 +394,7 @@ int main(int argc, char **argv)
 			if (!strcmp(t, "trunkpos")) { int ok = radio_share_position(); printf("%d|%s|", ok, radio_tx_why()); continue; }	// tests: a Share GPS position road
 			if (!strcmp(t, "trunkgw")) { int ok = radio_gw_send("N0CALL", 2321234); printf("%d|%s|", ok, radio_tx_why()); continue; }	// tests: a gateway-command road
 			if (!strcmp(t, "trunkbeacon")) { printf("%s|", radio_beacon()); continue; }	// tests: an APRS beacon road
+			if (!strncmp(t, "rfreg:", 6)) { printf("%u|", (unsigned)rf_reg((uint8_t)strtol(t + 6, 0, 0))); continue; }	// tests: a chip register the finder may have touched
 			if (!strcmp(t, "emerg")) { void aprs_emergency(int); aprs_emergency(1); continue; }	// tests: the emergency beacon armed
 			if (!strcmp(t, "txst")) { printf("%d|", rv.tx); continue; }	// 1.5: tests: transmitting (1) or not
 			if (!strcmp(t, "txcount")) { extern uint32_t sim_tx_on_n, sim_tx_off_n; printf("%u/%u|", sim_tx_on_n, sim_tx_off_n); sim_tx_on_n = sim_tx_off_n = 0; continue; }	// 1.8: tests: key-ups since the last read, then reset

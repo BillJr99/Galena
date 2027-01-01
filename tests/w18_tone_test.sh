@@ -14,5 +14,10 @@ check "section A turns DCS over" "$(run 'rfsec:A open:224 toneswap')" "1|"
 check "section B reads DCS as it comes" "$(run 'rfsec:B open:224 toneswap')" "0|"
 check "PTT leaves Tone and puts the channel back ($before)" "$(run 'sel:0,0 open:224 toneptt rvab')" "$before"
 check "screen dark leaves Tone and puts the channel back ($before)" "$(run 'sel:0,0 open:224 tonesleep rvab')" "$before"
+# H1: once the finder has left, its tick must not keep rewriting the chip's tone-scan register (0x51) on
+# the restored channel: the CTCSS/DCS squelch stops working while the screen is dark otherwise.
+base=$(run 'rfsec:A sel:0,0 t:500 rfreg:51')
+check "screen dark leaves the restored squelch register alone ($base)" "$(run 'rfsec:A sel:0,0 open:224 tonesleep t:2500 rfreg:51')" "$base"
+check "a cable write leaves the restored squelch register alone ($base)" "$(run 'rfsec:A sel:0,0 open:224 tonepc t:2500 rfreg:51')" "$base"
 check "a cable write leaves Tone and puts the channel back ($before)" "$(run 'sel:0,0 open:224 tonepc rvab')" "$before"
 echo "$n checks, $fails failed"; [ $fails -eq 0 ]

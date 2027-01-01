@@ -134,7 +134,7 @@ int main(void)
 	int held = K_NONE, count = 0, lit = 1, off_scans = 0;
 	uint32_t last = millis(), held_ms = 0, idle_ms = 0, batt_ms = 0;
 	// 1.8 (#215): a wake from dark brings the panel back before the redraw (a PC link session could leave it black)
-	#define WAKE() do { if (!lit) { lit = 1; disp_wake(); ui_redraw(); backlight(1); } } while (0)
+	#define WAKE() do { if (!lit) { lit = 1; disp_wake(); ui_redraw(); backlight(1); { extern void ui_wake_screen(void); ui_wake_screen(); } } } while (0)
 	for (;;) {
 		gps_poll();
 		port_poll();

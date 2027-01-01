@@ -580,6 +580,9 @@ static void tone_leave(int keep)
 }
 void ui_tone_screen_off(void) { if (tone_active) tone_leave(0); }	// 1.8: the screen went dark: put the channel and squelch back
 void ui_tone_pc_write(void) { if (tone_active) tone_leave(0); }	// 1.8: a cable write: the finder lets go
+// H1: a wake from dark with the Tone app still shown starts the finder again (the chip's tone scan,
+// the audio listen), so its ticks do not fall on the restored channel while the panel was off.
+void ui_wake_screen(void) { if (screen == S_APP && app_id == A_TONE && !tone_active) tone_open(); }
 int ui_tone_swap(void) { return tonefind_dcs_swap; }	// tests: the DCS way up in use
 static void tone_key(int k)
 {

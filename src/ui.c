@@ -5102,7 +5102,7 @@ void ui_tick(uint32_t ms)
 		if (screen != S_APP || app_id != A_TETRA) radio_tetra(0, 0);
 		else if ((tv->redraw_ms += ms) >= 500) { tv->redraw_ms = 0; tetra_draw(0); }
 	}
-	if (screen == S_APP && app_id == A_TONE) tone_tick(ms); else radio_tone_find(0);	// (the finder only while its app is up)
+	if (screen == S_APP && app_id == A_TONE && tone_active) tone_tick(ms); else radio_tone_find(0);	// H1: the finder only while it is active; a dark screen left the app shown but the channel restored
 	{ static uint32_t sm_t, wp_t; if (screen == S_APP && app_id == A_SMETER && (sm_t += ms) >= 100) { sm_t = 0; smeter_draw(0); }
 	  if (screen == S_APP && app_id == A_WAYPT && (wp_t += ms) >= 2000 && !toast_ms) { wp_t = 0; waypt_draw(0); }
 	  if (screen == S_APP && app_id == A_WIRESX && ysf.wx_seq != wx_seen) wiresx_draw(0);
