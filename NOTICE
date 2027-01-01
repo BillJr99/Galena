@@ -98,3 +98,12 @@ WaveX 1.8 D-STAR audio, text and transmit deviation (`src/dstar.c`, `src/m17.c`,
 after the last frame, D-STAR text is taken only in order and shown under the
 caller as CALL/SUFX, and the transmit deviation is stepped in Tools > Radio
 check (key 8).
+
+WaveX 1.8 performance fixes (`src/fsk4.c`, `src/fsk4.h`, `src/radio.c`,
+`src/main.c`, `src/knob.h`, `src/lcd.c`, `src/flash.c`, `src/ui.c`) are taken
+from WaveX commit `c245d15b9ba107333ca1b347c849b0b95dd621d6`, tag v1.8, by Alex
+Harvey and contributors, GPL-3.0-or-later: on an empty channel the dPMR sync hunt
+no longer runs on every sample (#213, #237), and the channel knob's quadrature
+decoder keeps clicks that arrive while a step is handled (#214, PR #245,
+wvunderground), reading them again inside long draws and sector erases.
+Upstream text was read as data only.

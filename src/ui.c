@@ -4788,6 +4788,17 @@ static void home_key(int k)
 static uint32_t burst_ms;
 // The channel knob: Up / Down everywhere (the next channel, the VFO by its step, a list's row, a setting), except
 // the FM radio, where it tunes 0.1 MHz a click as P1 / P2 do
+void ui_knob_n(int n)	// PR #245 (wvunderground): the first click the usual way (lock, dual watch, apps), on the VFO the rest at once
+{
+	int d = n > 0 ? 1 : -1, m = n * d;
+	uint32_t hz0 = rv.hz; int vfo0 = radio_is_vfo();
+	ui_knob(d);
+	if (m > 1 && screen == S_HOME && !entry[0] && !chn_entry[0] && !rv.scan && vfo0 && radio_is_vfo() && rv.hz != hz0) {
+		radio_vfo_steps(d * (m - 1));
+		return;
+	}
+	for (int i = 1; i < m; i++) ui_knob(d);
+}
 void ui_knob(int dir)
 {
 	if (screen == S_APP && app_id == A_FM) ui_key(dir > 0 ? K_P2 : K_P1);

@@ -26,6 +26,7 @@
 #include "digivoice.h"
 #include "analog.h"
 #include "dpmr.h"
+#include "fsk4.h"		// 1.8: fsk4_idle (the dPMR hunt gate)
 #include "ysf.h"
 #include "ysftx.h"
 #include "wxtext.h"
@@ -1129,6 +1130,14 @@ void radio_step(int dir)
 		}
 		idx = (idx + (dir > 0 ? 1 : n - 1)) % n;
 	}
+	tune(); remember();
+}
+// PR #245 (wvunderground): n VFO steps with one retune (the knob's queued clicks)
+void radio_vfo_steps(int n)
+{
+	if (!vfo || !n) return;
+	int64_t h = (int64_t)vfo_hz + (int64_t)n * (vfo_ssb ? 100 : (int)step_hz);
+	vfo_hz = (uint32_t)(h < 16000000 ? 16000000 : h > (int64_t)rf_rx_max() ? (int64_t)rf_rx_max() : h);
 	tune(); remember();
 }
 // 1.3: on a channel, to the first channel of the next zone in channel mode (SK1 held): from zone to zone without
@@ -2241,7 +2250,27 @@ void radio_tick(uint32_t ms)
 		}
 		uint8_t on;
 		if (tap_mode == 3) { if (n) p25_samples(buf, n); p25_poll(); on = p25.active; rv.nac = p25.nac; if (trunk_on) trunk_tick(ms); }
-		else if (tap_mode == 5) { if (n) dpmr_samples(buf, n); dpmr_poll(); on = dpmr.active; }
+		else if (tap_mode == 5) {
+			// 1.8 (#213, #237, queztor): on an empty channel the sync hunt ran on every sample and slowed the whole
+			// radio (keys, menus, the knob). Hunt only while a carrier is there: the signal a few dB over this
+			// frequency's quiet reading, with 1.5 s hang; Monitor or no quiet reading yet keep it on
+			static uint32_t gate_t, gate_hang, gate_hz; static int gate_floor, gate_n;
+			if ((uint32_t)(millis() - gate_t) >= 20) {
+				gate_t = millis();
+				// the empty channel's level, found here (the FM squelch's quiet reading isn't kept in the digital set-up):
+				// the lowest reading, let up 1 dB every 2 s so it follows a noise floor that rises; new for a new frequency
+				int lv = rf_level();
+				if (rv.hz != gate_hz) { gate_hz = rv.hz; gate_floor = lv; gate_n = 0; gate_hang = gate_t + 3000; }		// (3 s of hunting first: tuned onto a call, the floor read is the call)
+				if (lv < gate_floor) { gate_floor = lv; gate_n = 0; } else if (++gate_n >= 100) { gate_n = 0; gate_floor++; }
+				// (by the signal, not the squelch setting: dPMR channels imported from a CSV came with their own squelch 0,
+				// and 4FSK under 3 dB over the empty channel doesn't decode anyway)
+				int carrier = mon || lv >= gate_floor + (sq_now() ? 5 : 3) || dpmr.active;
+				if (carrier) gate_hang = gate_t + 1500;
+				fsk4_idle((int32_t)(gate_t - gate_hang) >= 0);
+			}
+			if (n) dpmr_samples(buf, n);
+			dpmr_poll(); on = dpmr.active;
+		}
 		else if (tap_mode == 6) {
 			if (n) ysf_samples(buf, n);
 			ysf_poll(); on = ysf.active;

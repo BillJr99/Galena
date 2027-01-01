@@ -49,6 +49,7 @@ void ui_key(int key);
 void ui_refresh(void);			// redraw the screen (a change made from the cable)		// a key press
 int ui_cat_mode(int v);			// CAT: the VFO's mode (0 FM, 9 SSB, 10 AM)
 void ui_knob(int dir);		// the channel knob: +1 one step clockwise, -1 back
+void ui_knob_n(int n);		// PR #245: n queued clicks, the first the usual way and the rest of a VFO turn at once
 void ui_redraw(void);		// the whole screen
 void ui_tick(uint32_t ms);	// time passes: clock, GPS, toasts
 uint32_t ui_backlight_ms(void);	// Settings > Backlight in ms, 0 = always on
