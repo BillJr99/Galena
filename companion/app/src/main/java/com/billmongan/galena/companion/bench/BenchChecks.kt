@@ -216,6 +216,14 @@ val benchChecks: List<BenchCheck> = listOf(
         "Every field reads back, a power cycle raises the reset count, the clear zeroes it, and nothing keys a transmitter.",
         "galena-bench-telemetry-1231: bench telemetry read and clear",
     ),
+    BenchCheck(
+        "G20",
+        "Connect Plus receive (experimental)",
+        false,
+        "Tune to a Connect Plus control channel and set Trunking to Con+ listen: the status line reads 'Con+ seen, not decoded'. Read the bench capture (cable command w) and note messages seen, per-opcode counts, and the CRC good/bad split. Fill the LCN plan from a real capture, set Con+ follow, and read the capture after a grant: the last grant's LCN, timeslot, source and group, and whether it followed.",
+        "Listen mode camps and counts without following, the CRC good/bad split is recorded, and a mapped grant is followed only with the follow switch on; nothing transmits.",
+        "galena-n2ugs-takes: Connect Plus receive (experimental)",
+    ),
 )
 
 /** Every card on the bench, the three backup checks first. */

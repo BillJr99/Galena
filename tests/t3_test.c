@@ -37,6 +37,47 @@ int main(void)
 	// a grant and a P_CLEAR in the same batch: the clear cancels the pending grant
 	t3_plan(451000000u, 1, 3, 0); put(g, 16, 12, 9); t3_rx(3, g, 1, 0); t3_rx(3, c, 1, 0);
 	CHECK(!t3_poll(30, 0, 0, &hz, &ts) && t3.state == T3_CAMPED, "P_CLEAR cancels a pending grant");
+
+	// ---- Connect Plus (experimental, receive only) ----
+	// These synthetic vectors test OUR decoder only. They are not proof of the protocol: the layout
+	// is the two-source fact set in src/conplus.h, and a real capture may still disagree.
+	uint8_t cap[242];
+	CHECK(t3_conplus_capture(cap, sizeof cap) == 242 && !memcmp(cap, "GTC1", 4), "Con+ capture: header and size");
+	t3_plan(451000000u, 1, 3, 0);
+	t3_start_conplus(450500000u, 3112345, 0, 0);	// listen: count, do not follow
+	uint8_t nb[12] = { 0x01, 0x06 }; t3_rx(3, nb, 1, 0);
+	CHECK(!t3_poll(30, 0, 0, &hz, &ts) && t3.state == T3_CAMPED && t3.cp_seen == 1 && t3.cp_nb == 1, "Con+ neighbour: camps and counts");
+	uint8_t cg[12] = { 0x03, 0x06 };
+	put(cg, 16, 24, 3112999); put(cg, 40, 24, 31665); put(cg, 64, 4, 9); put(cg, 68, 1, 1);
+	t3_rx(3, cg, 1, 0);
+	CHECK(!t3_poll(30, 0, 0, &hz, &ts) && t3.cp_grants == 1 && t3.cp_lcn == 9 && t3.cp_ts == 1 && t3.cp_grp == 31665 && t3.state == T3_CAMPED, "Con+ listen: grant parsed, not followed");
+
+	t3_start_conplus(450500000u, 3112345, 0, 1);	// follow
+	t3_rx(3, cg, 1, 0);
+	CHECK(t3_poll(30, 0, 0, &hz, &ts) && hz == 451100000u && ts == 2 && t3.state == T3_FOLLOW, "Con+ follow: mapped grant followed");
+	CHECK(t3_poll(30, 0, 1, &hz, &ts) && hz == 450500000u && ts == 0, "Con+ follow: terminator back to the TSCC");
+
+	t3_start_conplus(450500000u, 3112345, 42, 1);
+	put(cg, 40, 24, 99); t3_rx(3, cg, 1, 0);
+	CHECK(!t3_poll(30, 0, 0, &hz, &ts), "Con+ follow: another group ignored");
+	put(cg, 40, 24, 42); t3_rx(3, cg, 1, 0);
+	CHECK(t3_poll(30, 0, 0, &hz, &ts) && t3.state == T3_FOLLOW, "Con+ follow: our group followed");
+
+	t3_start_conplus(450500000u, 3112345, 0, 1);
+	put(cg, 64, 4, 0); t3_rx(3, cg, 1, 0);	// LCN 0 is below the plan's first, so unmapped
+	CHECK(!t3_poll(30, 0, 0, &hz, &ts) && t3.unmapped == 0 && t3.unmapped_n == 1, "Con+ follow: unmapped LCN not followed");
+
+	t3_start_conplus(450500000u, 3112345, 0, 0);
+	put(cg, 64, 4, 9); t3_rx(3, cg, 0, 0);	// bad CRC
+	CHECK(!t3_poll(30, 0, 0, &hz, &ts) && t3.cp_crc_bad == 1 && t3.cp_crc_ok == 0 && t3.cp_seen == 1, "Con+ CRC: good and bad counted separately");
+	uint8_t co[12] = { 0x05, 0x06 }; t3_rx(3, co, 1, 0);
+	CHECK(!t3_poll(30, 0, 0, &hz, &ts) && t3.cp_other == 1 && t3.cp_seen == 2, "Con+ unknown opcode counted, no follow");
+	uint8_t cf[12] = { 0x19, 0x00 }; t3_rx(3, cf, 1, 0);
+	CHECK(!t3_poll(30, 0, 0, &hz, &ts) && t3.cp_seen == 2, "Con+ ignores a non-0x06 FID");
+
+	t3_start(450500000u, 3112345, 0);			// Tier III
+	t3_rx(3, cg, 1, 0);
+	CHECK(!t3_poll(30, 0, 0, &hz, &ts) && t3.mode == TRUNK_T3 && t3.cp_seen == 0, "Tier III ignores FID 0x06");
 	printf(fails ? "%d FAILED\n" : "all passed\n", fails);
 	return fails;
 }

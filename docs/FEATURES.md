@@ -5,6 +5,7 @@
 **No AMBE voice in Galena.** The list below is WaveX's. Galena leaves out the AMBE voice code because a US patent on it is listed as running until May 2028: DMR, NXDN, YSF DN, dPMR and D-STAR voice is silent on receive and PTT is refused in those modes. Their IDs, texts and data work, and so does voice in P25, M17, YSF VW (receive) and FM.
 
 ## 1.6
+- [b] Connect Plus (experimental, receive only): listens to a MOTOTRBO Connect Plus control channel and counts its CSBK messages by opcode, with a good/bad CRC split for the unconfirmed FID 0x06 mask; following stays off until the LCN plan is filled (src/conplus.c). No TX.
 - [x] MESSAGES home tile: Inbox of everything received as text (APRS messages and bulletins, POCSAG, FLEX, DMR, WaveX, D-STAR and M17 texts; 16 newest until power-off, the same sender and text within ten minutes once), APRS messages, Pager and Text; badge with the new count; opening it clears the top bar's message icon (EA7JRS, #133)
 - [x] DIGITAL home tile in P25's place: P25 trunking, Reflectors, WIRES-X, DMR check (out of TOOLS); M17, D-STAR and P25 receive share 11.6 KB (src/dvmem.h) (EA7JRS, #124)
 - [x] DMR texts: banner with the sender (callsign from the ID database), screen wakes, message icon with the count until Text is opened (#136, bug 41)

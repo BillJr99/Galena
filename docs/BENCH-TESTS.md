@@ -341,3 +341,24 @@ radio's USB serial port in programming mode, with the handshake in tools/dm32-ba
 
 Pass: every field reads back, a power cycle raises the reset count, the clear zeroes it, and nothing
 keys a transmitter.
+
+## galena-n2ugs-takes: Connect Plus receive (experimental)
+
+Unverified on hardware. Receive only: nothing here keys a transmitter. The layout is the two-source
+fact set in `src/conplus.h` (DMRDecode and DSD-FME; facts only, no code copied). The Con+ CRC mask is
+unconfirmed, so the capture counts good and bad CRC separately.
+
+1. Tune to a Connect Plus control channel (a system you own or are licensed to receive). Set Trunking
+   to "Con+ listen". Read the status line: it shows "Con+ seen, not decoded". Read the bench capture
+   over the cable (command `w`): note the messages seen, the per-opcode counts, and the CRC good/bad
+   counts.
+2. Leave it listening through several control-channel messages. Send back the capture: the raw count,
+   the per-opcode counts, and the CRC good/bad split. The split answers whether the ETSI `0xA5A5`
+   mask is right for FID `0x06`.
+3. Fill the LCN-to-frequency plan (the PC page's DMR base, first LCN and spacing) from a real capture,
+   then set Trunking to "Con+ follow". Read the status line and the capture after a grant: the last
+   grant's LCN, timeslot, source and group, and whether it followed (the unmapped count when the LCN is
+   not in the table).
+
+Pass: the radio camps and counts without following in listen mode, the CRC good/bad split is recorded,
+and a mapped grant is followed only with the follow switch on. Nothing transmits.

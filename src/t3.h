@@ -5,10 +5,24 @@
 // (PC page: base, first LPCN, spacing). Listening only: nothing is sent to the system.
 #pragma once
 #include <stdint.h>
-typedef struct { uint8_t state, follow_ts, unmapped_n; uint16_t lpcn, unmapped; uint32_t tg, src, hz, alohas, grants, sys; } t3_view_t;
+enum { TRUNK_T3 = 0, TRUNK_CONPLUS_EXP = 1 };
+typedef struct {
+	uint8_t state, follow_ts, unmapped_n;
+	uint16_t lpcn, unmapped;
+	uint32_t tg, src, hz, alohas, grants, sys;
+	// Connect Plus (experimental, receive only): the layout is known from two public decoders
+	// (src/conplus.h), but following is a separate switch until the LCN table is filled.
+	uint8_t mode, follow, cp_seen, cp_nb, cp_grants, cp_other, cp_crc_ok, cp_crc_bad, cp_raw_n;
+	uint8_t cp_lcn, cp_ts;
+	uint32_t cp_src, cp_grp;
+	uint16_t cp_op[8];			// messages seen, by opcode low bits
+	uint8_t cp_raw[16][12];			// the last 16 raw CSBK payloads, for the bench export
+} t3_view_t;
 enum { T3_OFF, T3_HUNT, T3_CAMPED, T3_FOLLOW };
 extern t3_view_t t3;
 void t3_start(uint32_t tscc_hz, uint32_t my_id, uint32_t tg_only);
+void t3_start_conplus(uint32_t tscc_hz, uint32_t my_id, uint32_t tg_only, int follow);
+int t3_conplus_capture(uint8_t *out, int max);	// bench export: magic, counters, then the last 16 raw payloads
 void t3_stop(void);
 void t3_plan(uint32_t base_hz, uint16_t first, uint8_t spacing_code, int32_t rx_offset_hz);
 void t3_rx(int dtype, const volatile uint8_t *b, int crc_ok, int slot);	// every control burst heard (interrupt time)

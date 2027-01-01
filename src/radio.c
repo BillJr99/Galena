@@ -634,13 +634,19 @@ static void plans(void)
 	t3_plan(le32x(104), (uint16_t)(saved.x[108] | saved.x[109] << 8), saved.x[110], (int16_t)(saved.x[111] | saved.x[112] << 8) * 1000);
 	roam_on = saved.x[113];
 }
-int radio_trunk(int on)
+// mode: 0 off, 1 DMR Tier III all, 2 DMR Tier III my group, 3 Con+ listen, 4 Con+ follow.
+// The NXDN and P25 paths still pass 0/1 and P25_MONITOR (2), which never reach the Con+ branch.
+int radio_trunk(int mode)
 {
-	if (dmr_active() && !txing) {			// DMR Tier III: this frequency is the TSCC
+	int on = mode > 0;
+	if (dmr_active() && !txing) {			// DMR: this frequency is the TSCC
 		plans();
 		t3_on = on;
-		if (on) { t3_tscc = rf.hz; t3_start(t3_tscc, saved.dmr_id, trunk_filter); }
-		else { t3_stop(); tune(); }
+		if (on) {
+			t3_tscc = rf.hz;
+			if (mode >= 3) t3_start_conplus(t3_tscc, saved.dmr_id, trunk_filter, mode >= 4);
+			else t3_start(t3_tscc, saved.dmr_id, trunk_filter);
+		} else { t3_stop(); tune(); }
 		changed = 1;
 		return 1;
 	}

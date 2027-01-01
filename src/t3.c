@@ -4,6 +4,7 @@
 // appended CdefParms block chan 12, MS TX MHz 10 + 125 Hz 13, MS RX MHz 10 + 125 Hz 13.
 #include <string.h>
 #include "t3.h"
+#include "conplus.h"
 
 t3_view_t t3;
 static uint32_t tscc, me, tg_only, nosig, follow_ms, heard_ms;
@@ -21,6 +22,12 @@ void t3_start(uint32_t hz, uint32_t my_id, uint32_t tg)
 	memset(&t3, 0, sizeof t3);
 	tscc = hz; me = my_id; tg_only = tg; t3.state = T3_HUNT; t3.hz = hz; nosig = 0; pend = 0; mbc_wait = 0;
 	eq_t = eq_h;
+}
+void t3_start_conplus(uint32_t hz, uint32_t my_id, uint32_t tg, int follow)
+{
+	t3_start(hz, my_id, tg);			// memsets t3, so mode/follow start at 0 (TRUNK_T3)
+	t3.mode = TRUNK_CONPLUS_EXP;
+	t3.follow = (uint8_t)(follow ? 1 : 0);
 }
 void t3_stop(void) { t3.state = T3_OFF; }
 void t3_rx(int dt, const volatile uint8_t *b, int ok, int slot)
@@ -67,8 +74,36 @@ static void grant(int op, const uint8_t *b, uint32_t hz_abs)
 	t3.lpcn = lpcn; t3.tg = dst; t3.src = src; t3.follow_ts = (uint8_t)(lcn + 1);
 	pend = 1; pend_hz = hz; pend_ts = lcn + 1;
 }
+// Connect Plus (experimental, receive only): FID 0x06 control blocks. The layout is the two-source
+// fact set in conplus.h. Following stays off unless t3.follow is set (the LCN table must be filled).
+static void conplus_pdu(int dt, const uint8_t *b, int ok)
+{
+	if (dt != 3) return;					// Con+ control is CSBK (dtype 3); MBC/data are not used
+	if (b[1] != CONPLUS_FID) return;
+	int op = b[0] & 0x3F;
+	if (ok) t3.cp_crc_ok++; else t3.cp_crc_bad++;	// the FID 0x06 mask is unconfirmed: count both
+	t3.cp_seen++;
+	t3.cp_op[op & 7]++;
+	memcpy(t3.cp_raw[t3.cp_raw_n], b, 12);
+	t3.cp_raw_n = (uint8_t)((t3.cp_raw_n + 1) % 16);
+	if (t3.state == T3_HUNT) { t3.state = T3_CAMPED; nosig = 0; }
+	if (op == CONPLUS_CSBKO_NEIGHBOUR) { t3.cp_nb++; conplus_neighbour_t nb; (void)conplus_parse_neighbour(b, &nb); return; }
+	if (op != CONPLUS_CSBKO_GRANT) { t3.cp_other++; return; }
+	t3.cp_grants++;
+	conplus_grant_t g; conplus_parse_grant(b, &g);
+	t3.cp_src = g.src; t3.cp_grp = g.grp; t3.cp_lcn = g.lcn; t3.cp_ts = g.ts;
+	if (!t3.follow) return;					// listen only: count, never retune
+	uint32_t hz = lookup(g.lcn);					// the user's channel table (learned, then the PC plan)
+	if (!hz) { t3.unmapped = g.lcn; t3.unmapped_n++; return; }
+	if (tg_only && g.grp != tg_only) return;
+	if (t3.state == T3_FOLLOW) return;
+	t3.lpcn = g.lcn; t3.tg = g.grp; t3.src = g.src; t3.follow_ts = (uint8_t)(g.ts + 1);
+	pend = 1; pend_hz = hz; pend_ts = g.ts + 1;
+}
+
 static void pdu(int dt, const uint8_t *b, int ok)
 {
+	if (t3.mode == TRUNK_CONPLUS_EXP) { conplus_pdu(dt, b, ok); return; }
 	if (dt == 5) {					// MBC continuation: the CdefParms block after a grant or a Chan_Freq
 		if (!mbc_wait) return;
 		mbc_wait = 0;
@@ -104,6 +139,23 @@ static void pdu(int dt, const uint8_t *b, int ok)
 	}
 	if (t3.state == T3_CAMPED) nosig = 0;
 }
+// Bench export (docs/BENCH-TESTS.md): magic, mode, follow, raw count, eight 16-bit counters,
+// eight 16-bit per-opcode counts, the last grant's LCN/TS/src/grp, then the last 16 raw payloads.
+int t3_conplus_capture(uint8_t *out, int max)
+{
+	if (max < 50 + 16 * 12) return 0;
+	memset(out, 0, 50);
+	memcpy(out, "GTC1", 4);
+	out[4] = t3.mode; out[5] = t3.follow; out[6] = t3.cp_raw_n;
+	uint16_t c[6] = { t3.cp_seen, t3.cp_nb, t3.cp_grants, t3.cp_other, t3.cp_crc_ok, t3.cp_crc_bad };
+	for (int i = 0; i < 6; i++) { out[8 + i * 2] = (uint8_t)c[i]; out[9 + i * 2] = (uint8_t)(c[i] >> 8); }
+	for (int i = 0; i < 8; i++) { out[20 + i * 2] = (uint8_t)t3.cp_op[i]; out[21 + i * 2] = (uint8_t)(t3.cp_op[i] >> 8); }
+	out[36] = t3.cp_lcn; out[37] = t3.cp_ts;
+	memcpy(out + 38, &t3.cp_src, 4); memcpy(out + 42, &t3.cp_grp, 4);
+	memcpy(out + 50, t3.cp_raw, 16 * 12);
+	return 50 + 16 * 12;
+}
+
 int t3_poll(uint32_t ms, int voice, int ended, uint32_t *hz, int *ts)
 {
 	if (t3.state == T3_OFF) return 0;

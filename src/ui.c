@@ -251,7 +251,8 @@ static const char *const v_roglvl[] = { "High", "Mid", "Low" };	// 1.5 (Discord)
 static const char *const v_txtfmt[] = { "Standard", "ETSI", "Motorola" };	// 1.5 (#75): the DMR text format sent (any is read)
 static const int8_t drxg_db[] = { 0, 3, 6, 9, 12, -6, -3 };
 static const char *const v_vox[] = { "Off", "1", "2", "3", "4", "5" };
-static const char *const v_trunk[] = { "Off", "All calls", "My group" };
+// Con+ listen/follow are experimental and receive only (src/conplus.h): they never key a transmitter.
+static const char *const v_trunk[] = { "Off", "All calls", "My group", "Con+ listen", "Con+ follow" };
 // EA7JRS (#66): roaming keeping your talk group; its level and wait; the DTMF dialer's lead-in (the first is the default)
 static const char *const v_roam[] = { "Off", "On", "Keep TG" };
 static const char *const v_roamlvl[] = { "-105 dBm", "-100 dBm", "-95 dBm", "-90 dBm", "-115 dBm", "-110 dBm" };
@@ -340,7 +341,7 @@ static setting_t settings[NSET] = {
 	[SET_MDC] = { "MDC ID", IC_CHAT, C_ORANGE, 4, v_mdc, 0 },
 	[SET_PERMIT] = { "Talk tone", IC_FM, C_TEAL, 2, v_onoff, 0 },
 	[SET_PORT] = { "Cable", IC_RADIO, C_BLUE, PORT_N, port_names, 0 },
-	[SET_TRUNK] = { "Trunking", IC_REPEAT, C_ORANGE, 3, v_trunk, 0 },
+	[SET_TRUNK] = { "Trunking", IC_REPEAT, C_ORANGE, 5, v_trunk, 0 },
 	[SET_ROAM] = { "Roaming", IC_REPEAT, C_TEAL, 3, v_roam, 0 },	// EA7JRS (#66): Off / On / Keep TG
 	[SET_ROAMLVL] = { "Roam below", IC_REPEAT, C_TEAL, 6, v_roamlvl, 0 },	// EA7JRS (#66): the repeater counts as gone under this
 	[SET_ROAMT] = { "Roam after", IC_REPEAT, C_TEAL, 6, v_roamt, 0 },	// and after this long
@@ -503,13 +504,13 @@ static void settings_apply(int i)	// a row's value to the radio, and kept for th
 	case SET_TRUNK:
 		if (restoring) { settings[i].v = 0; break; }	// never on by itself at power-on: the channel decides
 		{
-			if (!radio_trunk(v > 0)) {		// not a control channel: the row goes off, and no stale TG filter stays
+			if (!radio_trunk(v)) {			// not a control channel: the row goes off, and no stale TG filter stays
 				settings[i].v = 0; v = 0; radio_trunk_filter(0);
 				toast("Trunking: tune a DMR, NXDN or P25 control channel");
 			} else {
 				uint32_t tg = rv.mode == 2 ? radio_p25_tg() : (rv.mode == 3 || rv.mode == 4) ? (saved.nxdn_tg ? saved.nxdn_tg : 1) : rv.tg;
 				radio_trunk_filter(v == 2 ? (uint16_t)tg : 0);
-				toast(v ? "Trunking: following calls from this control channel" : "Trunking off");
+				toast(v == 3 ? "Con+ listen: counting, not following" : v == 4 ? "Con+ follow: following mapped grants" : v ? "Trunking: following calls from this control channel" : "Trunking off");
 			}
 		}
 		break;
@@ -1461,7 +1462,10 @@ static void p25_draw(int full)
 	int tvoice = radio_trunk_voice(&thz, &ttg);
 	if (!on) { p = put_s(t, "Off: the radio is on "); put_s(p, mode_name(rv.mode)); }
 	else if (radio_trunking()) {
-		if (tvoice) { p = put_s(t, rv.rx ? "TRUNK CALL  " : "TRUNK  "); p = put_freq(p, thz, 4); }
+		if (t3.mode == TRUNK_CONPLUS_EXP) {
+			p = put_s(t, t3.follow ? "Con+ following" : "Con+ seen, not decoded");
+		}
+		else if (tvoice) { p = put_s(t, rv.rx ? "TRUNK CALL  " : "TRUNK  "); p = put_freq(p, thz, 4); }
 		else if (radio_trunk_cc_lost()) put_s(t, radio_p25_monitoring() ? "Control ch. lost" : "Control ch. lost: trying");
 		else if (p25t.seen) { p = put_s(t, "Control ch.  sys "); for (int i = 8; i >= 0; i -= 4) *p++ = hx[(p25t.sysid >> i) & 15];
 			p = put_s(p, " site "); put_u(p, p25t.site, 1, ' '); }

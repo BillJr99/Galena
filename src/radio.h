@@ -176,7 +176,7 @@ void radio_roam_set(int mode, int below_dbm, uint32_t after_ms);	// EA7JRS (#66)
 int radio_roam_now(void);		// look for a better repeater now; 0 if not on a DMR repeater channel
 int radio_roam_mode(void);
 int radio_roam_kept(void);		// on a repeater reached by roaming, with the talk group you brought
-int radio_trunk(int on);			// P25 trunking on the current frequency (the control channel)
+int radio_trunk(int mode);			// trunking on the current frequency: 0 off, 1/2 DMR Tier III, 3/4 Con+ (P25 passes P25_MONITOR)
 int radio_trunking(void);
 int radio_p25_monitoring(void);
 int radio_p25_monitor(int on);		// stay on the tuned control channel, without following grants
