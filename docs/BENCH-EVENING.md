@@ -198,6 +198,13 @@ it close by or through an attenuator. Never radiate on a band neither radio is l
 - **G17** With the dummy load still on, key the subject's YSF channel at the lowest power while the
   second receiver listens. Expect the DG-ID you set on its YSF call display. Telemetry: `crc_bad`
   rises with the digital frames.
+- **G35** With the dummy load on, set a stored P25 channel's **Send name** row to On, key at the
+  lowest power and listen on the second radio: expect our name in place of the ID, and no name with
+  the row Off. Take the load off and receive a P25 Phase 1 call whose radio sends its name in the
+  low speed data: expect the name in place of the ID on Home and in the P25 app, and the ID as
+  before when no name or eight spaces is sent. On a trunked P25 Phase 1 control channel whose patch
+  holds the channel's talk group, expect the supergroup's call to be followed as the member.
+  Telemetry: `crc_bad` proves frames arrived.
 
 ## Antenna, receive only
 
@@ -271,9 +278,19 @@ Take the second radio away and put the antenna on. Nothing in this phase keys th
   web page's put-back accepts byte for byte. Back up again: expect the 0x748000 part in the bundle.
   Telemetry: none.
 - **G28** With no battery clock, power on and open Clock: expect the GPS time when it has one and none
-  before. Set the time by hand (Clock, Down), power off and on: expect the hand-set time gone, the clock
-  from the radio's own clock or the GPS. Open Clock, Up, OK while the GPS has the time: expect Radio's
-  clock set, and a power cycle keeps it. Tune to 446.10625 MHz: expect 446.10625, not 446.1062.
+  before. Set the time by hand with its date (Clock, Down, ten digits), power off and on: expect the
+  typed time kept from the radio's own clock; a hand-set time with no date still goes back to the
+  GPS. Open Clock, Up, OK while the GPS has the time: expect Radio's clock set, and a power cycle
+  keeps it. Tune to 446.10625 MHz: expect 446.10625, not 446.1062.
+  Telemetry: none.
+- **G40** WaveX 1.8 first pieces, all receive-only. Watch Home through a scan and a dual-watch look:
+  expect the same channel's talk group. Start a call: expect dual watch to stay on it. Side B opens on
+  its own squelch. On a DMR channel the Morse CW beacon, fox, ARTS and APRS emergency say Needs an FM
+  channel and key nothing. A timed beacon on DMR: positions a minute apart, the emergency every
+  minute, Share GPS only after your own voice. No speaker clicks in scan or dual watch. An encrypted
+  trunked P25 call is silent until its link control says. A hand-set time with a date survives
+  power-off. After a PC read a dark screen wakes on a key. Received texts and pages come back after
+  power-off; a text going out reads Not sent.
   Telemetry: none.
 - **G30** On an FM channel, turn on the APRS emergency signal (beeps, Morse, open microphone), the Morse
   app's send, the CW beacon and ARTS: expect each to key into the dummy load and stop. On a DMR, P25, YSF,
@@ -292,6 +309,16 @@ Take the second radio away and put the antenna on. Nothing in this phase keys th
   name to search, OK connects, * disconnects; the room's ID is echoed and the status goes to Linked.
   Then hold SK1 or SK2 (Settings > SK1/SK2 hold = PTT side B): expect side B keyed while held and side
   A back on release. Telemetry: none.
+- **G34** Start a scan on a quiet zone: expect about 20 ms a channel and Home naming the channel
+  as it goes. Back while searching: expect the channel the scan started on; start again, stop on a
+  signal, Back: expect it to stay. On an FM channel open Channels, # to edit, step CTCSS tail through
+  180, 120, 55 Hz and Off, Back to save. With a tail set, key the channel into a dummy load on an amateur
+  band while a second receiver listens: expect its squelch to close on the tail. Set Off and key again:
+  expect no tail. Receive a strong station whose CTCSS tone stops while its carrier stays: expect the speaker
+  to shut as soon as the tone goes. Telemetry: none.
+- **G33** On a DMR channel into a dummy load, key by hand and speak a steady tone: expect the deviation
+  about 6 dB below the 1.7 level and a loud shout clean. Repeat on YSF and NXDN. On P25: expect it
+  unchanged. Telemetry: none.
 
 When every phase is done, tap **Save results** to write `galena-bench-YYYYMMDD-HHMM.json` through
 the file picker, or **Share** to send that same file through the Android share sheet. The same two
@@ -301,3 +328,5 @@ and telemetry before/after pair; a value that is not known is written `unknown`,
 holds no radio serial, no contacts and no channel names, and nothing is sent by itself.
 
 Keep the file, or send it to whoever works on the firmware.
+
+- **G38** On the wired bench, follow the fixed-channel TETRA check in BENCH-TESTS.md. Compare both modes with the generated signals, check the rate, drops and stack, then restore the previous receiver.

@@ -12,12 +12,14 @@ typedef struct {
 	uint8_t wide;
 	uint8_t cc, ts;		// DMR color code, timeslot 1/2
 	uint8_t group;		// DMR: 1 group call, 0 private
+	uint8_t ctcss_tail;	// 1.7 (N2UGS): FM CTCSS tail at the end of a transmission: 0 Off, 1 180, 2 120, 3 55 Hz (in the record's padding)
 	uint32_t tg;		// DMR: the talkgroup or ID called
 	uint8_t power;		// 1.1.3: 0 the radio's setting, 1 low, 2 mid, 3 high
 	uint8_t sq;		// 1.1.3: 0 the radio's setting, 1-10 = SQ 0-9
 	uint8_t am;		// 1.1.3: an FM channel received as 1 AM, 2 SSB
 	uint8_t rxg;		// 1.1.3: DMR receive talk group list (0 none)
-	uint8_t skip;		// 1.3: left out of scans
+	uint8_t skip : 1;		// 1.3: left out of scans
+	uint8_t alias : 1;		// our name in the P25 low speed data on this channel (record flags bit 7; off by default)
 	// WaveX 1.7 stores per-channel settings when x28 bit 2 is set. See chans.h.
 	uint8_t xt[4];		// record bytes 22-25 on a digital channel (an FM channel's tones are rx_tone / tx_tone)
 	uint8_t xb[5];		// record bytes 35-39
@@ -94,6 +96,7 @@ void radio_repeater_mode(int m);	// 0 normal, 1 reverse, 2 talkaround
 int radio_repeater_mode_get(void);
 int radio_has_split(void);		// receive and transmit differ (a repeater channel)
 // Transmit
+int radio_tetra(int mode, int polarity); // 0 off, 1 trunked, 2 direct
 int radio_ptt(int down);
 int radio_ptt_other(int down);	// (PR #204) talk on the other side while down, without leaving this one
 void radio_mic(uint8_t fm_db, uint8_t dig_db);	// EA7JRS (#76): mic gain for FM, and for the digital modes (0xFF: as FM)		// 1 transmitting; 0 refused (see radio_tx_why)
@@ -119,6 +122,7 @@ int radio_measure(uint32_t hz);		// one signal reading on hz (dBm), the receiver
 
 // Scan: the current zone's channels, or the VFO's band from the frequency up
 void radio_scan(int on);
+void radio_scan_stop(void);		// 1.7: stop without going back to the start (a send or a mode change)
 void radio_scan_mode(int m);		// 0 resume 3 s after the signal, 1 after 5 s anyway, 2 stop on a signal
 void radio_scan_skip(int dir);		// while scanning: on at once, this way (Up / Down)
 void radio_scan_lockout(void);		// while scanning: this one out until power-off
@@ -132,6 +136,8 @@ int radio_dual_on(void);
 void radio_set_b_side(int vfo, int z, int i, uint32_t hz, int mode);	// the other side: a channel, or the VFO on hz in mode (Settings > Mode)
 int radio_on_b(void);			// dual watch has side B on the receiver now
 void radio_b_back(void);		// a key pressed: side A on the receiver again
+void radio_set_b_squelch(int sq);	// the other side's default squelch
+void radio_call_hold(int on);		// a call rings or is on (Call app): dual watch waits
 void radio_chan_tg(uint32_t tg);	// a talk group called on the DMR channel in use (0: the channel's own)
 void radio_chan_call(uint32_t id, int group);	// 1.6: an ID or talk group called on the DMR channel or DMR VFO in use (group 0: private)
 int radio_dmr_in_use(void);		// 1.6: on a DMR channel or the VFO in DMR

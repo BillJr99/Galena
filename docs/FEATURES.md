@@ -8,6 +8,14 @@
 
 **No AMBE voice in Galena.** The list below is WaveX's. Galena leaves out the AMBE voice code because a US patent on it is listed as running until May 2028: DMR, NXDN, YSF DN, dPMR and D-STAR voice is silent on receive and PTT is refused in those modes. Their IDs, texts and data work, and so does voice in P25, M17, YSF VW (receive) and FM.
 
+## TETRA
+
+- [b] [Tools > TETRA receive](screenshots/app-a-tetra.png) monitors one trunked downlink or direct channel. It shows signalling without audio. G38 covers rate, polarity, lost blocks and return to the previous mode.
+
+## 1.7
+- [b] Scan: about 20 ms a channel in zone and VFO scans (the receiver is read once the synthesizer locks; a signal, or a reading before the lock, holds the stop), Home names the channel the scan is on, and stopping a scan that is still searching goes back to the channel it started on (src/radio.c, src/rf.c; tests/scan_test.sh, tests/rf_test.c)
+- [b] FM CTCSS tail at the end of a transmission: per channel, Off (as before), 180 or 120 degrees (the HR_C7000's phase reverse) or 55 Hz (another tone in the second slot); a received tone going shuts the speaker at once, and WaveX 1.7's no-squelch-tail rule still shuts a strong carrier that goes (src/rf.c, src/c7000.c, src/wx11.inc; tests/rf_test.c, tests/chfields_test.c, tests/editor_rows_test.sh)
+
 ## 1.6
 - [b] Connect Plus (experimental, receive only): listens to a MOTOTRBO Connect Plus control channel and counts its CSBK messages by opcode, with a good/bad CRC split for the unconfirmed FID 0x06 mask; following stays off until the LCN plan is filled (src/conplus.c). No TX.
 - [x] MESSAGES home tile: Inbox of everything received as text (APRS messages and bulletins, POCSAG, FLEX, DMR, WaveX, D-STAR and M17 texts; 16 newest until power-off, the same sender and text within ten minutes once), APRS messages, Pager and Text; badge with the new count; opening it clears the top bar's message icon (EA7JRS, #133)
@@ -48,6 +56,8 @@
 - [x] P25 receiver: integrate-and-dump C4FM, soft-decision Golay (Chase), syndrome table, NID flywheel; Radio check shows P25's DSP by part (EA7JRS, #85)
 - [x] P25: the scan passes encrypted calls; encrypted voice muted
 - [x] P25: the control channel's grants are counted, and a Phase 2 (TDMA) grant is counted and never followed
+- [x] P25: the caller's name from the low speed data of a Phase 1 call, shown in place of the ID; a stored channel's Send name row sends our name the same way, off by default
+- [x] P25: a patch (supergroup) that holds the channel's talk group is followed, Motorola and Harris Phase 1, receive only
 - [x] DMR roaming from Settings: Roaming On / Keep TG, Roam below, Roam after, Roam now (SK2 key); the card back on the channel's talk group after a call; DTMF lead-in (EA7JRS, #77, #66)
 - [x] dPMR receive: the caller's and the called ID from CCHs with a good CRC (#83)
 - [x] SSTV transmit: Robot 36/72, Martin M1/M2, Scottie S1/S2 with the VIS code, the start-up picture (whole or filling the frame) or a test card, the callsign in a bar and in Morse; FM, ham bands, not the satellite sub-bands; PC loopback test through the receiver
@@ -136,7 +146,7 @@
 - [x] Boots, screen, keys (incl. SK1, SK2, PTT), GPS, battery, clock, time zones with daylight saving
 - [b] FM receive on both RF sections (A classic, B newer); squelch, signal meter, air band AM
 - [b] FM transmit with your radio's factory calibration (page at 0xA7000): Low ~1 W, Mid ~5 W, High full; ramps; no PA unless the PLL locks
-- [b] CTCSS (51 tones) and DCS (104 codes, N/I) both ways; offsets; 1750 Hz burst (SK1 while transmitting); roger beep; DCS tail; TX limit; busy lock
+- [b] CTCSS (51 tones) and DCS (104 codes, N/I) both ways; offsets; 1750 Hz burst (SK1 while transmitting); roger beep; DCS tail; a per-channel CTCSS tail (Off, 180, 120, 55 Hz); TX limit; busy lock
 - [b] Broadcast FM (SK2), NOAA weather, scan, dual watch, band scope
 - [b] DMR Tier II receive and transmit: talkgroups, private calls, caller ID, color code, timeslot, codeplug TX contacts, your DMR ID (in Galena data and texts only, no voice)
 - [ ] DMR through a repeater: TX timing aligned to the repeater (receive works; TX uses its own slot timing)

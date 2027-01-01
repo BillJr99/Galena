@@ -1,23 +1,26 @@
 #!/bin/sh
 # The scan on the PC (needs build/sim): which channels it visits, in which order. "quiet": nothing on the air, so it
-# moves on every 80 ms; "who" prints the channel the radio is on. SIM_POKE: v1 squelch 4, x211 the Scan setting
+# moves on every 20 ms; "who" prints the channel the radio is on. SIM_POKE: v1 squelch 4, x211 the Scan setting
 # (0 this zone, 1 my zones, 2 all zones), x227 the WaveX zone hidden, m<slot> a memory.
 sim=${SIM:-build/sim}; fails=0; n=0
-steps() { s=""; i=0; while [ $i -lt $1 ]; do s="$s t:80 who"; i=$((i+1)); done; echo "$s"; }
+steps() { s=""; i=0; while [ $i -lt $1 ]; do s="$s t:20 who"; i=$((i+1)); done; echo "$s"; }
 P="v0=0,v1=4,x254=3"; M="m0=146520000,m5=446000000,m9=147000000"
 run() { SIM_FLASH=/nonexistent SIM_POKE="$1" $sim "$2" build/scan_test.rgb565; }
 check() { n=$((n+1)); if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1"; echo "  got  $2"; echo "  want $3"; fails=$((fails+1)); fi; }
 W="2M CALL|70CM CALL|APRS|ISS VOICE|MURS 1|MURS 2|MURS 3|MURS 4|MURS 5|MARINE 16|AIR GUARD|"
-check "Back stops a running scan where it is" "$(run "$P" "quiet # t:80 hz back t:80 hz")" "446000000s|446000000|"
+check "Back stops a searching scan back on the channel it started on" "$(run "$P" "quiet # t:80 hz back t:80 hz")" "151820000s|146520000|"
+check "# stops a searching scan back on the channel it started on" "$(run "$P" "quiet # t:80 # t:80 hz")" "146520000|"
 check "Back with no scan running changes nothing" "$(run "$P" "quiet t:80 hz back t:80 hz")" "146520000|146520000|"
 check "this zone: the WaveX zone round, its NOAA channels left out" "$(run "$P" "quiet # who $(steps 12)")" "${W}2M CALL|70CM CALL|"
 check "my zones: on from the WaveX zone into the Memories, and round them" "$(run "$P,x211=1,$M" "quiet # $(steps 16)" | cut -d'|' -f9-)" "MARINE 16|AIR GUARD|M0|M5|M9|M0|M5|M9|"
 check "my zones with nothing of yours: the zone you are in" "$(run "$P,x211=1" "quiet # $(steps 13)" | cut -d'|' -f9-)" "MARINE 16|AIR GUARD|2M CALL|70CM CALL|APRS|"
 check "all zones: the WaveX zone, the Memories, and round again" "$(run "$P,x211=2,$M" "quiet # $(steps 16)" | cut -d'|' -f9-)" "MARINE 16|AIR GUARD|M0|M5|M9|2M CALL|70CM CALL|APRS|"
 check "all zones, the WaveX zone hidden: not gone back into" "$(run "$P,x211=2,x227=1,$M" "quiet # $(steps 16)" | cut -d'|' -f9-)" "MARINE 16|AIR GUARD|M0|M5|M9|M0|M5|M9|"
-check "downwards: the last channel of the last zone first" "$(run "$P,x211=1,$M" "quiet # down who t:80 who t:80 who t:80 who")" "M9|M5|M0|M9|"
-check "* once: out until the radio is switched off; the others go on" "$(run "$P,x211=1,$M" "quiet # down who t:80 who * who t:80 who t:80 who")" "M9|M5|M0|M9|M0|"
-check "* twice: out for good (still out after the scan is stopped and started)" "$(run "$P,x211=1,$M" "quiet # down who t:80 who * * # # who t:80 who t:80 who t:80 who")" "M9|M5|M0|M9|M0|M9|"
+check "downwards: the last channel of the last zone first" "$(run "$P,x211=1,$M" "quiet # down who t:20 who t:20 who t:20 who")" "M9|M5|M0|M9|"
+check "* once: out until the radio is switched off; the others go on" "$(run "$P,x211=1,$M" "quiet # down who t:20 who * who t:20 who t:20 who")" "M9|M5|M0|M9|M0|"
+check "* twice: out for good (still out after the scan is stopped and started)" "$(run "$P,x211=1,$M" "quiet # down who t:20 who * * # # who t:20 who t:20 who t:20 who")" "M9|M5|2M CALL|M9|M0|M9|"
+check "the scan holds a channel for 20 ms, not longer" "$(run "$P" "quiet # who t:10 who t:20 who")" "2M CALL|2M CALL|70CM CALL|"
+check "Back while held on a signal stays there" "$(run "$P" "quiet st:0,446000000,-60 # t:20 t:20 who back t:20 who")" "70CM CALL|70CM CALL|"
 check "4 in the channel list puts a NOAA channel back in" "$(run "$P" "quiet open:5 down down down down 4 back back back # who $(steps 5)")" "2M CALL|70CM CALL|APRS|ISS VOICE|NOAA 1|MURS 1|"
 # 1.5 (Discord: encrypted P25 traffic): a P25 call that turns out encrypted doesn't hold the scan; one in the clear does.
 # The VFO in P25 on a signal; "hz" prints its frequency (s: scanning); p25enc:<algorithm> as the call's sync gives it

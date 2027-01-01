@@ -141,7 +141,9 @@ MESSAGES > Chats shows the DMR texts kept as conversations, one per person (priv
 first, the unread ones bright. A chat shows its bubbles, yours with Sending, Sent or Not sent, and OK sends
 the text on the DMR channel in use, its frequency, colour code and slot. One press of Send is one
 transmission: no resend on a timeout, a missing ack, a reboot or a screen change, and a failed send stays in
-the chat as Not sent. Adapted from WaveX 1.7 src/chats.inc (e57b8ac).
+the chat as Not sent. Adapted from WaveX 1.7 src/chats.inc (e57b8ac). From 1.8 the received texts are kept over
+power-off: this inbox, the pager pages and the Chats list come back, and a send that was going out when the
+radio went off comes back as Not sent.
 
 The 1.7 receive gate (a channel's NAC, RAN, colour code, DG-ID, CAN and its
 selective talk group, own ID and receive list) covers P25, NXDN, dPMR, YSF and M17.
@@ -171,10 +173,19 @@ United States the IARU band plan is a voluntary guideline, not a legal requireme
 |---|---|---|
 | The SCAN app. | Dual watch: side B shows while heard. | The band scope. |
 
-SCAN steps through channels or zones. Dual watch listens to side B
+SCAN steps through channels or zones, aiming at
+about 20 ms a channel, and Home
+names the channel it is on as it goes. Stopping a scan that is still
+searching (Back or #) returns to the channel it started on; a scan stopped
+on a signal stays there. Dual watch listens to side B
 without flashing the screen. When side B has an analog carrier, the radio
 allows up to 400 ms to detect a CTCSS tone or 600 ms to detect a DCS code.
 The scope shows the band around you. SIGNALS graphs RSSI over time.
+
+From WaveX 1.8: the decoded-channel cache is least recently used, so the channel in use keeps its talk
+group; dual watch holds while a call rings or is up, and side B keeps its own default squelch; the
+speaker switches are written only on a real change, so scan and dual watch are click-free; and after a
+PC read session a dark screen wakes to a full redraw.
 
 | ![The SIGNALS app](docs/screenshots/app-a-signals.png) | ![The S-meter tool](docs/screenshots/app-a-smeter.png) |
 |---|---|
@@ -200,7 +211,9 @@ The "no" entries need AMBE, which this build does not have (see
 [What Galena is](#what-galena-is)). Gateway commands that work by keying up
 a voice call (reflector links on DMR, NXDN and D-STAR) are refused too.
 Each mode has its own detail line (talk group, color code, NAC). Bad voice frames are repeated
-or muted, not squawked.
+or muted, not squawked. On a trunked P25 system an encrypted call is silent from its first frame
+until its link control says so; if nothing is said, it plays after three frames, as before, instead
+of chirping.
 
 WaveX 1.7's per-channel transmit settings are kept in the channel record (src/chmode.c): a P25
 NAC and an NXDN RAN of their own, a YSF DG-ID, WIRES-X room and DN / VW choice. A P25 TX NAC or
@@ -259,7 +272,9 @@ the JSON names the format and version, carries the app version and the time, wri
 for a value it does not have, and holds no radio serial, contacts or channel names.
 
 CTCSS (51 tones) and DCS (104 codes) both ways,
-any repeater offset, 1750 Hz burst on SK1 while transmitting, roger beep.
+any repeater offset, a per-channel CTCSS tail at the end of a transmission
+(channel editor, CTCSS tail: Off, 180, 120 or 55 Hz; Off as before), 1750 Hz
+burst on SK1 while transmitting, roger beep.
 DMR talk groups come from the codeplug lists or typed in CALL. Your DMR
 ID and callsign go in Settings. The P25 app can follow calls or stay on one control channel
 with key 6. Trunking is receive only. P25 Phase 2 is not planned.
@@ -434,12 +449,28 @@ round-trip it through the real wasm exports. CI builds the wasm and runs that
 round trip on every push, and opens the page in a browser to click Reset,
 Download and Load.
 
+### TETRA receive (experimental)
+
+Tune to one channel, then open **Tools > TETRA receive**. Press OK to
+switch between a trunked downlink and a direct call. Press # to reverse
+the discriminator polarity. Back returns to the previous receiver.
+The radio stays on that frequency, shows signalling only and refuses
+transmissions. There is no audio or call following.
+
+The [receive screen](docs/screenshots/app-a-tetra.png) shows the measured
+sample rate, lost input blocks, network and call identifiers when available,
+and counts of valid and failed CRC checks. The simulator has no discriminator
+and shows “Input unavailable.” The initial scale of 1,200 counts per kHz
+comes from N2UGS `dmr_glue.c`. Verify it on both RF sections before relying
+on reception.
+
 ## Development and tests
 
 Run `make tetra-host` to check TETRA reception on a PC. The tests generate
 32 kHz samples for a trunked downlink and direct calls. They check timing,
-error correction, call tracking and loss of signal. The receiver runs only
-in these tests. It adds no radio menu, audio or transmit path.
+error correction, call tracking and loss of signal. The radio uses the
+same decoder. See [G38](docs/BENCH-TESTS.md#galena-n2ugs-tetra-fixed-channel-reception)
+for the wired bench check.
 
 The tests and receiver come from N2UGS (`einsteine77/n2ugs-cps`, revision
 `9240b786c26206e051104ac76715901c5fdbb3a7`). The work builds on
@@ -478,8 +509,9 @@ fails if a screenshot or relative link in this README is missing.
 Thanks to the WaveX authors (including the 1.7 chats in src/chats.inc, adapted here) and to **Manuel EA7JRS** (APRS, GPS, compass,
 S-meter, scan, distances, reflectors), **Jlecouffe** (SSTV, POCSAG),
 **W4PFI** (YSF through hotspots), **Lyra XE1POC** (DM32-nxdn-p25 voice
-framing, FM receive continuity tests), **The RadioFoundry Authors** (DMR talker alias and GPS Info
-decoding, and the FD6818 AFC-off fix in FM receive, #1958, MIT) and **compuvin** (the stock DM-32UV codeplug layout in WaffleCPS) for the work Galena builds on, and to everyone who tested and
+framing, FM receive continuity tests, and the P25 caller name in the low speed data, from
+`n2ugs-cps` firmware-source 9240b786c), **The RadioFoundry Authors** (DMR talker alias and GPS Info
+decoding, the P25 caller name in the low speed data, and the FD6818 AFC-off fix in FM receive, #1958; P25 patch layouts from `n2ugs-cps` 00375ec35; MIT) and **compuvin** (the stock DM-32UV codeplug layout in WaffleCPS) for the work Galena builds on, and to everyone who tested and
 reported upstream.
 
 ### Shared wide input for AIS and TETRA

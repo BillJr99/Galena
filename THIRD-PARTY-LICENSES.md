@@ -7,8 +7,8 @@ upstream notices.
 
 | Part | Licence | Licence text |
 |---|---|---|
-| N2UGS host receiver, `tests/tetra/tetra_fm.c` and `tetra_fm.h`, The RadioFoundry Authors | MIT | [N2UGS licence](LICENSES/N2UGS-MIT.txt) |
-| Remaining N2UGS files in `tests/tetra/`, including the EA1NK decoder and test | GPL-3.0-or-later, with the tetra-kit portion under GPL-3.0 only | [GPLv3](LICENSE) |
+| N2UGS receiver, `src/tetra/tetra_fm.c` and `tetra_fm.h`, The RadioFoundry Authors | MIT | [N2UGS licence](LICENSES/N2UGS-MIT.txt) |
+| Remaining N2UGS files in `src/tetra/` and `tests/tetra/`, including the EA1NK decoder and test | GPL-3.0-or-later, with the tetra-kit portion under GPL-3.0 only | [GPLv3](LICENSE) |
 | [Capsule+ Flasher](docs/capsule-plus-flasher.md), The RadioFoundry Authors, via W5ADH. Galena uses parts of the YAML reader, frequency conversion and protected range check. | MIT | [Capsule+ licence](LICENSES/Capsule-Plus-MIT.txt) |
 | WaveX (`uv32-wavex/wavex-dm32`), the upstream firmware this fork builds on; its AMBE voice source is left out (see NOTICE) | GPL-3.0-or-later | LICENSE |
 | OP25 Phase 2 framing code and ISCH table (`tests/op25/p25p2_framer.*`, `tests/op25/p25p2_isch.*`, `check_frame_sync.h`, `frame_sync_magics.h`; also the ISCH codeword table in `tests/p25p2_isch_table.inc`) | GPL-3.0-or-later | the OP25 files (see NOTICE) |
@@ -20,6 +20,8 @@ upstream notices.
 | Inter, the font the bitmaps in `src/fonts.h` are made from (The Inter Project Authors) | SIL OFL 1.1 | `LICENSES/OFL-Inter.txt` |
 | P25 IMBE encoder/decoder (`src/imbe`, Pavel Yazev 2009, via OP25) | GPL-3.0 | `src/imbe/README.txt`, header comments |
 | DMR link control: talker alias and GPS Info decoding (`src/rf/dmr_lc.c`, used by `src/dmr.c`, from RadioFoundry `core/dmr/call/dmr_lc.c`, The RadioFoundry Authors) | MIT | `LICENSES/MIT.txt`; header comment in `src/rf/dmr_lc.c` |
+| P25 caller name in the low speed data (`src/p25fec.c`, `src/p25.c`, `src/p25tx.c`; the message and check octets from RadioFoundry `n2ugs-cps` `core/p25/p25_lsd.c` and `p25_lsd.h`, firmware-source commit 9240b786c, The RadioFoundry Authors and lyra XE1POC, after lyra XE1POC's firmware; ported to Galena's structure) | MIT | `LICENSES/N2UGS-MIT.txt`; header comment in `src/p25fec.c` |
+| P25 patches (supergroups): message layouts after RadioFoundry and sm00Z's GPL-3.0-or-later version, via `n2ugs-cps` `core/p25/p25_follow.c` commit 00375ec35; the decode in `src/p25.c` written fresh | GPL-3.0-or-later | n2ugs-cps repo (not vendored here) |
 | FD6818 AFC off in FM receive (`src/rf_afc.h`, `src/rf.c`; intent and the A-section words from RadioFoundry #1958, commit 7cdaf075cc, The RadioFoundry Authors) | MIT | `LICENSES/MIT.txt`; header comment in `src/rf_afc.h` |
 | Stock DM-32UV codeplug layout (`cps/stock_import.c`, the offsets and record fields of `definitions/dm32uv.wcp` from WaffleCPS, commit 896348513, compuvin) | GPL-3.0 | WaffleCPS repo (not vendored here) |
 | SSTV receive (`src/sstv.c`, a C port of PicoSSTV, Jonathan P Dawson 2025) | MIT | header comment in `src/sstv.c` |
@@ -28,6 +30,7 @@ upstream notices.
 | dm32-web-cps-flasher | MIT | its own repo (not vendored here) |
 | D-STAR reflector list (`src/dstar_refl.h`, from DStarGateway by G4KLX) | per upstream | generator noted in the header |
 | M17 reflector list (`src/m17_refl.h`, from M17-Project hostfiles, DVRef data) | CC BY 4.0 | generator noted in the header |
+| APRS device identifier names: the four new entries in `src/aprs_fmt.c` from aprsorg/aprs-deviceid `tocalls.yaml`, commit 57c2a0b385 (facts/data, no code; the rest of the table came in with the WaveX import, not from that file); names shortened by us | CC BY-SA 2.0 | [CC BY-SA 2.0](http://creativecommons.org/licenses/by-sa/2.0/) ; mention the source aprsorg/aprs-deviceid |
 | `shared/` (the shared channel file and any other MIT formats: the reader, writer, tests and fixtures) | MIT | `shared/LICENSE` |
 
 Full Galena sources, including the linked-in pieces above, ship with every

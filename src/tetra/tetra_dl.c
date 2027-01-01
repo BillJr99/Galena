@@ -2,7 +2,7 @@
 // Copyright (c) 2026 EA1NK (the Reed-Muller (30,14) decoder by syndrome, and its test)
 // TETRA trunked downlink (tetra_dl.h). Bits are kept packed, most significant first. Clauses are EN 300 392-2's
 #include <stddef.h>
-#include <string.h>
+#include "../mini.h"
 #include "tetra_dl.h"
 #include "tetra_code.h"
 

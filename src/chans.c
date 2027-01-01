@@ -18,11 +18,15 @@ static uint32_t rd32(const uint8_t *p) { return p[0] | p[1] << 8 | (uint32_t)p[2
 static void wr16(uint8_t *p, uint16_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); }
 static void wr32(uint8_t *p, uint32_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); p[2] = (uint8_t)(v >> 16); p[3] = (uint8_t)(v >> 24); }
 
-// a small cache of decoded channels: zone_chan() is called many times for the same channel
+// a small cache of decoded channels: zone_chan() is called many times for the same channel.
+// The least recently used one goes, so the channel in use is not thrown out by scan, dual watch
+// and the home card after 16 other lookups (which showed another channel's talk group).
 #define NC 16
-static struct { int rec; chan_t c; } cache[NC];
-static int cache_next;
-static void cache_clear(void) { for (int i = 0; i < NC; i++) cache[i].rec = -1; }
+#define CREC_EMPTY 0xFFFFu		// no record (a record number stays below CH_RECS)
+static struct { uint32_t r; chan_t c; } cache[NC];	// low 16 bits: the record; high 16: when it was last used
+static uint32_t cache_clock;
+static void cache_clear(void) { for (int i = 0; i < NC; i++) cache[i].r = CREC_EMPTY; }
+void chans_cache_clear(void) { cache_clear(); }					// a sector was written over the cable: decode again
 
 static int tgn_n = -1;			// 1.3: talk group names: how many (-1: not looked at yet)
 void chans_load(void)
@@ -77,10 +81,12 @@ static void decode(const uint8_t *r, chan_t *c)
 	// (byte 34). An old record has zeros there (the radio's own settings); a byte of FF reads as 0 as well
 	c->power = r[26] == 0xFF ? 0 : (uint8_t)((r[26] >> 4) & 3);
 	c->skip = r[26] == 0xFF ? 0 : (uint8_t)((r[26] >> 6) & 1);	// 1.3: left out of scans (flags bit 6)
+	c->alias = r[26] == 0xFF ? 0 : (uint8_t)((r[26] >> 7) & 1);	// our name in the P25 low speed data (off by default)
 	c->am = r[26] == 0xFF || c->digital ? 0 : (uint8_t)((r[26] >> 2) & 3);
 	if (c->am == 3) c->am = 0;
 	c->sq = r[29] <= 10 ? r[29] : 0;
 	c->rxg = r[34] <= CH_RXG ? r[34] : 0;
+	c->ctcss_tail = !c->digital && r[37] <= 3 ? r[37] : 0;	// 1.7 (N2UGS): the FM CTCSS tail (byte 37, spare for FM)
 	// Older records can contain tones even on digital channels. Only a marked
 	// digital record uses these bytes for settings. An erased byte reads as FF.
 	if (c->digital && r[28] != 0xFF && (r[28] & 0x80)) {
@@ -97,27 +103,36 @@ static void encode(const chan_t *c, uint8_t *r)
 	strncpy((char *)r, c->name, 14);
 	wr32(r + 14, c->rx); wr32(r + 18, c->tx);
 	wr16(r + 22, c->rx_tone); wr16(r + 24, c->tx_tone);
-	r[26] = (uint8_t)((c->wide & 1) | (c->group & 1) << 1 | (c->am & 3) << 2 | (c->power & 3) << 4 | (c->skip & 1) << 6);
+	r[26] = (uint8_t)((c->wide & 1) | (c->group & 1) << 1 | (c->am & 3) << 2 | (c->power & 3) << 4 | (c->skip & 1) << 6 | (c->alias & 1) << 7);
 	r[27] = c->digital;
 	r[28] = (uint8_t)((c->cc & 15) | (c->ts == 2 ? 0x10 : 0));
 	r[29] = c->sq <= 10 ? c->sq : 0;
 	wr32(r + 30, c->tg);
 	r[34] = c->rxg <= CH_RXG ? c->rxg : 0;
+	if (!c->digital) r[37] = c->ctcss_tail <= 3 ? c->ctcss_tail : 0;	// 1.7 (N2UGS): the FM CTCSS tail
 	if (c->digital && c->digital == c->settings_mode && (c->x28 & 4)) {	// 1.7: the mode's own settings (chans.h); only then are bytes 22-25 not tones
 		memcpy(r + 22, c->xt, 4); memcpy(r + 35, c->xb, 5); r[28] |= (uint8_t)((c->x28 & 7) << 5);
 	}
 }
 void chans_encode(const chan_t *c, uint8_t *r) { encode(c, r); }	// 1.4.1: any zone's channel as a record (pcread.c)
-static chan_t blank = { "-", 0, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, {0}, {0}, 0, 0 };
+static chan_t blank = { .name = "-", .wide = 1, .cc = 1, .ts = 1, .group = 1 };
 const chan_t *chans_get(int z, int i)
 {
 	int rec = chans_rec_of(z, i);
 	if (rec < 0) return &blank;
-	for (int k = 0; k < NC; k++) if (cache[k].rec == rec) return &cache[k].c;
-	uint8_t r[CH_REC];
-	if (!flash_read(RECS + CH_REC * (uint32_t)rec, r, CH_REC)) return &blank;
-	int k = cache_next; cache_next = (cache_next + 1) % NC;
-	decode(r, &cache[k].c); cache[k].rec = rec;
+	for (int k = 0; k < NC; k++) if ((cache[k].r & 0xFFFFu) == (uint32_t)rec) {
+		cache[k].r = (cache[k].r & 0xFFFFu) | ((++cache_clock & 0xFFFFu) << 16); return &cache[k].c;
+	}
+	uint8_t r[CH_REC]; int ok = 0;
+	for (int t = 0; t < 3 && !ok; t++) ok = flash_read(RECS + CH_REC * (uint32_t)rec, r, CH_REC);
+	if (!ok) return &blank;					// (not kept: the next look reads it again)
+	int k = 0;
+	uint32_t oldest = 0;			// the age, not the stamp: the stamp's 16 bits wrap
+	for (int j = 0; j < NC; j++) {
+		uint32_t age = (cache[j].r & 0xFFFFu) == CREC_EMPTY ? 0x10000u : (cache_clock - (cache[j].r >> 16)) & 0xFFFFu;
+		if (age > oldest) { oldest = age; k = j; }
+	}
+	decode(r, &cache[k].c); cache[k].r = (uint32_t)rec | ((++cache_clock & 0xFFFFu) << 16);
 	return &cache[k].c;
 }
 int chans_total(void)

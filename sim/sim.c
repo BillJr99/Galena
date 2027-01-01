@@ -10,6 +10,7 @@
 #include "../src/ui.h"
 #include "../src/gps.h"
 #include "../src/tonefind.h"
+#include "../src/tetra/monitor.h"
 #include "../src/fmath.h"
 #include "../src/analog.h"
 #include "../src/same.h"
@@ -398,6 +399,17 @@ int main(int argc, char **argv)
 				int total = ax25_tx_bits(g, n, aprs_cfg.fec, lead, bits, (int)sizeof bits);
 				aprs_send_raw(f, n);
 				printf("%u/%d|", aprs_tx_bits_sent(), total);
+				continue;
+			}
+			if (!strcmp(t, "tetralock")) {
+				extern uint32_t sim_tx_on_n;
+				uint32_t before = sim_tx_on_n;
+				tetra_view_t *v = tetra_view();
+				if (!v) { printf("off|"); continue; }
+				int blocked = !radio_ptt(1) && !radio_text_send("test") && !radio_aprs_raw((const uint8_t *)"x", 1)
+					&& !strcmp(radio_beacon(), "TETRA receive only") && !tx_policy_ok(146520000, 1);
+				radio_tick(1000);
+				printf("%d/%d/%d|", v->direct, v->polarity, blocked && !rv.tx && before == sim_tx_on_n);
 				continue;
 			}
 			if (!strcmp(t, "eaikey") || !strncmp(t, "eaikey:", 7)) {	// tests: the emergency beep runs and leaves the radio unkeyed

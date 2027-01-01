@@ -650,8 +650,9 @@ class GalenaDM32Radio(chirp_common.FileBackedRadio):
             # src/chans.h: byte 22 is the receive tone, byte 24 the transmit tone.
             struct.pack_into("<H", raw, 22, d["tone_rx"])
             struct.pack_into("<H", raw, 24, d["tone_tx"])
-            # Keep the two bits this driver does not model: bit 7 (WaveX 1.7
-            # settings) and bit 1 (the channel group).
+            # Keep the two bits this driver does not model: bit 7 (our P25
+            # caller-name switch; WaveX 1.7 settings are byte 28) and bit 1
+            # (the channel group).
             flags = raw[26] & 0x82
             flags |= d["wide"] & 1
             flags |= (d["am"] & 3) << 2

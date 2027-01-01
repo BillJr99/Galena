@@ -12,11 +12,12 @@
 //             26 flags: bit 0 wide, bit 1 group call, bits 4-5 power (0 the radio's setting, 1 low, 2 mid, 3 high)
 //             27 digital: 0 FM, 1 DMR, 2 NXDN, 3 P25, 4 NXDN 9600, 5 dPMR, 6 YSF, 7 M17, 8 D-STAR
 //             28 DMR color code (low 4 bits), timeslot 2 (bit 4)   29 squelch   30 talk group or ID (u32)   34 receive list
+//             37 CTCSS tail (FM only, N2UGS): 0 Off, 1 180, 2 120, 3 55 Hz; a digital record's byte 37 is its own
 //   WaveX 1.7 digital records with byte 28 bit 7 set and byte 28 different from FF
 //   use bytes 22-25, 35-39 and bits 5-6 of byte 28 for mode settings. The cable
 //   channel list replaces bytes 35-36 with the last two name characters.
 //   1.1.3: flags bits 2-3 receive AM (1) / SSB (2) on an FM channel; byte 29 squelch (0 the radio's setting, 1-10 = SQ 0-9);
-//   1.3: flags bit 6: left out of scans.
+//   1.3: flags bit 6: left out of scans. Our P25 name in the low speed data: flags bit 7 (off by default).
 //             byte 34 receive talk group list (0 none: every group plays; 1-16). Sector 0 from 0xC20: the 16 lists, 56 bytes
 //             each: name (8, zero padded), 12 talk groups (u32; 0 or FFFFFFFF unused)
 #pragma once
@@ -37,6 +38,7 @@ int chans_zones(void);
 const char *chans_zone_name(int z);
 int chans_zone_len(int z);
 const chan_t *chans_get(int z, int i);		// i-th channel of zone z (a cached copy)
+void chans_cache_clear(void);			// forget the decoded channels (a sector was written over the cable)
 int chans_rec_of(int z, int i);		// its record number, -1 if none
 // Editing on the radio (each returns 1 when written)
 int chans_add(int z, int at, const chan_t *c);	// a new channel into zone z at position at (or the end)

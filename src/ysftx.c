@@ -12,7 +12,7 @@
 
 ysftx_stats_t ysftx_stats;
 static miclimit_t tx_mic_lim;
-#define DIG_MIC_GAIN_Q8 1019u	/* +12 dB, as the P25 chain */
+#define DIG_MIC_GAIN_Q8 511u	/* +6 dB, WaveX 1.8: 1.7's +12 dB was too hot for many microphones */
 static ysftx_cfg_t c;
 static uint8_t gps_b[20];		// EA7JRS: our position, encoded at the start (ysf_gps_encode)
 static int gb(const uint8_t *p, unsigned i) { return (p[i >> 3] >> (7 - (i & 7))) & 1; }

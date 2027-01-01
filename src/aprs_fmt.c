@@ -597,6 +597,8 @@ const char *aprs_device(const char *t)
 		{ "APDR", "APRSdroid" }, { "APX", "Xastir" }, { "APRX", "aprx" }, { "APWW", "APRSIS32" },
 		{ "APK003", "Kenwood TH-D72" }, { "APK004", "Kenwood TH-D74" }, { "APK005", "Kenwood TH-D75" },
 		{ "APK0", "Kenwood TH-D7" }, { "APK103", "Kenwood TM-D750" }, { "APK1", "Kenwood TM-D700" },
+		{ "APFMLT", "FMO-LITE" }, { "APJMF1", "AR-APRS" }, { "APJMF2", "AR-LORA" },
+		{ "APNETC", "APRS.NET APRS-IS CLI" },
 		{ "APY01D", "Yaesu FT1D" }, { "APY02D", "Yaesu FT2D" }, { "APY05D", "Yaesu FT5D" }, { "APY200", "Yaesu FTM-200D" },
 		{ "APY300", "Yaesu FTM-300D" }, { "APY310", "Yaesu FTM-310D" }, { "APY400", "Yaesu FTM-400" },
 		{ "APY500", "Yaesu FTM-500D" }, { "APY510", "Yaesu FTM-510D" }, { "APYX01", "Yaesu FTX-1" },

@@ -1,3 +1,4 @@
+#include "../src/dvmem.h"
 #include "../src/board.h"
 #include <stdlib.h>
 // WaveX DM-32 simulator: stand-ins for the radio chips and the data flash, with a few fake signals.
@@ -36,8 +37,10 @@ static int fake(uint32_t hz)	// signals: by default 146.52 strong, 162.55 (NOAA 
 void rf_init(void) {}
 static uint16_t sim_rtone;	// the tone or code listened for: the made-up stations send none, so it keeps the squelch shut
 void rf_tune(uint32_t hz, int wide, uint16_t t) { at = hz; rf.hz = hz; rf.am = hz >= 108000000 && hz < 136000000; sim_rtone = t; }
+void rf_scan_tune(uint32_t hz) { rf_tune(hz, 1, 0); }
 void rf_poll(int sq)
 {
+	rf.unsure = 0;
 	int monitor = sq < 0; if (monitor) sq = 0;
 	rf.dbm = (int16_t)fake(at); rf.noise = (uint8_t)(rf.dbm > -100 ? 10 : 55);
 	int want = sq == 0 || rf.noise < 39 - 3 * (sq - 1);
@@ -121,9 +124,11 @@ void rf_tune_tone(uint32_t hz, int wide, uint16_t t, uint16_t d) { rf_tune(hz, w
 static int sim_tx;
 int tx_policy_ok(uint32_t hz, int digital);
 uint32_t sim_tx_on_n, sim_tx_off_n;	// tests: how many times the transmitter was keyed and released
-int rf_tx_on(uint32_t hz, int wide, int power, int tone, uint16_t value) { if (tx_policy_ok(hz, 0)) { sim_tx = 1; sim_tx_on_n++; return 1; } return 0; }
+int rf_tx_on(uint32_t hz, int wide, int power, int tone, uint16_t value, uint8_t tail) { (void)tail; if (tx_policy_ok(hz, 0)) { sim_tx = 1; sim_tx_on_n++; return 1; } return 0; }
 int tx_policy(void) { return 0; }
-int tx_policy_ok(uint32_t hz, int digital) { return (hz >= 144000000 && hz <= 148000000) || (hz >= 420000000 && hz <= 450000000); }	// as rf.c: the ham bands only
+int tx_policy_ok(uint32_t hz, int digital) {
+	if (dvmem_owner == DV_TETRA) return 0;
+	return (hz >= 144000000 && hz <= 148000000) || (hz >= 420000000 && hz <= 450000000); }	// as rf.c: the ham bands only
 const char *rf_tx_why(uint32_t hz, int digital)	// (as rf.c, for the sim)
 {
 	if (hz >= 406000000u && hz <= 406100000u) return "406.0-406.1 MHz: distress\nbeacons, never transmitted";
@@ -145,6 +150,8 @@ void c7_tx_tone(int t, uint16_t v) {}
 void c7_fm_tx(int w) {}
 void c7_fm_idle(void) {}
 int c7_dcs_tail(void) { return 0; }
+void c7_ctcss_tail(uint8_t t) { (void)t; }
+int c7_ctcss_tail_run(int on) { (void)on; return 0; }
 int rf_tx_tail(void) { return 0; }
 void rf_sub_peek(void) {}
 uint8_t cal_sub_level(int dcs) { return (uint8_t)(dcs ? 0x2A : 0x42); }
@@ -309,6 +316,7 @@ void rf_dmr(int on, uint32_t hz) {}
 p25_state_t p25;
 void p25_start(void) { p25.alg = 0x80; } void p25_samples(const int16_t *x, int n) {} void p25_poll(void) {} uint32_t p25_t_dem, p25_t_fec, p25_t_voc;
 int p25_encrypted(void) { return p25.prot || (p25.es_ok && p25.alg != 0x80); }	// as src/p25.c, for the sim
+void p25_trunked(int on) { (void)on; }				// the sim has no P25 trunked call
 #include "../src/p25tx.h"
 #include "../src/phy.h"
 p25tx_stats_t p25tx_stats; phy_stats_t phy_stats;
@@ -333,6 +341,7 @@ int phy_tx_begin(uint32_t hz, int p, uint16_t d, uint8_t i, phy_source_t s, phy_
 int sim_phy_off_asks;	// 1.5: phy_busy() asked with the layer off (the firmware's turns the modem's interrupts off then)
 void phy_poll(void) {} int phy_busy(void) { if (!sim_tx) sim_phy_off_asks++; return sim_tx; } void phy_abort(void) { sim_tx = 0; }
 p25_trunk_t p25t;
+uint16_t p25t_patch_member(uint16_t sg) { (void)sg; return 0; }	// as src/p25.c, for the sim
 void p25_rx_reset(void) { p25.alg = 0x80; p25.prot = 0; }	// 1.5: (as p25.c: the last call's encryption forgotten; 1.7 #178 clears prot too)
 #include "../src/nxdntx.h"
 nxdntx_stats_t nxdntx_stats;

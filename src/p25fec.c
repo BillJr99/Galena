@@ -65,6 +65,33 @@ uint16_t fec_lsd(uint8_t d)
 	return (uint16_t)(d << 8 | r >> 8);
 }
 
+// The caller's name in a P25 call's low speed data: the message's two check octets, Reed-Solomon parity over
+// GF(256) (field polynomial 0x11D) with generator x^2 + 6x + 8, over the nine octets 08 c1..c8. The message
+// format was learned from the air by lyra XE1POC and is ported from RadioFoundry's n2ugs-cps p25_lsd.c
+// (MIT, The RadioFoundry Authors and lyra XE1POC, firmware-source 9240b786c) into Galena's own structure.
+static uint8_t lsd_xtime(uint8_t a) { return (uint8_t)((a << 1) ^ ((a & 0x80) ? 0x1D : 0)); }
+void fec_lsd_name_check(const uint8_t c[LSD_NAME_MAX], uint8_t k[2])
+{
+	uint8_t r0 = 0, r1 = 0;
+	for (int i = 0; i <= LSD_NAME_MAX; i++) {
+		uint8_t f = (uint8_t)((i == 0 ? 0x08 : c[i - 1]) ^ r0);
+		uint8_t f2 = lsd_xtime(f), f4 = lsd_xtime(f2);
+		r0 = (uint8_t)(r1 ^ f4 ^ f2);
+		r1 = lsd_xtime(f4);
+	}
+	k[0] = r0; k[1] = r1;
+}
+void fec_lsd_name_message(const char *name, uint8_t msg[LSD_NAME_BYTES])
+{
+	msg[0] = 0x02; msg[1] = 0x08;
+	for (int i = 0; i < LSD_NAME_MAX; i++) {
+		uint8_t ch = (uint8_t)*name;
+		if (ch) name++; else ch = ' ';
+		msg[2 + i] = ch >= 0x20 && ch <= 0x7E ? ch : '?';
+	}
+	fec_lsd_name_check(msg + 2, msg + 10);
+}
+
 void fec_rs(uint8_t *hex, int n, int k)
 {
 	fec_init();

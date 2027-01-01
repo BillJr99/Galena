@@ -33,13 +33,13 @@ static const struct { uint16_t offset; uint32_t value; } setup[] = {
 };
 enum { STEPS = sizeof setup / sizeof setup[0] };
 static uint32_t saved_reg[STEPS];
-static unsigned changed;
-static uint16_t saved_if;
-static volatile int active;
 static volatile uint32_t rate;
 static uint32_t since, lost_start;
-static unsigned blocks;
-static uint16_t gain;
+static uint16_t saved_if, gain;
+// The pump counts at most 126 blocks. Keep both bounded counters byte-sized.
+_Static_assert(STEPS <= UINT8_MAX, "wide input register count");
+static volatile uint8_t active;
+static uint8_t changed, blocks;
 static int8_t sign;
 
 void c7_wide_close(void)

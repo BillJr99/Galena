@@ -11,6 +11,7 @@ typedef struct {
 	uint32_t src;		// this radio's unit ID
 	uint8_t group;		// 1 group call, 0 unit to unit
 	uint8_t ss;		// status symbols: 2 to a repeater / unknown, 0 talkaround
+	const char *name;		// our name in the low speed data ("" none): the channel's talker alias switch
 } p25tx_cfg_t;
 
 typedef struct { uint32_t units, frames, silence, late, rescued; } p25tx_stats_t;	// rescued: LDUs the slot interrupt built (1.4)

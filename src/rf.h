@@ -16,6 +16,7 @@ typedef struct {
 	uint32_t pll_fail;	// key-ups refused: the synthesizer didn't lock
 	uint32_t pa_keys;	// 1.1.2 diag: DMR / digital bursts the PA was keyed for
 	uint8_t carrier;	// 1.2.1: a signal is there (the squelch's own decision, before the tone or code is asked)
+	uint8_t unsure;	// 1.7: the last poll had no reading (a fresh tune's settle): the scan holds its stop
 	uint16_t sub;		// 1.2.1: the chip's status word (0x0C) at the last look, with a receive tone or code set
 	uint16_t sub_n, sub_found, sub_tail;	// looks with a carrier since the tune, and how many had "found" / "tail"
 	uint32_t ste_n;		// 1.7 (#125): looks that shut the speaker at once, a carrier that went
@@ -24,6 +25,7 @@ extern rf_status_t rf;
 
 void rf_init(void);
 void rf_tune(uint32_t hz, int wide, uint16_t ctcss_x10);	// receive; 108-136 MHz is AM
+void rf_scan_tune(uint32_t hz);	// 1.7: the scan's tune: plain FM, read as soon as the synthesizer locks
 void rf_tune_tone(uint32_t hz, int wide, uint16_t ctcss_x10, uint16_t dcs);	// dcs: octal code, bit 15 inverted
 void rf_poll(int sq);			// the signal, the squelch, the speaker (every 20 ms)
 void rf_mute(int m);
@@ -32,10 +34,11 @@ int rf_level(void);			// one signal reading in dBm
 int rf_quiet_dbm(void);			// 1.1.3: the quiet-channel reading at this frequency (0: not read yet)
 void rf_quick_tune(uint32_t hz);	// retune for a scope sample
 uint16_t rf_reg(uint8_t r);
-int rf_tx_on(uint32_t hz, int wide, int power, int tone, uint16_t value);	// FM transmit; 0 if refused
+int rf_tx_on(uint32_t hz, int wide, int power, int tone, uint16_t value, uint8_t tail);	// FM transmit; 0 if refused. tail: 1.7 (N2UGS) 0 Off, 1 180, 2 120, 3 55 Hz
 int rf_tx_tail(void);			// 1.2.1: a DCS transmission: the 134.4 Hz turn-off code on (1: the caller keeps the carrier 180 ms)
 void rf_sub_peek(void);		// 1.2.1: a look at the tone / code flags between rf_poll passes
 void rf_peek_mute(int on);		// 1.7 (#168): the scan or dual watch is looking at a digital channel: no speaker
+void rf_speaker_dirty(void);		// 1.8 (#216): someone wrote the amplifier or its set-up behind speaker()'s back
 // Transmit range, as the installer set it (WXTXPOL in the image): 0 the ham bands (default), 1 listen only, 2 the
 // radio's full factory range. Galena never transmits on 462.550-462.725 or 467.550-467.725 MHz, in any mode.
 int tx_policy(void);
