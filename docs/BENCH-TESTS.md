@@ -441,13 +441,13 @@ everything else keeps working.
 
 1. With no map loaded, open the APRS map: no street lines from a map file appear (the static highway
    layer is unchanged) and every other app works.
-2. Load a made-up `.n2map` through the Companion or the offline web page. The first time, save the old
-   contents of `0x748000..0x7F7FFF`, compare the saved copy when you put it back, and say yes to the
-   plain-language prompt before the radio writes anything.
+2. Load a made-up `.n2map` through the offline web page (the Companion only reads the area). The first
+   time, save the old contents of `0x748000..0x7F7FFF`, compare the saved copy when you put it back, and
+   say yes to the plain-language prompt before the radio writes anything.
 3. Open the APRS map at 1 km and 5 km: the street runs are drawn; turn the range and they follow.
 4. Start a second load and unplug the cable partway through: no map is shown afterwards and the radio
    still works. Read the area back over the cable: there is no `N2MP` header unless the write finished.
-5. Put the saved old contents back with the same tool: the bytes read back the same.
+5. Put the saved old contents back with the web page: the bytes read back the same.
 
 Pass: the loaded map draws without transmitting, an interrupted load leaves no half map, the old area
 is saved and restorable, and losing the map breaks nothing else.
@@ -473,6 +473,25 @@ sent.
 
 Pass: a chat sends once on the channel in use, a failed send stays Not sent and is never repeated, and
 nothing transmits without OK in the chat.
+
+## galena-n6-street-map-backup: the saved area in a backup
+
+Unverified on hardware. Receive only. The Companion reads the whole street-map area and saves the exact
+bytes as its own file, which the offline web page takes for its put-back action; its backup bundle also
+carries the area as a third part. No app but the web page sends a map write.
+
+1. Open an older backup with no street-map part: the screen says it holds none, and no saved area file
+   is written. It never reads as an empty map.
+2. On a radio holding a map, tap **Read and save the street-map area**: the screen names the map (name,
+   size, CRC) and writes `galena-street-area.bin`. Take that file to the offline web page's **Put the
+   saved area back** and confirm it accepts the same bytes.
+3. Back up the radio again: the bundle carries the `0x748000` part (mark sector included) and its bytes
+   read back the same as the saved file.
+4. Load a map through the web page and unplug the cable partway: no map is shown afterwards, and the
+   next complete load or put-back works.
+
+Pass: a bundle without a map still opens and says so, the saved file and the backup part hold the exact
+area bytes, and a cut transfer leaves no half map marked good.
 
 ## galena-wavex-17-clock-0101: the radio's clock and 6.25 kHz digits
 
