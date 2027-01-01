@@ -479,6 +479,25 @@ sent.
 Pass: a chat sends once on the channel in use, a failed send stays Not sent and is never repeated, and
 nothing transmits without OK in the chat.
 
+## galena-n6-street-map-backup: the saved area in a backup
+
+Unverified on hardware. Receive only. The Companion reads the whole street-map area and saves the exact
+bytes as its own file, which the offline web page takes for its put-back action; its backup bundle also
+carries the area as a third part. No app but the web page sends a map write.
+
+1. Open an older backup with no street-map part: the screen says it holds none, and no saved area file
+   is written. It never reads as an empty map.
+2. On a radio holding a map, tap **Read and save the street-map area**: the screen names the map (name,
+   size, CRC) and writes `galena-street-area.bin`. Take that file to the offline web page's **Put the
+   saved area back** and confirm it accepts the same bytes.
+3. Back up the radio again: the bundle carries the `0x748000` part (mark sector included) and its bytes
+   read back the same as the saved file.
+4. Load a map through the web page and unplug the cable partway: no map is shown afterwards, and the
+   next complete load or put-back works.
+
+Pass: a bundle without a map still opens and says so, the saved file and the backup part hold the exact
+area bytes, and a cut transfer leaves no half map marked good.
+
 ## galena-wavex-17-rest-0101: DMR+ reflectors and Quick settings
 
 Unverified on hardware. Two WaveX 1.7 features. Quick settings (remko janse, PR #153) is a short
@@ -504,25 +523,6 @@ DMRGateway to the DMR+ network.
 
 Pass: Quick settings changes the channel in use and # restores it, and a DMR+ link sends the short
 private call with the prefix, with nothing keyed on air by the agent.
-
-## galena-n6-street-map-backup: the saved area in a backup
-
-Unverified on hardware. Receive only. The Companion reads the whole street-map area and saves the exact
-bytes as its own file, which the offline web page takes for its put-back action; its backup bundle also
-carries the area as a third part. No app but the web page sends a map write.
-
-1. Open an older backup with no street-map part: the screen says it holds none, and no saved area file
-   is written. It never reads as an empty map.
-2. On a radio holding a map, tap **Read and save the street-map area**: the screen names the map (name,
-   size, CRC) and writes `galena-street-area.bin`. Take that file to the offline web page's **Put the
-   saved area back** and confirm it accepts the same bytes.
-3. Back up the radio again: the bundle carries the `0x748000` part (mark sector included) and its bytes
-   read back the same as the saved file.
-4. Load a map through the web page and unplug the cable partway: no map is shown afterwards, and the
-   next complete load or put-back works.
-
-Pass: a bundle without a map still opens and says so, the saved file and the backup part hold the exact
-area bytes, and a cut transfer leaves no half map marked good.
 
 ## galena-wavex-17-clock-0101: the radio's clock and 6.25 kHz digits
 
