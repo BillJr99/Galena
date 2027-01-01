@@ -493,6 +493,8 @@ typedef struct {
 	uint8_t vfo, zone, wide, ssb, am, rpt, power, sq;
 } side_t;
 static side_t sa, sb;
+static uint8_t b_sq = 4;		// the other side's default squelch (a channel's own squelch still wins)
+void radio_set_b_squelch(int sq) { b_sq = (uint8_t)sq; }
 static uint8_t b_vfo, b_zone, b_mode; static uint16_t b_idx; static uint32_t b_hz;
 static void side_get(side_t *s)
 {
@@ -514,7 +516,7 @@ void radio_set_b_side(int v, int z, int i, uint32_t hz, int mode)
 static void sb_make(void)	// B's state: this side's, with B's channel (or VFO frequency and mode)
 {
 	side_get(&sb);
-	sb.vfo = b_vfo; sb.zone = b_zone; sb.idx = b_idx; sb.rpt = 0; sb.otg = 0;
+	sb.vfo = b_vfo; sb.zone = b_zone; sb.idx = b_idx; sb.rpt = 0; sb.otg = 0; sb.sq = b_sq;
 	if (!sb.vfo && (sb.zone >= zone_count() || sb.idx >= zone_len(sb.zone))) { sb.zone = 0; sb.idx = 0; }	// (a zone or channel that has gone)
 	if (b_vfo) { sb.hz = b_hz; sb.ssb = b_mode == 9; sb.am = b_mode == 10; sb.dmr = (int16_t)(b_mode >= 9 ? 0 : b_mode); }
 }
@@ -538,7 +540,8 @@ static void side_view(const side_t *s)	// the card of the side not on the receiv
 	rv.b_cc = (uint8_t)(c ? c->cc : s->cc); rv.b_ts = (uint8_t)(c ? c->ts : s->ts); rv.b_tg = c ? c->tg : s->tg;
 }
 static uint8_t b_peek, b_heard;
-static uint32_t b_dry;
+static uint8_t call_hold;		// a call rings or is on: dual watch stays where the call is
+static uint32_t b_dry, b_tdry;
 #define B_HOLD 5000u		// B kept this long after it goes quiet (GitHub point 31: at least five seconds)
 int radio_on_b(void) { return on_b; }
 static void b_back(int retune)	// side A on the receiver again
@@ -549,7 +552,9 @@ static void b_back(int retune)	// side A on the receiver again
 	if (retune) tune();
 	view();
 }
-void radio_b_back(void) { int p = b_peek; if (on_b) b_back(1); else if (p) { b_peek = 0; tune(); } }	// a key pressed: side A again
+// a call rings or is on (Call app): no looks at the other side, and a call taken on B stays on B
+void radio_call_hold(int on) { on = on != 0; if (on == call_hold) return; call_hold = (uint8_t)on; if (on && b_peek) { b_peek = 0; tune(); } dual_ms = 0; if (on_b) b_heard = 1; }
+void radio_b_back(void) { int p = b_peek; if (call_hold) return; if (on_b) b_back(1); else if (p) { b_peek = 0; tune(); } }	// a key pressed: side A again
 static void view(void)		// the home card
 {
 	if (vfo) {
@@ -656,7 +661,7 @@ uint8_t p25_load[3];		// EA7JRS: P25's share, demodulator / codes / vocoder (%)
 static int tap_mode;
 static int t3_on, nxt_on, roam_on, hot_on;
 static void tune(void);		// a software-demodulated mode is on (2 NXDN)
-static void tap_stop(void) { c7_wide_close(); trunk_on = 0; trunk_voice = 0; nxt_on = 0; if (tap_mode) { c7_tap(0); rf_dmr(0, 0); voice_stop(); tap_mode = 0; dsp_load = 0; } }
+static void tap_stop(void) { c7_wide_close(); trunk_on = 0; p25_trunked(0); trunk_voice = 0; nxt_on = 0; if (tap_mode) { c7_tap(0); rf_dmr(0, 0); voice_stop(); tap_mode = 0; dsp_load = 0; } }
 // P25 trunking (receive): the control channel is the VFO frequency when trunking starts; a grant that passes the
 // filter takes the receiver to its voice channel, and the end of the call (or 1.5 s of nothing) brings it back
 static uint32_t t3_tscc;
@@ -686,7 +691,7 @@ int radio_trunk(int on)
 		return 1;
 	}
 	if (on && tap_mode != 3) return 0;
-	trunk_on = on; trunk_voice = 0;
+	trunk_on = on; trunk_voice = 0; p25_trunked(on);
 	if (on) {
 		trunk_cc = vfo ? vfo_hz : zone_chan(zone, idx)->rx; memset(&p25t, 0, sizeof p25t); p25t.want_tg = p25_tx_tg; trunk_cur = 0; trunk_idle_ms = 0;
 		trunk_home = trunk_cc; trunk_cc_try = 0; trunk_cc_ms = 0; trunk_cc_seen = 0; trunk_nlock = 0;
@@ -2045,8 +2050,9 @@ static void b_enter(void)
 }
 static void dual_tick(uint32_t dt, int busy)	// busy: the side on the receiver hears something (its squelch, its call)
 {
-	if (!dual || scanning || hot_on || t3_on || trunk_on || force_fm || wxa_alert) return;
+	if (!dual || scanning || hot_on || t3_on || trunk_on || force_fm || wxa_alert || call_hold) return;
 	b_dry = b_dry > dt ? b_dry - dt : 0;
+	b_tdry = b_tdry > dt ? b_tdry - dt : 0;
 	if (on_b) {
 		if (busy) { dual_ms = 0; b_heard = 1; return; }
 		dual_ms += dt;
@@ -2058,8 +2064,8 @@ static void dual_tick(uint32_t dt, int busy)	// busy: the side on the receiver h
 		if (rf.open && !(side_digital(&sb) && b_dry)) { b_enter(); changed = 1; return; }
 		// WaveX 1.7 #159. Give the analog decoder time to identify a tone or code while B has a carrier.
 		uint16_t bt = side_digital(&sb) ? 0 : side_rtone(&sb);
-		uint32_t need = rf.carrier && bt ? (bt & 0x8000 ? 600u : 400u) : 60u;
-		if (dual_ms >= need) { b_peek = 0; dual_ms = 0; tune(); }	// back to the side in use
+		uint32_t need = rf.carrier && bt && !b_tdry ? (bt & 0x8000 ? 600u : 400u) : 60u;
+		if (dual_ms >= need) { if (need > 60u) b_tdry = digital_now() ? 6000u : 3000u; b_peek = 0; dual_ms = 0; tune(); }	// back to the side in use
 		return;
 	}
 	if (busy) { dual_ms = 0; return; }

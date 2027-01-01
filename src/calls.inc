@@ -325,6 +325,7 @@ static void call_key(int k)
 static void call_tick(uint32_t ms)
 {
 	int here = screen == S_APP && app_id == A_CALL;
+	radio_call_hold(in_call());		// a call out, ringing or talking: dual watch stays put
 	if (cl_hl_ms < 1000) { cl_hl_ms += ms; if (cl_hl_ms >= 150 && cl_hl >= 0 && here && !cl_tab && cl_state == CL_DIAL) { int o = cl_hl; cl_hl = -1; kp_button(o); } }
 	if (cl_pend && !rv.tx) cl_send((char)cl_pend);
 	// 1.5: hands-free talk (P2) ends by itself after 3 minutes when Settings has no TX limit (the PTT latch needs one

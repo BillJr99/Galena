@@ -141,7 +141,9 @@ MESSAGES > Chats shows the DMR texts kept as conversations, one per person (priv
 first, the unread ones bright. A chat shows its bubbles, yours with Sending, Sent or Not sent, and OK sends
 the text on the DMR channel in use, its frequency, colour code and slot. One press of Send is one
 transmission: no resend on a timeout, a missing ack, a reboot or a screen change, and a failed send stays in
-the chat as Not sent. Adapted from WaveX 1.7 src/chats.inc (e57b8ac).
+the chat as Not sent. Adapted from WaveX 1.7 src/chats.inc (e57b8ac). From 1.8 the received texts are kept over
+power-off: this inbox, the pager pages and the Chats list come back, and a send that was going out when the
+radio went off comes back as Not sent.
 
 The 1.7 receive gate (a channel's NAC, RAN, colour code, DG-ID, CAN and its
 selective talk group, own ID and receive list) covers P25, NXDN, dPMR, YSF and M17.
@@ -180,6 +182,11 @@ without flashing the screen. When side B has an analog carrier, the radio
 allows up to 400 ms to detect a CTCSS tone or 600 ms to detect a DCS code.
 The scope shows the band around you. SIGNALS graphs RSSI over time.
 
+From WaveX 1.8: the decoded-channel cache is least recently used, so the channel in use keeps its talk
+group; dual watch holds while a call rings or is up, and side B keeps its own default squelch; the
+speaker switches are written only on a real change, so scan and dual watch are click-free; and after a
+PC read session a dark screen wakes to a full redraw.
+
 | ![The SIGNALS app](docs/screenshots/app-a-signals.png) | ![The S-meter tool](docs/screenshots/app-a-smeter.png) |
 |---|---|
 | The SIGNALS app: RSSI graph. | The S-meter tool: level, antenna check. |
@@ -204,7 +211,9 @@ The "no" entries need AMBE, which this build does not have (see
 [What Galena is](#what-galena-is)). Gateway commands that work by keying up
 a voice call (reflector links on DMR, NXDN and D-STAR) are refused too.
 Each mode has its own detail line (talk group, color code, NAC). Bad voice frames are repeated
-or muted, not squawked.
+or muted, not squawked. On a trunked P25 system an encrypted call is silent from its first frame
+until its link control says so; if nothing is said, it plays after three frames, as before, instead
+of chirping.
 
 WaveX 1.7's per-channel transmit settings are kept in the channel record (src/chmode.c): a P25
 NAC and an NXDN RAN of their own, a YSF DG-ID, WIRES-X room and DN / VW choice. A P25 TX NAC or

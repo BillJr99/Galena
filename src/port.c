@@ -23,6 +23,7 @@
 #include "wxtext.h"
 #include "net.h"
 #include "sats.h"
+#include "chans.h"
 #include "pcread.h"
 #include "aprs_map.h"
 _Static_assert(TICK_MS == APRS_MAP_TICK_MS, "the map timeout assumes the board tick rate");
@@ -341,7 +342,7 @@ static void pc_frame(uint8_t cmd, const uint8_t *p, int n)
 		if (sc >= (FLASH_CH_END - FLASH_CH) / 4096u || part > 3) break;
 		memcpy(sect + 1024 * part, p + 3, 1024);
 		a[0] = 1;
-		if (part == 3) { a[0] = (uint8_t)flash_save(FLASH_CH + 4096u * sc, sect, 4096); if (sc == 0) radio_channels_reload(); }
+		if (part == 3) { a[0] = (uint8_t)flash_save(FLASH_CH + 4096u * sc, sect, 4096); if (sc == 0) radio_channels_reload(); else chans_cache_clear(); }	// 1.8: no channel kept decoded from before the write
 		if (part == 3) { if (sc) ui_pc_note("writing channels", sc, 47, 0); else ui_pc_note("Channels written", 0, 0, 1); }	// 1.3.1 (sector 0, the header, comes last)
 		reply(cmd, a, 1);
 		return;

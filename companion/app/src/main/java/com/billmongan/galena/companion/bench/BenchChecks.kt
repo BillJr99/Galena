@@ -284,7 +284,7 @@ val benchChecks: List<BenchCheck> = listOf(
         "G28",
         "The radio's clock and 6.25 kHz digits",
         false,
-        "With no battery clock, power on and open Clock: expect the GPS time when it has one and none before; the seed refuses a missing, stopped or invalid clock. Set the time by hand (Clock, Down), power off and on: expect the hand-set time gone, the clock from the radio's own clock or the GPS. Open Clock and press Up: expect the GPS time and the radio's clock compared; OK while the GPS has the time reports Radio's clock set, and a power cycle keeps it. Tune to 446.10625 MHz: expect 446.10625, not 446.1062; tune to 446.103125: expect 446.103125.",
+        "With no battery clock, power on and open Clock: expect the GPS time when it has one and none before; the seed refuses a missing, stopped or invalid clock. Set the time by hand with its date (Clock, Down, ten digits), power off and on: expect the typed time kept from the radio's own clock; a hand-set time with no date still goes back to the GPS. Open Clock and press Up: expect the GPS time and the radio's clock compared; OK while the GPS has the time reports Radio's clock set, and a power cycle keeps it. Tune to 446.10625 MHz: expect 446.10625, not 446.1062; tune to 446.103125: expect 446.103125.",
         "The RTC seeds the clock at power-on, the GPS takes over, OK writes the GPS time to the RTC, a 6.25 kHz frequency shows its 10 Hz digits, and nothing transmits.",
         "galena-wavex-17-clock-0101: the radio's clock and 6.25 kHz digits",
     ),
@@ -335,6 +335,22 @@ val benchChecks: List<BenchCheck> = listOf(
         "Receive only unless a step says it keys. On a local P25 Phase 1 channel listen to a call whose radio sends its name in the low speed data: expect the name in place of the caller ID on Home and in the P25 app, from a late entry or a repeater too, and the ID when no name or eight spaces is sent. On a P25 Phase 1 control channel whose patch (supergroup) holds the channel's talk group, expect the supergroup's call to be followed as the member; a patch that does not hold it is not followed, and a grant to the member ends the patch. Into a dummy load at the lowest power on an amateur band, on a stored P25 channel whose editor row Send name is On (off by default), key by hand while a second radio listens: expect our name in place of the ID, and no name with the row Off.",
         "A received caller's name replaces the ID, a patch holding the channel's talk group is followed, and the channel's Send name row sends our name into the load.",
         "galena-p25-names-0101: P25 caller names and patches",
+    ),
+    BenchCheck(
+        "G40",
+        "WaveX 1.8 first pieces",
+        false,
+        "On a channel with a talk group, watch Home through a scan and a dual-watch look at side B: expect the same channel's talk group. Start a call and let side B hear something: expect the receiver to stay on the call; end it and expect dual watch back. With a second receiver on side B's channel, expect B to open on its own squelch, not side A's. The unattended senders' FM-only refusals are G30. A timed APRS beacon on DMR: expect positions a minute apart, the emergency every minute, and Share GPS only after your own voice. Scan or run dual watch: expect no speaker clicks. A trunked P25 call before its link control: expect silence for three frames, then voice if nothing is said. Clock, Down, ten digits, OK, power off and on: expect the typed time kept. After a PC read, let the screen darken and press a key: expect the picture back. Receive a text, power off and on: expect it in MESSAGES, the pages back, and a text going out to read Not sent.",
+        "The channel in use keeps its talk group, a call holds dual watch, side B keeps its own squelch, DMR positions are a minute apart, no speaker clicks, an encrypted trunked call stays silent until its link control speaks, a hand-set time survives power-off, a dark screen wakes, and the received texts come back.",
+        "galena-wavex-18-first-0101: WaveX 1.8 first pieces",
+    ),
+    BenchCheck(
+        "G33",
+        "The digital microphone level",
+        true,
+        "On a DMR channel into a dummy load at the lowest power on an allowed frequency, key by hand and speak a steady tone at a normal level: read the deviation on an outside meter, about 6 dB below the 1.7 level, and a loud shout clean, not harsh. Repeat on YSF and NXDN: the same 6 dB drop. On a P25 channel: expect the deviation unchanged from 1.7 (+12 dB).",
+        "DMR, YSF and NXDN voice sits 6 dB below 1.7 and stays clean on a shout, P25 is unchanged, and nothing here keys the transmitter by itself.",
+        "galena-wavex-18-mic-0101: the digital microphone level",
     ),
 )
 

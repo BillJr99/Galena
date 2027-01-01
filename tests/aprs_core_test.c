@@ -15,6 +15,7 @@ radio_view_t rv; rf_status_t rf; saved_t saved;	// (gps and gps_good: the real g
 static char sent[16][200]; static int nsent, busy, beacons;
 static uint32_t aprs_hz = 144800000;
 uint32_t radio_aprs_hz(void) { return aprs_hz; }
+int radio_digital(void) { return 0; }
 int radio_aprs_rx_busy(void) { return 0; }
 int radio_aprs_raw(const uint8_t *f, int n)
 {

@@ -702,6 +702,7 @@ static void beacon_timers(uint32_t ms)
 	if (!mode || mode == 4 || !gps.fix || !saved.call[0]) return;	// (After TX: radio.c)
 	if (!gps_good() && mode != 6) return;			// a poor fix (HDOP over 5): wait for a better one; an emergency goes anyway
 	uint32_t due = beacon_every(mode);
+	if (radio_digital() && due < 60000) due = 60000;		// over DMR a minute apart at least
 	if (!first_fix_done) { first_fix_done = 1; due = 0; }	// the first fix after power on: a beacon at once
 	if (since_beacon >= due) {
 		const char *w = radio_beacon();

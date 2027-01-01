@@ -445,6 +445,17 @@ int main(void)
 		regs[0x0C] = 0x0200; flags(0); polls(20);
 		floor_settled(); carrier(); polls(3); regs[0x65] = 50; regs[0x67] = 150; polls(1);
 		check(T("1.7: a carrier still well over the floor with a noisy reading: held open"), rf.open, "");
+	// ---- 1.8 (#216): the voice and broadcast paths write PIN_AMP themselves; rf_speaker_dirty() makes the
+	// next speaker(1) write its switches instead of trusting the cached signature
+	{
+		start(0x4819);
+		floor_settled(); carrier(); polls(3);
+		int was_on = pins[PIN_AMP & 127];
+		t_pin_write(PIN_AMP, 0);					// voice.c's stop, behind rf.c's back
+		rf_speaker_dirty();
+		rf_tune(146550000, 1, 0); polls(3);
+		check("1.8: a voice path that wrote the amplifier off wakes the next open", was_on && pins[PIN_AMP & 127], "");
+	}
 	printf(fails ? "FAILED: %d\n" : "all %d checks passed\n", fails ? fails : oks);
 	return fails != 0;
 }

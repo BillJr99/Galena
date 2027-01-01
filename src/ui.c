@@ -903,7 +903,7 @@ static void home_freq(void)
 	gfx_text_panel(10, FREQ_Y, 206, 46, C_CARD, it, x + 5 + gfx_text_w(&f_small, sub[0] ? sub : "MHz") <= 214 ? 2 : 1);	// (typing: the dashes are wide)
 }
 
-static int side_b_now(void) { return saved.x[150] == 1; }	// 1.1.2: side B in use (A/B, see ab_swap)
+static int side_b_now(void) { return (saved.x[150] & 1) != 0; }	// 1.1.2: side B in use (A/B, see ab_swap)
 const char *ui_home_freq_text(void) { return home_freq_text; }
 // 1.1.3: the row fits the card whatever it shows (B, SCAN, MON, NXDN96, D-STAR...): the roomiest layout that fits,
 // then less padding, the mode in the small font, every pill in it, tighter still, and last short names (NX96, DSTAR,
@@ -2140,7 +2140,11 @@ static int clock_set_apply(void)	// the local time typed, to UTC
 	int known = yy >= 24 && yy < 80 && mo >= 1 && mo <= 12 && dd >= 1 && dd <= 31;
 	if (dated && !known) return 0;
 	int y = 2000 + (known ? yy : 26);
-	return clock_set_local(GPS_TIME_HAND, days_from_civil(y, known ? mo : 1, known ? dd : 1), y, hh, mi, 0, known, dated);
+	int ok = clock_set_local(GPS_TIME_HAND, days_from_civil(y, known ? mo : 1, known ? dd : 1), y, hh, mi, 0, known, dated);
+	// 1.8 (#241: a hand-set time was gone at the next power-off): only a GPS time reached the radio's
+	// battery-backed clock, so a typed time with its date goes there too, as power-on reads it back
+	if (ok && known) board_rtc_write((uint16_t)(days_from_civil(y, mo, dd) + 10957), (uint8_t)hh, (uint8_t)mi, 0);
+	return ok;
 }
 // 1.7 (Eric, PR #157): the radio's battery-backed clock (RTC). Its 7 registers as board_rtc_read gives them: seconds,
 // minutes, hours, the day (days from 1 Jan 1970, low and high byte), control (bits 1-2: 2 running) and valid (bit 0).
@@ -2810,9 +2814,11 @@ static void mode_button(void)
 // ---- 1.1.2: sides A and B, as on the UV-32. * swaps them; each side keeps its own channel or VFO (frequency and
 // mode). The side not in use shows in the small card on the home screen and is the one dual watch looks at.
 // Kept in saved.x[140..150]: [140] 0xB1 when set, [141] 1 = VFO, [142] zone, [143..144] channel, [145..148] VFO Hz,
-// [149] VFO mode, [150] 1 while B is in use
+// [149] VFO mode, [150] bit 0: B in use; bits 1-4: the other side's default squelch + 1 (0: not set yet)
+static int other_sq(void) { unsigned v = xbits(150, 1, 4); return v >= 1 && v <= 10 ? (int)v - 1 : (int)settings[SET_SQ].v; }
 static void side_show_other(void)	// the other side's frequency and name to the home card and dual watch
 {
+	radio_set_b_squelch(other_sq());
 	if (saved.x[140] != 0xB1) return;
 	uint32_t hz; memcpy(&hz, &saved.x[145], 4);
 	int z = saved.x[142], i = saved.x[143] | saved.x[144] << 8;
@@ -2824,11 +2830,12 @@ static void ab_swap(void)
 	if (rv.scan) radio_scan(0);
 	// what this side is on now
 	uint8_t was_vfo = (uint8_t)radio_is_vfo(), was_z = (uint8_t)radio_zone(), was_mode = (uint8_t)settings[SET_MODE].v;
-	int was_i = radio_index(); uint32_t was_hz = rv.hz;
+	int was_i = radio_index(), was_sq = settings[SET_SQ].v; uint32_t was_hz = rv.hz;
 	// the other side (first time: the dual watch channel, so B starts somewhere useful)
 	int vfo, z, i, mode; uint32_t hz;
 	if (saved.x[140] == 0xB1) { vfo = saved.x[141]; z = saved.x[142]; i = saved.x[143] | saved.x[144] << 8; memcpy(&hz, &saved.x[145], 4); mode = saved.x[149]; }
 	else { vfo = 0; z = 0; i = saved.b_idx < 40 ? saved.b_idx : 1; hz = 0; mode = 0; }
+	settings[SET_SQ].v = (uint8_t)other_sq(); settings_apply(SET_SQ);	// 1.8 (#241): each side keeps its own squelch
 	if (vfo || z >= zone_count() || i >= zone_len(z)) {
 		if (!hz) hz = rv.hz;
 		settings[SET_MODE].v = mode <= 10 ? mode : 0; settings_apply(SET_MODE);
@@ -2839,6 +2846,7 @@ static void ab_swap(void)
 	saved.x[140] = 0xB1; saved.x[141] = was_vfo; saved.x[142] = was_z;
 	saved.x[143] = (uint8_t)was_i; saved.x[144] = (uint8_t)(was_i >> 8); memcpy(&saved.x[145], &was_hz, 4); saved.x[149] = was_mode;
 	saved.x[150] = side_b_now() ? 0 : 1;
+	xbits_set(150, 1, 4, (uint32_t)was_sq + 1u);
 	settings_dirty();
 	side_show_other();
 	home_draw();
@@ -2888,7 +2896,7 @@ static void dual_draw(void)
 	char t[80], *p;
 	int vfo, z, i; uint32_t hz;
 	other_get(&vfo, &z, &i, &hz);
-	int b = saved.x[150] == 1;		// this side is B (the other one is A)
+	int b = (saved.x[150] & 1) != 0;		// this side is B (the other one is A)
 	app_title("Dual watch");
 	gfx_round(83, 54, 54, 54, 14, C_ORANGE, C_BG);
 	gfx_icon(95, 66, icons[IC_DUAL], ICON_SIZE, C_WHITE, C_ORANGE);
@@ -4493,6 +4501,7 @@ void ui_init(void)
 	screen = S_HOME;
 	app_i = 0;
 	if (settings[SET_PIN].v && saved.x[200] == 0xA5) { screen = S_PIN; pin_new = 0; pin_n = 0; }	// the power-on PIN first
+	{ extern void msgkeep_load(void) __attribute__((weak)); if (msgkeep_load) msgkeep_load(); }	// 1.8: the messages kept over power-off (radio only)
 }
 
 void ui_refresh(void) { if (screen == S_HOME) home_draw(); else ui_redraw(); }
@@ -4656,6 +4665,7 @@ static int auto_offs(int region, uint32_t hz)
 		if (hz >= 145600000 && hz < 145800000) return 2;	// -600k
 		if (hz >= 438650000 && hz < 439437500) return 6;	// -7.6M
 		if (hz >= 430025000 && hz < 430387500) return 7;	// +1.6M
+		if (hz >= 434600000 && hz < 434993750) return 8;	// -1.6M
 		return 0;
 	}
 	if (hz >= 146610000 && hz < 147000000) return 2;	// -600k
@@ -5041,7 +5051,7 @@ void ui_tick(uint32_t ms)
 	{	// Share position: 1 s after a DMR transmission ends, at most every 2 minutes
 		static int was_tx; static uint32_t wait_ms, since_ms = 120000;
 		if (since_ms < 120000) since_ms += ms;
-		if (rv.tx) { was_tx = rv.mode == 1; wait_ms = 0; }
+		if (rv.tx) { if (!radio_sending_data()) was_tx = rv.mode == 1; wait_ms = 0; }	// your own voice only, not a text or a beacon
 		else if (was_tx && (wait_ms += ms) >= 1000) {
 			was_tx = 0;
 			if (settings[SET_SHAREPOS].v && since_ms >= 120000 && radio_share_position()) since_ms = 0;

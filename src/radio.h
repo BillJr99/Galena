@@ -135,6 +135,8 @@ int radio_dual_on(void);
 void radio_set_b_side(int vfo, int z, int i, uint32_t hz, int mode);	// the other side: a channel, or the VFO on hz in mode (Settings > Mode)
 int radio_on_b(void);			// dual watch has side B on the receiver now
 void radio_b_back(void);		// a key pressed: side A on the receiver again
+void radio_set_b_squelch(int sq);	// the other side's default squelch
+void radio_call_hold(int on);		// a call rings or is on (Call app): dual watch waits
 void radio_chan_tg(uint32_t tg);	// a talk group called on the DMR channel in use (0: the channel's own)
 void radio_chan_call(uint32_t id, int group);	// 1.6: an ID or talk group called on the DMR channel or DMR VFO in use (group 0: private)
 int radio_dmr_in_use(void);		// 1.6: on a DMR channel or the VFO in DMR

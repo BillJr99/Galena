@@ -36,9 +36,11 @@ keys a transmitter.
 
 ## galena-louder-voice: louder digital voice transmit
 
-Every digital encoder now takes the same mic chain as P25 (`src/mbe/miclimit.h`): +12 dB
-with a peak limiter, one state per call, reset at key-up (DMR, D-STAR, M17, NXDN, YSF).
-No mode amplifies before this point, so there is no double gain; P25 was already on it.
+Every digital encoder takes the same mic chain (`src/mbe/miclimit.h`): a peak limiter, one
+state per call, reset at key-up (DMR, D-STAR, M17, NXDN, YSF). P25, D-STAR and M17 feed it at
++12 dB. WaveX 1.8 lowers DMR, YSF and NXDN to +6 dB (`DIG_MIC_GAIN_Q8` 511 in `src/dmr.c`,
+`src/ysftx.c` and `src/nxdntx.c`), which many microphones found too hot at +12 dB. No mode
+amplifies before this point, so there is no double gain; P25 was already on it.
 
 - `make test` builds and runs `tests/dig_miclimit_test.c`, which prints the deviation of the
   gain from unity and checks the clamp.
@@ -536,8 +538,8 @@ to it. On Home a 6.25 kHz channel shows its 10 Hz digits (446.10625) small after
 1. With no battery clock (a radio whose RTC has never been set), power on and open Clock: expect the
    time from the GPS when it has one, and no time before. The power-on seed refuses a missing,
    stopped or invalid clock.
-2. Set the time by hand (Clock, Down), power the radio off and on: expect the hand-set time gone
-   after the power cycle, the clock then from the radio's own clock or the GPS.
+2. Set the time by hand with its date (Clock, Down, ten digits), power the radio off and on: expect the
+   typed time kept from the radio's own clock; a hand-set time with no date still goes back to the GPS.
 3. Open Clock and press Up: expect the GPS time and the radio's clock compared. Press OK while the
    GPS has the time: expect "Radio's clock set". Power the radio off and on: expect the clock at the
    GPS time.
@@ -662,3 +664,52 @@ at the lowest power on an amateur band. No agent keys the radio.
 
 Pass: a received caller's name replaces the ID, a patch holding the channel's talk group is followed, and the
 channel's **Send name** row sends our name into the load.
+
+## galena-wavex-18-first-0101: WaveX 1.8 first pieces
+
+Unverified on hardware. The first batch of WaveX 1.8 fixes in Galena: the decoded-channel cache keeps
+the channel in use (least recently used goes); dual watch holds while a call rings or is up; side B
+keeps its own default squelch; timed APRS positions over DMR are at least a minute apart and Share GPS
+follows your own voice only; the speaker switches are written only on a real change; an encrypted P25
+trunked call stays silent until its link control speaks (three frames if nothing is said); a hand-set
+time with a date reaches the RTC; and the received texts come back after power-off.
+
+1. On a channel with a talk group, watch Home through a scan and a dual-watch look at side B: expect
+   the same channel's talk group, never another channel's.
+2. Start a call in the Call app and let side B hear something: expect the receiver to stay on the
+   call, not hop to B; end the call and expect dual watch back.
+3. With a second receiver on side B's channel, set side B's squelch and expect B to open on its own
+   setting, not side A's live one.
+4. The unattended senders' FM-only refusals are G30 here.
+5. Set a timed APRS beacon on a DMR channel: expect positions at least a minute apart, the emergency
+   position every minute, and Share GPS only after your own voice.
+6. Scan or run dual watch with the speaker on: expect no clicks from the speaker when nothing changes.
+7. Receive a trunked P25 call whose link control has not yet said whether it is encrypted: expect
+   silence for three frames, then voice if nothing is said.
+8. Clock, Down, type a time and date, OK, power off and on: expect the typed time back from the
+   radio's clock.
+9. After a PC read session, let the screen go dark and press a key: expect the picture and backlight
+   back, not a black panel.
+10. Receive a text, power off and on: expect MESSAGES to hold it, the pager pages to come back, and a
+    text going out at power-off to read Not sent.
+
+Pass: the channel in use keeps its talk group, a call holds dual watch, side B keeps its own squelch,
+DMR positions are a minute apart, no speaker clicks, an encrypted trunked call stays silent until its
+link control speaks, a hand-set time survives power-off, a dark screen wakes, and the received texts
+come back.
+
+## galena-wavex-18-mic-0101: the digital microphone level
+
+Unverified on hardware. WaveX 1.8 lowers the digital voice microphone gain by 6 dB: DMR, YSF and NXDN
+feed the encoder at +6 dB (`DIG_MIC_GAIN_Q8` 511 in `src/dmr.c`, `src/ysftx.c` and `src/nxdntx.c`),
+where 1.7 had +12 dB (1019), which many microphones found too hot and distorted on a shout. P25 keeps
++12 dB (`MIC_GAIN_Q8` in `src/p25tx.c`), as WaveX 1.8 does.
+
+1. On a DMR channel into a dummy load at the lowest power on an allowed frequency, key by hand and
+   speak a steady tone at a normal level: read the deviation on an outside meter. Expect about 6 dB
+   below the 1.7 level, and a loud shout clean, not harsh.
+2. Repeat on a YSF channel and on an NXDN channel: expect the same 6 dB drop.
+3. On a P25 channel: expect the deviation unchanged from 1.7 (+12 dB).
+
+Pass: DMR, YSF and NXDN voice sits 6 dB below 1.7 and stays clean on a shout, P25 is unchanged, and
+nothing here keys the transmitter by itself.
