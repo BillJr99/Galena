@@ -29,6 +29,8 @@ typedef struct {
 } saved_t;
 
 extern saved_t saved;
+extern int settings_pc_session;		// a PC settings session is open: hold settings_flush
+extern int settings_pc_write;		// the session is writing the live block: no key-up, no beacon/scan/dual
 void settings_load(void);		// from flash, or the defaults
 void settings_dirty(void);		// something changed: saved a few seconds later
 void settings_tick(uint32_t ms);
