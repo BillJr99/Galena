@@ -262,6 +262,20 @@ int main(void)
 	CHECK(aprs_emergency_on() && aprs_emergency_left_s() == 60, "a timed emergency (man down)");
 	for (int i = 0; i < 61; i++) aprs_tick(1000);
 	CHECK(!aprs_emergency_on(), "a timed emergency ends by itself");
+
+	// 1.8 (#222): a weather station's gust and rain kept for its card; (#221) 9 drops a station from the list
+	while (nstations > 0) aprs_station_del(0);	// start clean (and dropping works)
+	CHECK(nstations == 0, "the heard list emptied: %d left", nstations);
+	aprs_inject("EA7WX>APRS:!4903.50N/07201.75W_220/004g005t077r012h50b09900", 0);
+	for (int i = 0; i < 20; i++) aprs_tick(100);
+	CHECK(nstations == 1 && !strcmp(stations[0].call, "EA7WX") && stations[0].wx_wind == 6 && stations[0].wx_gust == 8 &&
+	      stations[0].wx_rain == 30 && stations[0].wx_temp == 250, "weather gust and rain: wind %u gust %u rain %u",
+	      stations[0].wx_wind, stations[0].wx_gust, stations[0].wx_rain);
+	aprs_inject("EA7WY>APRS:!4903.50N/07201.75W>hi", 0);
+	for (int i = 0; i < 20; i++) aprs_tick(100);
+	CHECK(nstations == 2 && !strcmp(stations[0].call, "EA7WY"), "a new station at the top: %s", nstations ? stations[0].call : "-");
+	aprs_station_del(0);
+	CHECK(nstations == 1 && !strcmp(stations[0].call, "EA7WX"), "station dropped: %d left, top %s", nstations, stations[0].call);
 	printf("%d checks, %d failed\n", checks, fails);
 	return fails != 0;
 }

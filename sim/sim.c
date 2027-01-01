@@ -278,6 +278,13 @@ int main(int argc, char **argv)
 				chan_t c; memset(&c, 0, sizeof c); strncpy(c.name, "BDMR", 14); c.rx = c.tx = hz; c.digital = 1; c.wide = 1; c.tg = tg; c.cc = 1; c.ts = 1; c.group = 1;
 				chans_add(z, -1, &c); radio_set_b_side(0, 3 + z, chans_zone_len(z) - 1, 0, 0); ui_redraw(); continue;
 			}
+			if (!strncmp(t, "chadd:", 6)) {	// tests: a channel of your own "name,Hz,digital,am", selected
+				char nm[16] = ""; unsigned hz = 0; int dig = 0, am = 0;
+				sscanf(t + 6, "%15[^,],%u,%d,%d", nm, &hz, &dig, &am);
+				int z = chans_zones() ? 0 : chans_new_zone("T");
+				chan_t c; memset(&c, 0, sizeof c); strncpy(c.name, nm, 14); c.rx = c.tx = hz; c.digital = (int16_t)dig; c.am = (uint8_t)am; c.wide = 1;
+				chans_add(z, -1, &c); radio_select(3 + z, chans_zone_len(z) - 1); continue;
+			}
 			if (!strncmp(t, "sel:", 4)) { int z = 0, i = 0; sscanf(t + 4, "%d,%d", &z, &i); radio_select(3 + z, i); continue; }	// tests: channel i of your zone z
 			if (!strncmp(t, "xs:", 3)) { int i = 0, v = 0; sscanf(t + 3, "%d,%d", &i, &v); if (i >= 0 && i < (int)sizeof saved.x) saved.x[i] = (uint8_t)v; continue; }	// tests: a byte of saved.x
 			if (!strncmp(t, "dgtype:", 7)) { radio_dgid_typed(atoi(t + 7)); continue; }	// tests: a DG-ID typed in Reflectors
@@ -314,7 +321,8 @@ int main(int argc, char **argv)
 				void aprs_heard_c4fm(const char *, int32_t, int32_t, const char *); aprs_heard_c4fm(cl, (int32_t)(la * 1e5), (int32_t)(lo * 1e5), "FT5D"); ui_tick(400); ui_redraw(); continue;
 			}
 			if (!strncmp(t, "open:", 5)) { void ui_demo_open(int); ui_demo_open(atoi(t + 5)); continue; }	// an app by its tile
-			if (!strcmp(t, "cbmod")) { extern int sim_cb_fm, sim_cb_uk; printf("cb=%s%s|", sim_cb_fm ? "FM" : "AM", sim_cb_uk ? "+UK" : ""); continue; }	// EA7JRS: tests: CB radio's AM / FM
+			if (!strcmp(t, "cbmod")) { extern uint8_t sim_cb_bits; printf("cb=%s%s am=%d|", (sim_cb_bits & 1) ? "FM" : "AM", (sim_cb_bits & 2) ? "+UK" : "", rv.am); continue; }	// EA7JRS: tests: CB radio's AM / FM, and the mode the card shows
+			if (!strcmp(t, "nap")) { extern int sim_nap; printf("%d|", sim_nap); continue; }	// tests: the battery saver asleep (1) or awake (0)
 			if (!strcmp(t, "mycall")) { strcpy(saved.call, "N0CALL"); saved.ssid = 9; continue; }	// APRS+: a callsign for the APRS demo
 			if (!strcmp(t, "aprsdemo")) {	// APRS+: APRS stations, a message and an object, as if heard
 				void aprs_inject(const char *tnc2, int kind);
