@@ -68,6 +68,17 @@ static void read_battery(void)
 	rv.battery = (uint8_t)(pct < 0 ? 0 : pct > 100 ? 100 : pct);
 }
 
+// The channel knob's two contacts as a quadrature decoder (knob.h). Its steps are queued here and read again
+// inside the slow work (lcd.c's pixel loops, flash.c's erase wait), so clicks that come while a step is handled
+// wait instead of being lost; they are handed over together (ui_knob_n)
+static knob_t kn = { -1, -1, 0, 0 };
+static int knob_pend;
+void knob_sample(void)
+{
+	int d = knob_feed(&kn, pin_get(PIN_ENC_A) ? 1 : 0, pin_get(PIN_ENC_B) ? 1 : 0);
+	if (d) knob_pend += d;
+}
+
 int main(void)
 {
 	board_init();
@@ -121,15 +132,6 @@ int main(void)
 
 	int held = K_NONE, count = 0, lit = 1, off_scans = 0;
 	uint32_t last = millis(), held_ms = 0, idle_ms = 0, batt_ms = 0;
-	// The channel knob's two contacts as a quadrature decoder (knob.h). Its steps are queued here and read again
-	// inside the slow work (lcd.c's pixel loops, flash.c's erase wait), so clicks that come while a step is handled
-	// wait instead of being lost; they are handed over together (ui_knob_n)
-	static knob_t kn; static int knob_pend;
-	void knob_sample(void)
-	{
-		int d = knob_feed(&kn, pin_get(PIN_ENC_A) ? 1 : 0, pin_get(PIN_ENC_B) ? 1 : 0);
-		if (d) knob_pend += d;
-	}
 	for (;;) {
 		gps_poll();
 		port_poll();
