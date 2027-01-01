@@ -57,13 +57,13 @@
 - [x] Weather: SAME alerts for up to four counties, an alerts page, the NOAA channels with S-meters, APRS weather (EA7JRS, #56)
 - [x] Satellites: sorted by the next pass, pass to the second, sky and pointing pages, Doppler on both links, SO-50's 74.4 Hz (EA7JRS, #48)
 - [x] APRS by satellite (145.825, ARISS path), Japan 1200, South Korea (EA7JRS, #52); APRS QSY (#70); APRS+ themes (#58)
-- [x] APRS group watch: in / out of range, radar, ping and poll (answered only with Answer queries on), man down, emergency signal (EA7JRS, #71); My beacon page; Packet sound
+- [x] APRS group watch: in / out of range, radar, ping and poll (answered only with Answer queries on), man down, emergency signal (EA7JRS, #71); My beacon page; Packet sound; the emergency signal is FM only (the position over DMR stays)
 - [x] Scope: frequency scale, marker, S units, peak hold, noise floor, a waterfall scaled to it, pause (EA7JRS, #53)
 - [x] Hunt: a list of the six strongest signals found (1-6 listens, * clears); attenuator (0)
 - [x] VOR: the nearest VORs (OurAirports), tune, ident check, the radial from the GPS (EA7JRS, #54)
 - [x] SSDV images in FSK, 4800 / 2400 Bd, kept in flash (EA7JRS, #68)
 - [x] Tone finder: CTCSS and DCS from the flat audio (EA7JRS, #45)
-- [x] Morse app: CW beacon, fox and ARTS (EA7JRS, #44, #72), all Off until set
+- [x] Morse app: CW beacon, fox and ARTS (EA7JRS, #44, #72), all Off until set; the send, beacon, fox and ARTS are FM only
 - [x] Repeaters with their mode (48-byte records), tools/repeaters.html (EA7JRS, #69)
 - [x] IARU region (Auto from the GPS, or set) for what the radio sends by itself (EA7JRS, #50)
 - [x] Audio: Mic TX for FM and for the digital modes, FM RX gain, digital RX AGC and RX gain (EA7JRS, #78, #76); Roger Off / On / Long / Low / Melody and Roger level
