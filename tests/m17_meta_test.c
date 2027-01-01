@@ -139,6 +139,12 @@ int main(void)
 	m17_lsf_apply_t(tl);
 	check("  a new callsign starts a new text", !strcmp(m17.src, "N1ABC") && !strcmp(m17_meta_text(), "HELLO") && m17.gps_seq == 2);
 	check("  H1: a new callsign clears the old position", m17.gps.flags == 0);
+	// no-fix META: subtype 1 with the position flag off never counts
+	{ uint32_t seq0 = m17.gps_seq; uint8_t nf[30]; ortx_gnss(m, 0, 0, 0, 0, 0, 0); m[1] &= (uint8_t)~0x80;
+	  lsf_with_meta(nf, "N1ABC", m, 1);
+	  { uint16_t c = m17_crc(nf, 28); nf[28] = (uint8_t)(c >> 8); nf[29] = (uint8_t)c; }
+	  m17_lsf_apply_t(nf);
+	  check("  no-fix META: the sequence does not move", m17.gps_seq == seq0); }
 	// M1: a new first block with the same block count restarts the text and clears done
 	{ const char *first = "FIRST MESSAGE HERE";	// 18 chars: want 3
 	uint8_t f0[14], f1[14]; ortx_text_block(f0, first, 0); ortx_text_block(f1, first, 1);

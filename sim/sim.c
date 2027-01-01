@@ -27,6 +27,7 @@
 #include "../src/m17.h"
 #include "../src/dmr.h"
 #include "../src/aprs.h"
+#include "../src/version.h"
 #include "../src/ax25.h"
 extern const uint16_t aprs_txd_ms[];
 void gps_power(int on) { (void)on; }
@@ -386,6 +387,8 @@ int main(int argc, char **argv)
 			if (!strcmp(t, "route")) { extern int sim_route; printf("%d|", sim_route); continue; }	// 1.5: tests: the decoders' route (1) or the mic's (0)
 			if (!strcmp(t, "phyoff")) { extern int sim_phy_off_asks; printf("%d|", sim_phy_off_asks); sim_phy_off_asks = 0; continue; }	// 1.5: phy_busy() asked with it off
 			if (!strcmp(t, "aprshz")) { printf("%u|", (unsigned)radio_aprs_hz()); continue; }	// 1.5.1: tests: the APRS frequency in use
+			if (!strncmp(t, "aprsm17:", 8)) { extern void aprs_heard_m17(const char *, int32_t, int32_t, int, int, int, int, const char *); aprs_heard_m17("N7WAV", 40000000, -74000000, 1, 90, 30, 100, "M17 test"); continue; }	// tests: an M17 GNSS position
+			if (!strcmp(t, "aprslist")) { extern void ui_aprs_list(void); ui_aprs_list(); continue; }	// tests: the APRS stations heard
 			if (!strcmp(t, "txbits")) {	// tests: the frame's bits all go out before aprs_send_raw returns
 				uint8_t f[330], g[330], bits[660];
 				int n = ax25_from_tnc2("EA7JRS-9>APZWVX:=3638.04N/00609.62W>090/027", f, sizeof f);
@@ -502,6 +505,7 @@ int main(int argc, char **argv)
 			if (!strcmp(t, "planfit")) { int ui_demo_plan_w(void); printf("%d|", ui_demo_plan_w()); continue; }	// tests: the widest note line in pixels
 			if (!strcmp(t, "lock")) { int ui_key_locked(void); printf("%d|", ui_key_locked()); continue; }	// tests: the keys locked
 			if (!strcmp(t, "tg")) { printf("%u/%u|", (unsigned)rv.tg, (unsigned)rv.ts); continue; }	// EA7JRS: tests: the talk group and slot in use
+			if (!strcmp(t, "cc")) { printf("%u|", (unsigned)rv.cc); continue; }	// tests: the colour code in use
 			if (!strncmp(t, "st:", 3)) {	// EA7JRS: tests: a signal on the air, st:<slot 0-11>,<Hz>,<dBm> (slots past the last are added)
 				void sim_station(int, uint32_t, int); void sim_stations(int); static int nst_used;
 				int i = atoi(t + 3); const char *c1 = strchr(t, ','); const char *c2 = c1 ? strchr(c1 + 1, ',') : 0;
@@ -510,6 +514,8 @@ int main(int argc, char **argv)
 			}
 			if (!strcmp(t, "PTT")) { ui_ptt(1); continue; }
 			if (!strcmp(t, "rvab")) { printf("%d %s %u %d sq%d / %s %u %d t%u|", rv.dual, rv.name, (unsigned)rv.hz, rv.mode, rv.sq, rv.b_name, (unsigned)rv.b_hz, rv.b_mode, (unsigned)rv.b_tone); continue; }	// tests: dual watch and the two sides
+			if (!strcmp(t, "hname")) { extern void ui_home_name(void); ui_home_name(); continue; }	// tests: the Home name line
+			if (!strcmp(t, "ver")) { printf("%s|", WAVEX_VERSION); continue; }	// tests: the firmware version
 			if (!strcmp(t, "rfhz")) { printf("%u %d %d|", (unsigned)rf.hz, rv.mode, rv.tx); continue; }	// tests: the receiver's frequency, the mode, transmitting
 			if (!strncmp(t, "set:", 4)) { void ui_demo_setting(int, int); const char *c = strchr(t, ','); ui_demo_setting(atoi(t + 4), c ? atoi(c + 1) : 0); continue; }	// tests: a Settings row (number, value)
 			if (!strncmp(t, "inbox:", 6)) {	// EA7JRS: tests: a message into the inbox, inbox:<type>,<from>,<text> (_ for a space)

@@ -10,6 +10,8 @@
 //   P25 / NXDN (P25Gateway, NXDNGateway): the talk group is the reflector; 9999 unlinks, 10 is the parrot.
 //   YSF (YSFGateway, DGIdGateway): WIRES-X rooms (Tools > WIRES-X) and the DG-ID sent.
 //   DMR (BrandMeister, TGIF and others): a private call to 4000 unlinks, to 5000 says the link, to 9990 is the parrot.
+//   DMR+ (IPSC2 servers): a private call to 4001-4999 links that reflector, to 5000 asks the link, to 4000 unlinks; talk
+//     on TG9 time slot 2. With DMRGateway and more than one network, a gateway prefix (Settings row) steers those calls.
 //   XLX through DMRGateway (its [XLX Network], DMRGateway.cpp; Base=64000 in its DMRGateway.ini, as Pi-Star): on the
 //     XLX slot (Slot=, 1 in its .ini) a private call to Base+4000+nnn links XLXnnn, to Base+1..26 module A..Z, to
 //     Base unlinks, to Base+1000 says the link (a voice prompt); talk on TG 6 (TG=).
@@ -20,8 +22,8 @@
 enum { GR_ROUTE, GR_GWCALL, GR_MODULE, GR_TALK, GR_LINK, GR_UNLINK, GR_INFO,
        GR_M17TALK, GR_M17LINK, GR_M17UNLINK, GR_M17INFO,
        GR_TG, GR_TGUNLINK, GR_PARROT, GR_DGID, GR_WIRESX, GR_DMRUNLINK, GR_DMRPARROT,
-       GR_DMRSTATUS, GR_XLXLINK, GR_XLXMOD, GR_XLXSTATUS, GR_XLXUNLINK };
-static uint8_t gw_rows[8]; static int gw_nrows, gw_mode;
+       GR_DMRSTATUS, GR_XLXLINK, GR_XLXMOD, GR_XLXSTATUS, GR_XLXUNLINK, GR_DMRPLINK, GR_DMRPREFIX };	// (EA7JRS, PR #105: DMR+)
+static uint8_t gw_rows[10]; static int gw_nrows, gw_mode;
 static int gw_v;			// 0 the rows, 1 D-STAR reflectors, 2 the module letter, 3 letters typed, 4 a number typed
 static int gw_list, gw_kind, gw_pick, gw_jump;	// the reflector list (0 D-STAR, 1 M17), REF / XRF / DCS, the one picked, digits typed
 static char gw_mod = 'C';		// the reflector's module
@@ -32,6 +34,11 @@ static uint32_t gw_burst_ms;		// a command on the air: PTT up after 1.2 s
 static int gw_parrot;			// DMR: PTT talks to the parrot (9990) while this app is open
 static uint16_t gw_xlx_last = 0xFFFF; static char gw_xlx_mod;	// the XLX reflector and module last asked for
 #define XLX_BASE 64000u			// DMRGateway.ini's [XLX Network] Base (Pi-Star's too)
+// EA7JRS (PR #105): the DMR+ reflector last linked, and the gateway prefix (0 none, 1-9) kept in x[39] bits 4-7
+// (bit 0: M17 "talk to"). With a prefix, a private call to 4001-4999 goes to prefix*10000 + the reflector.
+static uint16_t gw_dmrp_last;
+#define DMRP_PFX ((uint32_t)(saved.x[39] >> 4))
+static uint32_t dmrp_id(uint32_t n) { return DMRP_PFX && DMRP_PFX <= 9 ? DMRP_PFX * 10000u + n : n; }
 
 static void gw_build(void)
 {
@@ -41,7 +48,7 @@ static void gw_build(void)
 	static const uint8_t m17[] = { GR_M17TALK, GR_M17LINK, GR_M17UNLINK, GR_M17INFO };
 	static const uint8_t tg[] = { GR_TG, GR_TGUNLINK, GR_PARROT };
 	static const uint8_t ysf[] = { GR_DGID, GR_WIRESX };
-	static const uint8_t dmr[] = { GR_DMRUNLINK, GR_DMRSTATUS, GR_DMRPARROT, GR_XLXLINK, GR_XLXMOD, GR_XLXSTATUS, GR_XLXUNLINK };
+	static const uint8_t dmr[] = { GR_DMRPLINK, GR_DMRUNLINK, GR_DMRSTATUS, GR_DMRPARROT, GR_XLXLINK, GR_XLXMOD, GR_XLXSTATUS, GR_XLXUNLINK, GR_DMRPREFIX };
 	const uint8_t *r = 0; int n = 0;
 	if (gw_mode == 8) { if (saved.x[28]) { r = ds; n = sizeof ds; } else { r = ds_direct; n = sizeof ds_direct; } }
 	else if (gw_mode == 7) { r = m17; n = sizeof m17; }
@@ -62,7 +69,7 @@ static void gw_row(int i, char *a, char *b)
 	case GR_LINK: case GR_M17LINK: put_s(a, "Link reflector"); put_s(b, ">"); break;
 	case GR_UNLINK: case GR_M17UNLINK: put_s(a, "Unlink"); put_s(b, "Send"); break;
 	case GR_INFO: case GR_M17INFO: put_s(a, "Link status"); put_s(b, "Send"); break;
-	case GR_M17TALK: put_s(a, "Talk to"); put_s(b, saved.x[39] == 1 ? "ECHO" : "@ALL"); break;
+	case GR_M17TALK: put_s(a, "Talk to"); put_s(b, (saved.x[39] & 1) ? "ECHO" : "@ALL"); break;	// (bit 0; bits 4-7: the DMR+ gateway prefix)
 	case GR_TG: put_s(a, "Talk group"); put_u(b, gw_tg_now(), 1, ' '); break;
 	case GR_TGUNLINK: put_s(a, "Unlink (9999)"); put_s(b, "Send"); break;
 	case GR_PARROT: put_s(a, "Parrot (TG 10)"); put_s(b, gw_tg_now() == 10 ? "On" : "Set"); break;
@@ -71,6 +78,8 @@ static void gw_row(int i, char *a, char *b)
 	case GR_DMRUNLINK: put_s(a, "Unlink (4000)"); put_s(b, "Send"); break;
 	case GR_DMRPARROT: put_s(a, "Parrot (9990)"); put_s(b, gw_parrot ? "On" : "Off"); break;
 	case GR_DMRSTATUS: put_s(a, "Link status (5000)"); put_s(b, "Send"); break;
+	case GR_DMRPLINK: put_s(a, "DMR+ reflector"); if (gw_dmrp_last) put_u(b, gw_dmrp_last, 1, ' '); else put_s(b, ">"); break;	// (EA7JRS)
+	case GR_DMRPREFIX: put_s(a, "Gateway prefix"); if (DMRP_PFX && DMRP_PFX <= 9) { b[0] = (char)('0' + DMRP_PFX); b[1] = 0; } else put_s(b, "None"); break;
 	case GR_XLXLINK: put_s(a, "XLX reflector"); if (gw_xlx_last <= 999) { b[0] = 'X'; b[1] = 'L'; b[2] = 'X'; put_u(b + 3, gw_xlx_last, 3, '0'); } else put_s(b, ">"); break;
 	case GR_XLXMOD: put_s(a, "XLX module"); if (gw_xlx_mod) { b[0] = gw_xlx_mod; b[1] = 0; } else put_s(b, ">"); break;
 	case GR_XLXSTATUS: put_s(a, "XLX status"); put_s(b, "Send"); break;
@@ -135,9 +144,10 @@ static void gw_draw(int full)
 		return;
 	}
 	if (gw_v == 4) {
-		app_title(gw_num_what == 3 ? "XLX reflector" : gw_num_what ? "DG-ID" : "Talk group");
+		app_title(gw_num_what == 3 ? "XLX reflector" : gw_num_what == 2 ? "DMR+ reflector" : gw_num_what ? "DG-ID" : "Talk group");
 		if (gw_num_n) put_u(t, gw_num, 1, ' '); else put_s(t, "-");
 		if (gw_num_what == 3) { gw_card("XLX REFLECTOR (000-999)", t, "#: delete   OK: link", "Then the module, talk on TG 6"); return; }
+		if (gw_num_what == 2) { gw_card("DMR+ REFLECTOR (4001-4999)", t, "#: delete   OK: link", "Then talk on TG 9, time slot 2"); return; }	// (EA7JRS)
 		gw_card(gw_num_what ? "DG-ID SENT (0-99)" : "REFLECTOR TALK GROUP", t, gw_num_what ? "*: as heard   #: delete" : "#: delete",
 			gw_num_what ? "OK: save" : "OK: link to it");
 		return;
@@ -181,7 +191,7 @@ static void gw_choose(void)
 	case GR_LINK: if (gw_list != 0) gw_pick = 0; refl_open(0); break;
 	case GR_UNLINK: if (!radio_dstar_via(r1, r2)) { toast("Route: Gateway first"); return; } gw_send("       U", 0, "Unlinking..."); return;
 	case GR_INFO: if (!radio_dstar_via(r1, r2)) { toast("Route: Gateway first"); return; } gw_send("       I", 0, "Asking the gateway..."); return;
-	case GR_M17TALK: saved.x[39] = saved.x[39] == 1 ? 0 : 1; settings_dirty(); break;
+	case GR_M17TALK: saved.x[39] ^= 1; settings_dirty(); break;	// (bit 0; bits 4-7: the DMR+ gateway prefix)
 	case GR_M17LINK: if (gw_list != 1) gw_pick = 0; gw_typed = 0; refl_open(1); break;
 	case GR_M17UNLINK: gw_send("UNLINK", 0, "Unlinking..."); return;
 	case GR_M17INFO: gw_send("INFO", 0, "Asking the gateway..."); return;
@@ -192,8 +202,10 @@ static void gw_choose(void)
 		settings_dirty(); toast("PTT: talk to the parrot"); break;
 	case GR_DGID: gw_num_what = 1; gw_num = 0; gw_num_n = 0; gw_v = 4; break;
 	case GR_WIRESX: open_app(A_WIRESX); return;
-	case GR_DMRUNLINK: gw_send(0, 4000, "Unlinking..."); return;
-	case GR_DMRSTATUS: gw_send(0, 5000, "Asking the network..."); return;
+	case GR_DMRUNLINK: gw_send(0, dmrp_id(4000), "Unlinking..."); gw_dmrp_last = 0; return;	// (EA7JRS: with the gateway prefix)
+	case GR_DMRSTATUS: gw_send(0, dmrp_id(5000), "Asking the network..."); return;
+	case GR_DMRPLINK: gw_num_what = 2; gw_num = 0; gw_num_n = 0; gw_v = 4; break;	// (EA7JRS)
+	case GR_DMRPREFIX: saved.x[39] = (uint8_t)((saved.x[39] & 0x0F) | (DMRP_PFX >= 9 ? 0 : DMRP_PFX + 1) << 4); settings_dirty(); break;
 	case GR_XLXLINK: gw_num_what = 3; gw_num = 0; gw_num_n = 0; gw_v = 4; break;
 	case GR_XLXMOD: gw_list = 2; gw_mod = gw_xlx_mod ? gw_xlx_mod : 'A'; gw_v = 2; mt_tap = -1; break;
 	case GR_XLXSTATUS: gw_send(0, XLX_BASE + 1000u, "Asking the gateway..."); return;
@@ -272,11 +284,17 @@ static void gw_key(int k)
 		settings_dirty(); gw_v = 0; gw_draw(1); return;
 	}
 	if (gw_v == 4) {
-		if (k >= K_0 && k <= K_9) { if (gw_num_n < (gw_num_what == 3 ? 3 : gw_num_what ? 2 : 5)) { gw_num = gw_num * 10 + (uint32_t)(k - K_0); gw_num_n++; } gw_draw(1); return; }
+		if (k >= K_0 && k <= K_9) { if (gw_num_n < (gw_num_what == 3 ? 3 : gw_num_what == 2 ? 4 : gw_num_what ? 2 : 5)) { gw_num = gw_num * 10 + (uint32_t)(k - K_0); gw_num_n++; } gw_draw(1); return; }
 		if (k == K_HASH) { gw_num /= 10; if (gw_num_n) gw_num_n--; gw_draw(1); return; }
 		if (k == K_STAR && gw_num_what == 1) { saved.x[40] = 0; radio_dgid_typed(-1); settings_dirty(); gw_v = 0; gw_draw(1); return; }
 		if (k != K_OK || !gw_num_n) return;
 		gw_v = 0;
+		if (gw_num_what == 2) {		// EA7JRS: DMR+ reflector: a short private call to it
+			if (gw_num < 4001 || gw_num > 4999) { toast("Reflector 4001-4999"); gw_v = 4; gw_draw(1); return; }
+			gw_dmrp_last = (uint16_t)gw_num; gw_build(); list_set(gw_nrows, 0, gw_row); gw_draw(1);
+			gw_send(0, dmrp_id(gw_num), "Linking: then TG 9 TS2");
+			return;
+		}
 		if (gw_num_what == 3) {		// XLX reflector: a private call to Base + 4000 + nnn
 			gw_xlx_last = (uint16_t)gw_num; gw_xlx_mod = 0; gw_build(); list_set(gw_nrows, 0, gw_row); gw_draw(1);
 			gw_send(0, XLX_BASE + 4000u + gw_num, "Linking: then the module");

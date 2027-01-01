@@ -41,6 +41,11 @@ Copyright (C) 2026 Manuel - EA7JRS, and stay GPL-3.0-or-later. Galena sends a te
 only when Send is pressed: one press is one transmission, with no resend, and a
 failed send stays in the chat as Not sent.
 
+WaveX 1.7 the VFO-A / VFO-B name line (`src/ui.c`) and M17 GNSS on the APRS list
+(`src/aprs.c`, `src/ax25.h`) are taken from WaveX commit
+`e57b8ac9239e10d9f5f6cba9d8aaf2173eaf379c`, tag v1.7, by Manuel - EA7JRS,
+Copyright (C) 2026 Manuel - EA7JRS, and stay GPL-3.0-or-later.
+
 Third-party parts keep their own licences (see THIRD-PARTY-LICENSES.md):
 WaveX code (GPL-3.0-or-later), Codec 2 (LGPL-2.1), the MBE voice pieces
 (RadioFoundry, MIT; mbelib parts, ISC, LICENSES/ISC.txt; IMBE decoder Pavel Yazev,
