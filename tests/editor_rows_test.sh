@@ -16,7 +16,7 @@ check "YSF rows" "$(labels "$E rows")" "Name Receive Transmit Mode Voice DG-ID T
 # P2 steps Mode round the ring; the rows are rebuilt each step
 check "M17 rows" "$(labels "$E $M p2 rows")" "Name Receive Transmit Mode CAN Hear Talk to Reflector Power Scan"
 check "D-STAR rows" "$(labels "$E $M p2 p2 rows")" "Name Receive Transmit Mode Route To (UR) Reflector Power Scan"
-check "FM rows" "$(labels "$E $M p2 p2 p2 rows")" "Name Receive Transmit Mode Width RX tone TX tone Squelch Power Scan"
+check "FM rows" "$(labels "$E $M p2 p2 p2 rows")" "Name Receive Transmit Mode Width RX tone TX tone CTCSS tail Squelch Power Scan"
 check "AM (RX) rows" "$(labels "$E $M p2 p2 p2 p2 rows")" "Name Receive Mode Width Squelch Scan"
 check "SSB (RX) rows" "$(labels "$E $M p2 p2 p2 p2 p2 rows")" "Name Receive Mode Width Squelch Scan"
 check "DMR rows" "$(labels "$E $M p2 p2 p2 p2 p2 p2 rows")" "Name Receive Transmit Mode Color code Timeslot Talk group Call RX list My ID Power Scan"
@@ -28,6 +28,12 @@ check "back to YSF" "$(labels "$E $M p2 p2 p2 p2 p2 p2 p2 p2 p2 p2 p2 rows")" "N
 # the Mode row's own value follows the step
 check "Mode value after one step" "$(val "$E $M p2 rows" Mode)" "M17"
 check "Mode value at D-STAR" "$(val "$E $M p2 p2 rows" Mode)" "D-STAR"
+# 1.7 (N2UGS): the FM CTCSS tail row steps Off, 180, 120, 55 Hz (the Mode row stays selected, so four downs)
+check "CTCSS tail starts Off" "$(val "$E $M p2 p2 p2 down down down down rows" "CTCSS tail")" "Off"
+check "CTCSS tail steps to 180" "$(val "$E $M p2 p2 p2 down down down down p2 rows" "CTCSS tail")" "180"
+check "CTCSS tail steps to 120" "$(val "$E $M p2 p2 p2 down down down down p2 p2 rows" "CTCSS tail")" "120"
+check "CTCSS tail steps to 55 Hz" "$(val "$E $M p2 p2 p2 down down down down p2 p2 p2 rows" "CTCSS tail")" "55 Hz"
+check "CTCSS tail steps back to Off" "$(val "$E $M p2 p2 p2 down down down down p2 p2 p2 p2 rows" "CTCSS tail")" "Off"
 # a typed value: P25's NAC (step to P25, Down to NAC, type 293 in hex)
 check "typed NAC" "$(val "$E $M p2 p2 p2 p2 p2 p2 p2 p2 down ok 2 9 3 ok rows" NAC)" "293"
 # the TX NAC row steps on whether it holds a value of its own, not on the effective value: a set RX NAC does not

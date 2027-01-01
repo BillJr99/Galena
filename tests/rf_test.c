@@ -52,6 +52,9 @@ static uint32_t duty_got; void radio_duty_add(uint32_t ms) { duty_got += ms; }
 // ---- the HR_C7000 and the calibration ----
 static int c7_tone_type = -1, c7_tx;
 void c7_tx_tone(int type, uint16_t value) { (void)value; c7_tone_type = type; }
+static int c7_tail = -1;
+void c7_ctcss_tail(uint8_t t) { c7_tail = t; }
+int c7_ctcss_tail_run(int on) { (void)on; return c7_tail > 0; }
 void c7_fm_tx(int wide) { (void)wide; c7_tx = 1; }
 void c7_fm_idle(void) { c7_tx = 0; }
 void c7_fm_rx(int wide) { (void)wide; }
@@ -160,10 +163,10 @@ int main(void)
 		check(N("the inverted code's flag (bit 15) on a normal channel: shut"), !rf.open, "");
 		flags(0x4000); polls(1);
 		check(N("the code's flag (bit 14): open at the next look"), rf.open, "");
-		flags(0); polls(10);
-		check(N("the flag gone for 200 ms: still open (the stock firmware's hold)"), rf.open, "");
-		polls(8);
-		check(N("gone for 360 ms: shut"), !rf.open, "");
+		flags(0); polls(1);
+		check(N("the flag gone: shut at the next look (the speaker follows the received tone)"), !rf.open, "");
+		polls(9);
+		check(N("still shut"), !rf.open, "");
 		flags(0x4000); polls(2); flags(0x0400); polls(1);
 		check(N("open again; then the turn-off code (bit 10, code gone): shut at the next look"), !rf.open, "");
 		flags(0x4400); polls(2);
@@ -265,7 +268,7 @@ int main(void)
 		// ---- transmit
 		rf_tune_tone(146550000, 1, 0, 0x13);
 		n0 = nlog; c7_tone_type = -1;
-		int ok = rf_tx_on(146550000, 1, 0, 2, 0x13);
+		int ok = rf_tx_on(146550000, 1, 0, 2, 0x13, 0);
 		uint16_t want = sec ? 0xA02A : 0x802A;
 		i7 = wrote(n0, 0x07, 0x0AD7); i8a = wrote(n0, 0x08, 0x0813); i8b = wrote(n0, 0x08, 0x8763); i51 = wrote(n0, 0x51, want); int i52 = wrote(n0, 0x52, 0x028F), itx = wrote(n0, 0x30, 0xC1FE), i50 = wrote(n0, 0x50, 0x3B18);
 		check(N(sec ? "transmit D023N: 07=0AD7, 08=0813, 08=8763, 51=A02A (the FD6818B's normal), 52=028F, then 30=C1FE, 50=3B18" : "transmit D023N: 07=0AD7, 08=0813, 08=8763, 51=802A, 52=028F, then 30=C1FE, 50=3B18"),
@@ -276,21 +279,28 @@ int main(void)
 		check(N("end of a DCS transmission: 52=828F (the 134.4 Hz turn-off code)"), t == 1 && nlog == n0 + 1 && wlog[n0].r == 0x52 && wlog[n0].v == 0x828F, logstr(n0));
 		n0 = nlog; rf_tx_off();
 		check(N("after it: 51=0 at once, then the receive code again with 52=028F and the receiver on"), wrote(n0, 0x51, 0x0000) >= 0 && last(n0, 0x51) == 0x802A && last(n0, 0x52) == 0x028F && last(n0, 0x30) == 0xBFF1 && !c7_tx, logstr(n0));
-		n0 = nlog; rf_tx_on(146550000, 1, 0, 3, 0x13);
+		n0 = nlog; rf_tx_on(146550000, 1, 0, 3, 0x13, 0);
 		check(N(sec ? "transmit D023I: 51=802A on the FD6818B" : "transmit D023I: 51=A02A"), last(n0, 0x51) == (sec ? 0x802A : 0xA02A), logstr(n0));
 		rf_tx_off();
-		n0 = nlog; rf_tx_on(146550000, 1, 0, 1, 1000);
+		n0 = nlog; rf_tx_on(146550000, 1, 0, 1, 1000, 0);
 		i7 = wrote(n0, 0x07, 0x0811); i7b = wrote(n0, 0x07, 0x21CE); i51 = wrote(n0, 0x51, 0x9042); itx = wrote(n0, 0x30, 0xC1FE);
 		check(N("transmit 100.0 Hz: 07=0811, 07=21CE, 51=9042, then on"), i7 >= 0 && i7 < i7b && i7b < i51 && i51 < itx, logstr(n0));
 		check(N("a tone transmission has no turn-off code"), rf_tx_tail() == 0, "");
 		rf_tx_off();
-		n0 = nlog; rf_tx_on(146550000, 1, 0, 0, 0);
+		// 1.7 (N2UGS): a channel's CTCSS tail goes from the HR_C7000, with the FD6818's own tone off
+		n0 = nlog; c7_tone_type = -1; c7_tail = -1;
+		rf_tx_on(146550000, 1, 0, 1, 1000, 2);
+		check(N("a 180 tail: the HR_C7000 sends the CTCSS and the tail, the FD6818's tone off"),
+		      c7_tone_type == 1 && c7_tail == 2 && wrote(n0, 0x07, 0x0470) >= 0 && last(n0, 0x51) == 0, logstr(n0));
+		check(N("its end runs the HR_C7000 tail (the caller keeps the carrier)"), rf_tx_tail() == 1, "");
+		rf_tx_off();
+		n0 = nlog; rf_tx_on(146550000, 1, 0, 0, 0, 0);
 		check(N("transmit without a tone: 07=0470, 07=21CE, 51=0000"), wrote(n0, 0x07, 0x0470) >= 0 && last(n0, 0x51) == 0 && wrote(n0, 0x30, 0xC1FE) >= 0, logstr(n0));
 		rf_tx_off();
 		// a transmission the synthesizer refuses: the receiver and the microphone's route as they were
 		quiet(); polls(40); rf_vox_listen(1);	// hands-free: the microphone goes to the codec while receiving
 		int r37 = regs[0x37], sel = pins[PIN_AUDIO_SEL & 127]; regs[0x0C] = 0; n0 = nlog;
-		ok = rf_tx_on(146550000, 1, 0, 0, 0);
+		ok = rf_tx_on(146550000, 1, 0, 0, 0, 0);
 		snprintf(d, sizeof d, "ok %d 37=%04x (was %04x) audio %d (was %d) PA %d", ok, regs[0x37], r37, pins[PIN_AUDIO_SEL & 127], sel, pins[PIN_VHF_PA & 127]);
 		check(N("no lock: no PA, 37 and the microphone's route are back at receive"),
 		      !ok && !pins[PIN_VHF_PA & 127] && regs[0x37] == r37 && pins[PIN_AUDIO_SEL & 127] == sel && last(n0, 0x30) == 0xBFF1, d);
@@ -315,7 +325,7 @@ int main(void)
 	// ---- 1.5 (PR #86, EA7JRS): never in 406.0-406.1 MHz (the distress beacons), UHF up to 470, the time counted
 	check("406.0-406.1 MHz never transmits; 405.99 and 406.11 do (PR #86)", !tx_hw_ok(406000000u) && !tx_hw_ok(406025000u) && !tx_hw_ok(406100000u) && tx_hw_ok(405990000u) && tx_hw_ok(406110000u), "");
 	check("UHF transmits up to 470 MHz, not above (PR #86)", tx_hw_ok(470000000u) && !tx_hw_ok(470012500u) && !tx_hw_ok(479000000u) && tx_hw_ok(400000000u), "");
-	duty_got = 0; t_ms = 1000; rf_tx_on(146550000, 1, 0, 0, 0); t_ms = 4500; rf_tx_off();
+	duty_got = 0; t_ms = 1000; rf_tx_on(146550000, 1, 0, 0, 0, 0); t_ms = 4500; rf_tx_off();
 	snprintf(d, sizeof d, "counted %u ms", duty_got);
 	check("a 3.5 s transmission adds 3500 ms to the duty count (PR #86)", duty_got == 3500, d);
 	// each refusal names its cause (amateur-bands install)
@@ -374,6 +384,14 @@ int main(void)
 		int pk = rf.open && !pins[PIN_AMP & 127];
 		rf_tune(146550000, 1, 0); polls(3);
 		check(T("1.7: a scan's look at a digital channel: squelch open, amplifier off; after a tune, on"), pk && rf.open && pins[PIN_AMP & 127], "");
+		// 1.7: the fast scan tune drops the 40 ms settle only once the synthesizer locks. Without a lock the poll is
+		// unsure, so the scan holds its stop rather than moving on a stale reading; with it, one poll reads.
+		floor_settled();
+		regs[0x0C] = 0; rf_scan_tune(146550000); quiet(); polls(1);
+		check(T("1.7: a scan tune with no synthesizer lock keeps the settle (unsure)"), rf.unsure, "");
+		regs[0x0C] = 0x0200; rf_scan_tune(146550000); quiet(); polls(1);
+		check(T("1.7: a scan tune that locks reads at once"), !rf.unsure, "");
+		regs[0x0C] = 0x0200; flags(0); polls(20);
 		floor_settled(); carrier(); polls(3); regs[0x65] = 50; regs[0x67] = 150; polls(1);
 		check(T("1.7: a carrier still well over the floor with a noisy reading: held open"), rf.open, "");
 	printf(fails ? "FAILED: %d\n" : "all %d checks passed\n", fails ? fails : oks);

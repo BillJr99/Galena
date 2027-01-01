@@ -351,7 +351,8 @@ static uint32_t dcs_word(uint16_t code)	// Golay (23,12): 9-bit code, marker 100
 static uint16_t cur_dcs;	// receive DCS code (octal digits as a number, bit 15 = inverted), 0 none
 static uint8_t sub_hold;	// rf_poll passes a tone or code found before still counts for
 static uint8_t sub_seen;	// flags seen between two rf_poll passes (rf_sub_peek): bit 0 found, bit 1 tail
-#define SUB_HOLD 15		// 15 x 20 ms: the stock firmware keeps "found" for 300 passes of its loop
+#define SUB_HOLD 1		// 1.7 (N2UGS): one 20 ms look. The stock firmware held a found tone 300 ms; the speaker now
+				// shuts as soon as the received tone goes (the end of a transmission makes no noise burst)
 static void sub_dcs(uint16_t d, uint16_t mode)
 {
 	uint32_t w = dcs_word(d & 0x1FF);
@@ -393,6 +394,15 @@ void rf_cb_am_uk(int on) { cb_uk = on; }	// EA7JRS: AM chosen in CB radio: the U
 int rf_is_air(uint32_t hz) { return hz >= AIR_LO && hz < AIR_HI; }	// 1.3.1: the air band alone (AM only there)
 int rf_is_am(uint32_t hz) { return (hz >= AIR_LO && hz < AIR_HI) || (!cb_fm && hz >= 26955000u && hz <= (cb_uk ? 27995000u : 27410000u)); }	// (26.955: Poland's channel 1)
 void rf_tune(uint32_t hz, int wide, uint16_t ctcss_x10) { rf_tune_tone(hz, wide, ctcss_x10, 0); }
+
+// 1.7: the scan's tune. Plain FM, and once the synthesizer locks the 40 ms settle is dropped, so a quiet channel
+// is left after one 20 ms poll. The normal tune keeps the settle for the squelch (a stale reading would pop).
+// The lock is ~1.3 ms; if it does not come, the settle stays and the scan holds its stop (rf.unsure).
+void rf_scan_tune(uint32_t hz)
+{
+	rf_tune(hz, 1, 0);
+	if (locked(5)) settle = 0;
+}
 
 // 1.5 (Discord, Eric: fox hunting close in): Hunt's attenuator. The band's LNA stays off, so a strong transmitter a
 // few metres away no longer fills the meter and its direction shows again; the FM receive paths only (the caller
@@ -460,9 +470,11 @@ void rf_poll(int sq)		// sq < 0: Monitor: open, whatever tone or code the channe
 {
 	int monitor = sq < 0;
 	if (monitor) sq = 0;
+	rf.unsure = 1;
 	if (section == '-') return;
 	if (txing || napping) return;	// never open the speaker while keyed or asleep (rf.c:447)
 	if (settle) { settle--; return; }
+	rf.unsure = 0;
 	uint16_t r67 = fd_rd(0x67), r65 = fd_rd(0x65);
 	int noise = r65 & 0xFF;
 	int dbm = (int)((r67 & 0x1FF) >> 1) - 160 - (section == 'B' ? RSSI_B_DB : 0);
@@ -558,6 +570,7 @@ uint16_t rf_reg(uint8_t r) { return fd_rd(r); }
 
 // ---- transmit (FM) ----
 static int tx_dcs;
+static uint8_t tx_ctcss_tail;	// 1.7 (N2UGS): the CTCSS tail of this transmission (0 none)
 static uint32_t tx_since;		// 1.5 (PR #86): when this transmission began (millis), for the duty cycle
 void radio_duty_add(uint32_t ms);
 static uint16_t tx_drive, r24;
@@ -648,7 +661,7 @@ const char *rf_tx_why(uint32_t hz, int digital)
 	return "TX synthesizer did not lock\nTry again (Radio check counts it)";
 }
 
-int rf_tx_on(uint32_t hz, int wide, int power, int tone, uint16_t value)
+int rf_tx_on(uint32_t hz, int wide, int power, int tone, uint16_t value, uint8_t tail)
 {
 	if (section == '-' || txing) return 0;
 	if (!tx_policy_ok(hz, 0)) return 0;
@@ -665,10 +678,20 @@ int rf_tx_on(uint32_t hz, int wide, int power, int tone, uint16_t value)
 	// 1.2.1: the tone or code from the FD6818's generator, as the stock firmware: CTCSS 0x9000 | level; a code
 	// 0x8000 | level and inverted 0xA000 | level on the classic chip, the other way round on the FD6818B (stock
 	// 01.050's 0x300E58C; OpenDMR #375: with the classic words a 01.050 radio sent D455N as D455I)
-	if (tone == 1) sub_ctcss(value);
-	else if (tone >= 2) sub_dcs(value, ((tone == 3) != (section == 'B')) ? 0xA000 : 0x8000);
-	else sub_none();
-	tx_dcs = tone >= 2;
+	if (tone == 1 && tail) {			// 1.7 (N2UGS): the CTCSS and its tail from the HR_C7000 (the FD6818 has no phase-reverse tail)
+		c7_ctcss_tail(tail);
+		c7_tx_tone(1, value);
+		sub_none();
+		tx_dcs = 0;
+		tx_ctcss_tail = tail;
+	} else {
+		if (tone == 1) sub_ctcss(value);
+		else if (tone >= 2) sub_dcs(value, ((tone == 3) != (section == 'B')) ? 0xA000 : 0x8000);
+		else sub_none();
+		c7_tx_tone(0, 0);			// 1.2.1: nothing from the HR_C7000 under it
+		tx_dcs = tone >= 2;
+		tx_ctcss_tail = 0;
+	}
 	if (section == 'B') fd_wr(0x28, 0x0A40);
 	if (section == 'A') {			// analog TX preparation (section B's set-up has none)
 		fd_wr(0x3F, 0x0000);
@@ -678,7 +701,6 @@ int rf_tx_on(uint32_t hz, int wide, int power, int tone, uint16_t value)
 	r24 = fd_rd(0x24);			// the tone decoder's input: cleared for TX, back at RX
 	fd_wr(0x24, 0x0000);
 	if (cal_valid()) fd_wr(0x40, (uint16_t)((section == 'B' ? 0x3480 : 0x3400) + cal_reg40(hz)));
-	c7_tx_tone(0, 0);			// 1.2.1: nothing from the HR_C7000 under it
 	c7_fm_tx(wide);
 	pin_out(PIN_AUDIO_SEL, 1);		// the mic to the analog FM path
 	fd_wr(0x43, wide ? 0x3028 : (section == 'B' ? 0x3048 : 0x4008));
@@ -708,9 +730,10 @@ int rf_tx_on(uint32_t hz, int wide, int power, int tone, uint16_t value)
 // the other radio's squelch shuts before the carrier drops. 1: it is on; the caller keeps the carrier 180 ms
 int rf_tx_tail(void)
 {
-	if (!txing || !tx_dcs) return 0;
-	fd_wr(0x52, 0x828F);
-	return 1;
+	if (!txing) return 0;
+	if (tx_dcs) { fd_wr(0x52, 0x828F); return 1; }
+	if (tx_ctcss_tail) return c7_ctcss_tail_run(1);
+	return 0;
 }
 
 void rf_tx_off(void)
@@ -726,7 +749,7 @@ void rf_tx_off(void)
 	fd_wr(0x51, 0x0000);			// 1.2.1: the generator off; the receive set-up below writes its own word
 	if (section == 'B') fd_wr(0x37, 0x9D1F); else fd_wr(0x37, 0x1F0F);
 	fd_wr(0x24, r24);
-	txing = 0; tx_dcs = 0;
+	txing = 0; tx_dcs = 0; tx_ctcss_tail = 0;
 	radio_duty_add(millis() - tx_since);
 	uint16_t t = cur_tone, d = cur_dcs;
 	cur_tone = 0xFFFF;			// force the receive tone set-up again

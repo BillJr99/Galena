@@ -70,7 +70,7 @@ check "a channel with the same name but another transmit frequency refuses one O
 	"$(run "dmrtext:3106789 $CHATS down ok 4 sel:0,3 ok cttoast ok t:300 chtx")" "Channel changed, press OK again|1|431000000|3106789|0|1|1|"
 # a scan stops on OK and the send goes on the channel shown, never on another one
 check "a scan stops and the send goes on the channel shown" \
-	"$(run "dmrtext:3106789 $CHATS down ok 4 scanon t:80 ok cttoast ok t:300 chtx hz")" "Channel changed, press OK again|1|430500000|3106789|0|2|1|438100000|"
+	"$(run "dmrtext:3106789 $CHATS down ok 4 scanon t:20 ok cttoast ok t:300 chtx hz")" "Channel changed, press OK again|1|430500000|3106789|0|2|1|438100000|"
 # a text heard or a state change redraws the chat on the tick, without a key
 check "a sent text's state change redraws the chat" \
 	"$(run "dmrtext:3106789 $CHATS down ok 4 ok t:1200 chrew")" "3/3|"

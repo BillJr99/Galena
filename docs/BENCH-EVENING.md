@@ -270,6 +270,13 @@ Take the second radio away and put the antenna on. Nothing in this phase keys th
   from the radio's own clock or the GPS. Open Clock, Up, OK while the GPS has the time: expect Radio's
   clock set, and a power cycle keeps it. Tune to 446.10625 MHz: expect 446.10625, not 446.1062.
   Telemetry: none.
+- **G34** Start a scan on a quiet zone: expect about 20 ms a channel and Home naming the channel
+  as it goes. Back while searching: expect the channel the scan started on; start again, stop on a
+  signal, Back: expect it to stay. On an FM channel open Channels, # to edit, step CTCSS tail through
+  180, 120, 55 Hz and Off, Back to save. With a tail set, key the channel into a dummy load on an amateur
+  band while a second receiver listens: expect its squelch to close on the tail. Set Off and key again:
+  expect no tail. Receive a station whose CTCSS tone stops while its carrier stays: expect the speaker
+  to shut as soon as the tone goes. Telemetry: none.
 
 When every phase is done, tap **Save results** to write `galena-bench-YYYYMMDD-HHMM.json` through
 the file picker, or **Share** to send that same file through the Android share sheet. The same two

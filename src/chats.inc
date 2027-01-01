@@ -183,7 +183,7 @@ static void chat_key(int k)
 	if (k == K_DOWN) { if (chat_scroll) chat_scroll--; chat_draw(0); return; }
 	if ((k == K_STAR || k == K_HASH) && tx_clen) { tx_comp[--tx_clen] = 0; compose_draw("Type a text"); return; }
 	if (k == K_OK && tx_clen) {
-		if (radio_scanning()) radio_scan(0);		// OK stops a scan, as PTT does: the send goes on the channel shown
+		if (radio_scanning()) radio_scan_stop();		// OK stops a scan, as PTT does: the send goes on the channel shown
 		if (!chat_via_same()) { chat_draw(0); toast("Channel changed, press OK again"); return; }
 		if (radio_text_send_to(tx_comp, chat_peer, chat_grp)) { tx_clen = 0; tx_comp[0] = 0; chat_scroll = 0; chat_draw(0); }
 		else toast(radio_tx_why()[0] ? radio_tx_why() : "Can't send now");

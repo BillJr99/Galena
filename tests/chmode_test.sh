@@ -46,7 +46,7 @@ check "on a ticked zone: 0 on another adds it and stays" "$(run 1000 "$P" "$A up
 check "0 on an empty zone: stays where it is" "$(run 0000 "$P" "$A up who open:4 down down 0 t:2000 back back who")" "A2|A2|"
 check "0 taking a zone out: stays where it is" "$(run 1001 "$P" "$A up who open:4 0 t:2000 back back who up up who")" "A2|A2|A1|"
 # the scan: "My zones" is the ticked zones when there are any
-S() { s=""; i=0; while [ $i -lt $1 ]; do s="$s t:80 who"; i=$((i+1)); done; echo "$s"; }
+S() { s=""; i=0; while [ $i -lt $1 ]; do s="$s t:20 who"; i=$((i+1)); done; echo "$s"; }
 check "scan, My zones, A and D ticked: only those" "$(run 1001 "$P,x211=1" "quiet $A # who $(S 6)")" "A1|A2|A3|D1|D2|A1|A2|"
 check "scan, My zones, nothing ticked: every zone of yours, as before" "$(run 0000 "$P,x211=1" "quiet $A # who $(S 8)")" "A1|A2|A3|B1|B2|D1|D2|A1|A2|"
 check "scan, This zone: the ticks change nothing" "$(run 1001 "$P" "quiet $A # who $(S 4)")" "A1|A2|A3|A1|A2|"

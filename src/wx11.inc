@@ -110,10 +110,10 @@ static void multitap(char *s, int max, int k)
 #include "dstar_refl.h"
 #include "m17_refl.h"
 
-enum { EF_NAME, EF_RX, EF_TX, EF_MODE, EF_WIDE, EF_RXT, EF_TXT, EF_TG, EF_CC, EF_TS, EF_GRP, EF_RXG, EF_SQ, EF_POW, EF_SCAN,
+enum { EF_NAME, EF_RX, EF_TX, EF_MODE, EF_WIDE, EF_RXT, EF_TXT, EF_TAIL, EF_TG, EF_CC, EF_TS, EF_GRP, EF_RXG, EF_SQ, EF_POW, EF_SCAN,
 	EF_ID, EF_NAC, EF_TNAC, EF_SEL, EF_RAN, EF_TRAN, EF_DCC, EF_DGTX, EF_DGRX, EF_ROOM,
 	EF_CAN, EF_CANONLY, EF_M17TO, EF_M17REF, EF_M17MOD, EF_DSROUTE, EF_DSRPT, EF_DSUR, EF_DSREF, EF_DSNUM, EF_DSMOD, EF_YSFVW, EF_N };
-static const char *const ef_label[EF_N] = { "Name", "Receive", "Transmit", "Mode", "Width", "RX tone", "TX tone", "Talk group", "Color code",
+static const char *const ef_label[EF_N] = { "Name", "Receive", "Transmit", "Mode", "Width", "RX tone", "TX tone", "CTCSS tail", "Talk group", "Color code",
 	"Timeslot", "Call", "RX list", "Squelch", "Power", "Scan",
 	"My ID", "NAC", "TX NAC", "Hear", "RAN", "TX RAN", "Color code", "DG-ID TX", "DG-ID RX", "Room",
 	"CAN", "Hear", "Talk to", "Reflector", "Module", "Route", "Repeater", "To (UR)", "Reflector", "Ref number", "Ref module", "Voice" };
@@ -161,7 +161,7 @@ static uint32_t ed_parse_mhz(const char *b)	// "14652" -> 146.520 MHz; "*" is th
 
 // ---- the rows of each mode ----
 #define END 0xFF
-static const uint8_t er_fm[] = { EF_NAME, EF_RX, EF_TX, EF_MODE, EF_WIDE, EF_RXT, EF_TXT, EF_SQ, EF_POW, EF_SCAN, END };
+static const uint8_t er_fm[] = { EF_NAME, EF_RX, EF_TX, EF_MODE, EF_WIDE, EF_RXT, EF_TXT, EF_TAIL, EF_SQ, EF_POW, EF_SCAN, END };
 static const uint8_t er_rx[] = { EF_NAME, EF_RX, EF_MODE, EF_WIDE, EF_SQ, EF_SCAN, END };	// AM, SSB: receive only
 static const uint8_t er_dmr[] = { EF_NAME, EF_RX, EF_TX, EF_MODE, EF_CC, EF_TS, EF_TG, EF_GRP, EF_RXG, EF_ID, EF_POW, EF_SCAN, END };
 static const uint8_t er_p25[] = { EF_NAME, EF_RX, EF_TX, EF_MODE, EF_NAC, EF_TNAC, EF_TG, EF_GRP, EF_RXG, EF_SEL, EF_ID, EF_POW, EF_SCAN, END };
@@ -226,6 +226,7 @@ static void ed_row(int i, char *a, char *b)
 	case EF_WIDE: put_s(b, ed_c.wide ? "Wide" : "Narrow"); break;
 	case EF_RXT: put_tone(b, ed_c.rx_tone); break;
 	case EF_TXT: put_tone(b, ed_c.tx_tone); break;
+	case EF_TAIL: put_s(b, ed_c.ctcss_tail == 1 ? "180" : ed_c.ctcss_tail == 2 ? "120" : ed_c.ctcss_tail == 3 ? "55 Hz" : "Off"); break;
 	case EF_TG:
 		if (!ed_c.tg) put_s(b, "Default");
 		else if (m == CHM_DPMR && ed_c.tg == 0xFFFFFF) put_s(b, "All call");
@@ -370,6 +371,7 @@ static void ed_change(int f, int dir)	// OK (dir 1) and P1 / P2 on a row that st
 	case EF_WIDE: ed_c.wide = !ed_c.wide; break;
 	case EF_RXT: ed_c.rx_tone = tone_step(ed_c.rx_tone, dir); break;
 	case EF_TXT: ed_c.tx_tone = tone_step(ed_c.tx_tone, dir); break;
+	case EF_TAIL: ed_c.ctcss_tail = (uint8_t)((ed_c.ctcss_tail + dir + 4) % 4); break;	// 1.7 (N2UGS): Off, 180, 120, 55 Hz
 	case EF_CC: ed_c.cc = (uint8_t)((ed_c.cc + dir + 16) % 16); break;
 	case EF_TS: ed_c.ts = ed_c.ts == 2 ? 1 : 2; break;
 	case EF_GRP: ed_c.group = !ed_c.group; break;

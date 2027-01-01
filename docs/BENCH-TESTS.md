@@ -544,3 +544,29 @@ to it. On Home a 6.25 kHz channel shows its 10 Hz digits (446.10625) small after
 
 Pass: the RTC seeds the clock at power-on, the GPS takes over, OK writes the GPS time to the RTC, a
 6.25 kHz frequency shows its 10 Hz digits, and nothing transmits.
+
+## galena-n2ugs-scan-tones-0101: faster scan and the CTCSS tail
+
+Unverified on hardware. The scan leaves a quiet channel after about 20 ms (the receiver is read once its
+synthesizer locks; a signal, or a reading before the lock, holds the stop). Home names the channel the scan
+is on, and stopping a scan that is still searching goes back to the channel it started on; a scan stopped
+on a signal stays there. The CTCSS tail is a per-channel FM setting (channel editor, CTCSS tail: Off, 180,
+120, 55 Hz; Off is what a channel had before). The only step that keys a transmitter is step 4, into a
+dummy load on an amateur band while a second receiver listens.
+
+1. Start a scan on a quiet zone (# on Home, or the SCAN app). Listen: the scan steps from channel to
+   channel about 50 times a second. Home shows the channel it is on as it goes.
+2. Stop it with Back while it is searching: expect the radio back on the channel the scan started on.
+   Start it again, let it stop on a signal, then Back: expect it to stay on that signal's channel.
+3. On an FM channel open the Channels app, # to edit it, step to CTCSS tail and set 180 (then 120, then
+   55 Hz, then Off): expect the row to show each. Back saves. A channel from before this change reads Off.
+4. With a CTCSS tail set, key the channel into a dummy load on an amateur band while a second receiver
+   listens: expect the other radio's squelch to close on the tail (a reverse burst for 180 or 120, a
+   55 Hz tone for 55 Hz), not on the carrier dropping. Set Off and key again: expect no tail, as before.
+5. Receive a station whose CTCSS tone stops while its carrier stays (a repeater's reverse burst or a
+   station that drops its tone): expect this radio's speaker to shut as soon as the tone goes, with no
+   burst of noise. A strong carrier that goes away still shuts at once (the 1.7 no-squelch-tail rule).
+
+Pass: the scan is about 20 ms a channel and names the channel on Home, stopping a searching scan returns
+to its start, the CTCSS tail is heard by a second receiver and Off is unchanged, and a received tone going
+shuts the speaker at once.

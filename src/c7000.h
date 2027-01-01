@@ -8,6 +8,8 @@ void c7_tx_tone(int type, uint16_t value);	// 0 none, 1 CTCSS (0.1 Hz), 2 DCS, 3
 void c7_fm_tx(int wide);			// FM PTT on: the mic (or a tone) on the carrier
 void c7_fm_idle(void);
 int c7_dcs_tail(void);
+void c7_ctcss_tail(uint8_t t);			// 1.7 (N2UGS): 0 Off, 1 180, 2 120, 3 55 Hz, for the next CTCSS
+int c7_ctcss_tail_run(int on);			// 1.7 (N2UGS): the CTCSS tail now; 1: the caller keeps the carrier
 void c7_tone(uint32_t hz);			// a tone instead of the mic, 0 = off
 void c7_tone_level(uint8_t l);		// 1.5: the next tones' deviation, 0xFF full (0: full)
 extern volatile uint16_t c7_mic_pk;		// 1.5 (#76): the loudest mic sample the digital modes took since it was read
