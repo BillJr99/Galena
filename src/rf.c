@@ -351,8 +351,8 @@ static uint32_t dcs_word(uint16_t code)	// Golay (23,12): 9-bit code, marker 100
 static uint16_t cur_dcs;	// receive DCS code (octal digits as a number, bit 15 = inverted), 0 none
 static uint8_t sub_hold;	// rf_poll passes a tone or code found before still counts for
 static uint8_t sub_seen;	// flags seen between two rf_poll passes (rf_sub_peek): bit 0 found, bit 1 tail
-#define SUB_HOLD 1		// 1.7 (N2UGS): one 20 ms look. The stock firmware held a found tone 300 ms; the speaker now
-				// shuts as soon as the received tone goes (the end of a transmission makes no noise burst)
+#define SUB_HOLD 15		// 15 x 20 ms: the stock firmware keeps "found" for 300 passes of its loop. 1.7 (N2UGS):
+				// a strong station whose tone goes shuts at once (below), a weak one keeps this hold
 static void sub_dcs(uint16_t d, uint16_t mode)
 {
 	uint32_t w = dcs_word(d & 0x1FF);
@@ -494,9 +494,11 @@ void rf_poll(int sq)		// sq < 0: Monitor: open, whatever tone or code the channe
 		// station's tail (found gone) shuts at once, so the end of a transmission makes no noise burst
 		uint16_t c = fd_rd(0x0C);
 		int found = SUB_FOUND(c) || (sub_seen & 1), tail = SUB_TAIL(c) || (sub_seen & 2);
+		int qf = quiet_db[qs];
 		sub_seen = 0;
 		if (found) sub_hold = SUB_HOLD;
 		else if (tail) sub_hold = 0;
+		else if (qf && sq_pk >= qf + 12) sub_hold = 0;	// 1.7 (N2UGS): a strong station's tone has gone: shut at once
 		else if (sub_hold) sub_hold--;
 		tone_ok = sub_hold != 0;
 		sub_c = (c & ~3) | (found ? 1 : 0) | (tail ? 2 : 0);

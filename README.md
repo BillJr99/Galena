@@ -171,7 +171,8 @@ United States the IARU band plan is a voluntary guideline, not a legal requireme
 |---|---|---|
 | The SCAN app. | Dual watch: side B shows while heard. | The band scope. |
 
-SCAN steps through channels or zones, about 20 ms a channel, and Home
+SCAN steps through channels or zones, aiming at
+about 20 ms a channel, and Home
 names the channel it is on as it goes. Stopping a scan that is still
 searching (Back or #) returns to the channel it started on; a scan stopped
 on a signal stays there. Dual watch listens to side B

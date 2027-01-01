@@ -179,6 +179,24 @@ int main(void)
 		check(N("Radio check numbers count looks, found and tail"), rf.sub_n > 50 && rf.sub_found >= 4 && rf.sub_tail >= 20, d);
 		quiet(); flags(0); polls(40);
 		check(N("the carrier gone: shut, no carrier"), !rf.open && !rf.carrier, "");
+		// 1.7 (N2UGS): the speaker follows a strong station's code at once, and holds a weak one's flutter
+		quiet(); flags(0); polls(40);
+		floor_settled();
+		rf_tune_tone(146550000, 1, 0, 0x13);
+		regs[0x65] = 30; regs[0x67] = 98;		// a weak carrier
+		flags(0x4000); polls(3); sq_pk = rf.dbm;
+		int da = rf.open; flags(0); polls(2); int db = rf.open; flags(0x4000); polls(1);
+		check(N("(a) a weak DCS station whose found drops for two looks and returns: still open"), da && db && rf.open, "");
+		flags(0); polls(1);
+		check(N("a weak DCS station whose code goes: held (the flutter rule)"), rf.open, "");
+		flags(0x0400); polls(1);
+		check(N("(c) the turn-off tail shuts a weak DCS station at once"), !rf.open, "");
+		quiet(); flags(0); polls(40);
+		floor_settled();
+		rf_tune_tone(146550000, 1, 0, 0x13);
+		carrier(); flags(0x4000); polls(3); sq_pk = rf.dbm;	// a strong carrier
+		int dbs = rf.open; flags(0); polls(1);
+		check(N("(b) a strong DCS station whose code goes: shut at the next look"), dbs && !rf.open, "");
 
 		// ---- receive, D023 inverted
 		n0 = nlog; rf_tune_tone(146550000, 1, 0, 0x8013);
@@ -196,6 +214,24 @@ int main(void)
 		carrier(); flags(0x4000); polls(20); a = rf.open; flags(0x0400); polls(1);
 		int b = rf.open; flags(0x0800); polls(1);
 		check(N("tone channel: a code flag does nothing; bit 10 opens; the 55 Hz tail (bit 11) shuts at the next look"), !a && b && !rf.open, "");
+		// 1.7 (N2UGS): the CTCSS tone follows the same strong/weak rule
+		quiet(); flags(0); polls(40);
+		floor_settled();
+		rf_tune_tone(146550000, 1, 1000, 0);
+		regs[0x65] = 30; regs[0x67] = 98;
+		flags(0x0400); polls(3); sq_pk = rf.dbm;
+		int ta = rf.open; flags(0); polls(2); int tb = rf.open; flags(0x0400); polls(1);
+		check(N("(a) a weak CTCSS station whose found drops and returns: still open"), ta && tb && rf.open, "");
+		flags(0); polls(1);
+		check(N("a weak CTCSS station whose tone goes: held (the flutter rule)"), rf.open, "");
+		flags(0x0800); polls(1);
+		check(N("(c) the 55 Hz tail shuts a weak CTCSS station at once"), !rf.open, "");
+		quiet(); flags(0); polls(40);
+		floor_settled();
+		rf_tune_tone(146550000, 1, 1000, 0);
+		carrier(); flags(0x0400); polls(3); sq_pk = rf.dbm;
+		int tbs = rf.open; flags(0); polls(1);
+		check(N("(b) a strong CTCSS station whose tone goes: shut at the next look"), tbs && !rf.open, "");
 		quiet(); flags(0); polls(40);
 		n0 = nlog; rf_tune_tone(146550000, 1, 0, 0);
 		check(N("no tone: 07=0470, 07=21CE, 51=0000 (the stock firmware's)"), wrote(n0, 0x07, 0x0470) >= 0 && wrote(n0, 0x07, 0x21CE) >= 0 && last(n0, 0x51) == 0, logstr(n0));
