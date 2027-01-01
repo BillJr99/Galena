@@ -658,7 +658,8 @@ int radio_trunk(int mode)
 		return 1;
 	}
 	if (on && tap_mode != 3) return 0;
-	trunk_on = on; trunk_voice = 0;
+	trunk_on = mode;					// P25 keeps P25_MONITOR (2) here, not just 1
+	trunk_voice = 0;
 	if (on) {
 		trunk_cc = vfo ? vfo_hz : zone_chan(zone, idx)->rx; memset(&p25t, 0, sizeof p25t); trunk_cur = 0; trunk_idle_ms = 0;
 		trunk_home = trunk_cc; trunk_cc_try = 0; trunk_cc_ms = 0; trunk_cc_seen = 0; trunk_nlock = 0;
