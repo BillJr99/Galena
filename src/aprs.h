@@ -26,6 +26,8 @@ typedef struct {
 	int8_t wx_hum;		// %, -1 none
 	int16_t wx_dir;		// wind: degrees, -1 none
 	uint8_t wx_wind;	// km/h, 255 none
+	uint8_t wx_gust;	// km/h, 255 none
+	uint8_t wx_rain;	// 0.1 mm last hour, 255 none
 	int16_t wx_press;	// 0.1 hPa, 0 none (the Weather app)
 	uint8_t phg_km;		// the range its PHG gives, km (0 none)
 	uint8_t tl_n, tl_bits;	// telemetry: analog channels (0 none; +8 when the digital ones came too), digital channels
@@ -40,6 +42,7 @@ typedef struct {
 #define APRS_TEAM 5
 extern station_t stations[NSTATIONS];
 extern int nstations;
+void aprs_station_del(int i);
 extern uint32_t aprs_frames, aprs_bad;	// frames decoded; (kept for Radio check)
 int aprs_new(void);			// stations changed since the last call
 

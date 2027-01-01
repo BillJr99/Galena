@@ -84,7 +84,13 @@ static void pi_call(uint16_t v16)
 	else return;
 	call[1] = (char)('A' + v / 676); call[2] = (char)('A' + v / 26 % 26); call[3] = (char)('A' + v % 26); call[4] = 0;
 }
-static char printable(int c) { return c >= 32 && c <= 126 ? (char)c : ' '; }
+// The RDS character set (EN 50067 annex E): codes 0x80 to 0xFF are the accented letters and signs of the
+// EBU Latin repertoire, not ASCII's. They were shown as spaces ("ESPA A"); now the same letter without its
+// accent ("ESPANA"), which the screen's font has (EA7JRS)
+static const char ebu_plain[129] =
+	"aaeeiioouuNCSs!Jaaeeiioouuncsgijaac%GenopEL$<^>vo123+Inuu?/    S"
+	"AAEEIIOOUURCSZDLAAEEIIOOUUrcszdlAAAOyYOOTNRCSZTdaaaowyootnrcszt ";
+static char printable(int c) { c &= 0xFF; return c >= 32 && c <= 126 ? (char)c : c >= 0x80 ? ebu_plain[c - 0x80] : ' '; }
 
 int rds_group(uint16_t blk, uint16_t A, uint16_t B, uint16_t C, uint16_t D)
 {

@@ -553,7 +553,7 @@ static void view(void)		// the home card
 	rv.tone = radio_tone();
 	rv.tx_hz = radio_tx_hz();
 	rv.wide = (uint8_t)radio_wide();
-	rv.am = (uint8_t)(rf_is_am(rv.hz) || (vfo ? vfo_am : zone_chan(zone, idx)->am == 1));	// 1.1.3: or a channel set to AM; 1.3: or the VFO
+	rv.am = (uint8_t)((rf_is_am(rv.hz) && (rv.mode == 0 || rv.mode == 10)) || (vfo ? vfo_am : zone_chan(zone, idx)->am == 1));	// 1.8 (#202): a digital mode on CB isn't shown as AM	// 1.1.3: or a channel set to AM; 1.3: or the VFO
 	rv.scan = (uint8_t)scanning; rv.dual = (uint8_t)(dual ? on_b ? 2 : 1 : 0);	// (2 while B is on the receiver)
 	if (on_b) side_view(&sa); else { side_t t; sb_make(); t = sb; side_view(&t); }	// the side not on the receiver
 	changed = 1;
@@ -1029,7 +1029,7 @@ static void tune(void)
 	}
 	if (dmr_active()) dmr_stop();
 	// 1.1.3: a channel can receive AM or SSB on any frequency (am 1 / 2), as the VFO's Mode SSB does
-	{ const chan_t *c = vfo ? 0 : zone_chan(zone, idx); rf_ssb(vfo ? vfo_ssb : c->am == 2); rf_am(vfo ? vfo_am : c->am == 1); }
+	{ const chan_t *c = vfo ? 0 : zone_chan(zone, idx); rf_ssb(vfo ? vfo_ssb : c->am == 2); rf_am(vfo ? vfo_am : c->am == 1); rf_cb_auto(vfo); }
 	if (vfo) tune_to(rx_now(), vfo_wide, vfo_rtone);
 	else { const chan_t *c = zone_chan(zone, idx); tune_to(rx_now(), c->wide, c->rx_tone); }
 	view();
@@ -1705,7 +1705,7 @@ static int idle_extra(uint32_t dt)
 	if (wxa_pick_ms < 0xFFFFFF00u) wxa_pick_ms += dt;
 	// 1.1.3: 160 ms awake after each nap, so the squelch gets its readings. It went back to sleep on the very next tick
 	// (idle_ms was still past 10 s): with the saver on, the radio never looked and heard nothing until a key was pressed
-	if (saver_on && idle_ms >= 10000 && !scanning && look_ms >= 160) { rf_sleep(1); nap_ms = 0; return 1; }
+	if (saver_on && idle_ms >= 10000 && !scanning && look_ms >= 160 && !(dec_mask & DEC_APRS) && rf.hz != radio_aprs_hz()) { rf_sleep(1); nap_ms = 0; return 1; }
 	return 0;
 }
 // 1.1.3: the APRS frequency from Settings (144.800 MHz in Region 1: GitHub #15), was always 144.390
@@ -1745,7 +1745,9 @@ static void pump(uint32_t ms)
 	int want = dmr ? 0 : dec_mask | (rf.hz == aprs_freq ? DEC_APRS : 0) | (text_on == 2 && !digital_now() ? DEC_TEXT : 0)	// 1.2: Text alerts from the normal FM audio
 		 | (net_audio_on() && !digital_now() ? DEC_AUDIO : 0)	// someone listens on the computer
 		 | (noaa_ch(rf.hz) && !digital_now() ? DEC_SAME : 0);	// SAME on the NOAA channels
-	int dec_on = want != 0 && !scanning && !dual;
+	// 1.8 (GitHub #188: APRS packets heard but never decoded): with dual watch on, the decoders were off altogether,
+	// even while the radio sat on the APRS frequency. Now on there (not while dual watch looks at the other side)
+	int dec_on = want != 0 && !scanning && (!dual || (!b_peek && rf.hz == aprs_freq));
 	static uint32_t no_carrier_ms;		// (a packet the decoder couldn't read is over when the carrier is)
 	if (rf.carrier) no_carrier_ms = 0; else if (no_carrier_ms < 60000) no_carrier_ms += ms;
 	aprs_rx_busy = (uint8_t)(dec_on && (want & DEC_APRS) && afsk_busy() && no_carrier_ms < 300);
