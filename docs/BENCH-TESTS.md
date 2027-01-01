@@ -547,6 +547,41 @@ to it. On Home a 6.25 kHz channel shows its 10 Hz digits (446.10625) small after
 Pass: the RTC seeds the clock at power-on, the GPS takes over, OK writes the GPS time to the RTC, a
 6.25 kHz frequency shows its 10 Hz digits, and nothing transmits.
 
+## galena-wavex-18-fixes: apps key only FM
+
+Unverified on hardware. The APRS emergency signal, the Morse app's send, the CW beacon, the fox and ARTS
+used to key whatever channel they sat on; on a digital channel each beep or poll went out on the talk group.
+They now work on FM only. Nothing here keys a radio unless a step says so.
+
+### G30. The unattended transmitters work on FM only
+
+1. On an FM channel, turn on the APRS emergency signal (APRS > Setup > Emergency: beeps, Morse, or the open
+   microphone), the Morse app's send (#), the CW beacon (Morse, Down) and ARTS: each keys into the dummy
+   load and stops. The APRS position still goes out.
+2. On a DMR channel, turn the same four on: each is refused with the reason on screen and no carrier goes
+   out. The APRS position still goes out over DMR, once a minute.
+3. Repeat on a P25, a YSF, an M17 and a D-STAR channel: each is refused, and the screen says why.
+
+Pass: no digital talk group is keyed by any of the four, the refusal says why, the position over DMR still
+goes out, and FM still keys.
+
+## galena-wavex-18-fixes: the newer RF section's FM transmit audio
+
+Unverified on hardware. The newer RF section (chip id 0x4829, set-up B) writes the audio register 0x7D =
+0xE92C and clears 0x24 in FM transmit, so its transmit audio is no longer muffled; the classic section A is
+unchanged.
+
+### G31. The newer RF section's FM transmit audio
+
+1. Read the RF section: Tools > Diagnostics, or the Radio check's chip id. 0x4829 is the newer section B,
+   0x4819 the classic section A.
+2. On the newer radio (B), key FM into a dummy load and listen on a second receiver: the audio is clear,
+   not muffled. Key a wide and a narrow channel.
+3. On the classic radio (A), do the same: the audio is as it was before.
+
+Pass: FM transmit audio is clear on the newer RF section, with no muffled audio, and the classic section is
+unchanged.
+
 ## galena-p25-names-0101: P25 caller names and patches
 
 Unverified on hardware. Receive only unless a step says it keys the transmitter, and then only into a dummy load

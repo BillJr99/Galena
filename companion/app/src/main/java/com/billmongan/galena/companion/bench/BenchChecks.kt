@@ -289,6 +289,22 @@ val benchChecks: List<BenchCheck> = listOf(
         "galena-wavex-17-clock-0101: the radio's clock and 6.25 kHz digits",
     ),
     BenchCheck(
+        "G30",
+        "Unattended transmitters work on FM only",
+        true,
+        "On a DMR, P25, YSF, M17 and D-STAR channel, turn on each unattended sender: the APRS emergency signal (Setup, Emerg. signal: beeps, Morse or open microphone), the Morse app's send (#), the CW beacon (Morse app, Down), the fox and ARTS. Expect each to be refused with the reason on screen and no carrier into the dummy load; the APRS position still goes out over DMR once a minute. On an FM channel the same four still key.",
+        "No digital talk group is keyed by any of the four, the screen says why, the position over DMR still goes out, and FM still keys.",
+        "galena-wavex-18-fixes: apps key only FM",
+    ),
+    BenchCheck(
+        "G31",
+        "Newer RF section FM transmit audio",
+        true,
+        "Read the RF section (Tools > Diagnostics or the Radio check's chip id): 0x4829 is the newer section B. On that radio, key FM into a dummy load and listen on a second receiver: the audio is clear, not muffled. On the classic section A (0x4819) the behaviour is unchanged.",
+        "FM transmit audio is clear on the newer RF section, with no muffled audio, and the classic section is unchanged.",
+        "galena-wavex-18-fixes: the newer RF section's FM transmit audio",
+    ),
+    BenchCheck(
         "G35",
         "P25 caller names and patches",
         true,

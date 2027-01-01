@@ -210,6 +210,13 @@ own field; on the VFO it sends the Settings > Digital one, as before. A receive 
 F7E or an NXDN RAN of 0) with the transmit field at Same sends the Settings value, so the wildcard
 never goes out by accident; an explicit transmit field of that same value does go out.
 
+The WaveX 1.8 fixes are in (main c245d15): the unattended senders (the APRS emergency signal's beeps, Morse
+and open microphone, the Morse app's send, the CW beacon, the fox and ARTS) work on FM only. On a digital
+channel each is refused with the reason on screen instead of keying the talk group; the APRS position still
+goes out over DMR once a minute. The newer RF section (chip id 0x4829, set-up B) writes its own FM audio
+register (0x7D = 0xE92C), GPIO 5 as function 1, and clears 0x24 in FM transmit and sets it back at receive
+(N2UGS cp36, 43d6d9bd8), so its FM transmit audio is not muffled; the classic section is unchanged.
+
 ### Reflectors and Quick settings
 
 Tools > Reflectors (DIGITAL) links D-STAR, M17, P25, NXDN, YSF and DMR. On DMR it also
@@ -465,3 +472,27 @@ framing, FM receive continuity tests, and the P25 caller name in the low speed d
 `n2ugs-cps` firmware-source 9240b786c), **The RadioFoundry Authors** (DMR talker alias and GPS Info
 decoding, the P25 caller name in the low speed data, and the FD6818 AFC-off fix in FM receive, #1958; P25 patch layouts from `n2ugs-cps` 00375ec35; MIT) and **compuvin** (the stock DM-32UV codeplug layout in WaffleCPS) for the work Galena builds on, and to everyone who tested and
 reported upstream.
+
+### Shared wide input for AIS and TETRA
+
+Run `make widetap-test` to check the receive path with simulated registers.
+The test injects a failed write at each step and checks that the previous
+settings return. The input has no menu of its own.
+
+After stopping DMR and selecting the discriminator route with `rf_dmr(1, hz)`,
+call `c7_wide_open(counts_per_khz, polarity)`. Use `0, 0` for unknown
+calibration. Read 256 signed samples at a time with `c7_wide_read`.
+The 2 ms timer fills the same ring as the ordinary tap. A full ring drops
+the oldest block. Check `c7_wide_info` for drops and the observed rate over
+125 block intervals. A zero rate means the first interval is incomplete.
+Call `c7_wide_close` before changing receivers.
+
+On a wired receive bench, check the 25 kHz IF and the nominal 32 kHz rate.
+Measure the signed change in sample mean from carrier center to +1 kHz
+for each RF section. Record the magnitude as counts per kHz and the sign
+as polarity. Check response through 9 kHz, drops during redraws and normal
+8 kHz reception after leaving the mode. These values await hardware checks.
+
+The HR_C7000 settings follow The RadioFoundry Authors and lyra XE1POC,
+N2UGS `hrc7000_air.c` at `9240b786c26206e051104ac76715901c5fdbb3a7`
+([MIT licence](LICENSES/MIT.txt)).

@@ -16,6 +16,7 @@
 #include "chans.h"
 #include "chmode.h"
 #include "c7000.h"
+#include "widetap.h"
 #include "voice.h"
 #include "p25tx.h"
 #include "phy.h"
@@ -643,7 +644,7 @@ uint8_t p25_load[3];		// EA7JRS: P25's share, demodulator / codes / vocoder (%)
 static int tap_mode;
 static int t3_on, nxt_on, roam_on, hot_on;
 static void tune(void);		// a software-demodulated mode is on (2 NXDN)
-static void tap_stop(void) { trunk_on = 0; trunk_voice = 0; nxt_on = 0; if (tap_mode) { c7_tap(0); rf_dmr(0, 0); voice_stop(); tap_mode = 0; dsp_load = 0; } }
+static void tap_stop(void) { c7_wide_close(); trunk_on = 0; trunk_voice = 0; nxt_on = 0; if (tap_mode) { c7_tap(0); rf_dmr(0, 0); voice_stop(); tap_mode = 0; dsp_load = 0; } }
 // P25 trunking (receive): the control channel is the VFO frequency when trunking starts; a grant that passes the
 // filter takes the receiver to its voice channel, and the end of the call (or 1.5 s of nothing) brings it back
 static uint32_t t3_tscc;
@@ -967,6 +968,7 @@ int radio_gate_check(void) { return dv_gate_fn(); }	// tests: run the gate (sets
 int radio_gate_why(void) { return gate_why; }
 static void tune(void)
 {
+	c7_wide_close();
 	if (dg_over && dg_over_at != dg_here()) dg_over = 0;	// another channel: the typed DG-ID goes
 	if (ov.on && (vfo || ov.z != zone || ov.i != (int)idx)) ov.on = 0;	// Quick settings (PR #153): left that channel
 	if (txing) return;
@@ -1242,6 +1244,7 @@ static int tx_ready(int digital)
 }
 int radio_ptt(int down)
 {
+	if (down) c7_wide_close();
 	if (down && !txing) { b_peek = 0; if (on_b) b_back(1); }	// dual watch: PTT talks on side A
 	if (down && !txing) { why = ""; c7_mic_gain(digital_now() && mic_dig_db != 0xFF ? mic_dig_db : mic_fm_db); }	// a new transmission: no leftover message (e.g. "Call update sent") when it ends
 	if (!down) {
@@ -1555,7 +1558,7 @@ static void scan_next(void)
 	scan_peek();
 }
 int radio_transmitting(void) { return txing || bursting; }
-void radio_scan(int on) { if (on && settings_pc_write) return; scanning = on; scan_ms = 0; scan_heard = 0; if (on) scan_peek(); else tune(); }
+void radio_scan(int on) { if (on && settings_pc_write) return; c7_wide_close(); scanning = on; scan_ms = 0; scan_heard = 0; if (on) scan_peek(); else tune(); }
 
 // ---- dual watch: a look at side B every 300 ms while A is quiet ----
 void radio_dual(int on) { if (on && settings_pc_write) return; if (!on) b_back(0); dual = on; b_peek = 0; dual_ms = 0; b_dry = 0; tune(); view(); }
