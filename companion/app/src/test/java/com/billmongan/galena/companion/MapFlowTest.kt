@@ -80,7 +80,7 @@ class MapFlowTest {
     }
 
     @Test fun describeNamesNoMapValidMapAndDamaged() {
-        assertEquals(MapAreaState.Empty, MapAreaController.describe(ByteArray(MAP_SAVE_MAX)))
+        assertEquals(MapAreaState.Empty, MapAreaController.describe(ByteArray(MAP_SAVE_MAX) { 0xFF.toByte() }))
 
         val valid = MapAreaController.describe(fixtureArea())
         assertTrue("the fixture is a valid map, not $valid", valid is MapAreaState.Valid)
