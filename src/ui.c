@@ -509,7 +509,7 @@ static void settings_apply(int i)	// a row's value to the radio, and kept for th
 			int want = v;
 			int started = want >= 3 ? radio_trunk_conplus(want == 4) : radio_trunk(want > 0);
 			if (!started) {			// not a control channel: the row goes off, and no stale TG filter stays
-				settings[i].v = 0; radio_trunk_filter(0);
+				settings[i].v = 0; v = 0; radio_trunk_filter(0);
 				toast(want >= 3 ? "Con+ needs a DMR control channel" : "Trunking: tune a DMR, NXDN or P25 control channel");
 			} else {
 				uint32_t tg = rv.mode == 2 ? radio_p25_tg() : (rv.mode == 3 || rv.mode == 4) ? (saved.nxdn_tg ? saved.nxdn_tg : 1) : rv.tg;
