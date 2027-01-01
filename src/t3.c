@@ -33,6 +33,7 @@ void t3_start_conplus(uint32_t hz, uint32_t my_id, uint32_t tg, int follow)
 	t3.follow = (uint8_t)(follow ? 1 : 0);
 }
 void t3_stop(void) { t3.state = T3_OFF; }
+uint32_t t3_filter_now(void) { return tg_only; }
 void t3_rx(int dt, const volatile uint8_t *b, int ok, int slot, int cc)
 {
 	if (t3.state == T3_OFF || eq_h - eq_t >= EQ || !(dt == 3 || dt == 4 || dt == 5)) return;

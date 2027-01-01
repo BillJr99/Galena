@@ -52,4 +52,8 @@ check "CP listen keeps the group filter" "$(run "$P" "t:100 set:0,1 t:200 set:24
 check "CP follow keeps the group filter" "$(run "$P" "t:100 set:0,1 t:200 set:24,6 trunk")" "67078|"
 check "XPT listen keeps the group filter" "$(run "$P" "t:100 set:0,1 t:200 set:24,7 trunk")" "67335|"
 check "XPT follow keeps the group filter" "$(run "$P" "t:100 set:0,1 t:200 set:24,8 trunk")" "67592|"
+# H3: a follow mode must take the talk-group filter with it from the first moment.
+check "Con+ follow sets the filter before it starts" "$(run "$P" "t:100 set:0,1 t:200 set:24,4 tfltok")" "1|"
+check "CP follow sets the filter before it starts" "$(run "$P" "t:100 set:0,1 t:200 set:24,6 tfltok")" "1|"
+check "XPT follow sets the filter before it starts" "$(run "$P" "t:100 set:0,1 t:200 set:24,8 tfltok")" "1|"
 echo "$n checks, $fails failed"; [ $fails = 0 ]

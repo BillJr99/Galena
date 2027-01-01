@@ -34,6 +34,7 @@ void t3_start_xpt(uint32_t hz, uint32_t my_id, uint32_t tg_only, int follow);
 void t3_reps(const uint32_t *hz, const uint8_t *cc, int n, uint8_t def_cc);
 int t3_conplus_capture(uint8_t *out, int max);	// bench export: magic, counters, then the last 16 raw payloads
 void t3_stop(void);
+uint32_t t3_filter_now(void);		// the engine's talk-group filter (tests: it must equal the row's before a mode starts)
 void t3_plan(uint32_t base_hz, uint16_t first, uint8_t spacing_code, int32_t rx_offset_hz);
 void t3_rx(int dtype, const volatile uint8_t *b, int crc_ok, int slot, int cc);	// every control burst heard (interrupt time)
 int t3_poll(uint32_t ms, int voice_active, int call_ended, uint32_t *hz, int *ts);	// 1: tune hz, slot ts (0 both)

@@ -541,6 +541,11 @@ static void settings_apply(int i)	// a row's value to the radio, and kept for th
 		if (restoring) { settings[i].v = 0; break; }	// never on by itself at power-on: the channel decides
 		{
 			int want = v;
+			// H3: the mode's talk-group filter must be in place before the mode starts; t3_start()
+			// copies trunk_filter into the engine, so setting it afterwards let a first follow take
+			// every talk group for its first moments.
+			uint32_t tg = rv.mode == 2 ? radio_p25_tg() : (rv.mode == 3 || rv.mode == 4) ? (saved.nxdn_tg ? saved.nxdn_tg : 1) : rv.tg;
+			radio_trunk_filter(want >= 2 ? (uint16_t)tg : 0);	// My group and the CP / XPT modes keep the group filter
 			int started = want >= 7 ? radio_trunk_xpt(want == 8)
 				: want >= 5 ? radio_trunk_capplus(want == 6)
 				: want >= 3 ? radio_trunk_conplus(want == 4) : radio_trunk(want > 0);
@@ -548,8 +553,6 @@ static void settings_apply(int i)	// a row's value to the radio, and kept for th
 				settings[i].v = 0; v = 0; radio_trunk_filter(0);
 				toast(want >= 7 ? "XPT needs a DMR channel" : want >= 5 ? "Capacity Plus needs a DMR channel" : want >= 3 ? "Con+ needs a DMR control channel" : "Trunking: tune a DMR, NXDN or P25 control channel");
 			} else {
-				uint32_t tg = rv.mode == 2 ? radio_p25_tg() : (rv.mode == 3 || rv.mode == 4) ? (saved.nxdn_tg ? saved.nxdn_tg : 1) : rv.tg;
-				radio_trunk_filter(want >= 2 ? (uint16_t)tg : 0);	// My group and the CP / XPT modes keep the group filter
 				toast(want == 5 ? "CP listen: counting, not following" : want == 6 ? "CP follow: the rest channel and its calls"
 					: want == 7 ? "XPT listen: counting, not following" : want == 8 ? "XPT follow: the free repeater and its calls"
 					: want == 3 ? "Con+ listen: counting, not following" : want == 4 ? "Con+ follow: following mapped grants" : want ? "Trunking: following calls from this control channel" : "Trunking off");

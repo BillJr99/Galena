@@ -396,6 +396,7 @@ int main(int argc, char **argv)
 			if (!strcmp(t, "trunkbeacon")) { printf("%s|", radio_beacon()); continue; }	// tests: an APRS beacon road
 			if (!strncmp(t, "rfreg:", 6)) { printf("%u|", (unsigned)rf_reg((uint8_t)strtol(t + 6, 0, 0))); continue; }	// tests: a chip register the finder may have touched
 			if (!strcmp(t, "emerg")) { void aprs_emergency(int); aprs_emergency(1); continue; }	// tests: the emergency beacon armed
+			if (!strcmp(t, "tfltok")) { extern uint32_t t3_filter_now(void); printf("%d|", radio_trunk_filter_tg() == t3_filter_now()); continue; }	// tests: the engine's filter equals the row's
 			if (!strcmp(t, "txst")) { printf("%d|", rv.tx); continue; }	// 1.5: tests: transmitting (1) or not
 			if (!strcmp(t, "txcount")) { extern uint32_t sim_tx_on_n, sim_tx_off_n; printf("%u/%u|", sim_tx_on_n, sim_tx_off_n); sim_tx_on_n = sim_tx_off_n = 0; continue; }	// 1.8: tests: key-ups since the last read, then reset
 			if (!strncmp(t, "vox:", 4)) {	// 1.5: tests: the mic level VOX reads (ADC channel 1), vox:<level>:<ms>, 10 ms ticks
