@@ -525,7 +525,7 @@ Unverified on hardware. The APRS emergency signal, the Morse app's send, the CW 
 used to key whatever channel they sat on; on a digital channel each beep or poll went out on the talk group.
 They now work on FM only. Nothing here keys a radio unless a step says so.
 
-### G29. The unattended transmitters work on FM only
+### G30. The unattended transmitters work on FM only
 
 1. On an FM channel, turn on the APRS emergency signal (APRS > Setup > Emergency: beeps, Morse, or the open
    microphone), the Morse app's send (#), the CW beacon (Morse, Down) and ARTS: each keys into the dummy
@@ -543,7 +543,7 @@ Unverified on hardware. The newer RF section (chip id 0x4829, set-up B) writes t
 0xE92C and clears 0x24 in FM transmit, so its transmit audio is no longer muffled; the classic section A is
 unchanged.
 
-### G30. The newer RF section's FM transmit audio
+### G31. The newer RF section's FM transmit audio
 
 1. Read the RF section: Tools > Diagnostics, or the Radio check's chip id. 0x4829 is the newer section B,
    0x4819 the classic section A.
