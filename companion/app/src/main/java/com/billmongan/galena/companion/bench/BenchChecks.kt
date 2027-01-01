@@ -233,7 +233,7 @@ val benchChecks: List<BenchCheck> = listOf(
         "galena-wavex-17-contacts: Contacts pages and your own DMR contacts",
     ),
     BenchCheck(
-        "G22",
+        "G23",
         "The channel TX NAC and RAN on the air",
         true,
         "On a P25 channel set TX NAC to 0 and key into a dummy load at the lowest power while a second receiver listens: expect NAC 0; set FFF and expect FFF. On an NXDN and an NXDN96 channel set TX RAN to 0 then 63 and key: expect RAN 0 and 63 on the second receiver's call display. With the channel's RAN at 0 (Any) and TX RAN at Same: expect the Settings > Digital RAN, not 0; set TX RAN to 0 by hand and key: expect 0. With the channel's NAC at F7E (Any) and TX NAC at Same: expect the setting, not F7E; set TX NAC to F7E by hand and key: expect F7E.",
