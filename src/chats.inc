@@ -18,17 +18,20 @@ static uint8_t chv, chat_grp, chat_keep;		// the view; the chat open is a talk g
 static uint32_t chat_peer;				// the person or talk group of the chat open
 static uint32_t chat_drawn_seq;			// dmr_msg_seq when the chat or the list was drawn
 static char chat_via_nm[17];				// the channel the Via line last showed (a change while typing refuses one OK)
-static uint32_t chat_via_hz;
+static uint32_t chat_via_hz, chat_via_tx;
+static int chat_via_z, chat_via_i;
 static void chat_via_capture(void)			// the channel the texts go out on: side A, even in dual watch on B
 {
 	int a = !radio_on_b();
 	strncpy(chat_via_nm, a ? rv.name : rv.b_name, sizeof chat_via_nm - 1);
 	chat_via_nm[sizeof chat_via_nm - 1] = 0;
 	chat_via_hz = a ? rv.hz : rv.b_hz;
+	chat_via_tx = a ? radio_tx_hz() : 0; chat_via_z = a ? radio_zone() : 0; chat_via_i = a ? radio_index() : 0;
 }
 static int chat_via_same(void)			// 1: the channel is the one the Via line showed
 {
 	int a = !radio_on_b();
+	if ((a ? radio_tx_hz() : 0) != chat_via_tx || (a ? radio_zone() : 0) != chat_via_z || (a ? radio_index() : 0) != chat_via_i) return 0;	// (two channels may share a name and a receive frequency)
 	return (a ? rv.hz : rv.b_hz) == chat_via_hz && !strcmp(a ? rv.name : rv.b_name, chat_via_nm);
 }
 static int chat_scroll;					// texts skipped from the newest (Up shows older ones)

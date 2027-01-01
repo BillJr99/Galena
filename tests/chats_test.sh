@@ -16,7 +16,7 @@ import struct, sys
 def rec(name, rx, tg, ts, tx=None):
     r = bytearray(40); r[0:len(name)] = name.encode(); struct.pack_into('<II', r, 14, rx, rx - 7600000 if tx is None else tx)
     r[26] = 2; r[27] = 1; r[28] = 1 | (0x10 if ts == 2 else 0); struct.pack_into('<I', r, 30, tg); return bytes(r)
-chs = [('AT1', 438000000, 2141, 1), ('AT2', 438100000, 9, 2), ('AT3', 438200000, 9, 1, 0)]
+chs = [('AT1', 438000000, 2141, 1), ('AT2', 438100000, 9, 2), ('AT3', 438200000, 9, 1, 0), ('AT1', 438000000, 2141, 1, 431000000)]
 img = bytearray(b'\xFF' * (48 * 4096))
 e = bytearray(24); e[0:2] = b'AT'; struct.pack_into('<HH', e, 16, 0, len(chs))
 hdr = bytearray(16); hdr[0:4] = b'WXC1'; struct.pack_into('<HH', hdr, 4, 1, len(chs)); img[0:16] = hdr; img[16:40] = e
@@ -65,6 +65,9 @@ check "a frequency outside the TX limits refuses and keeps the text" \
 # a channel changed while typing refuses that one press, then sends on the new channel
 check "a channel changed while typing refuses one OK and sends on the new channel" \
 	"$(run "dmrtext:3106789 $CHATS down ok 4 sel:0,1 ok cttoast ok t:300 chtx chstate")" "Channel changed, press OK again|1|430500000|3106789|0|2|1|1|3106789|0||"
+# two channels with the same name and receive frequency but another transmit frequency are still two channels
+check "a channel with the same name but another transmit frequency refuses one OK" \
+	"$(run "dmrtext:3106789 $CHATS down ok 4 sel:0,3 ok cttoast ok t:300 chtx")" "Channel changed, press OK again|1|431000000|3106789|0|1|1|"
 # a scan stops on OK and the send goes on the channel shown, never on another one
 check "a scan stops and the send goes on the channel shown" \
 	"$(run "dmrtext:3106789 $CHATS down ok 4 scanon t:80 ok cttoast ok t:300 chtx hz")" "Channel changed, press OK again|1|430500000|3106789|0|2|1|438100000|"
