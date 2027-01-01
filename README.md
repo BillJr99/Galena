@@ -419,6 +419,18 @@ Download and Load.
 
 ## Development and tests
 
+Run `make tetra-host` to check TETRA reception on a PC. The tests generate
+32 kHz samples for a trunked downlink and direct calls. They check timing,
+error correction, call tracking and loss of signal. The receiver runs only
+in these tests. It adds no radio menu, audio or transmit path.
+
+The tests and receiver come from N2UGS (`einsteine77/n2ugs-cps`, revision
+`9240b786c26206e051104ac76715901c5fdbb3a7`). The work builds on
+pyopower's portapack-tetra and the M17Forge contributors' work, with
+changes by lyra XE1POC. EA1NK contributed the Reed-Muller decoder and
+its test. The decoder follows tetra-kit. See the
+[licence notes](THIRD-PARTY-LICENSES.md).
+
 The toolchain lives in Docker only: never install it on your machine.
 Firmware builds run in a container on the build host.
 
