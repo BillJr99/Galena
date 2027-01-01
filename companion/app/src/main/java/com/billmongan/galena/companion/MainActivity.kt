@@ -268,7 +268,7 @@ fun CompanionScreen() {
     }
 
     /** The street-map read, with progress and a cancel the screen can press. */
-    private val mapStop = java.util.concurrent.atomic.AtomicBoolean(false)
+    val mapStop = java.util.concurrent.atomic.AtomicBoolean(false)
 
     fun readAreaWork() {
         if (busy) return

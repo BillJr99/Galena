@@ -44,7 +44,7 @@ class BackupController(
     /** Reads the whole area once with progress. A clean refusal means no map on this firmware; anything else aborts. */
     private fun readStreetMap(s: Dm32Session): MapRead {
         val first = try {
-            s.mapArea { done, total -> status = "Reading the street-map area: $done / $total bytes" }
+            s.mapArea(onProgress = { done, total -> status = "Reading the street-map area: $done / $total bytes" })
         } catch (e: RuntimeException) {
             val refused = e is RadioReadException && e.message?.contains("refused") == true
             return if (refused) {
