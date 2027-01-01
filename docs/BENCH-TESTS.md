@@ -433,6 +433,25 @@ value does go out. The VFO sends the setting.
 Pass: the channel's own field goes out as set, the limits hold, a wildcard receive value never goes
 out by accident, and nothing transmits without a hand on the PTT.
 
+## galena-n6-street-map: the loaded street map
+
+Unverified on hardware. Receive only: nothing here keys a transmitter. The map comes from a host tool
+and lives at `0x748000`; another firmware may overwrite that area, and Galena then shows no map while
+everything else keeps working.
+
+1. With no map loaded, open the APRS map: no street lines from a map file appear (the static highway
+   layer is unchanged) and every other app works.
+2. Load a made-up `.n2map` through the Companion or the offline web page. The first time, save the old
+   contents of `0x748000..0x7F7FFF`, compare the saved copy when you put it back, and say yes to the
+   plain-language prompt before the radio writes anything.
+3. Open the APRS map at 1 km and 5 km: the street runs are drawn; turn the range and they follow.
+4. Start a second load and unplug the cable partway through: no map is shown afterwards and the radio
+   still works. Read the area back over the cable: there is no `N2MP` header unless the write finished.
+5. Put the saved old contents back with the same tool: the bytes read back the same.
+
+Pass: the loaded map draws without transmitting, an interrupted load leaves no half map, the old area
+is saved and restorable, and losing the map breaks nothing else.
+
 ## galena-chats-0101: DMR chats
 
 Unverified on hardware. The DMR texts kept (received and sent) as conversations, one per person
@@ -454,21 +473,3 @@ sent.
 
 Pass: a chat sends once on the channel in use, a failed send stays Not sent and is never repeated, and
 nothing transmits without OK in the chat.
-## galena-n6-street-map: the loaded street map
-
-Unverified on hardware. Receive only: nothing here keys a transmitter. The map comes from a host tool
-and lives at `0x748000`; another firmware may overwrite that area, and Galena then shows no map while
-everything else keeps working.
-
-1. With no map loaded, open the APRS map: no street lines from a map file appear (the static highway
-   layer is unchanged) and every other app works.
-2. Load a made-up `.n2map` through the Companion or the offline web page. The first time, save the old
-   contents of `0x748000..0x7F7FFF`, compare the saved copy when you put it back, and say yes to the
-   plain-language prompt before the radio writes anything.
-3. Open the APRS map at 1 km and 5 km: the street runs are drawn; turn the range and they follow.
-4. Start a second load and unplug the cable partway through: no map is shown afterwards and the radio
-   still works. Read the area back over the cable: there is no `N2MP` header unless the write finished.
-5. Put the saved old contents back with the same tool: the bytes read back the same.
-
-Pass: the loaded map draws without transmitting, an interrupted load leaves no half map, the old area
-is saved and restorable, and losing the map breaks nothing else.
