@@ -153,6 +153,7 @@ jobs:
           node --test tools/galena/mdc-header-web.test.mjs
           node --test tools/galena/dm32-backup.test.mjs
           node --test tools/galena/codec-module.test.mjs
+          node --test tools/galena/aprs-map.test.mjs
           node --test tools/galena/channels-radio.test.mjs
 
       - name: Web emulator wasm and the flash image round trip
