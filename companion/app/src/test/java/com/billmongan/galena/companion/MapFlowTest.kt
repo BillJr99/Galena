@@ -21,7 +21,7 @@ class MapFlowTest {
         private val writeBudget: Int = Int.MAX_VALUE,
     ) : SerialPort {
         val writes = mutableListOf<ByteArray>()
-        private var budget = writeBudget
+        var budget = writeBudget
         override fun write(data: ByteArray) {
             writes += data
             pending += respond(data)
@@ -67,7 +67,7 @@ class MapFlowTest {
         var radio = initial.copyOf()
         val writes = mutableListOf<ByteArray>()
         private var pending = ByteArray(0)
-        private var budget = writeBudget
+        var budget = writeBudget
 
         override fun write(data: ByteArray) { writes += data; pending += respond(data) }
 
@@ -208,11 +208,11 @@ class MapFlowTest {
         val savedFile = File(dir, MAP_AREA_FILE_NAME)
         for (v in 1..7) {
             val c = MapAreaController({ Dm32Session(fake) }, { savedFile })
-            assertTrue(c.loadMap(mapFile(v)), "map $v")
+            assertTrue("map $v loaded", c.loadMap(mapFile(v)).contains("Street map loaded"))
         }
         val copies = dir.listFiles { f -> f.name.startsWith("galena-street-area-") } ?: arrayOf()
-        assertTrue(copies.any { it.readBytes().contentEquals(goodArea(0)) }, "first copy lost: ${copies.map { it.name }}")
-        assertTrue(copies.size <= 5, "kept ${copies.size} copies")
+        assertTrue("first copy lost: ${copies.map { it.name }}", copies.any { it.readBytes().contentEquals(goodArea(0)) })
+        assertTrue("kept ${copies.size} copies", copies.size <= 5)
     }
 
     @Test fun aFailedMoveWritesNothingToTheRadioOrTheFile() {
