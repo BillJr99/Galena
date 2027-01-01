@@ -16,15 +16,38 @@
 #include "pcread.h"
 #include "board.h"
 #include "bench.h"
+#include "flash.h"
 
 // ---- everything port.c links against that isn't under test (as tests/port_bench.c) ----
 saved_t saved; radio_view_t rv; rf_status_t rf; gps_t gps; wxtext_t wxt; dmr_msg_t dmr_msgs[DMR_NMSG]; int dmr_nmsg; uint32_t dmr_msg_seq; int nsats;
 dmr_stats_t dmr_stats;
 uint32_t host_dummy;
 static uint8_t flash[0x1000000];
-void settings_dirty(void) {} void settings_flush(void) {} int settings_state(uint32_t *c) { *c = 1; return 1; }
+static int flush_count, dirty_flag;
+int settings_pc_session;
+int settings_pc_write;
+static int test_tx, scan_blocked, dual_blocked;
+void settings_dirty(void) { dirty_flag = 1; }
+void settings_flush(void) { if (settings_pc_session) return; if (!dirty_flag) return; dirty_flag = 0; flush_count++; }
+int settings_state(uint32_t *c) { *c = 1; return 1; }
 int flash_save(uint32_t a, const void *b, uint32_t n) { memcpy(flash + (a & 0xFFFFFF), b, n); return 1; }
 int flash_read(uint32_t a, void *b, uint32_t n) { memcpy(b, flash + (a & 0xFFFFFF), n); return 1; }
+// the committed settings block, as settings_load() reads it from flash
+#define MAGIC_SETTINGS 0x57580335u
+typedef struct { saved_t s; uint32_t seq, seq_check; } settings_rec_t;
+static uint32_t settings_sum(const saved_t *s)
+{
+	const uint8_t *p = (const uint8_t *)s;
+	uint32_t h = 2166136261u;
+	for (size_t i = 0; i < sizeof *s - 4; i++) h = (h ^ p[i]) * 16777619u;
+	return h;
+}
+void settings_load(void)
+{
+	settings_rec_t *r = (settings_rec_t *)(flash + (FLASH_SETTINGS & 0xFFFFFF));
+	if (r->s.magic == MAGIC_SETTINGS && r->s.check == settings_sum(&r->s) && r->seq_check == ~r->seq) saved = r->s;
+	else { memset(&saved, 0, sizeof saved); saved.magic = MAGIC_SETTINGS; }
+}
 uint32_t flash_id(void) { return 0xC84018; }
 void ui_reapply(void) {} void ui_refresh(void) {} void ui_key(int k) { (void)k; }
 static uint8_t fr[4096]; static int fr_n;	// the frame the decoder hands to the APRS parser
@@ -40,7 +63,12 @@ void backlight(int on) { (void)on; }
 int chans_zones(void) { return 0; } uint32_t iddb_count(void) { return 0; }
 int iddb_find(uint32_t id, char *c, char *n) { (void)id; (void)c; (void)n; return 0; } void iddb_reset(void) {}
 void net_byte(int c) { (void)c; } void net_poll(uint32_t d) { (void)d; } void net_reset(void) {}
-void radio_channels_reload(void) {} int radio_monitoring(void) { return 0; } int radio_ptt(int on) { (void)on; return 0; }
+void radio_channels_reload(void) {} int radio_monitoring(void) { return 0; }
+int radio_transmitting(void) { return test_tx; }
+int radio_ptt(int on) { if (on && settings_pc_write) return 0; return 1; }
+void radio_scan(int on) { if (on && settings_pc_write) { scan_blocked++; return; } }
+void radio_dual(int on) { if (on && settings_pc_write) { dual_blocked++; return; } }
+const char *radio_beacon(void) { return settings_pc_write ? "Settings are being written" : "Beacon sent"; }
 void radio_repeaters_reload(void) {} int radio_repeaters_web(void) { return 0; }
 int radio_text_send(const char *t) { (void)t; return 0; }
 void radio_vfo(uint32_t hz) { (void)hz; } uint32_t rf_rx_max(void) { return 740000000u; }
@@ -208,6 +236,83 @@ int main(void)
 	ch_part[0] = 0; ch_part[1] = 0; ch_part[2] = 0;	// sector 0, part 0
 	send_pc_frame('H', ch_part, (int)sizeof ch_part);
 	ok("channels 'H': valid part 0 accepted as on main", reply_checksum_ok(1) && out[2] == ('H' | 0x80) && out[5] == 1);
+
+	// ---- the PC settings session ('O' / 'R' / 'W' / 'C'): it edits the live block, with an undo ----
+	flush_count = 0; dirty_flag = 0;
+	uint8_t w[2 + 6] = { 0x28, 0x07, 'K', '7', 'A', 'B', 'C', 0 };	// offset 1832 = saved.call
+	send_pc_frame('O', 0, 0);
+	ok("settings 'O': answered", reply_checksum_ok(1) && out[2] == ('O' | 0x80) && out[5] == 1);
+	send_pc_frame('W', w, 8);
+	ok("settings 'W': the live block is edited, not flushed", reply_checksum_ok(1) && out[5] == 1 && !strcmp(saved.call, "K7ABC") && flush_count == 0);
+	send_pc_frame('O', 0, 0);
+	{
+		uint8_t rq[4] = { 0x28, 0x07, 16, 0 };
+		send_pc_frame('R', rq, 4);
+		ok("settings 'O' again: the uncommitted edit is put back", reply_checksum_ok(16) && !memcmp(out + 5, "N7WAV", 5));
+	}
+	send_pc_frame('W', w, 8);
+	send_pc_frame('C', 0, 0);
+	ok("settings 'C': the edit is committed and flushed", reply_checksum_ok(1) && out[5] == 1 && !strcmp(saved.call, "K7ABC") && flush_count == 1);
+
+	// M1: a session whose undo overflowed is put back by reloading the committed block from flash
+	settings_rec_t cr; memset(&cr, 0, sizeof cr);
+	cr.s = saved; cr.s.magic = MAGIC_SETTINGS; cr.s.check = settings_sum(&cr.s);
+	cr.seq = 1; cr.seq_check = ~cr.seq;
+	memcpy(flash + (FLASH_SETTINGS & 0xFFFFFF), &cr, sizeof cr);
+	send_pc_frame('O', 0, 0);
+	for (int off = 4; off < 1300; off += 256) {
+		uint8_t chunk[2 + 256]; chunk[0] = (uint8_t)off; chunk[1] = (uint8_t)(off >> 8); memset(chunk + 2, 0xFF, 256);
+		send_pc_frame('W', chunk, (int)sizeof chunk);
+	}
+	ok("settings M1: the big write lands in the live block", ((const uint8_t *)&saved)[100] == 0xFF);
+	send_pc_frame('O', 0, 0);
+	ok("settings M1: a new open reloads the committed block", ((const uint8_t *)&saved)[100] == 0);
+
+	// M1: a flush while a session is staged is held; the commit flushes
+	flush_count = 0; dirty_flag = 0;
+	send_pc_frame('O', 0, 0);
+	send_pc_frame('W', w, 8);
+	ok("settings M1: staged holds the flush", settings_pc_session && flush_count == 0);
+	settings_flush();
+	ok("settings M1: a direct flush while staged is held", flush_count == 0);
+	send_pc_frame('C', 0, 0);
+	ok("settings M1: the commit flushes", !settings_pc_session && flush_count == 1);
+
+	// M1: a session left with no command for the timeout is ended the same way
+	strcpy(saved.call, "N7WAV");
+	send_pc_frame('O', 0, 0);
+	send_pc_frame('W', w, 8);
+	ok("settings M1: the edit is live before the timeout", !strcmp(saved.call, "K7ABC") && settings_pc_session);
+	for (int i = 0; i < PORT_SESSION_TIMEOUT_MS + 10; i++) port_poll();
+	ok("settings M1: the timeout puts the edit back", !strcmp(saved.call, "N7WAV") && !settings_pc_session);
+
+	// M1: a session started by a bare write (no 'O') also ends on the timeout
+	send_pc_frame('W', w, 8);
+	ok("settings M1: a bare write starts a session", !strcmp(saved.call, "K7ABC") && settings_pc_session);
+	for (int i = 0; i < PORT_SESSION_TIMEOUT_MS + 10; i++) port_poll();
+	ok("settings M1: the timeout puts the bare session back", !strcmp(saved.call, "N7WAV") && !settings_pc_session);
+
+	// M2: a write while a transmission runs is refused, and a write blocks every key-up path
+	test_tx = 1; scan_blocked = dual_blocked = 0;
+	send_pc_frame('O', 0, 0);
+	send_pc_frame('W', w, 8);
+	ok("settings M2: a write while transmitting is refused", reply_checksum_ok(1) && out[5] == 0 && !strcmp(saved.call, "N7WAV") && !settings_pc_write);
+	test_tx = 0;
+	send_pc_frame('W', w, 8);
+	ok("settings M2: a write blocks PTT", settings_pc_write && !radio_ptt(1));
+	radio_scan(1); radio_dual(1);
+	ok("settings M2: a write holds scan and dual watch", scan_blocked == 1 && dual_blocked == 1);
+	ok("settings M2: a write holds the beacon", !strcmp(radio_beacon(), "Settings are being written"));
+	send_pc_frame('C', 0, 0);
+	ok("settings M2: the commit lets the key-up paths run", !settings_pc_write && radio_ptt(1));
+
+	// M2: a session with only 'O' or 'R' does not block
+	send_pc_frame('O', 0, 0);
+	uint8_t rq2[4] = { 0x28, 0x07, 16, 0 };
+	send_pc_frame('R', rq2, 4);
+	ok("settings M2: only 'O'/'R' does not block", !settings_pc_write && radio_ptt(1));
+	send_pc_frame('O', 0, 0);
+	ok("settings M2: a new open ends the read-only session", !settings_pc_write);
 
 	printf("port_kiss_test: %d of %d checks passed\n", checks - fails, checks);
 	return fails != 0;

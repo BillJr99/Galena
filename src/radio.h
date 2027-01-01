@@ -202,6 +202,7 @@ int radio_trunk_system(void);		// which of them now (1..), 0 one system
 void radio_trunk_priority(uint16_t tg);	// this talk group pre-empts
 void radio_text_listen(int on);		// the Text app open: listen for WaveX texts here
 int radio_text_send(const char *t);
+int radio_transmitting(void);		// a voice or data transmission is on the air
 int radio_mem_add(const char *name, uint32_t rx, uint32_t tx, uint16_t rxt, uint16_t txt, int wide);
 int radio_share_position(void);
 void radio_set_c4fm_gps(int on);	// EA7JRS: Share GPS: our position in C4FM transmissions too, as a Yaesu sends it

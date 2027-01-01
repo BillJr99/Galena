@@ -15,6 +15,7 @@ static int t_pin_get(int pin);
 #define pin_out(p, v) t_pin_write(p, v)
 #define pin_input(p) ((void)(p))
 #define pin_get(p) t_pin_get(p)
+int settings_pc_write;		// rf.c: the PC session's write flag (no session in this test)
 #include "../src/rf.c"
 #undef pin_set
 #undef pin_out
