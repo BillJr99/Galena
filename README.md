@@ -464,3 +464,27 @@ S-meter, scan, distances, reflectors), **Jlecouffe** (SSTV, POCSAG),
 framing, FM receive continuity tests), **The RadioFoundry Authors** (DMR talker alias and GPS Info
 decoding, and the FD6818 AFC-off fix in FM receive, #1958, MIT) and **compuvin** (the stock DM-32UV codeplug layout in WaffleCPS) for the work Galena builds on, and to everyone who tested and
 reported upstream.
+
+### Shared wide input for AIS and TETRA
+
+Run `make widetap-test` to check the receive path with simulated registers.
+The test injects a failed write at each step and checks that the previous
+settings return. The input has no menu of its own.
+
+After stopping DMR and selecting the discriminator route with `rf_dmr(1, hz)`,
+call `c7_wide_open(counts_per_khz, polarity)`. Use `0, 0` for unknown
+calibration. Read 256 signed samples at a time with `c7_wide_read`.
+The 2 ms timer fills the same ring as the ordinary tap. A full ring drops
+the oldest block. Check `c7_wide_info` for drops and the observed rate over
+125 block intervals. A zero rate means the first interval is incomplete.
+Call `c7_wide_close` before changing receivers.
+
+On a wired receive bench, check the 25 kHz IF and the nominal 32 kHz rate.
+Measure the signed change in sample mean from carrier center to +1 kHz
+for each RF section. Record the magnitude as counts per kHz and the sign
+as polarity. Check response through 9 kHz, drops during redraws and normal
+8 kHz reception after leaving the mode. These values await hardware checks.
+
+The HR_C7000 settings follow The RadioFoundry Authors and lyra XE1POC,
+N2UGS `hrc7000_air.c` at `9240b786c26206e051104ac76715901c5fdbb3a7`
+([MIT licence](LICENSES/MIT.txt)).
