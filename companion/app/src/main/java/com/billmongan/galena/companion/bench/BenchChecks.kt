@@ -352,6 +352,30 @@ val benchChecks: List<BenchCheck> = listOf(
         "DMR, YSF and NXDN voice sits 6 dB below 1.7 and stays clean on a shout, P25 is unchanged, and nothing here keys the transmitter by itself.",
         "galena-wavex-18-mic-0101: the digital microphone level",
     ),
+    BenchCheck(
+        "G42",
+        "Knob clicks during slow draws and dPMR hunt gate",
+        false,
+        "On an FM channel, turn the channel knob quickly while a busy page draws (a full zone or contacts) or while a settings save writes flash: expect every click counted, no lost step. On the VFO, turn the knob several clicks at once: expect every click applied, with one retune after the first step. On an empty dPMR channel press keys and turn the knob: expect them quick, as on FM; on a dPMR call, expect the call to open and decode.",
+        "Knob clicks are not lost during slow draws or flash writes, several VFO clicks make one retune, and an empty dPMR channel stays quick while a dPMR call still opens.",
+        "galena-wavex-18-join-0101: queued knob clicks and the dPMR hunt gate",
+    ),
+    BenchCheck(
+        "G43",
+        "Zone name, S-meter peak and Hunt",
+        false,
+        "Open Settings > Display & sound > Zone name and turn it On: expect the zone name above the channel name on Home, and no zone line on the VFO, while typing a frequency or on FM radio; Off restores the old layout. On an FM signal, the S-meter peak segment stays 2 s after the signal drops; in a digital call the level follows the signal about ten times a second instead of standing at S9. Open Hunt with a transmitter on 446.00625 MHz: expect the 50 kHz coarse sweep on round frequencies, the settled fine passes and a result within 1250 Hz; a transmitter on 145.500 MHz is found exactly.",
+        "The zone name shows only on a channel when the row is on, the peak holds 2 s and the digital-call level moves, and Hunt finds a transmitter within 1250 Hz.",
+        "galena-wavex-18-join-0101: zone name, S-meter peak and Hunt",
+    ),
+    BenchCheck(
+        "G44",
+        "Beacon times, quick texts and MY POSITION",
+        true,
+        "Open APRS > Setup > Beacon and step with P1 and P2, then My beacon with #: expect the same order both ways, never EMERGENCY, and no time below 2 min (7 and 8 show 2 min); an unknown old saved index shows Off. Set a beacon time and key the APRS beacon into a dummy load at the lowest power on an amateur band: expect the position at the chosen interval (2, 3, 5, 10, 15, 20, 30 or 60 min). In the Text app cycle P2 through the quick texts: expect the Q codes (QRZ?, QRL?, QSY, QRX, QRT, QRV, THANKS, URGENT) and MY POSITION with the grid locator and GPS position, or a fix is needed; send MY POSITION to a DMR talk group in the load and expect the whole text. On a station card expect the station type across the full width.",
+        "The beacon list skips EMERGENCY and nothing under 2 min, known times send at their interval, the quick texts and MY POSITION compose and send whole, and the station type uses the full card width.",
+        "galena-wavex-18-join-0101: beacon times, quick texts and MY POSITION",
+    ),
 )
 
 /** Every card on the bench, the three backup checks first. */

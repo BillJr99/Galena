@@ -235,6 +235,17 @@ speaker shuts 200 ms after the last voice frame, a D-STAR text is taken only in 
 transmission and shown under the caller as CALL/SUFX, and Tools > Radio check, key 8, steps the
 transmit deviation (1000, 1100, 1200, 1300, 1400 Hz) for tests against a hotspot's BER.
 
+More WaveX 1.8 work is in. On an empty dPMR channel the sync hunt runs only while a carrier is there,
+so keys and the knob stay quick while a call still opens; the channel knob's quadrature decoder queues
+clicks through long draws and flash erases instead of losing them, and several VFO clicks make one
+retune. Settings > Display & sound > Zone name (Off by default) shows the zone name over a channel
+name on Home, the S-meter holds its peak for 2 s and reads the level ten times a second in a digital
+call, and Hunt sweeps in 50 kHz coarse steps with a settled 10 kHz pass and a last settled 2500 Hz
+pass, so it lands within 1250 Hz. The Text app's quick texts gain the Q codes and MY POSITION (grid
+and position from the GPS), a station card's type takes the full card width, and the APRS beacon
+times run from 2 to 60 minutes. Setup and My beacon's # walk one order list that skips EMERGENCY;
+7, 8 and 9 all show 2 min, and a stored beacon index the radio does not know counts as Off.
+
 ### Reflectors and Quick settings
 
 Tools > Reflectors (DIGITAL) links D-STAR, M17, P25, NXDN, YSF and DMR. On DMR it also
