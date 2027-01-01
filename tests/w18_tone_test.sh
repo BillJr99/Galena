@@ -20,4 +20,9 @@ base=$(run 'rfsec:A sel:0,0 t:500 rfreg:51')
 check "screen dark leaves the restored squelch register alone ($base)" "$(run 'rfsec:A sel:0,0 open:224 tonesleep t:2500 rfreg:51')" "$base"
 check "a cable write leaves the restored squelch register alone ($base)" "$(run 'rfsec:A sel:0,0 open:224 tonepc t:2500 rfreg:51')" "$base"
 check "a cable write leaves Tone and puts the channel back ($before)" "$(run 'sel:0,0 open:224 tonepc rvab')" "$before"
+# H2: leaving a finder that has already left must not select its old channel again (a VFO change since
+# would be undone by Back or PTT).
+after=$(run 'rfsec:A sel:0,0 open:224 tonesleep vfo:147000000 rvab')
+check "Back after a VFO change stays on the VFO ($after)" "$(run 'rfsec:A sel:0,0 open:224 tonesleep vfo:147000000 back rvab')" "$after"
+check "PTT after a VFO change stays on the VFO ($after)" "$(run 'rfsec:A sel:0,0 open:224 tonesleep vfo:147000000 toneptt rvab')" "$after"
 echo "$n checks, $fails failed"; [ $fails -eq 0 ]

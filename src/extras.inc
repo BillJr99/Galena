@@ -570,6 +570,7 @@ static void tone_tick(uint32_t ms)
 static void tone_set(int tx, int rx, uint8_t v) { settings[tx].v = settings[rx].v = v; *slot(tx) = *slot(rx) = v; }
 static void tone_leave(int keep)
 {
+	if (!tone_active) return;					// H2: already left (a cable write, PTT, the Back key): do not select the old channel again
 	tone_active = 0;
 	int kind = tonefind.kind, index = tonefind.index, inv = tonefind.inverted;
 	radio_tone_find(0);
