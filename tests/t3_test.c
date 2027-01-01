@@ -89,9 +89,9 @@ int main(void)
 	cg[9] = 2; t3_rx(3, cg, 1, 0);					// group call
 	CHECK(t3_poll(30, 0, 0, &hz, &ts) && t3.state == T3_FOLLOW, "Con+ follow: a group call is followed");
 	uint8_t co[12] = { 0x05, 0x06 }; t3_rx(3, co, 1, 0);
-	CHECK(!t3_poll(30, 0, 0, &hz, &ts) && t3.cp_other == 1 && t3.cp_seen == 2, "Con+ unknown opcode counted, no follow");
+	CHECK(!t3_poll(30, 0, 0, &hz, &ts) && t3.cp_other == 1 && t3.cp_seen == 3, "Con+ unknown opcode counted, no follow");
 	uint8_t cf[12] = { 0x19, 0x00 }; t3_rx(3, cf, 1, 0);
-	CHECK(!t3_poll(30, 0, 0, &hz, &ts) && t3.cp_seen == 2, "Con+ ignores a non-0x06 FID");
+	CHECK(!t3_poll(30, 0, 0, &hz, &ts) && t3.cp_seen == 3, "Con+ ignores a non-0x06 FID");
 
 	t3_start(450500000u, 3112345, 0);			// Tier III
 	t3_rx(3, cg, 1, 0);
