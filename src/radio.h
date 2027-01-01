@@ -202,6 +202,7 @@ int radio_trunk_system(void);		// which of them now (1..), 0 one system
 void radio_trunk_priority(uint16_t tg);	// this talk group pre-empts
 void radio_text_listen(int on);		// the Text app open: listen for WaveX texts here
 int radio_text_send(const char *t);
+int radio_text_send_to(const char *t, uint32_t dst, int group);	// a DMR text to one person or talk group (Chats)
 int radio_transmitting(void);		// a voice or data transmission is on the air
 int radio_mem_add(const char *name, uint32_t rx, uint32_t tx, uint16_t rxt, uint16_t txt, int wide);
 int radio_share_position(void);

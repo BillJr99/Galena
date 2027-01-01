@@ -256,6 +256,14 @@ val benchChecks: List<BenchCheck> = listOf(
         "The loaded map draws without transmitting, an interrupted load leaves no half map, and another firmware overwriting the area only removes the map.",
         "galena-n6-street-map: the loaded street map",
     ),
+    BenchCheck(
+        "G25",
+        "DMR chats",
+        true,
+        "On a DMR channel open MESSAGES > Chats, open a chat, type a text and press OK into a dummy load at the lowest power on an allowed frequency while a second receiver listens: expect the text on its call display, to the person or talk group the chat is with. Send with no DMR channel: expect a refusal and the text left typed. Have a transmission fail: expect Not sent, and no second attempt after leaving and coming back. Type a text and leave with Back without OK: expect nothing sent.",
+        "A chat sends once on the channel in use, a failed send stays Not sent and is never repeated, and nothing transmits without OK in the chat.",
+        "galena-chats-0101: DMR chats",
+    ),
 )
 
 /** Every card on the bench, the three backup checks first. */

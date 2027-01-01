@@ -515,6 +515,10 @@ static void contacts_key(int k)
 		if (kind == CK_ONE) { ct_name_open(ct_num_at(lst_i)); return; }
 		ct_v = CV_NUM; ct_val = 0; ct_digits = 0; contacts_draw(); return;
 	}
+	if (k == K_0 && ct_tab == CT_DMR && (kind == CK_ONE || kind == CK_LAST)) {	// a text to them: their chat (chats.inc)
+		if (kind == CK_LAST) { c.id = ct_dlast; c.priv = 1; } else if (!contacts_get(kk, &c)) return;
+		chat_from_ct = 1; chats_with(c.id, !c.priv); return;
+	}
 	if (k == K_STAR && kind == CK_ONE) {
 		if (!ct_del_twice("Press * again to delete it")) return;
 		int ok = ct_tab == CT_DMR ? contacts_del(kk) : chans_tg_del(ct_kind[ct_tab], ct_num_at(lst_i));

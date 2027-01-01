@@ -240,6 +240,10 @@ Take the second radio away and put the antenna on. Nothing in this phase keys th
 - **G24** With the cable on, load a made-up street map through the Companion or the offline page
   (answer the area check and the save prompt). Open the APRS map at 1 km and 5 km: expect streets.
   Unplug partway through a second load: expect no map and every other app working. Telemetry: none.
+- **G25** On a DMR channel open MESSAGES > Chats, open a chat, type a text and press OK into the load
+  at the lowest power on an allowed frequency while a second receiver listens. Expect the text on its
+  call display, to the person or talk group the chat is with. Telemetry: `crc_bad` rises with the
+  digital frames; nothing transmits without OK in the chat.
 When every phase is done, tap **Report** and save the text or JSON through the file picker. The
 report carries the firmware version, the marks, notes and every telemetry diff, so nothing has to be
 written down by hand.
