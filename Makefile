@@ -257,7 +257,7 @@ endif
 	gcc -O2 -Wall -Wextra -Isrc -o build/cat_test tests/cat_test.c
 	./build/cat_test
 	python3 tests/port_bench_gen.py src/port.c build/port_host.c
-	gcc -O1 -w -DGALENA_SIM -Isrc -o build/port_kiss_test tests/port_kiss_test.c build/port_host.c src/bench.c
+	gcc -O1 -w -DGALENA_SIM -Isrc -o build/port_kiss_test tests/port_kiss_test.c build/port_host.c src/bench.c src/t3.c src/conplus.c
 	./build/port_kiss_test
 	gcc -O2 -Wall -Wextra -Isrc -o build/wxtext_tx_test tests/wxtext_tx_test.c
 	./build/wxtext_tx_test
