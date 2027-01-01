@@ -130,8 +130,53 @@ static void kiss_byte(int c)
 
 // ---- PC link: AB CD cmd len(2, LE) payload sum8(cmd .. payload); the answer has cmd | 0x80 ----
 #include "cat.inc"
-static saved_t stage;
-static int staged;
+// 1.5: the PC settings session edits the live block in place and keeps a small undo of the changed
+// bytes. A session left uncommitted is put back on the next open and is never flushed; the old full
+// copy of `saved` (2,120 bytes of RAM) is gone. If a session changes more than UNDO_MAX bytes the
+// undo gives up and the next open starts from the edits, so a normal edit stays small.
+#define UNDO_MAX 1024
+#define UNDO_MAX_ENT 24
+static uint8_t undo_buf[UNDO_MAX];
+static uint16_t undo_off[UNDO_MAX_ENT], undo_len[UNDO_MAX_ENT];
+static uint8_t undo_n, undo_full;
+static int undo_total, staged;
+static void undo_clear(void) { undo_n = 0; undo_total = 0; undo_full = 0; }
+static void undo_add(uint32_t off, const uint8_t *old, const uint8_t *nw, uint32_t len)
+{
+	uint32_t i = 0;
+	while (i < len) {
+		while (i < len && old[i] == nw[i]) i++;
+		if (i >= len) return;
+		uint32_t start = off + i;
+		int covered = 0;
+		for (int e = 0; e < undo_n; e++) {
+			uint32_t e0 = undo_off[e], e1 = e0 + undo_len[e];
+			if (start >= e0 && start < e1) { start = e1; covered = 1; break; }
+		}
+		if (covered) { i = start - off; continue; }
+		uint32_t j = i;
+		while (j < len && old[j] != nw[j]) j++;
+		uint32_t end = off + j;
+		for (int e = 0; e < undo_n; e++) {
+			uint32_t e0 = undo_off[e];
+			if (e0 > start && e0 < end) end = e0;
+		}
+		uint32_t n = end - start;
+		if (undo_n >= UNDO_MAX_ENT || undo_total + (int)n > UNDO_MAX) { undo_full = 1; return; }
+		memcpy(undo_buf + undo_total, old + (start - off), n);
+		undo_off[undo_n] = (uint16_t)start; undo_len[undo_n] = (uint16_t)n; undo_n++;
+		undo_total += (int)n;
+		i = end - off;
+	}
+}
+static void undo_apply(void)
+{
+	uint32_t pos = 0;
+	for (int e = 0; e < undo_n; e++) {
+		memcpy((uint8_t *)&saved + undo_off[e], undo_buf + pos, undo_len[e]);
+		pos += undo_len[e];
+	}
+}
 uint8_t port_sect[4096];	// also chans.c's write buffer
 #define sect port_sect
 static uint8_t fr[1100]; static int fr_n, fr_len;
@@ -185,30 +230,30 @@ static void pc_frame(uint8_t cmd, const uint8_t *p, int n)
 		reply(cmd, a, 40);
 		return;
 	}
-	case 'O': stage = saved; staged = 1; a[0] = 1; reply(cmd, a, 1); return;	// open: edits go to a copy
+	case 'O': if (staged && !undo_full) undo_apply(); undo_clear(); staged = 1; a[0] = 1; reply(cmd, a, 1); return;	// open: a session edits the live block
 	case 'R': {					// read the settings block: offset, length
 		if (n < 4) break;
 		uint32_t off = (uint32_t)(p[0] | p[1] << 8), len = (uint32_t)(p[2] | p[3] << 8);
-		const uint8_t *s = (const uint8_t *)(staged ? &stage : &saved);
+		const uint8_t *s = (const uint8_t *)&saved;
 		if (len > 512 || off + len > sizeof(saved_t)) break;
 		reply(cmd, s + off, (int)len);
 		if (off == 0) ui_pc_note("reading settings", 0, 0, 0);	// 1.3.1
 		return;
 	}
-	case 'W': {					// write into the copy: offset, bytes
+	case 'W': {					// write into the live block: offset, bytes
 		if (n < 2) break;
 		uint32_t off = (uint32_t)(p[0] | p[1] << 8), len = (uint32_t)(n - 2);
-		if (!staged) { stage = saved; staged = 1; }
 		if (off < 4 || off + len > sizeof(saved_t) - 4) break;	// never the magic or the check word
-		memcpy((uint8_t *)&stage + off, p + 2, len);
+		if (!staged) { staged = 1; undo_clear(); }
+		undo_add(off, (const uint8_t *)&saved + off, p + 2, len);
+		memcpy((uint8_t *)&saved + off, p + 2, len);
 		a[0] = 1; reply(cmd, a, 1);
 		ui_pc_note("writing settings", 0, 0, 0);	// 1.3.1
 		return;
 	}
-	case 'C': {					// commit: the copy becomes the settings, saved now; restart if asked
+	case 'C': {					// commit: the edits become the settings, saved now
 		if (!staged) break;
-		stage.magic = saved.magic;
-		saved = stage; staged = 0;
+		staged = 0; undo_clear();
 		settings_dirty(); settings_flush();
 		ui_reapply();
 		uint32_t cnt; a[0] = (uint8_t)(settings_state(&cnt) == 1);
