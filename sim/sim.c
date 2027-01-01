@@ -257,6 +257,12 @@ int main(int argc, char **argv)
 				chan_t c; memset(&c, 0, sizeof c); strncpy(c.name, nm, 14); c.rx = c.tx = hz; c.digital = 6; c.wide = 1; c.tg = tg; c.cc = 1; c.ts = 1; c.group = 1;
 				chans_add(z, -1, &c); radio_select(3 + z, chans_zone_len(z) - 1); continue;
 			}
+			if (!strncmp(t, "bchand:", 7)) {	// tests: side B a DMR channel "name,hz,talk group"
+				uint32_t hz = 0, tg = 0; sscanf(t + 7, "%u,%u", &hz, &tg);
+				int z = chans_zones() ? 0 : chans_new_zone("BDMR");
+				chan_t c; memset(&c, 0, sizeof c); strncpy(c.name, "BDMR", 14); c.rx = c.tx = hz; c.digital = 1; c.wide = 1; c.tg = tg; c.cc = 1; c.ts = 1; c.group = 1;
+				chans_add(z, -1, &c); radio_set_b_side(0, 3 + z, chans_zone_len(z) - 1, 0, 0); ui_redraw(); continue;
+			}
 			if (!strncmp(t, "sel:", 4)) { int z = 0, i = 0; sscanf(t + 4, "%d,%d", &z, &i); radio_select(3 + z, i); continue; }	// tests: channel i of your zone z
 			if (!strncmp(t, "xs:", 3)) { int i = 0, v = 0; sscanf(t + 3, "%d,%d", &i, &v); if (i >= 0 && i < (int)sizeof saved.x) saved.x[i] = (uint8_t)v; continue; }	// tests: a byte of saved.x
 			if (!strncmp(t, "dgtype:", 7)) { radio_dgid_typed(atoi(t + 7)); continue; }	// tests: a DG-ID typed in Reflectors
@@ -389,7 +395,9 @@ int main(int argc, char **argv)
 				continue;
 			}
 			if (!strncmp(t, "myid:", 5)) { saved.dmr_id = (uint32_t)atol(t + 5); continue; }	// 1.6: tests: this radio's DMR ID
-			if (!strncmp(t, "dmrtext:", 8)) { extern dmr_msg_t dmr_msgs[]; extern int dmr_nmsg; extern uint32_t dmr_msg_seq; if (dmr_nmsg < DMR_NMSG) { dmr_msg_t *m = &dmr_msgs[dmr_nmsg++]; memset(m, 0, sizeof *m); m->src = (uint32_t)atol(t + 8); m->dst = saved.dmr_id; strcpy(m->text, "HELLO FROM DMR"); dmr_msg_seq++; } continue; }	// 1.6: tests: a DMR text from that ID (bug 41)
+			if (!strncmp(t, "dmrtext:", 8)) { extern dmr_msg_t dmr_msgs[]; extern int dmr_nmsg; extern uint32_t dmr_msg_seq; extern uint16_t dmr_clock_min; if (dmr_nmsg < DMR_NMSG) { dmr_msg_t *m = &dmr_msgs[dmr_nmsg++]; memset(m, 0, sizeof *m); m->src = (uint32_t)atol(t + 8); m->dst = saved.dmr_id; m->unread = 1; m->at = dmr_clock_min; strcpy(m->text, "HELLO FROM DMR"); dmr_msg_seq++; } continue; }	// 1.6: tests: a DMR text from that ID (bug 41)
+			if (!strncmp(t, "dmrtextg:", 9)) { extern dmr_msg_t dmr_msgs[]; extern int dmr_nmsg; extern uint32_t dmr_msg_seq; extern uint16_t dmr_clock_min; if (dmr_nmsg < DMR_NMSG) { dmr_msg_t *m = &dmr_msgs[dmr_nmsg++]; memset(m, 0, sizeof *m); m->src = 3106789; m->dst = (uint32_t)atol(t + 9); m->group = 1; m->unread = 1; m->at = dmr_clock_min; strcpy(m->text, "HELLO FROM DMR"); dmr_msg_seq++; } continue; }	// tests: a DMR text to a talk group
+			if (!strncmp(t, "dmrsending:", 11)) { extern dmr_msg_t dmr_msgs[]; extern int dmr_nmsg; extern uint32_t dmr_msg_seq; extern uint16_t dmr_clock_min; if (dmr_nmsg < DMR_NMSG) { dmr_msg_t *m = &dmr_msgs[dmr_nmsg++]; memset(m, 0, sizeof *m); m->src = saved.dmr_id; m->dst = (uint32_t)atol(t + 11); m->mine = 1; m->st = DMR_ST_SENDING; m->at = dmr_clock_min; strcpy(m->text, "OLD"); dmr_msg_seq++; } continue; }	// tests: a sent text left SENDING (a cut-off one)
 			if (!strcmp(t, "dmrcap")) { static const uint8_t h[10] = { 0x43, 0x40, 0x30, 0xA3, 0xC6, 0x2F, 0x4D, 0x61, 0x05, 0x50 }; memcpy(dmr_cap.hdr, h, 10); for (int i = 0; i < 48; i++) dmr_cap.pkt[i] = (uint8_t)(0x45 + i * 7); dmr_cap.n = 60; dmr_cap.shown = 0; for (int j = 0; j < 3; j++) for (int i = 0; i < 10; i++) dmr_cap.csbk[j][i] = (uint8_t)(0xA4 + j * 16 + i); dmr_cap.ncsbk = 3; dmr_cap.seq++; continue; }	// 1.6: tests: Tools > DMR check's raw page, filled (GitHub #75)
 			if (!strcmp(t, "callend")) { dmr_call.active = 0; continue; }	// 1.6: tests: the DMR call heard ends
 			if (!strcmp(t, "notes")) { int a, b; ui_notes(&a, &b); printf("txt=%d call=%d|", a, b); continue; }	// 1.6: tests: the top bar's TXT and CALL counts
@@ -397,6 +405,14 @@ int main(int argc, char **argv)
 			if (!strcmp(t, "ctdump")) { int n = contacts_count(); printf("%d|", n); for (int i = 0; i < n; i++) { contact_t c; if (contacts_get(i, &c)) printf("%s=%u%s|", c.name, c.id, c.priv ? "p" : ""); } continue; }	// 1.7: tests: the DMR contacts
 			if (!strcmp(t, "ctstate")) { extern int ui_ct_state(void); printf("%08x|", ui_ct_state()); continue; }	// 1.7: tests: the Contacts page's state
 			if (!strcmp(t, "cttoast")) { extern const char *ui_toast_text(void); printf("%s|", ui_toast_text()); continue; }	// tests: the last toast
+			if (!strcmp(t, "chdump")) { extern void ui_chats_dump(void); ui_chats_dump(); continue; }	// tests: the chats
+			if (!strcmp(t, "chstate")) { extern void ui_chats_state(void); ui_chats_state(); continue; }	// tests: the chat open
+			if (!strcmp(t, "chrew")) { extern void ui_chats_rew(void); ui_chats_rew(); continue; }	// tests: the drawn seq / the message seq
+			if (!strcmp(t, "chvia")) { extern void ui_chats_via(void); ui_chats_via(); continue; }	// tests: the Via line
+			if (!strcmp(t, "chmsgs")) { extern void ui_chats_msgs(void); ui_chats_msgs(); continue; }	// tests: the DMR texts kept
+			if (!strcmp(t, "chtx")) { extern uint32_t sim_chtx_hz, sim_chtx_dst; extern int sim_chtx_grp, sim_chtx_ts, sim_chtx_cc, sim_chtx_n; printf("%d|%u|%u|%d|%d|%d|", sim_chtx_n, sim_chtx_hz, sim_chtx_dst, sim_chtx_grp, sim_chtx_ts, sim_chtx_cc); continue; }	// tests: the last DMR text sent (hz, dst, group, slot, colour code)
+			if (!strncmp(t, "pcw:", 4)) { extern int settings_pc_write; settings_pc_write = atoi(t + 4); continue; }	// tests: a PC session writing the live block
+			if (!strcmp(t, "scanon")) { radio_scan(1); continue; }	// tests: start a scan
 			if (!strcmp(t, "fmp")) { int n = fmp_count(saved.x + FMP_AT); printf("%d", n); for (int i = 0; i < n; i++) printf(":%d", fmp_get(saved.x + FMP_AT, i)); printf("|"); continue; }	// 1.5.1: the FM presets
 			if (!strcmp(t, "hz")) { printf("%u%s|", (unsigned)rv.hz, rv.scan ? "s" : ""); continue; }	// 1.5: tests: the frequency the radio is on (s: scanning)
 			if (!strncmp(t, "p25call:", 8)) {	// tests: a P25 group call heard on this talk group

@@ -175,6 +175,7 @@ void dmr_set_repeater(int on) { repeater = on; }
 // UTF-16BE), Motorola TMS (UDP to 4007, its header, UTF-16LE) and ETSI defined short data (DPF 13, SAP 10).
 // Send: ETSI IP text, unconfirmed (a full IPv4 / UDP header, 12.x.y.z / 225.x.y.z addresses), after preamble CSBKs.
 dmr_msg_t dmr_msgs[DMR_NMSG];
+uint16_t dmr_clock_min;
 int dmr_nmsg;
 uint32_t dmr_msg_seq;
 static uint8_t pkt[288];
@@ -240,6 +241,7 @@ static void msg_add(const char *t)
 	if (dmr_nmsg == DMR_NMSG) { memmove(&dmr_msgs[0], &dmr_msgs[1], sizeof dmr_msgs[0] * (DMR_NMSG - 1)); dmr_nmsg--; }
 	dmr_msg_t *m = &dmr_msgs[dmr_nmsg++];
 	m->src = data_src; m->dst = data_dst; m->group = (uint8_t)data_group; m->mine = 0;
+	m->unread = 1; m->st = 0; m->at = dmr_clock_min;
 	strncpy(m->text, t, sizeof m->text - 1); m->text[sizeof m->text - 1] = 0;
 	dmr_msg_seq++;
 	if (inbox_add) { char c[12]; uint32_t v = data_src; int n = 0; char r[12]; do { r[n++] = (char)('0' + v % 10); v /= 10; } while (v && n < 10); for (int i = 0; i < n; i++) c[i] = r[n - 1 - i]; c[n] = 0; inbox_add(IN_DMR, c, m->text); }	// (EA7JRS: the sender's ID)
@@ -987,6 +989,7 @@ int dmr_send_text(uint32_t tx_hz, int power, uint32_t dst, int group, uint32_t s
 	if (dmr_nmsg == DMR_NMSG) { memmove(&dmr_msgs[0], &dmr_msgs[1], sizeof dmr_msgs[0] * (DMR_NMSG - 1)); dmr_nmsg--; }
 	dmr_msg_t *m = &dmr_msgs[dmr_nmsg++];
 	m->src = src; m->dst = dst; m->group = (uint8_t)group; m->mine = 1;
+	m->unread = 0; m->st = DMR_ST_SENDING; m->at = dmr_clock_min;
 	strncpy(m->text, text, sizeof m->text - 1); m->text[sizeof m->text - 1] = 0;
 	dmr_msg_seq++;
 	return 1;

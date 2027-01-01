@@ -258,6 +258,14 @@ val benchChecks: List<BenchCheck> = listOf(
     ),
     BenchCheck(
         "G25",
+        "DMR chats",
+        true,
+        "On a DMR channel open MESSAGES > Chats, open a chat, type a text and press OK into a dummy load at the lowest power on an allowed frequency while a second receiver listens: expect the text on its call display, to the person or talk group the chat is with. Send with no DMR channel: expect a refusal and the text left typed. Have a transmission fail: expect Not sent, and no second attempt after leaving and coming back. Type a text and leave with Back without OK: expect nothing sent.",
+        "A chat sends once on the channel in use, a failed send stays Not sent and is never repeated, and nothing transmits without OK in the chat.",
+        "galena-chats-0101: DMR chats",
+    ),
+    BenchCheck(
+        "G26",
         "The saved street-map area in a backup",
         false,
         "Open an older backup with no street-map part: it says so and no saved area file appears. On a radio holding a map, tap Read and save the street-map area: the screen names the map and writes galena-street-area.bin, which the offline web page accepts for put-back with the same bytes. Back up again: the bundle carries the 0x748000 part and reads back the same. Unplug during a load and start another: no half map is shown.",

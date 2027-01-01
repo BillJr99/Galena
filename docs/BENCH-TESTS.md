@@ -452,6 +452,28 @@ everything else keeps working.
 Pass: the loaded map draws without transmitting, an interrupted load leaves no half map, the old area
 is saved and restorable, and losing the map breaks nothing else.
 
+## galena-chats-0101: DMR chats
+
+Unverified on hardware. The DMR texts kept (received and sent) as conversations, one per person
+(private) or talk group, newest first, the unread ones bright. A chat shows its bubbles, yours on the
+right with Sending, Sent or Not sent, and the text being typed at the bottom. OK sends it on the DMR
+channel in use, its frequency, colour code and slot. One press of Send is one transmission: no resend
+on a timeout, a missing ack, a reboot or a screen change, and a failed send stays in the chat as Not
+sent.
+
+1. On a DMR channel open MESSAGES > Chats. Expect the chats you have texts with, newest first, the
+   unread count on each and on the MESSAGES tile.
+2. Open a chat, type a text and press OK into a dummy load at the lowest power on an allowed frequency
+   while a second receiver listens: expect the text on its call display, to the person or talk group the
+   chat is with.
+3. Send with no DMR channel (an FM channel or the VFO in FM): expect a refusal and the text left typed.
+4. Have a transmission fail (a repeater that does not answer): expect Not sent in the chat, and no
+   second attempt after leaving and coming back.
+5. Type a text and leave with Back without OK: expect nothing sent.
+
+Pass: a chat sends once on the channel in use, a failed send stays Not sent and is never repeated, and
+nothing transmits without OK in the chat.
+
 ## galena-n6-street-map-backup: the saved area in a backup
 
 Unverified on hardware. Receive only. The Companion reads the whole street-map area and saves the exact
@@ -470,3 +492,4 @@ carries the area as a third part. No app but the web page sends a map write.
 
 Pass: a bundle without a map still opens and says so, the saved file and the backup part hold the exact
 area bytes, and a cut transfer leaves no half map marked good.
+
