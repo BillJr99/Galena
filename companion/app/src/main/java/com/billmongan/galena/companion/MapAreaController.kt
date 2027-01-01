@@ -50,21 +50,51 @@ class MapAreaController(
     var phase: String = "idle"
         private set
 
+    /** The write path's OK mark (`APRS_MAP_FLAG`, src/aprs_map.h) in the last sector, little endian. */
+    private fun hasGoodMark(area: ByteArray): Boolean {
+        val at = MAP_SAVE_MAX - 4096
+        return area[at] == 0x4E.toByte() && area[at + 1] == 0x32.toByte() &&
+            area[at + 2] == 0x4F.toByte() && area[at + 3] == 0x4B.toByte()
+    }
+
     /**
-     * Moves the current saved area aside to a dated file before a new one is written, so a failed or
-     * replaced map never destroys the last good copy. Keeps the newest five dated copies.
+     * Keeps the old area so a failed or replaced map never destroys the good copy.
+     *
+     * No saved copy yet: [old] becomes it. Same bytes: nothing to do. [old] is not a clean image with
+     * its OK mark (empty, damaged or the mark was blanked by a stopped load): leave the saved copy
+     * alone and say so. Otherwise move the saved copy to a dated name that does not exist yet, then
+     * write [old]. A failed move throws before anything reaches the radio.
      */
-    private fun preserveExistingArea(): File? {
+    private fun keepArea(old: ByteArray): String {
         val file = savedAreaFile()
-        if (!file.exists()) return null
+        val saved = savedArea()
+        if (saved == null) {
+            writeDurable(file, old)
+            return "The current area was saved as ${file.name}, the first copy."
+        }
+        if (saved.contentEquals(old)) return "${file.name} already holds these bytes; nothing was written."
+        val state = describe(old)
+        if (state !is MapAreaState.Valid || !hasGoodMark(old)) {
+            return "The radio reads ${text(state)} with no good mark, so ${file.name} was kept."
+        }
+        val moved = moveAside(file)
+        writeDurable(file, old)
+        return "The saved copy was moved to ${moved.name}; the new area is ${file.name}."
+    }
+
+    /** Renames [file] to a dated name that does not exist, and keeps the oldest plus newest four. */
+    private fun moveAside(file: File): File {
         val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.US).format(java.util.Date())
-        val old = File(file.parentFile, "galena-street-area-$stamp.bin")
-        if (!file.renameTo(old)) return null
+        var target = File(file.parentFile, "galena-street-area-$stamp.bin")
+        var n = 1
+        while (target.exists()) { n++; target = File(file.parentFile, "galena-street-area-$stamp-$n.bin") }
+        if (!file.renameTo(target)) throw IllegalStateException("could not keep the old copy: renaming ${file.name} failed")
         val copies = file.parentFile?.listFiles { f ->
             f.name.startsWith("galena-street-area-") && f.name.endsWith(".bin")
-        }?.sortedByDescending { it.lastModified() } ?: emptyList()
-        copies.drop(5).forEach { it.delete() }
-        return old
+        }?.sortedBy { it.name } ?: emptyList()
+        // Always keep the oldest by name, and the newest four; drop the middle.
+        copies.drop(1).dropLast(4).forEach { it.delete() }
+        return target
     }
 
     /** The saved area's bytes, or null when none was saved. */
@@ -88,20 +118,8 @@ class MapAreaController(
             stop.set(false); phase = "reading"
             val s = newSession().also { it.enterProgram() }
             val first = s.mapArea(onProgress, { stop.get() })
-            val previous = savedArea()
-            val state = describe(first)
-            if (state is MapAreaState.Damaged && previous != null) {
-                hasSavedArea = true
-                "The area reads as ${text(state)}, so the saved copy was kept rather than replaced."
-            } else if (previous != null && previous.contentEquals(first)) {
-                hasSavedArea = true
-                "The street-map area is unchanged from the saved file: ${text(state)}."
-            } else {
-                preserveExistingArea()
-                writeDurable(savedAreaFile(), first)
-                hasSavedArea = true
-                "Saved the street-map area (${first.size} bytes): ${text(state)}."
-            }
+            hasSavedArea = true
+            "Street-map area read (${first.size} bytes): ${text(describe(first))}. ${keepArea(first)}"
         } catch (e: MapReadCancelledException) {
             "Cancelled while reading. Nothing was written to the file or the radio."
         } catch (e: RuntimeException) {
@@ -132,8 +150,7 @@ class MapAreaController(
             val sectors = (image.size + 4095) / 4096
             val padded = image.copyOf(sectors * 4096)
             for (i in image.size until padded.size) padded[i] = 0xFF.toByte()
-            preserveExistingArea()
-            writeDurable(savedAreaFile(), old)
+            val kept = keepArea(old)
             hasSavedArea = true
             wrote = true
             phase = "writing"
@@ -149,7 +166,7 @@ class MapAreaController(
             if (!back.contentEquals(expected)) {
                 "The map was written, but the area read back differently. Put the saved copy back."
             } else {
-                "Street map loaded. Open the APRS map at 1 km and 5 km."
+                "$kept Street map loaded. Open the APRS map at 1 km and 5 km."
             }
         } catch (e: MapReadCancelledException) {
             if (wrote) {

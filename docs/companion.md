@@ -98,12 +98,16 @@ Slice 3d adds a repeater list. **Import repeater CSV** picks a CHIRP or Repeater
 
 The street map (N6) is the one thing this app writes. **Street map (APRS)** reads
 `0x748000..0x7F7FFF` once over the cable through the `r` command, counting bytes on the screen and
-stopping when **Cancel the read** is pressed. It names what the area holds: empty means every byte is
+stopping when **Cancel** is pressed. It names what the area holds: empty means every byte is
 `0xFF`; valid means a clean N2MP image, with its name, size and CRC; damaged means bytes that are not a
 clean N2MP image. **Load a street-map file** checks the picked `.n2map` (magic, version, header length,
 level table, size and CRC) after the screen confirms that it replaces the map now in the radio, reads
 the current area, keeps those old bytes in `galena-street-area.bin` (a dated copy first, so an earlier
-good copy is never lost even if the load dies), then writes only the map area, header sector last. It reads the area back and compares; a cancelled or cut load leaves no half map
+good copy is never lost even if the load dies), then writes only the map area, header sector last.
+A new area replaces the saved copy only when it reads as a clean N2MP image with its OK mark; an empty,
+damaged or unmarked area (a load cut after the mark was blanked) leaves the saved copy alone. If
+renaming the old copy fails, nothing is written to the radio at all. The oldest dated copy and the
+newest four are kept. It reads the area back and compares; a cancelled or cut load leaves no half map
 marked good. **Put the saved area back** writes those exact bytes, mark sector included, and reads them
 back too. Only this area is ever written; nothing here keys a transmitter.
 [map-phone-light.png](screenshots/companion/map-phone-light.png),
