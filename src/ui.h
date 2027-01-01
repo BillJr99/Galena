@@ -70,4 +70,6 @@ void ui_notes(int *txt, int *calls);	// 1.6 (the PC simulator's tests): DMR text
 int ui_ched_n(void);			// 1.7 (the PC simulator's tests): the channel editor's rows
 int ui_ct_state(void);			// 1.7 (the PC simulator's tests): the Contacts page's state
 const char *ui_toast_text(void);		// (the PC simulator's tests): the last toast's text
+int ui_seed_rtc_local(const uint8_t rtc[7]);	// 1.7 (Eric, PR #157): the clock from the RTC at power-on
+const char *ui_home_freq_text(void);		// (the PC simulator's tests): the last home frequency line
 int ui_ched_row(int i, char *a, char *b);	// 1.7: one editor row, its label and value (0: no such row)

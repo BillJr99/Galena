@@ -239,6 +239,7 @@ endif
 	./build/rf_afc_test
 	gcc -O1 -Wall -Wextra -o build/cps_import_test tests/cps_import_test.c cps/stock_import.c
 	./build/cps_import_test
+	sh tests/cps_show_test.sh
 	gcc -O2 -Wall -Wextra -Isrc -o build/dig_miclimit_test tests/dig_miclimit_test.c
 	./build/dig_miclimit_test
 	gcc -O1 -w -Isrc -o build/m17_loop tests/m17_loop.c src/m17.c src/m17meta.c src/fsk4.c src/c2/codec2_fixed_3200.c src/c2/codec2_hifi_3200_dec.c src/c2/pack.c src/mini.c -lm
@@ -327,6 +328,8 @@ endif
 	sh tests/wxalert_test.sh
 	sh tests/pager_test.sh
 	sh tests/entry_test.sh
+	sh tests/clock_rtc_test.sh
+	sh tests/home_freq_test.sh
 	sh tests/bandplan_ui_test.sh
 	sh tests/irq_test.sh
 	sh tests/vox_test.sh
@@ -350,6 +353,13 @@ endif
 	sh tests/sim_gps_test.sh
 	python3 tests/asan_ui.py quick
 
+# A stock DM-32UV .data file printed on the host: make cps-show FILE=<file>.data
+build/cps-show: cps/cps_show.c cps/stock_import.c cps/stock_import.h | build
+	gcc -O2 -Wall -Wextra -Icps -o $@ cps/cps_show.c cps/stock_import.c
+
+cps-show: build/cps-show
+	./build/cps-show $(FILE)
+
 wasm: | build
 	sh wasm/build.sh
 
@@ -362,7 +372,7 @@ build:
 
 clean:
 	rm -rf build
-.PHONY: FORCE all sim test wasm demo asan clean tnccd p25p2-offline local-voice-install
+.PHONY: FORCE all sim test wasm demo asan clean tnccd p25p2-offline local-voice-install cps-show
 p25p2-offline: | build
 	gcc -Os -c tests/p25p2_rx.c -o build/p25p2_rx.o
 	size build/p25p2_rx.o

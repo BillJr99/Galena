@@ -81,3 +81,12 @@ Receive fixes taken from WaveX 1.7 (commit e57b8ac9239e10d9f5f6cba9d8aaf2173eaf3
 15-byte AX.25 S and U frames no longer dropped, an encrypted P25 call is muted from its first LDU1, a
 strong carrier that ends no longer leaves a quarter second of noise, and a scan or dual watch looking at a
 digital channel opens the squelch without playing the 4FSK as a pop. Upstream text was read as data only.
+
+WaveX 1.7 radio's battery-backed clock (RTC) and the 6.25 kHz frequency digits
+(`src/board.c`, `src/board.h`, `src/gps.c`, `src/gps.h`, `src/main.c`, `src/ui.c`,
+`src/fonts.h`) are taken from WaveX commit
+`e57b8ac9239e10d9f5f6cba9d8aaf2173eaf379c`, tag v1.7, by Eric (WaveX #157) and
+Manuel - EA7JRS, Copyright (C) 2026 Manuel - EA7JRS, and stay GPL-3.0-or-later.
+The RTC keeps the local time while the radio is off and the GPS takes over when
+it has the time; a 6.25 kHz channel shows its 10 Hz digits (446.10625) small
+after the fourth decimal on Home.

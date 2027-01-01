@@ -75,6 +75,9 @@ static int key_of(const char *s)
 
 int sim_no_roads;
 
+// 1.7 (Eric, PR #157): the RTC stand-in from sim_hw.c
+extern uint8_t sim_rtc[7]; extern int sim_rtc_ok;
+extern uint16_t sim_rtc_day; extern uint8_t sim_rtc_h, sim_rtc_m, sim_rtc_s; extern int sim_rtc_write_n;
 char sim_home_line[80];
 
 // tests: gate:<zone>,<idx>,<digital>,<setcode>,<deccode>,<ctg>,<dtg>,<group>,<selective>,<rxg>,<own>,<canly>,<fmt>
@@ -229,6 +232,15 @@ int main(int argc, char **argv)
 				gps.year = (uint8_t)v[0]; gps.month = (uint8_t)v[1]; gps.day = (uint8_t)v[2]; gps.hour = (uint8_t)v[3]; gps.minute = (uint8_t)v[4]; gps.second = (uint8_t)v[5];
 				gps.have_time = gps.tod_ok = 1; gps.time_src = GPS_TIME_HAND; ui_tick(1000); ui_redraw(); continue;
 			}
+			if (!strncmp(t, "rtc:", 4)) {	// tests: the RTC's 7 registers, hex (sec min hour day-lo day-hi control valid)
+				for (int i = 0; i < 7; i++) { char h[3] = { t[4 + 2 * i], t[5 + 2 * i], 0 }; sim_rtc[i] = (uint8_t)strtol(h, 0, 16); }
+				sim_rtc_ok = 1; continue;
+			}
+			if (!strcmp(t, "rtcok:0")) { sim_rtc_ok = 0; continue; }	// tests: no battery clock
+			if (!strcmp(t, "rtcw")) { printf("%u %u %u %u %d|", (unsigned)sim_rtc_day, (unsigned)sim_rtc_h, (unsigned)sim_rtc_m, (unsigned)sim_rtc_s, sim_rtc_write_n); continue; }	// tests: the last board_rtc_write
+			if (!strcmp(t, "rtcseed")) { printf("%d|", ui_seed_rtc_local(sim_rtc)); ui_redraw(); continue; }	// tests: the power-on RTC seed
+			if (!strcmp(t, "rtcdump")) { printf("%02X%02X%02X%02X%02X%02X%02X %d|", sim_rtc[0], sim_rtc[1], sim_rtc[2], sim_rtc[3], sim_rtc[4], sim_rtc[5], sim_rtc[6], sim_rtc_ok); continue; }
+			if (!strcmp(t, "rtcinfo")) { printf("src=%d %02u:%02u:%02u %u-%02u-%02u|", (int)gps.time_src, gps.hour, gps.minute, gps.second, 2000u + gps.year, gps.month, gps.day); continue; }	// tests: the clock source and UTC
 			if (!strncmp(t, "ticks:", 6)) { for (int n = atoi(t + 6); n > 0; n--) ui_tick(1); ui_tick(1000); ui_redraw(); continue; }	// so many turns of the main loop (the pass search)
 			if (!strncmp(t, "tone:", 5) || !strncmp(t, "dcs:", 4)) {	// what the Tone app would hear: tone:885 (0.1 Hz), dcs:023
 				static int16_t b[256]; int c = t[0] == 't'; double hz = atoi(t + 5) / 10.0; uint32_t w = tonefind_dcs_word((uint16_t)strtol(t + 4, 0, 8));
@@ -418,6 +430,7 @@ int main(int argc, char **argv)
 			if (!strcmp(t, "scanon")) { radio_scan(1); continue; }	// tests: start a scan
 			if (!strcmp(t, "fmp")) { int n = fmp_count(saved.x + FMP_AT); printf("%d", n); for (int i = 0; i < n; i++) printf(":%d", fmp_get(saved.x + FMP_AT, i)); printf("|"); continue; }	// 1.5.1: the FM presets
 			if (!strcmp(t, "hz")) { printf("%u%s|", (unsigned)rv.hz, rv.scan ? "s" : ""); continue; }	// 1.5: tests: the frequency the radio is on (s: scanning)
+			if (!strcmp(t, "homehz")) { printf("%s|", ui_home_freq_text()); continue; }	// 1.7: tests: the home frequency line, with the small 10 Hz digits
 			if (!strncmp(t, "p25call:", 8)) {	// tests: a P25 group call heard on this talk group
 				extern p25_state_t p25; p25.lc_ok = 1; p25.group = 1; p25.tg = (uint16_t)atoi(t + 8); p25.src = 1234567; p25.nac = 0x293; p25.active = 1;
 				rv.rx = 1; ui_redraw(); for (int ms = 0; ms < 300; ms += 10) ui_tick(10);

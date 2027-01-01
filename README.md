@@ -86,7 +86,8 @@ simulator (`make sim`, `tools/galena/screenshots/mkshots.sh`).
 |---|---|
 | The home screen. | The VFO. |
 
-The top shows the clock (GPS time, "--:--" before the first fix), the GPS
+The top shows the clock (from the radio's battery-backed clock at power-on, then GPS time;
+"--:--" before either), the GPS
 pin, signal bars and battery. Below are the channel or VFO name, the
 frequency, side A or B, squelch level, mode, S-meter, and a detail line
 (FM width, repeater offset and tone; talk group and color code in digital

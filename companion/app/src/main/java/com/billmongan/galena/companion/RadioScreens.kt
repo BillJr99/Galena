@@ -17,8 +17,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import kotlin.concurrent.thread
 
-/** The names `src/pcread.h` gives the four read-back areas. */
-private val AREA_NAMES = mapOf(0 to "start-up picture", 1 to "DMR IDs", 2 to "repeaters", 3 to "satellites")
+/** The names `src/pcread.h` gives the read-back areas. */
+private val AREA_NAMES = mapOf(0 to "start-up picture", 1 to "DMR IDs", 2 to "repeaters", 3 to "satellites", 4 to "street map")
 
 /** The power words `src/chans.h` encodes in record byte 26 bits 4-5. */
 private val POWER_WORDS = listOf("radio", "low", "mid", "high")
@@ -325,6 +325,43 @@ fun RadioReadoutSection(port: () -> SerialPort?, onDisconnected: () -> Unit = {}
         lines.take(80).forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
         if (lines.size > 80) Text("and ${lines.size - 80} more", style = MaterialTheme.typography.bodySmall)
     }
+}
+
+/**
+ * The N6 street-map screen (`docs/APRS-MAP.md`): reads the radio's whole area through the nine read
+ * commands, says what it holds and keeps the exact bytes in a file the offline web page takes for its
+ * **Put the saved area back** action. This screen never writes the radio: only the web page sends
+ * `n`/`m`/`p`.
+ */
+@Composable
+fun StreetMapSection(
+    status: String,
+    hasSavedArea: Boolean,
+    busy: Boolean,
+    canSaveBackupMap: Boolean,
+    onReadArea: () -> Unit,
+    onSaveBackupMap: () -> Unit,
+    onCancel: (() -> Unit)? = null,
+) {
+    Text("Street map (APRS)", style = MaterialTheme.typography.titleMedium)
+    Text(UNTESTED_WARNING, color = MaterialTheme.colorScheme.error)
+    Text(status)
+    OutlinedButton(onClick = onReadArea, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+        Text("Read and save the street-map area")
+    }
+    if (busy && onCancel != null) {
+        OutlinedButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) { Text("Cancel the read") }
+    }
+    OutlinedButton(
+        onClick = onSaveBackupMap,
+        enabled = !busy && canSaveBackupMap,
+        modifier = Modifier.fillMaxWidth(),
+    ) { Text("Save this backup's street-map area") }
+    Text(
+        if (hasSavedArea) "The saved area file is ready for the web page's Put back."
+        else "No saved area file yet.",
+        style = MaterialTheme.typography.bodySmall,
+    )
 }
 
 /**

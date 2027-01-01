@@ -175,3 +175,15 @@ test("trailing bytes past the header size are not uploaded", async () => {
 	assert.equal(area[fixture.length], 0xff);
 	assert.equal(area[MAP_MAX - 1], 0xff);
 });
+
+// The Companion's saved-area file is the same raw area this module takes back: the Kotlin test writes
+// exactly this fixture from a fake radio, and the web page's put-back must accept it byte for byte.
+test("the Companion saved-area file is taken back byte for byte", async () => {
+	const file = new Uint8Array(readFileSync(new URL("../../tests/data/n2mp_town_area.bin", import.meta.url)));
+	assert.equal(file.length, MAP_SAVE_MAX);
+	assert.match(describeArea(file), /^a street map \(/);
+	const radio = simRadio();
+	const r = await putBack(radio, file);
+	assert.equal(r.ok, true);
+	assert.ok(sameBytes(await readArea(radio), file));
+});
