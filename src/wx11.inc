@@ -748,7 +748,6 @@ static void fcount_draw(int full)
 	gfx_text_box(&f_tiny, CARD_X + 6, 156, CARD_W - 12, 20, (CARD_W - 12 - gfx_text_w(&f_tiny, t)) / 2, 4, t, C_DIM, C_CARD);
 }
 
-#include "vor.inc"	// Tools > VOR
 
 // ---- 1.1: typing a custom repeater offset (kHz, # for + / -) or a custom DMR talk group, from Settings ----
 // (1.3: the UTC offset; 1.5.1 (GitHub #111): kind 4, the APRS frequency, six digits, 144630 = 144.630 MHz)

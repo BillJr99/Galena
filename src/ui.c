@@ -63,7 +63,7 @@ radio_view_t rv;
 enum { S_HOME, S_APPS, S_SETTINGS, S_ABOUT, S_APP, S_PIN, S_PC, S_CODEC };	// S_PC (1.3.1): the PC at work over the cable; S_CODEC: the voice codec page
 enum { A_P25, A_SCOPE, A_SCAN, A_CONTACTS, A_ZONES, A_CHANNELS, A_RECENT, A_APRS, A_SAT, A_WEATHER, A_REPEAT,
        A_FM, A_PAGER, A_DUAL, A_CLOCK, A_TOOLS, A_TEXT, A_GPS, A_KEYTEST, A_RADIOCHK, A_SIGNALS, A_HUNT, A_GAME, A_RSSI, A_TONE, A_MORSE, A_CALL, A_REF, A_LIGHT, A_CB, A_CLONE, A_SMETER, A_WAYPT, A_DTMF, A_WIRESX, A_NET,
-       A_CHEDIT, A_FIND, A_VOR, A_FCOUNT, A_TRACKAPP, A_WXALERT, A_NUMENT, A_SSTV, A_DMRCHK, A_GW, A_SSDV, A_MSGS, A_INBOX, A_DV, A_CHATS, A_NONE };	// A_GW: Reflectors (gw.inc, EA7JRS); A_SSDV: SSDV images (ssdv.inc, EA7JRS); A_CHATS: DMR chats (chats.inc)
+       A_CHEDIT, A_FIND, A_FCOUNT, A_TRACKAPP, A_WXALERT, A_NUMENT, A_SSTV, A_DMRCHK, A_GW, A_SSDV, A_MSGS, A_INBOX, A_DV, A_CHATS, A_NONE };	// A_GW: Reflectors (gw.inc, EA7JRS); A_SSDV: SSDV images (ssdv.inc, EA7JRS); A_CHATS: DMR chats (chats.inc)
 static int set_grp = -1, set_grp_i;
 #define QGRP 11		// Quick settings (remko janse, PR #153; a key action, SK2 held on a new radio): the channel's own rows first
 #define QGRP2 12	// its "More settings": GPS, cable, power ... (the same for every mode)
@@ -3586,7 +3586,6 @@ static void app_draw(void)
 	case A_CHATS: chats_draw(); return;
 	case A_CHEDIT: ched_draw(); return;
 	case A_FIND: find_draw(); return;
-	case A_VOR: vor_draw(1); return;
 	case A_FCOUNT: fcount_draw(1); return;
 	case A_TRACKAPP: trackapp_draw(); return;
 	case A_WXALERT: wxalert_draw(); return;
@@ -3630,7 +3629,6 @@ static void open_app(int id)
 		lst_small = 1;
 	}
 	if (id == A_FIND) find_open();
-	if (id == A_VOR) vor_open();
 	if (id == A_FCOUNT) { fc_last = 0; fc_same = 0; rf_counter(1); }
 	app_draw();
 }
@@ -3696,9 +3694,8 @@ static void app_key(int k)
 	}
 	if (app_id == A_NUMENT) { nument_key(k); return; }
 	if (k == K_BACK && app_id == A_FIND && find_back()) return;
-	if (k == K_BACK && app_id == A_VOR && vor_back()) return;
 	if (k == K_BACK && app_id == A_WEATHER && weather_back()) return;
-	if (k == K_BACK && (app_id == A_FIND || app_id == A_VOR || app_id == A_FCOUNT || app_id == A_TRACKAPP)) { if (app_id == A_VOR) radio_decoders(0); if (app_id == A_FCOUNT) rf_counter(0); open_app(A_TOOLS); return; }
+	if (k == K_BACK && (app_id == A_FIND || app_id == A_FCOUNT || app_id == A_TRACKAPP)) { if (app_id == A_FCOUNT) rf_counter(0); open_app(A_TOOLS); return; }
 	if (k == K_SK2 && !(app_id == A_GAME && gm_cur != GM_MENU)) { sk2_action(); return; }	// not in the middle of a game
 	if (k == K_BACK && app_id == A_GAME && games_back()) return;
 	if (k == K_BACK && app_id == A_FM && fm_list) { fm_list = 0; fm_draw_part(1); return; }
@@ -3797,7 +3794,6 @@ static void app_key(int k)
 		case T_NET: open_app(A_NET); return;
 		case T_TRACK: open_app(A_TRACKAPP); return;
 		case T_FCOUNT: open_app(A_FCOUNT); return;
-		case T_VOR: open_app(A_VOR); return;
 		case T_FIND: open_app(A_FIND); return;
 		case T_ABOUT: screen = S_ABOUT; ui_redraw(); return;
 		case T_REV: case T_TALK: {
@@ -3840,7 +3836,6 @@ static void app_key(int k)
 	case A_FIND: find_key(k); return;
 	case A_TRACKAPP: trackapp_key(k); return;
 	case A_FCOUNT: if (k == K_OK && fc_last) { int was = vfo_clean(); rf_counter(0); radio_vfo(fc_last * 10u); screen = S_HOME; home_draw(); vfo_clean_note(was); } return;
-	case A_VOR: vor_key(k); return;
 	case A_CB:
 		list_key(k);
 		cb_i = lst_i;
@@ -4990,7 +4985,6 @@ void ui_tick(uint32_t ms)
 	dmrchk_track(ms);
 	if (screen == S_APP && app_id == A_DMRCHK && !toast_ms && (dck_acc += ms) >= 250) { dck_acc = 0; dmrchk_draw(0); }
 	{ static uint32_t fc_t, vr_t; if (screen == S_APP && app_id == A_FCOUNT && (fc_t += ms) >= 250) { fc_t = 0; fcount_draw(0); }
-	  if (screen == S_APP && app_id == A_VOR && (vr_t += ms) >= 300) { vr_t = 0; vor_draw(0); }
 	  { static uint32_t tk_t, tk_n; if (screen == S_APP && app_id == A_TRACKAPP && !toast_ms && (tk_t += ms) >= 1000) { tk_t = 0; if (track_points() != tk_n) { tk_n = track_points(); trackapp_draw(); } } } }
 	// 1.1.2: unlocking works on every screen (auto-lock can lock in a menu, where only Home took the hold: issue #54)
 	if (raw_key == K_BACK && (screen == S_HOME || key_lock) && !lock_fired && (raw_ms += ms) >= 1500) {
