@@ -16,7 +16,8 @@ callsigns and round coordinates.
 | States | 7 | scan pill, dual watch, GPS fix, APRS traffic, satellite, emergency banner, warning banner |
 
 The flasher app screens are not here: they are Android views and the
-simulator cannot draw them (see README).
+simulator cannot draw them (see README). The Companion's bench screen is drawn
+by its own Robolectric test instead, in the Companion section below.
 
 ## Main screens
 
@@ -142,3 +143,14 @@ simulator cannot draw them (see README).
 
 The Call and Text dock tiles draw the same screens as the CALL and TEXT apps,
 so they appear once, under Apps.
+
+## Companion
+
+The Companion's bench screen, from `BenchScreenshotTest` via
+`tools/galena/companion-shots.sh`. The three backup checks are saved as Pass in
+the picture, so the whole list is enabled.
+
+| Picture | What you see |
+|---|---|
+| ![Bench, light](docs/screenshots/companion/bench-light.png) | The bench list, light |
+| ![Bench, dark](docs/screenshots/companion/bench-dark.png) | The bench list, dark |

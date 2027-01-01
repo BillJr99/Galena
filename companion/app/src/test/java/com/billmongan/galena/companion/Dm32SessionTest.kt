@@ -2,6 +2,7 @@ package com.billmongan.galena.companion
 
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -429,5 +430,32 @@ class Dm32SessionTest {
             Dm32Session(handshakeFake("final")) { }.enterProgram()
         }
         assertEquals("programming mode handshake failed", e.message)
+    }
+
+    // ---- the bench telemetry record (slice C, docs/BENCH-TELEMETRY.md) ----
+
+    @Test fun benchTelemetryReadsThe16ByteRecord() {
+        val record = ByteArray(BENCH_TELEMETRY_BYTES)
+        val s = Dm32Session(readoutFake(mapOf('v' to record)))
+        assertArrayEquals(record, s.benchTelemetry())
+    }
+
+    @Test fun benchTelemetryReturnsNullWhenTheFirmwareDoesNotAnswer16Bytes() {
+        val s = Dm32Session(readoutFake(mapOf('v' to ByteArray(12))))
+        assertNull(s.benchTelemetry())
+    }
+
+    @Test fun benchTelemetryReturnsNullWhenTheCommandIsRefused() {
+        val s = Dm32Session(readoutFake(mapOf('v' to byteArrayOf(0))))
+        assertNull(s.benchTelemetry())
+    }
+
+    @Test fun benchTelemetrySendsOnlyVWithNoClear() {
+        val port = readoutFake(mapOf('v' to ByteArray(BENCH_TELEMETRY_BYTES)))
+        Dm32Session(port).benchTelemetry()
+        val frame = port.writes.single { it.size >= 6 && it[0] == 0xAB.toByte() }
+        assertEquals('v'.code, frame[2].toInt())
+        assertEquals(0, frame[3].toInt() and 0xFF)
+        assertEquals(0, frame[4].toInt() and 0xFF)
     }
 }

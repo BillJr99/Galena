@@ -1,0 +1,76 @@
+package com.billmongan.galena.companion.bench
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+/** The bench list against docs/BENCH-TESTS.md: a new section in the file must fail here until it has a check. */
+class BenchChecksTest {
+
+    /** docs/BENCH-TESTS.md, found by walking up from the test's working directory (the companion module). */
+    private fun benchTestsFile(): File {
+        var dir: File? = File(System.getProperty("user.dir") ?: ".")
+        while (dir != null) {
+            val candidate = File(dir, "docs/BENCH-TESTS.md")
+            if (candidate.isFile) return candidate
+            dir = dir.parentFile
+        }
+        throw AssertionError("docs/BENCH-TESTS.md not found above ${System.getProperty("user.dir")}")
+    }
+
+    /** The `## ` section headings of the bench file, in order. */
+    private fun sections(): List<String> =
+        benchTestsFile().readText().lines()
+            .map { it.trim() }
+            .filter { it.startsWith("## ") }
+            .map { it.removePrefix("## ").trim() }
+
+    @Test
+    fun everySectionOfTheBenchFileHasExactlyOneCheck() {
+        val fileSections = sections()
+        assertTrue("docs/BENCH-TESTS.md has no ## sections", fileSections.isNotEmpty())
+        assertEquals("a section of docs/BENCH-TESTS.md has no check, or a check has no section",
+            fileSections, benchChecks.map { it.section })
+        assertEquals(fileSections.toSet(), benchChecks.map { it.section }.toSet())
+    }
+
+    @Test
+    fun theThreeBackupChecksComeFirstAndAreNotSections() {
+        assertEquals(listOf("BK01", "BK02", "BK03"), backupChecks.map { it.id })
+        assertTrue(backupChecks.all { it.section == null })
+        assertEquals(backupChecks, allChecks.take(3))
+    }
+
+    @Test
+    fun everyCheckHasStepsAndAPass() {
+        assertTrue(allChecks.all { it.steps.isNotBlank() && it.pass.isNotBlank() })
+        assertTrue(allChecks.all { it.id.isNotBlank() && it.title.isNotBlank() })
+    }
+
+    @Test
+    fun onlyTheFiveTransmitSectionsAreMarkedAsTransmit() {
+        assertEquals(listOf("G01", "G10", "G11", "G15", "G16"), benchChecks.filter { it.needsTx }.map { it.id })
+        val titles = benchChecks.filter { it.needsTx }.joinToString("\n") { it.title }
+        for (topic in listOf("Louder digital voice", "transmission that is refused", "Beacon retry", "band plan note", "channel editor rows")) {
+            assertTrue("a transmit check is missing: $topic", titles.contains(topic))
+        }
+        assertFalse(backupChecks.any { it.needsTx })
+    }
+
+    @Test
+    fun theMarksAreTheFourTheBenchUses() {
+        assertEquals(listOf("UNRUN", "PASS", "FAIL", "SKIP"), BenchMark.entries.map { it.word })
+    }
+
+    @Test
+    fun theBackupChecksNameTheRadioBackupAndTheRestoreSteps() {
+        val text = backupChecks.joinToString("\n") { it.title + " " + it.steps + " " + it.pass }
+        for (topic in listOf("Full backup", "Backup verified", "Restore steps")) {
+            assertTrue("a backup check is missing: $topic", text.contains(topic))
+        }
+        assertNull(backupChecks.first().section)
+    }
+}
