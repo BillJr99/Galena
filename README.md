@@ -210,6 +210,13 @@ own field; on the VFO it sends the Settings > Digital one, as before. A receive 
 F7E or an NXDN RAN of 0) with the transmit field at Same sends the Settings value, so the wildcard
 never goes out by accident; an explicit transmit field of that same value does go out.
 
+The WaveX 1.8 fixes are in (main c245d15): the unattended senders (the APRS emergency signal's beeps, Morse
+and open microphone, the Morse app's send, the CW beacon, the fox and ARTS) work on FM only. On a digital
+channel each is refused with the reason on screen instead of keying the talk group; the APRS position still
+goes out over DMR once a minute. The newer RF section (chip id 0x4829, set-up B) writes its own FM audio
+register (0x7D = 0xE92C), GPIO 5 as function 1, and clears 0x24 in FM transmit and sets it back at receive
+(N2UGS cp36, 43d6d9bd8), so its FM transmit audio is not muffled; the classic section is unchanged.
+
 The Channel app's Edit screen shows the new rows where the mode has the field: TX NAC on P25,
 TX RAN on NXDN, DG-ID TX and WIRES-X room on YSF, and Voice (DN or VW) on YSF. Each is a picker
 of the same shape as the receive row beside it, so it never appears on a mode without that field.

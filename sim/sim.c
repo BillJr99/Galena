@@ -378,6 +378,7 @@ int main(int argc, char **argv)
 			}
 			if (!strcmp(t, "why")) { printf("%s|", radio_tx_why()); continue; }	// tests: why the last PTT was refused
 			if (!strcmp(t, "txst")) { printf("%d|", rv.tx); continue; }	// 1.5: tests: transmitting (1) or not
+			if (!strcmp(t, "txcount")) { extern uint32_t sim_tx_on_n, sim_tx_off_n; printf("%u/%u|", sim_tx_on_n, sim_tx_off_n); sim_tx_on_n = sim_tx_off_n = 0; continue; }	// 1.8: tests: key-ups since the last read, then reset
 			if (!strncmp(t, "vox:", 4)) {	// 1.5: tests: the mic level VOX reads (ADC channel 1), vox:<level>:<ms>, 10 ms ticks
 				extern int sim_mic_adc; sim_mic_adc = atoi(t + 4); const char *c = strchr(t + 4, ':');
 				for (int ms = c ? atoi(c + 1) : 0; ms > 0; ms -= 10) { radio_tick(10); ui_tick(10); }
@@ -396,11 +397,12 @@ int main(int argc, char **argv)
 				printf("%u/%d|", aprs_tx_bits_sent(), total);
 				continue;
 			}
-			if (!strcmp(t, "eaikey")) {	// tests: the emergency beep runs and leaves the radio unkeyed
+			if (!strcmp(t, "eaikey") || !strncmp(t, "eaikey:", 7)) {	// tests: the emergency beep runs and leaves the radio unkeyed
+				int dur = t[6] == ':' ? atoi(t + 7) : 4000;
 				rv.hz = 146520000; aprs_cfg.eai_local = 1; aprs_emergency(1);
 				extern uint32_t sim_tx_on_n, sim_tx_off_n; sim_tx_on_n = sim_tx_off_n = 0;
 				int keyed = 0;
-				for (int ms = 0; ms < 4000; ms += 100) { radio_tick(100); ui_tick(100); if (rf_transmitting()) keyed++; }
+				for (int ms = 0; ms < dur; ms += 100) { radio_tick(100); ui_tick(100); if (rf_transmitting()) keyed++; }
 				printf("%u/%u/%d|", sim_tx_on_n, sim_tx_off_n, rf_transmitting());
 				aprs_emergency(0);
 				for (int ms = 0; ms < 500; ms += 100) { radio_tick(100); ui_tick(100); }
@@ -417,6 +419,7 @@ int main(int argc, char **argv)
 			if (!strcmp(t, "ctdump")) { int n = contacts_count(); printf("%d|", n); for (int i = 0; i < n; i++) { contact_t c; if (contacts_get(i, &c)) printf("%s=%u%s|", c.name, c.id, c.priv ? "p" : ""); } continue; }	// 1.7: tests: the DMR contacts
 			if (!strcmp(t, "ctstate")) { extern int ui_ct_state(void); printf("%08x|", ui_ct_state()); continue; }	// 1.7: tests: the Contacts page's state
 			if (!strcmp(t, "cttoast")) { extern const char *ui_toast_text(void); printf("%s|", ui_toast_text()); continue; }	// tests: the last toast
+			if (!strcmp(t, "cwbnote")) { extern const char *ui_cwb_note(void); printf("%s|", ui_cwb_note()); continue; }	// 1.8: tests: the CW beacon page's note
 			if (!strcmp(t, "chdump")) { extern void ui_chats_dump(void); ui_chats_dump(); continue; }	// tests: the chats
 			if (!strcmp(t, "chstate")) { extern void ui_chats_state(void); ui_chats_state(); continue; }	// tests: the chat open
 			if (!strcmp(t, "chrew")) { extern void ui_chats_rew(void); ui_chats_rew(); continue; }	// tests: the drawn seq / the message seq

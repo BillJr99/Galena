@@ -82,6 +82,7 @@ static void cwb_send(void)			// one beacon (or the fox's minute), now
 	char t[72];
 	int fox = CWB_MODE == 2, ok;
 	if (!saved.call[0]) { cwb_note = "Set your callsign first"; return; }
+	if (radio_digital()) { cwb_note = "Needs an FM channel"; return; }	// WaveX 1.8 (c245d15) test10: it keyed up the DMR talk group
 	while (keys_scan() != K_NONE) delay_ms(10);	// (the key that asked for it)
 	if (!radio_ham_tx()) { static const char *const n[4] = { "Ham bands only", "Not a ham band in Region 1", "Not a ham band in Region 2", "Not a ham band in Region 3" }; cwb_note = n[radio_region() & 3]; return; }	// (a CW beacon is for the ham bands of the region only)
 	if (!radio_ptt(1)) { cwb_note = radio_tx_why(); return; }
@@ -120,6 +121,7 @@ static void aprs_note_banner(const char *head, const char *text, color_t bg, int
 static int arts_dcs(void) { return (radio_tx_tone() & 0x8000) && radio_tone() == radio_tx_tone(); }
 static void arts_poll(void)
 {
+	if (radio_digital()) { cwb_note = "Needs an FM channel"; return; }	// WaveX 1.8 (c245d15) test10 (as the beacon)
 	while (keys_scan() != K_NONE) delay_ms(10);
 	if (!radio_ham_tx()) { cwb_note = "Ham bands only"; return; }	// (as the beacon: #44's check)
 	if (!radio_ptt(1)) { cwb_note = radio_tx_why(); return; }
