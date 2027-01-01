@@ -7,8 +7,8 @@ upstream notices.
 
 | Part | Licence | Licence text |
 |---|---|---|
-| N2UGS host receiver, `tests/tetra/tetra_fm.c` and `tetra_fm.h`, The RadioFoundry Authors | MIT | [N2UGS licence](LICENSES/N2UGS-MIT.txt) |
-| Remaining N2UGS files in `tests/tetra/`, including the EA1NK decoder and test | GPL-3.0-or-later, with the tetra-kit portion under GPL-3.0 only | [GPLv3](LICENSE) |
+| N2UGS receiver, `src/tetra/tetra_fm.c` and `tetra_fm.h`, The RadioFoundry Authors | MIT | [N2UGS licence](LICENSES/N2UGS-MIT.txt) |
+| Remaining N2UGS files in `src/tetra/` and `tests/tetra/`, including the EA1NK decoder and test | GPL-3.0-or-later, with the tetra-kit portion under GPL-3.0 only | [GPLv3](LICENSE) |
 | [Capsule+ Flasher](docs/capsule-plus-flasher.md), The RadioFoundry Authors, via W5ADH. Galena uses parts of the YAML reader, frequency conversion and protected range check. | MIT | [Capsule+ licence](LICENSES/Capsule-Plus-MIT.txt) |
 | WaveX (`uv32-wavex/wavex-dm32`), the upstream firmware this fork builds on; its AMBE voice source is left out (see NOTICE) | GPL-3.0-or-later | LICENSE |
 | OP25 Phase 2 framing code and ISCH table (`tests/op25/p25p2_framer.*`, `tests/op25/p25p2_isch.*`, `check_frame_sync.h`, `frame_sync_magics.h`; also the ISCH codeword table in `tests/p25p2_isch_table.inc`) | GPL-3.0-or-later | the OP25 files (see NOTICE) |

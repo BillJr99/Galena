@@ -2,7 +2,7 @@
 // Galena, 2027-01-01. Suppress traffic callbacks for encrypted calls.
 // TETRA direct mode (tetra_dmo.h). Clauses are EN 300 396-3's
 #include <stddef.h>
-#include <string.h>
+#include "../mini.h"
 #include "tetra_dmo.h"
 
 #define REP_HOLD	160u		// timeslots a repeater is taken to be there after it last showed

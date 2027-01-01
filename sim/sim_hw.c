@@ -1,3 +1,4 @@
+#include "../src/dvmem.h"
 #include "../src/board.h"
 #include <stdlib.h>
 // WaveX DM-32 simulator: stand-ins for the radio chips and the data flash, with a few fake signals.
@@ -123,7 +124,9 @@ int tx_policy_ok(uint32_t hz, int digital);
 uint32_t sim_tx_on_n, sim_tx_off_n;	// tests: how many times the transmitter was keyed and released
 int rf_tx_on(uint32_t hz, int wide, int power, int tone, uint16_t value) { if (tx_policy_ok(hz, 0)) { sim_tx = 1; sim_tx_on_n++; return 1; } return 0; }
 int tx_policy(void) { return 0; }
-int tx_policy_ok(uint32_t hz, int digital) { return (hz >= 144000000 && hz <= 148000000) || (hz >= 420000000 && hz <= 450000000); }	// as rf.c: the ham bands only
+int tx_policy_ok(uint32_t hz, int digital) {
+	if (dvmem_owner == DV_TETRA) return 0;
+	return (hz >= 144000000 && hz <= 148000000) || (hz >= 420000000 && hz <= 450000000); }	// as rf.c: the ham bands only
 const char *rf_tx_why(uint32_t hz, int digital)	// (as rf.c, for the sim)
 {
 	if (hz >= 406000000u && hz <= 406100000u) return "406.0-406.1 MHz: distress\nbeacons, never transmitted";

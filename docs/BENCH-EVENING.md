@@ -287,3 +287,5 @@ and telemetry before/after pair; a value that is not known is written `unknown`,
 holds no radio serial, no contacts and no channel names, and nothing is sent by itself.
 
 Keep the file, or send it to whoever works on the firmware.
+
+- **G38** On the wired bench, follow the fixed-channel TETRA check in BENCH-TESTS.md. Compare both modes with the generated signals, check the rate, drops and stack, then restore the previous receiver.

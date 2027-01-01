@@ -17,6 +17,7 @@
 #include "chmode.h"
 #include "c7000.h"
 #include "widetap.h"
+#include "tetra/monitor.h"
 #include "voice.h"
 #include "p25tx.h"
 #include "phy.h"
@@ -825,6 +826,7 @@ void radio_text_listen(int on)		// the Text app: WaveX texts on this frequency (
 }
 int radio_text_send_to(const char *t, uint32_t dst, int group)	// a DMR text to one person or talk group (Chats)
 {
+	if (tetra_view()) return 0;
 	if (txing) { why = "Still sending the last one"; return 0; }
 	if (!(digital_now() == 1 && dmr_active())) { why = "Be on a DMR channel"; return 0; }
 	if (!saved.dmr_id) { why = "Set your DMR ID (Contacts)"; return 0; }
@@ -841,6 +843,7 @@ static void text_sent(int ok)		// a DMR text went out (or not): its state in the
 }
 int radio_text_send(const char *t)
 {
+	if (tetra_view()) return 0;
 	if (txing) return 0;
 	if (digital_now() == 1 && dmr_active()) {	// DMR: an ETSI IP text to the talk group (or the private ID)
 		uint32_t tg = ch_tg();
@@ -864,6 +867,7 @@ int radio_region(void) { return tx_region; }
 int radio_ham_tx(void) { uint32_t hz = radio_tx_hz(); return tx_region ? region_ham(tx_region, hz) : ham_hz(hz); }
 int radio_call_signal(uint32_t dst, char kind)
 {
+	if (tetra_view()) return 0;
 	if (txing) { why = "Busy transmitting"; return 0; }
 	if (!saved.dmr_id) { why = "Set your DMR ID (Contacts)"; return 0; }
 	if (digital_now() != 1 || !dmr_active()) { why = "Calls need DMR"; return 0; }
@@ -960,6 +964,7 @@ int radio_gate_check(void) { return dv_gate_fn(); }	// tests: run the gate (sets
 int radio_gate_why(void) { return gate_why; }
 static void tune(void)
 {
+	if (tetra_view()) return; // hold the channel until the tool leaves
 	c7_wide_close();
 	if (dg_over && dg_over_at != dg_here()) dg_over = 0;	// another channel: the typed DG-ID goes
 	if (ov.on && (vfo || ov.z != zone || ov.i != (int)idx)) ov.on = 0;	// Quick settings (PR #153): left that channel
@@ -1236,6 +1241,7 @@ static int tx_ready(int digital)
 }
 int radio_ptt(int down)
 {
+	if (tetra_view()) { why = "TETRA receive only"; return 0; }
 	if (down) c7_wide_close();
 	if (down && !txing) { b_peek = 0; if (on_b) b_back(1); }	// dual watch: PTT talks on side A
 	if (down && !txing) { why = ""; c7_mic_gain(digital_now() && mic_dig_db != 0xFF ? mic_dig_db : mic_fm_db); }	// a new transmission: no leftover message (e.g. "Call update sent") when it ends
@@ -1550,7 +1556,7 @@ static void scan_next(void)
 	scan_peek();
 }
 int radio_transmitting(void) { return txing || bursting; }
-void radio_scan(int on) { if (on && settings_pc_write) return; c7_wide_close(); scanning = on; scan_ms = 0; scan_heard = 0; if (on) scan_peek(); else tune(); }
+void radio_scan(int on) { if (tetra_view()) return; if (on && settings_pc_write) return; c7_wide_close(); scanning = on; scan_ms = 0; scan_heard = 0; if (on) scan_peek(); else tune(); }
 
 // ---- dual watch: a look at side B every 300 ms while A is quiet ----
 void radio_dual(int on) { if (on && settings_pc_write) return; if (!on) b_back(0); dual = on; b_peek = 0; dual_ms = 0; b_dry = 0; tune(); view(); }
@@ -1809,6 +1815,7 @@ int radio_gw_send(const char *s, uint32_t n)
 // WIRES-X (YSF channel): a short Data FR transmission with the command; the node answers in kind (ysf.wx_*)
 int radio_ysf_wx(int cmd, uint32_t room)
 {
+	if (tetra_view()) return 0;
 	static uint8_t serial;
 	if (txing) { why = "Busy transmitting"; return 0; }
 	if (digital_now() != 6) { why = "WIRES-X needs a YSF channel"; return 0; }
@@ -1827,6 +1834,7 @@ int radio_ysf_wx(int cmd, uint32_t room)
 void radio_set_c4fm_gps(int on) { c4fm_gps = on != 0; }
 int radio_share_position(void)
 {
+	if (tetra_view()) return 0;
 	if (txing || !gps.fix || !saved.dmr_id || digital_now() != 1 || !dmr_active()) return 0;
 	uint32_t tg = call_dst ? call_dst : ch_tg();
 	if (!tg) return 0;
@@ -1851,6 +1859,7 @@ const char *radio_beacon(void)
 }
 static const char *beacon_go(void)
 {
+	if (tetra_view()) return "TETRA receive only";
 	if (txing) return "Transmitting";
 	if (settings_pc_write) return "Settings are being written";
 	if (!saved.call[0]) return "Set your callsign first";
@@ -1944,6 +1953,7 @@ static void roam_tick(uint32_t ms)
 
 int radio_aprs_raw(const uint8_t *f, int n)	// a frame on the APRS frequency: KISS from the PC, and (APRS+) the APRS app's
 {
+	if (tetra_view()) return 0;
 	if (txing || digital_now() || ((rf.open || aprs_rx_busy) && rf.hz == aprs_freq)) return 0;
 	if (!radio_duty_ok()) return 0;				// 1.5 (PR #86)
 	if (!rf_tx_on(aprs_freq, 1, power, 0, 0)) return 0;
@@ -2018,8 +2028,48 @@ static void dual_tick(uint32_t dt, int busy)	// busy: the side on the receiver h
 	if (dual_ms >= (digital_now() || rf.carrier ? 1000u : 300u)) b_look();	// 1.2.1: a second for a carrier whose code is still being read
 }
 
+// Fixed channel, no scan, automatic replies, VOX or queued transmissions.
+int radio_tetra(int mode, int polarity)
+{
+	if (!mode) {
+		if (tetra_view()) {
+			c7_wide_close();
+			tetra_end();
+			rf_dmr(0, 0);
+			tune();
+		}
+		return 1;
+	}
+	if (!tetra_view()) {
+		if (txing || bursting || hot_on || scope_on || settings_pc_write) return 0;
+		radio_wake();
+		if (scanning) radio_scan(0);
+		radio_b_back();
+		tap_stop();
+		if (dmr_active()) dmr_stop();
+		rf_decode(0);
+		rf_dmr(1, rx_now());
+	} else c7_wide_close();
+	// N2UGS dmr_glue.c wide input estimate. Verify both RF sections on the bench.
+	tetra_begin(mode == 2, polarity, 1200);
+	tetra_view_t *v = tetra_view();
+	v->available = c7_wide_open(v->gain, v->polarity);
+	return 1;
+}
+
+static void tetra_poll(tetra_view_t *v)
+{
+	wide_info_t info;
+	int16_t *buf = tetra_buffer();
+	if (!c7_wide_info(&info)) { v->available = 0; return; }
+	for (int i = 0; i < 8 && c7_wide_read(buf); i++)
+		tetra_samples(buf, 256, info.rate_hz, info.lost_blocks);
+}
+
 void radio_tick(uint32_t ms)
 {
+	tetra_view_t *v = tetra_view();
+	if (v) { tetra_poll(v); return; }
 	cat_tick(ms);
 	// 1.5 (PR #86): digital transmissions counted here (FM's by rf_tx_off). Not phy_busy(): with the physical layer
 	// off it turns the modem's interrupts off too (DMR's, VOX's): called every tick, DMR stopped working (test8, test9)

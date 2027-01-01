@@ -424,12 +424,28 @@ round-trip it through the real wasm exports. CI builds the wasm and runs that
 round trip on every push, and opens the page in a browser to click Reset,
 Download and Load.
 
+### TETRA receive (experimental)
+
+Tune to one channel, then open **Tools > TETRA receive**. Press OK to
+switch between a trunked downlink and a direct call. Press # to reverse
+the discriminator polarity. Back returns to the previous receiver.
+The radio stays on that frequency, shows signalling only and refuses
+transmissions. There is no audio or call following.
+
+The [receive screen](docs/screenshots/app-a-tetra.png) shows the measured
+sample rate, lost input blocks, network and call identifiers when available,
+and counts of valid and failed CRC checks. The simulator has no discriminator
+and shows “Input unavailable.” The initial scale of 1,200 counts per kHz
+comes from N2UGS `dmr_glue.c`. Verify it on both RF sections before relying
+on reception.
+
 ## Development and tests
 
 Run `make tetra-host` to check TETRA reception on a PC. The tests generate
 32 kHz samples for a trunked downlink and direct calls. They check timing,
-error correction, call tracking and loss of signal. The receiver runs only
-in these tests. It adds no radio menu, audio or transmit path.
+error correction, call tracking and loss of signal. The radio uses the
+same decoder. See [G38](docs/BENCH-TESTS.md#galena-n2ugs-tetra-fixed-channel-reception)
+for the wired bench check.
 
 The tests and receiver come from N2UGS (`einsteine77/n2ugs-cps`, revision
 `9240b786c26206e051104ac76715901c5fdbb3a7`). The work builds on

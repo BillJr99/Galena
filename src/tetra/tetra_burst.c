@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // TETRA direct mode bursts (tetra_burst.h). Integer only; phases are 2^16 a turn and wrap as one
-#include <string.h>
+#include "../mini.h"
 #include "tetra_burst.h"
 #include "tetra_code.h"
 

@@ -138,7 +138,7 @@ def main():
             t = ['quiet', 'gps', 't:300'] + (['open:4'] + ['down'] * z + ['ok', 'ok'] if z else []) + ['t:200', '#', 't:%d' % (8000 if QUICK else 40000), 'tap:*', 't:500', 'tap:*', 't:2000', 'up', 'down', 't:500', '#', 't:300']
             run('scan choice %d from zone %d' % (scan, z), t, dict(CH, SIM_POKE='v1=4,x211=%d' % scan))
     # 3. every app and tool: opened with a fix, a call sign and stations heard, then every key, then typing a lot
-    apps = list(range(0, 26)) + list(range(100, 111)) + list(range(200, 245))
+    apps = list(range(0, 26)) + list(range(100, 112)) + list(range(200, 245))
     for a in apps:
         t = ['gps', 'gpsmove', 'mycall', 'aprsdemo', 'aprsenv', 't:300', 'open:%d' % a, 't:400']
         for k in KEYS: t += [k, 't:150']

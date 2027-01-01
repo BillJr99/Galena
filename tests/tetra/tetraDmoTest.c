@@ -3,6 +3,7 @@
 // TETRA direct mode (tetra_burst.c and tetra_dmo.c): made-up calls, each radio with
 // its own carrier offset and the channel silent in between, through an FM discriminator and back
 #include <stdio.h>
+#include "monitor.h"
 #include "tetra_dmo.h"
 #include "tetraSignal.h"
 
@@ -209,6 +210,9 @@ static void receive(double off, double hiss)
 
 	at += 12;
 	n = modulate(bits, at * 510, amp, hz, hiss, pcm, 500, off, 0);
+	tetra_begin(1, 1, 500);
+	for (unsigned i = 0; i + 256 <= n; i += 256)
+		tetra_samples(pcm + i, 256, 32000, 0);
 	memset(&got, 0, sizeof got);
 	CHECK(tetra_burst_open(&rx, 32000, 500, NULL, 0, on_burst, NULL), "open");
 	tetra_dmo_init(&dmo, on_slot, NULL);
@@ -350,6 +354,7 @@ static void testEncrypted(void)
 	clear();
 	call(w, 20, TX_CEASED);
 	receive(0, 0.1);
+	CHECK(tetra_view()->encrypted && tetra_view()->destination == GROUP && tetra_view()->good, "radio direct mode");
 	CHECK(dmo.syncs && dmo.traffic && dmo.enc && !got.slots && !got.wrong, "encrypted call must stay silent");
 }
 

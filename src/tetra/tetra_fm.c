@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // TETRA symbols from an FM discriminator (tetra_fm.h). Integer only: 2^32 is a turn of phase, and wraps as one
 #include <stddef.h>
-#include <string.h>
+#include "../mini.h"
 #include "tetra_fm.h"
 
 #define DEG45		0x20000000
