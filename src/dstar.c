@@ -149,6 +149,15 @@ static void slow(const uint8_t *b, int fr)	// the slow data of frame fr (1..20):
 }
 #ifdef DSTAR_TEST
 void dstar_test_voice(const uint8_t *v);	// local-voice/dstar_air_test.c: the frame as it goes to the vocoder
+// host tests (tests/dstar_text_test.c): feed the slow-data text blocks and headers as the receiver reads them
+void dstar_test_text_reset(void) { memset(&dstar, 0, sizeof dstar); txt_reset(); confirmed = 1; my_fresh = 1; txt_ready = 0; }
+void dstar_test_text_block(int n, const char *t)
+{
+	uint8_t h[3] = { (uint8_t)((0x40 | (n & 15)) ^ SLOW_MASK[0]), (uint8_t)t[0] ^ SLOW_MASK[1], (uint8_t)t[1] ^ SLOW_MASK[2] };
+	uint8_t l[3] = { (uint8_t)t[2] ^ SLOW_MASK[0], (uint8_t)t[3] ^ SLOW_MASK[1], (uint8_t)t[4] ^ SLOW_MASK[2] };
+	slow(h, 1); slow(l, 2);
+}
+void dstar_test_header(const uint8_t *h) { hdr_apply(h); }
 #endif
 static void voice_bits(int from)
 {

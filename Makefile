@@ -225,6 +225,8 @@ test: sim ax25short p25trunk pcreadchans gate_link gate_drop codecmodule
 	./build/dstar_lock_test
 	gcc -O2 -w $(VOICEFLAGS) -Isrc -o build/dstar_end_test tests/dstar_end_test.c src/dstar.c src/fsk4.c src/mbe/*.c $(V_DSTAR) -lm
 	./build/dstar_end_test
+	gcc -O2 -Wall -Wextra -DDSTAR_TEST -Isrc -o build/dstar_text_test tests/dstar_text_test.c src/dstar.c src/fsk4.c -lm
+	./build/dstar_text_test
 ifneq ($(VOICE_DIR),)
 	gcc -O2 -w -DDSTAR_TEST $(VOICEFLAGS) -Isrc -o build/dstar_air_test $(VOICE_DIR)/dstar_air_test.c src/dstar.c src/fsk4.c src/mbe/*.c $(V_DSTAR) -lm
 	./build/dstar_air_test -c
