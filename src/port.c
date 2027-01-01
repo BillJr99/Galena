@@ -181,7 +181,9 @@ static void undo_apply(void)
 }
 static uint32_t sess_t;			// board_ticks() of the last PC command
 // End the open session: put back the undo, or reload the committed block when the undo gave up
-// (a whole-settings restore is larger than the undo), then let a flush through.
+// (a whole-settings restore is larger than the undo), then let a flush through. If the undo gave up
+// and the radio itself changed a setting during the session, the reload drops that change: the undo
+// cannot tell it from the PC's writes. The PC page writes the whole block, so this is rare.
 static void session_end(void)
 {
 	if (!staged) return;
