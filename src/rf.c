@@ -10,6 +10,7 @@
 #include "hw.h"
 #include "board.h"
 #include "c7000.h"
+#include "widetap.h"
 #include "cal.h"
 
 #define PIN_FD_CLK	0x07
@@ -180,6 +181,9 @@ static uint16_t af48(uint16_t base)
 	return (uint16_t)((base & 0xF000u) | (uint16_t)(g1 << 10) | (uint16_t)(half << 4) | (uint16_t)dac);
 }
 static int dmr_mode;
+int rf_wide_ready(void) { return dmr_mode && section != '-' && !txing && !napping; }
+uint16_t rf_if_read(void) { return fd_rd(0x43); }
+void rf_if_write(uint16_t value) { fd_wr(0x43, value); }
 static void fm_af(void) { fd_wr(0x48, af48(section == 'B' ? 0xB386 : 0xBBBF)); }	// (after the FM tables)
 void rf_fm_rx_db(int db) { fm_rx_db = db; if (section == 'A' || section == 'B') { if (!dmr_mode) fm_af(); } }
 static void load(char s)
@@ -279,6 +283,8 @@ void rf_init(void)
 	else if (try_section('A', 20)) section = 'A';
 	else if (try_section('B', 20)) { section = try_section('A', 60) ? 'A' : (try_section('B', 20) ? 'B' : '-'); }
 	else { section = '-'; load('A'); }
+	// WaveX 1.8 (main c245d15) and N2UGS cp36 (43d6d9bd8): set-up B's audio register 7D = E92C, GPIO 5 as
+	// function 1, and 24 cleared in FM transmit and back at RX, so FM transmit audio is no longer muffled
 	if (section == 'B') {
 		fd_wr(0x7D, 0xE92C);
 		fd_wr(0x33, (uint16_t)(fd_rd(0x33) & ~0x0202));
@@ -412,6 +418,7 @@ void rf_atten(int on) { atten = on != 0; }
 int rf_atten_on(void) { return atten; }
 void rf_tune_tone(uint32_t hz, int wide, uint16_t ctcss_x10, uint16_t dcs)
 {
+	c7_wide_close();
 	int am = rf_is_am(hz) || want_am;
 	peek_mute = 0;
 	if (open_now) { speaker(0); open_now = 0; }
@@ -589,6 +596,7 @@ int rf_mic_level(void) { return txing && section != '-' ? (int)(fd_rd(0x64) & 0x
 static uint16_t r37_awake;
 void rf_sleep(int on)
 {
+	if (on) c7_wide_close();
 	if (section == '-' || txing || on == napping) return;
 	// 1.1.2: section B naps with its own words (RadioFoundry, hardware-dm32.md 8.10): 0x9D00 in DMR, 0x9D17 in FM, and wakes
 	// with 0x9D1F. A's 0x1D00 cleared B's bit 15, which its synthesizer needs to lock
@@ -665,6 +673,7 @@ const char *rf_tx_why(uint32_t hz, int digital)
 
 int rf_tx_on(uint32_t hz, int wide, int power, int tone, uint16_t value, uint8_t tail)
 {
+	c7_wide_close();
 	if (section == '-' || txing) return 0;
 	if (!tx_policy_ok(hz, 0)) return 0;
 	if (!tx_hw_ok(hz)) return 0;
@@ -787,6 +796,7 @@ static uint16_t dmr_drive;
 
 void rf_dmr(int on, uint32_t rx_hz)	// DMR receive on rx_hz (on), or back to FM (the caller retunes)
 {
+	c7_wide_close();
 	peek_mute = 0;
 	if (open_now) { speaker(0); open_now = 0; rf.open = 0; }
 	pa_safe();
@@ -832,7 +842,7 @@ void rf_dmr_b_reset(void)
 	fd_wr(0x30, 0x0000); state_rx();
 	pin_set(dmr_rx_hz >= UHF_FROM ? PIN_UHF_LNA : PIN_VHF_LNA, 1);
 }
-void rf_dmr_tx_setup(uint32_t tx_hz, int power) { if (IN_220(tx_hz) && power > 1) power = 1; dmr_tx_hz = tx_hz; dmr_drive = cal_drive(tx_hz, power); rf_dmr_b_reset(); }
+void rf_dmr_tx_setup(uint32_t tx_hz, int power) { c7_wide_close(); if (IN_220(tx_hz) && power > 1) power = 1; dmr_tx_hz = tx_hz; dmr_drive = cal_drive(tx_hz, power); rf_dmr_b_reset(); }
 
 // Section B's DMR receive set-up (the comment at b_dmr): through idle, the words, back to receive, and only then the
 // audio output's word, in the stock firmware's order. Not while transmitting; nothing on the classic section

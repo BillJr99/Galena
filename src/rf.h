@@ -89,3 +89,8 @@ void rf_sleep(int on);			// battery saver: the receiver naps (1), wakes (0; then
 int rf_napping(void);
 void rf_counter(int on);		// Freq counter (experimental)
 int rf_counter_read(uint32_t *r0d, uint32_t *r0e);
+
+// Wide discriminator input owns the IF word only while the receiver is idle on the DMR route.
+int rf_wide_ready(void);
+uint16_t rf_if_read(void);
+void rf_if_write(uint16_t value);

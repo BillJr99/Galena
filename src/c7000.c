@@ -2,6 +2,7 @@
 // WaveX DM-32: the HR_C7000's FM side. It does the transmit modulation (two-point, through the FD6818), the microphone
 // codec, the transmitted CTCSS / DCS and the tone sender (1750 Hz, roger beep, AFSK).
 #include "c7000.h"
+#include "widetap.h"
 #include "hw.h"
 #include "board.h"
 #include "rf.h"
@@ -137,6 +138,7 @@ void c7_tx_tone(int type, uint16_t value)	// TX sub-audio: 0 none, 1 CTCSS (0.1 
 
 void c7_fm_tx(int wide)
 {
+	c7_wide_close();
 	c7_audio_off();				// test4: the audio pump off (see c7_audio_pump)
 	C7(FM_BANDWIDTH) = wide ? 0x5F : 0x50;
 	C7(FM_DEV_COEF) = (uint32_t)(wide ? 0x0F : 0x05) << 16 | (wide ? 0x0A20u : 0x0A25u);
@@ -220,6 +222,7 @@ void c7_tone_freq(uint32_t hz)	// change a running tone's frequency (AFSK: 1200 
 
 void c7_fm_idle(void)
 {
+	c7_wide_close();
 	c7_tone(0);
 	C7(FM_PTT) = 0;
 	C7(AUDIO_CONTROL) = C7(AUDIO_CONTROL) & ~AUDIO_FM_PLAY;
@@ -231,6 +234,7 @@ void c7_fm_idle(void)
 
 void c7_fm_rx(int wide)
 {
+	c7_wide_close();
 	C7(FM_BANDWIDTH) = wide ? 0x4F : 0x40;
 	C7(FM_DEV_COEF) = wide ? 0x40A20 : 0x40A25;
 	C7(FM_PTT) = 0;
@@ -267,6 +271,7 @@ void c7_audio_pump(void)			// interrupt (voice.c's 2 ms timer)
 	uint32_t w = tap_w;
 	for (int i = 0; i < 256; i++) tap_ring[(w + (uint32_t)i) & (TAPN - 1)] = (int16_t)(p[2 * i] << 8 | p[2 * i + 1]);
 	tap_w = w + 256;
+	c7_wide_block();
 	if (tap_w - tap_r > TAPN) { tap_r = tap_w - TAPN; c7_tap_lost++; }
 }
 int c7_audio_half(int16_t *out)	// the next 256 samples (8 kHz) the pump took, or 0 if none is waiting
@@ -327,6 +332,7 @@ void c7_dmr_cc(int cc, int any)
 }
 void c7_dmr_enter(uint8_t tx_center, uint16_t modcal, int cc, int any)
 {
+	c7_wide_close();
 	c7_audio_off();				// test4: the audio pump off (see c7_audio_pump); DMR as in 1.3
 	in_dmr = 1;
 	C7(FM_PTT) = 0;
@@ -348,6 +354,7 @@ void c7_rf_mode_flip(void) { C7(RF_MODE) ^= 0x00008000u; }
 void c7_rx_way(void) { uint32_t m = C7(RF_MODE), w = rf_dmr_b_af() ? m | 0x00008000u : m & ~0x00008000u; if (w != m) C7(RF_MODE) = w; }
 void c7_dmr_leave(void)
 {
+	c7_wide_close();
 	in_dmr = 0;
 	C7(0x408) = 0; C7(0x404) = 0; C7(0x400) = 0xC0;
 	C7(WORK_MODE) = 0x80;
@@ -361,6 +368,7 @@ void c7_dmr_leave(void)
 // (the carrier stays up from slot to slot); LAYER2 0x82 = transmit on our own slot timing. The mic PCM to the CPU.
 void c7_phy_begin(uint8_t tx_center, uint16_t modcal, uint16_t dev_hz, uint8_t idle)
 {
+	c7_wide_close();
 	c7_audio_off();				// test4: the audio pump off (see c7_audio_pump)
 	in_dmr = 0;
 	uint32_t m2 = ((modcal >> 8) * dev_hz + 910u) / 1820u, m1 = ((modcal & 0xFF) * dev_hz + 910u) / 1820u;
@@ -395,6 +403,7 @@ void c7_phy_end(void)
 // The receive tap for software demodulators (NXDN, P25): the discriminator's audio, band-pass off, to the RX RAM
 void c7_tap(int on)
 {
+	c7_wide_close();
 	in_dmr = 0;				// (out of DMR whichever way it was left)
 	c7_audio_flush();
 	C7(0x408) = 0; C7(0x404) = 0; C7(0x400) = 0xC0;
