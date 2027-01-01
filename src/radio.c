@@ -1089,7 +1089,7 @@ void radio_step(int dir)
 	} else {
 		int n = zone_len(zone);
 		if (n < 1) return;
-		roam_keep = 0;				// EA7JRS: a channel picked by hand
+		roam_keep = 0; ch_over_tg = 0;		// EA7JRS: a channel picked by hand (and the talk group or person from Contacts with it)
 		// 1.3: past the end of a zone in channel mode: on into the next ticked zone (its first channel going up, its
 		// last going down). Alone in the ring, or not in it (a zone opened by hand), the zone goes round as before
 		if ((dir > 0 ? idx + 1 >= n : idx == 0) && ch_ring(zone)) {

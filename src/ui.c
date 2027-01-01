@@ -856,6 +856,7 @@ static void pc_tick(void)			// from ui_tick: back to the screen it was on
 // issue #74: the home screen's parts are drawn in place, never cleared first (a clear and then the text shows on the
 // panel as a blink). The cards themselves only on a full drawing
 static int home_full;
+static void fit_dots(const font_t *f, char *s, int w);
 static void home_name_text(char *t)
 {
 	if (rv.dual == 2 && !rv.tx) { char *p = put_s(t, side_b_now() ? "A: " : "B: "); put_s(p, rv.name); }	// (the other side on the receiver: its own state, so its own name)
@@ -865,7 +866,11 @@ static void home_name_text(char *t)
 static void home_name(void)
 {
 	char t[80]; home_name_text(t);
-	gfx_text_box(&f_med, 14, NAME_Y, 180, 22, 0, 0, t, rv.tx ? C_RED : rv.dual == 2 ? C_ORANGE : fm_on ? C_PINK : C_TEXT, C_CARD);
+	// 1.7 (PR #180): a name too long for the line drops to the small size, then is cut with ".." (it was cut through a
+	// letter at the dot)
+	const font_t *f = &f_med; int dy = 0;
+	t[60] = 0; if (gfx_text_w(f, t) > 178) { f = &f_small; dy = 3; fit_dots(f, t, 178); }
+	gfx_text_box(f, 14, NAME_Y + dy, 180, 22, 0, 0, t, rv.tx ? C_RED : rv.dual == 2 ? C_ORANGE : fm_on ? C_PINK : C_TEXT, C_CARD);
 	gfx_round(194, NAME_Y + 5, 12, 12, 6, rv.tx ? C_RED : rv.rx ? C_GREEN : C_CARD, C_CARD);
 }
 

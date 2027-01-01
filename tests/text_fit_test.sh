@@ -18,5 +18,7 @@ for i in $(seq 0 49); do run "open:$((200 + i)) t:300"; done
 for i in $(seq 0 10); do run "open:$((100 + i)) t:300"; done
 run "open:998 t:300"
 run "open:999 t:300"
+# 1.7 (PR #180): the Home name line drops to the small size and cuts with ".." when a channel's name is too wide
+run "ysfch:WWWWWWWWWWWWWW,146520000,9 t:300"
 echo "$n screens, $fails failed"
 [ $fails = 0 ]
