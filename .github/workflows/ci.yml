@@ -90,6 +90,8 @@ jobs:
           mkdir -p build
           gcc -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc -o build/aprs_map_test_asan tests/aprs_map_test.c src/aprs_map.c
           ./build/aprs_map_test_asan
+          gcc -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc -o build/flash_area_test_asan tests/flash_area_test.c
+          ./build/flash_area_test_asan
 
       - name: Build simulator and run PC tests
         run: |

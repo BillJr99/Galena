@@ -1,8 +1,8 @@
 # APRS street map on the radio (N6)
 
-Status: host reader/renderer and C decoder done. The flash area is **not chosen**: the first candidate
-(0x748000) is inside a stock region that may be overwritten, so the view integration and write path are
-waiting on a decision. Receive only; nothing here keys a transmitter.
+Status: host reader/renderer, C decoder and the flash-area guard are done. The area is approved at
+`0x748000..0x7F7FFF` with conditions below; the host pre-read/backup and the write path are next.
+Receive only; nothing here keys a transmitter.
 
 ## What exists
 
@@ -31,30 +31,34 @@ waiting on a decision. Receive only; nothing here keys a transmitter.
 The older static layer (`src/aprs_highways.inc`, `src/aprs_roads.inc`) stays as it is. This work adds a
 map loaded from data flash, not a replacement for the compiled extract.
 
-## Where the map would live: the candidate is not safe
+## Where the map lives
 
-First candidate: `0x748000..0x7FFFFF`, the gap after the 40-sector boot picture (`0x720000..0x747FFF`,
-`src/port.h:26`, `src/flash.c:92`) and before the ID database (`0x800000`, `src/flash.h:9`). That gap
-is free in **our** layout, but not in the stock firmware's:
+Approved by the coordinator: `FLASH_MAP 0x748000`, `FLASH_MAP_END 0x7F8000`, cap
+`FLASH_MAP_MAX 0xB0000` (the last 0x8000 bytes stay clear of the ID database at `0x800000`).
 
-- RadioFoundry, `docs/spec/hardware-dm32.md` section 10.1 ("Data flash map"):
-  - `0x6DC000 – 0xFFFFFF`: "the radio's own, purpose undocumented: most likely voice recordings and an
-    extended contact database (unverified)"; rule: "the original firmware may overwrite anything here".
-  - `0x700000 – 0xFFFFFF`: "RadioFoundry's data"; the same section's caveat says the open-firmware
-    region ends at `0xF00000`. So `0x748000` is inside a range another firmware owns or may use.
-- Our own write guard already treats that gap as foreign: `src/flash.c:89-93` allows
-  `0x720000..0x747FFF` and `>= 0x800000`, but deliberately not `0x748000..0x7FFFFF`.
-- The PC backup and restore does not cover it either: `src/pcread.c:13-18` lists only the start-up
-  picture, DMR IDs, repeaters and satellites as read-back areas; `Dm32Session.kt:25` has sectors only
-  for those four; `BackupController.kt:35` reads `0..0x13FFFF` plus the channel area
-  (`BackupStorage.kt:101`). A map at `0x748000` would be outside every backup.
+The risk is the same kind Galena already takes: its boot picture (`0x720000..0x747FFF`) and ID
+database (`>= 0x800000`) also live in the stock "purpose undocumented" area. RadioFoundry,
+`docs/spec/hardware-dm32.md` section 10.1, marks `0x6DC000..0xFFFFFF` as the radio's own, possibly
+voice recordings and an extended contacts area (unverified), and says the original firmware may
+overwrite anything there; `0x700000..` is RadioFoundry's data. So this is not a stock-free area, and
+the conditions below are mandatory.
 
-So the gap cannot be used without risking the stock firmware or losing the map on a stock flash.
-Known-safe small spare space is only the settings gap at `0x71E000..0x71FFFF` (`src/flash.h:6-7`), which
-is already used by our settings. The other ranges below `0x6DC000` are all marked "never write" by the
-stock layout. The N2UGS range `0xD00000..0xEFFFFF` overlaps Galena's ID database (`0x800000..0xF78000`)
-and is excluded. Decision needed: pick another place (for example a capped map in a known spare gap),
-or accept a documented stock-overwrite risk.
+1. Nothing writes the area by itself. Only a user-loaded map is written there.
+2. Before the first write the Companion or the web page reads the whole area. Not blank and no `N2MP`
+   header: save it to a file, read it back and compare, tell the user in plain words, and continue only
+   after a yes. Offer "put the old contents back".
+3. The radio refuses a map write unless the host says the area was checked. `flash_area.h` grows by
+   exactly `0x748000..0x7F7FFF`; `tests/flash_area_test.c` checks both edges (0x747FFF, 0x748000,
+   0x7F7FFF, 0x7F8000) and nothing reaches 0x800000.
+4. The header sector is written last, so a broken transfer is not a map. The CRC is checked after the
+   write and the result is kept (see below).
+5. The area joins the PC read-back and backup/restore (`pcread`, `Dm32Session`, `BackupStorage`).
+6. Another firmware may overwrite the map. Galena then shows no map, and nothing else breaks.
+
+`aprs_map_check()` streams the header CRC32 once after a whole-file write; the write path keeps that
+result next to the header and `aprs_map_open_flash()` trusts it instead of recomputing 700 KB at boot.
+The header CRC32 over 720,896 bytes takes about 6.9 ms in the host C reader (measured on the bench,
+not the radio).
 
 ## Source and licence of the format
 
@@ -82,14 +86,11 @@ whose bytes run out mid-line stops the walk instead of reading past the cell or 
 readers agree on that (the C walk returns 0, the JavaScript reader throws). The committed fuzz loops
 cover mutated headers, indexes and payloads with and without a corrected CRC.
 
-The header CRC32 over 720,896 bytes takes about 6.9 ms in the host C reader (measured on the bench,
-not the radio). The write path will check it once after a whole-file write and keep the result next
-to the map header; boot and open will trust that flag rather than recompute the whole image.
-
 ## Next steps
 
-1. Decide and document the flash area (above), including whether it joins the backup.
-2. A flash-backed reader (sector reads through `flash_read`, no image copy), then draw it in the APRS
-   map view using the level whose cell size fits the current radius.
-3. A cable/Companion write path that checks `N2MP`, version, size and CRC and writes whole sectors.
+1. Done: the area decision, `flash_area.h` and its edge test, the byte-source reader with the
+   write-path checked flag, and `aprs_map_check()` for the one-shot CRC.
+2. Draw it in the APRS map view: project map metres with the header `kx`/`ky` and `lat0`/`lon0`,
+   pick the level whose cell size fits the current radius, and spend a bounded time per pass.
+3. The host pre-read/backup and the cable/Companion write path, with the header sector last.
 4. Bench steps in `docs/BENCH-TESTS.md`; card `galena-n2ugs-takes`.

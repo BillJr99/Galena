@@ -219,6 +219,8 @@ test: sim ax25short p25trunk pcreadchans gate_link gate_drop codecmodule
 	./build/t3_test
 	gcc -O2 -Wall -Wextra -Isrc -o build/aprs_map_test tests/aprs_map_test.c src/aprs_map.c
 	./build/aprs_map_test
+	gcc -O2 -Wall -Wextra -Isrc -o build/flash_area_test tests/flash_area_test.c
+	./build/flash_area_test
 	gcc -O2 -w $(VOICEFLAGS) -Isrc -o build/dstar_lock_test tests/dstar_lock_test.c src/dstar.c src/fsk4.c src/mbe/*.c $(V_DSTAR) -lm
 	./build/dstar_lock_test
 	gcc -O2 -w $(VOICEFLAGS) -Isrc -o build/dstar_end_test tests/dstar_end_test.c src/dstar.c src/fsk4.c src/mbe/*.c $(V_DSTAR) -lm
