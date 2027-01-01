@@ -81,8 +81,9 @@ private fun pcPayloads(): Map<Char, ByteArray> = mapOf(
 private fun readoutFake(pc: Map<Char, ByteArray> = pcPayloads()): FakeSerialPort =
     programmingFake(ByteArray(0), pc.mapValues { pcAnswer(it.key, it.value) })
 
-/** The only frames a read-only session may send: the programming handshake, flash reads and the nine read commands. */
-private fun isReadOnlyFrame(w: ByteArray): Boolean = when {
+/** The only frames a read-only session may send: handshake, flash reads, nine read commands and, when
+ *  [armed], the map write commands of a confirmed load. */
+private fun isReadOnlyFrame(w: ByteArray, armed: Boolean = false): Boolean = when {
     w.contentEquals("PSEARCH".toByteArray()) -> true
     w.contentEquals("PASSSTA".toByteArray()) -> true
     w.contentEquals("SYSINFO".toByteArray()) -> true
@@ -92,9 +93,9 @@ private fun isReadOnlyFrame(w: ByteArray): Boolean = when {
     w.contentEquals(byteArrayOf(0x02)) -> true
     w.contentEquals(ack) -> true
     w.size == 6 && w[0] == 0x52.toByte() -> true
-    // A PC-link request frame: only the nine read commands I S R N k c L r h are allowed.
+    // A PC-link request frame: the nine read commands, or the map commands only while a load is armed.
     w.size >= 6 && w[0] == 0xAB.toByte() && w[1] == 0xCD.toByte() ->
-        pcCommand(w)?.let { it in "ISRNkcLrh" } == true
+        pcCommand(w)?.let { it in "ISRNkcLrh" || (armed && it in "nmp") } == true
     else -> false
 }
 
@@ -133,6 +134,53 @@ class Dm32SessionTest {
             "a map write command was sent",
             port.writes.none { pcCommand(it)?.let { c -> c == 'n' || c == 'm' || c == 'p' } == true },
         )
+    }
+
+    /** A confirmed map write sends only armed frames and puts the header sector last. */
+    @Test fun aConfirmedLoadUsesOnlyArmedFramesAndWritesTheHeaderLast() {
+        val yes = { c: Char -> pcAnswer(c, byteArrayOf(1)) }
+        val port = programmingFake(ByteArray(0), mapOf('n' to yes('n'), 'm' to yes('m'), 'p' to yes('p')))
+        val s = Dm32Session(port) { }.also { it.enterProgram() }
+        assertEquals(2, s.mapWrite(ByteArray(2 * 4096)))
+        assertTrue(port.writes.all { isReadOnlyFrame(it, armed = true) })
+        val writes = port.writes.mapNotNull { w ->
+            if (w.size >= 6 && w[0] == 0xAB.toByte() && w[1] == 0xCD.toByte())
+                w[2].toInt().toChar() to w.copyOfRange(5, w.size - 1) else null
+        }
+        assertEquals('n', writes.first().first)
+        val mSectors = writes.filter { it.first == 'm' }.map { it.second[1].toInt() and 0xFF }
+        assertEquals(listOf(1, 0), mSectors)
+        assertTrue(writes.filter { it.first == 'm' }.all { it.second[0].toInt() == 1 })
+    }
+
+    /** The same map commands are refused while no load is armed. */
+    @Test fun anUnarmedMapCommandIsRefusedBeforeAnyFrame() {
+        val port = programmingFake(ByteArray(0))
+        val s = Dm32Session(port) { }
+        for (cmd in charArrayOf('n', 'm', 'p')) {
+            val e = assertThrows(IllegalArgumentException::class.java) { s.pcAsk("Map", cmd) }
+            assertTrue(e.message!!.contains(cmd.toString()))
+        }
+        assertTrue("a map frame was written", port.writes.none {
+            it.size >= 6 && it[0] == 0xAB.toByte() && it[1] == 0xCD.toByte()
+        })
+    }
+
+    /** A confirmed put-back sends only armed frames and puts the mark sector last. */
+    @Test fun aConfirmedPutBackPutsTheMarkSectorLast() {
+        val yes = { c: Char -> pcAnswer(c, byteArrayOf(1)) }
+        val port = programmingFake(ByteArray(0), mapOf('n' to yes('n'), 'p' to yes('p')))
+        val s = Dm32Session(port) { }.also { it.enterProgram() }
+        s.mapPutBack(ByteArray(MAP_SAVE_MAX))
+        assertTrue(port.writes.all { isReadOnlyFrame(it, armed = true) })
+        val p = port.writes.mapNotNull { w ->
+            if (w.size >= 6 && w[0] == 0xAB.toByte() && w[1] == 0xCD.toByte() && w[2] == 'p'.code.toByte())
+                w.copyOfRange(5, w.size - 1) else null
+        }
+        assertEquals(MAP_SAVE_MAX / 4096, p.size)
+        assertEquals(1, p.first()[1].toInt() and 0xFF)
+        assertEquals(MAP_FLAG_SECTOR, p.last()[1].toInt() and 0xFF)
+        assertTrue(p.subList(0, p.size - 1).none { (it[1].toInt() and 0xFF) == MAP_FLAG_SECTOR })
     }
 
     @Test fun enterProgramFailsWhenNothingAnswers() {

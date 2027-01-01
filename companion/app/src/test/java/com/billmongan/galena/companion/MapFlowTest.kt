@@ -80,6 +80,52 @@ class MapFlowTest {
         })
     }
 
+    @Test fun aBadMapFileIsRefusedBeforeAnythingIsSent() {
+        val img = fixtureImage()
+        assertTrue(MapAreaController.checkImage(img) is MapAreaController.ImageCheck.Ok)
+        val badCrc = img.copyOf(); badCrc[12] = (badCrc[12].toInt() xor 0xFF).toByte()
+        assertTrue(MapAreaController.checkImage(badCrc) is MapAreaController.ImageCheck.Bad)
+        val port = AreaFake(fixtureArea())
+        val dir = tmp.newFolder()
+        val c = MapAreaController({ Dm32Session(port) }, { File(dir, MAP_AREA_FILE_NAME) })
+        val status = c.loadMap(badCrc, { true })
+        assertTrue(status.contains("not loaded"))
+        assertTrue(port.writes.none { it.size >= 6 && it[0] == 0xAB.toByte() })
+    }
+
+    @Test fun aRefusedReplaceWritesNothingToTheRadioOrTheFile() {
+        // A second, different but clean map: one payload byte changed, the CRC rewritten.
+        val other = fixtureImage().copyOf(4096)
+        for (i in fixtureImage().size until other.size) other[i] = 0xFF.toByte()
+        other[300] = (other[300].toInt() xor 0x10).toByte()
+        val size = le32(other, 8)
+        val crc = CRC32().apply { update(other, 256, size - 256) }.value
+        writeLe32(other, 12, crc.toInt())
+        assertTrue(MapAreaController.checkImage(other) is MapAreaController.ImageCheck.Ok)
+
+        val port = AreaFake(fixtureArea())
+        val dir = tmp.newFolder()
+        val savedFile = { File(dir, MAP_AREA_FILE_NAME) }
+        val c = MapAreaController({ Dm32Session(port) }, savedFile)
+        val status = c.loadMap(other, { false })
+        assertTrue(status.contains("Cancelled"))
+        assertFalse(savedFile().exists())
+        assertTrue(port.writes.none {
+            it.size >= 6 && it[0] == 0xAB.toByte() &&
+                it[2].toInt().toChar() in charArrayOf('n', 'm', 'p')
+        })
+    }
+
+    private fun fixtureImage(): ByteArray {
+        var dir: File? = File(System.getProperty("user.dir") ?: ".")
+        while (dir != null) {
+            val candidate = File(dir, "tests/data/n2mp_town.n2map")
+            if (candidate.isFile) return candidate.readBytes()
+            dir = dir.parentFile
+        }
+        throw AssertionError("tests/data/n2mp_town.n2map not found above ${System.getProperty("user.dir")}")
+    }
+
     @Test fun describeNamesNoMapValidMapAndDamaged() {
         assertEquals(MapAreaState.Empty, MapAreaController.describe(ByteArray(MAP_SAVE_MAX) { 0xFF.toByte() }))
 

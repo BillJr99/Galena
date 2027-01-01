@@ -30,6 +30,7 @@ internal val PC_AREA_SECTORS = mapOf(0 to 40, 1 to 1912, 2 to 48, 3 to 1, 4 to 1
 /** N6: the map image cap (sectors 0..174) and the whole saved area (mark sector included). */
 internal const val MAP_MAX = 0xAF000
 internal const val MAP_SAVE_MAX = 0xB0000
+internal const val MAP_FLAG_SECTOR = MAP_SAVE_MAX / 4096 - 1
 
 /** Sectors in the channel area, the only area `h` answers for (`src/flash.h`). */
 internal const val CH_SECTORS = 48
@@ -63,6 +64,23 @@ class Dm32Session(
     private val port: SerialPort,
     private val pause: (Long) -> Unit = { Thread.sleep(it) },
 ) {
+    /**
+     * True only inside a confirmed map load ([mapWrite] / [mapPutBack]). The PC-link allowlist in
+     * [pcAsk] admits `n`/`m`/`p` just then, so a write command cannot leave the session any other way.
+     */
+    private var mapArmed = false
+
+    /** Runs [block] with the map write commands admitted. */
+    private fun <T> mapConfirmed(block: () -> T): T {
+        val was = mapArmed
+        mapArmed = true
+        try {
+            return block()
+        } finally {
+            mapArmed = was
+        }
+    }
+
     private fun exchange(send: ByteArray?, want: ByteArray, timeoutMs: Long): Boolean {
         port.drop()
         if (send != null) port.write(send)
@@ -101,9 +119,9 @@ class Dm32Session(
         maxLen: Int = PC_MAX_REPLY,
         timeoutMs: Long = 3000,
     ): ByteArray {
-        // The read-only invariant, enforced at runtime: only the nine read commands plus the bench
-        // telemetry record, and `v` never carries the clear argument.
-        require(cmd in "ISRNkcLrhv") { "the companion never sends the $cmd command" }
+        // The read-only invariant, enforced at runtime: the nine read commands plus the bench telemetry
+        // record, and the map write commands only while a confirmed load has armed them (`docs/APRS-MAP.md`).
+        require(cmd in "ISRNkcLrhv" || (mapArmed && cmd in "nmp")) { "the companion never sends the $cmd command" }
         if (cmd == 'v') require(payload.isEmpty()) { "v takes no payload" }
         port.drop()
         port.write(buildPcFrame(cmd, payload))
@@ -272,6 +290,77 @@ class Dm32Session(
                 onProgress(done, MAP_SAVE_MAX)
             }
         return out
+    }
+
+    /** `n`: start one load or restore. The radio blanks its mark first, so a stopped load is no map. */
+    private fun mapBegin(): Boolean =
+        mapConfirmed { pcAsk("Start map load", 'n', expectLen = 1)[0] == 1.toByte() }
+
+    private fun mapSector(
+        cmd: Char,
+        sector: Int,
+        data: ByteArray,
+        shouldStop: () -> Boolean,
+        onProgress: (Int) -> Unit,
+        done: IntRef,
+    ) {
+        require(data.size == 4096) { "one map sector is 4096 bytes" }
+        for (part in 0 until 4) {
+            if (shouldStop()) throw MapReadCancelledException()
+            val payload = ByteArray(4 + 1024)
+            payload[0] = 1
+            payload[1] = (sector and 0xFF).toByte(); payload[2] = (sector shr 8 and 0xFF).toByte()
+            payload[3] = part.toByte()
+            data.copyInto(payload, 4, part * 1024, part * 1024 + 1024)
+            val r = mapConfirmed { pcAsk("Map sector $cmd", cmd, payload, expectLen = 1) }
+            check(r[0] == 1.toByte()) { "the radio refused ${cmd} sector $sector part $part" }
+            done.value += PART_BYTES
+            onProgress(done.value)
+        }
+    }
+
+    /** A mutable int for a local counter inside a lambda. */
+    private class IntRef(var value: Int)
+
+    /**
+     * Writes [image] as the street map: the header sector goes last, so a cut transfer is not a map.
+     * [image] must be a whole number of 4096-byte sectors and no more than [MAP_MAX]. Only
+     * `0x748000..0x7F7FFF` is touched. Returns the number of sectors written.
+     */
+    fun mapWrite(
+        image: ByteArray,
+        onProgress: (doneBytes: Int, totalBytes: Int) -> Unit = { _, _ -> },
+        shouldStop: () -> Boolean = { false },
+    ): Int {
+        require(image.isNotEmpty() && image.size <= MAP_MAX && image.size % 4096 == 0) {
+            "that is not a sector-sized street map"
+        }
+        return mapConfirmed {
+            require(mapBegin()) { "the radio would not start a map load" }
+            val done = IntRef(0)
+            val sectors = image.size / 4096
+            for (sector in 1 until sectors)
+                mapSector('m', sector, image.copyOfRange(sector * 4096, sector * 4096 + 4096), shouldStop, { d -> onProgress(d, image.size) }, done)
+            mapSector('m', 0, image.copyOfRange(0, 4096), shouldStop, { d -> onProgress(d, image.size) }, done)
+            sectors
+        }
+    }
+
+    /** Puts a saved area back, byte for byte, mark sector last. Only the map area is touched. */
+    fun mapPutBack(
+        saved: ByteArray,
+        onProgress: (doneBytes: Int, totalBytes: Int) -> Unit = { _, _ -> },
+        shouldStop: () -> Boolean = { false },
+    ) {
+        require(saved.size == MAP_SAVE_MAX) { "saved area is ${saved.size} bytes, want $MAP_SAVE_MAX" }
+        mapConfirmed {
+            require(mapBegin()) { "the radio would not start an area restore" }
+            val done = IntRef(0)
+            for (sector in 1 until MAP_SAVE_MAX / 4096 - 1)
+                mapSector('p', sector, saved.copyOfRange(sector * 4096, sector * 4096 + 4096), shouldStop, { d -> onProgress(d, MAP_SAVE_MAX) }, done)
+            mapSector('p', 0, saved.copyOfRange(0, 4096), shouldStop, { d -> onProgress(d, MAP_SAVE_MAX) }, done)
+            mapSector('p', MAP_SAVE_MAX / 4096 - 1, saved.copyOfRange(MAP_SAVE_MAX - 4096), shouldStop, { d -> onProgress(d, MAP_SAVE_MAX) }, done)
+        }
     }
 
     /** `h`: a CRC-32 per channel-area sector; only area 0 answers (`src/pcread.c`). */

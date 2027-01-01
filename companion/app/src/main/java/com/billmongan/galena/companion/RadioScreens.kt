@@ -339,8 +339,11 @@ fun StreetMapSection(
     hasSavedArea: Boolean,
     busy: Boolean,
     canSaveBackupMap: Boolean,
+    canRestore: Boolean,
     onReadArea: () -> Unit,
     onSaveBackupMap: () -> Unit,
+    onLoadMap: () -> Unit,
+    onRestore: () -> Unit,
     onCancel: (() -> Unit)? = null,
 ) {
     Text("Street map (APRS)", style = MaterialTheme.typography.titleMedium)
@@ -348,6 +351,12 @@ fun StreetMapSection(
     Text(status)
     OutlinedButton(onClick = onReadArea, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
         Text("Read and save the street-map area")
+    }
+    OutlinedButton(onClick = onLoadMap, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+        Text("Load a street-map file")
+    }
+    OutlinedButton(onClick = onRestore, enabled = !busy && canRestore, modifier = Modifier.fillMaxWidth()) {
+        Text(if (canRestore) "Put the saved area back" else "No saved area to put back")
     }
     if (busy && onCancel != null) {
         OutlinedButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) { Text("Cancel the read") }
