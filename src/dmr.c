@@ -690,7 +690,7 @@ static void ts_isr(void)
 #define MQ 1024
 static int16_t micq[MQ];
 static miclimit_t tx_mic_lim;
-#define DIG_MIC_GAIN_Q8 1019u	/* +12 dB, as the P25 chain */
+#define DIG_MIC_GAIN_Q8 511u	/* +6 dB, WaveX 1.8: 1.7's +12 dB was too hot for many microphones */
 static volatile uint32_t mic_head, mic_tail;
 static void pcm_wr_isr(void)
 {

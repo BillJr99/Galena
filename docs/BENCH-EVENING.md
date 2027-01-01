@@ -312,6 +312,9 @@ Take the second radio away and put the antenna on. Nothing in this phase keys th
   band while a second receiver listens: expect its squelch to close on the tail. Set Off and key again:
   expect no tail. Receive a strong station whose CTCSS tone stops while its carrier stays: expect the speaker
   to shut as soon as the tone goes. Telemetry: none.
+- **G33** On a DMR channel into a dummy load, key by hand and speak a steady tone: expect the deviation
+  about 6 dB below the 1.7 level and a loud shout clean. Repeat on YSF and NXDN. On P25: expect it
+  unchanged. Telemetry: none.
 
 When every phase is done, tap **Save results** to write `galena-bench-YYYYMMDD-HHMM.json` through
 the file picker, or **Share** to send that same file through the Android share sheet. The same two

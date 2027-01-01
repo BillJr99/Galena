@@ -36,9 +36,11 @@ keys a transmitter.
 
 ## galena-louder-voice: louder digital voice transmit
 
-Every digital encoder now takes the same mic chain as P25 (`src/mbe/miclimit.h`): +12 dB
-with a peak limiter, one state per call, reset at key-up (DMR, D-STAR, M17, NXDN, YSF).
-No mode amplifies before this point, so there is no double gain; P25 was already on it.
+Every digital encoder takes the same mic chain (`src/mbe/miclimit.h`): a peak limiter, one
+state per call, reset at key-up (DMR, D-STAR, M17, NXDN, YSF). P25, D-STAR and M17 feed it at
++12 dB. WaveX 1.8 lowers DMR, YSF and NXDN to +6 dB (`DIG_MIC_GAIN_Q8` 511 in `src/dmr.c`,
+`src/ysftx.c` and `src/nxdntx.c`), which many microphones found too hot at +12 dB. No mode
+amplifies before this point, so there is no double gain; P25 was already on it.
 
 - `make test` builds and runs `tests/dig_miclimit_test.c`, which prints the deviation of the
   gain from unity and checks the clamp.
@@ -695,3 +697,19 @@ Pass: the channel in use keeps its talk group, a call holds dual watch, side B k
 DMR positions are a minute apart, no speaker clicks, an encrypted trunked call stays silent until its
 link control speaks, a hand-set time survives power-off, a dark screen wakes, and the received texts
 come back.
+
+## galena-wavex-18-mic-0101: the digital microphone level
+
+Unverified on hardware. WaveX 1.8 lowers the digital voice microphone gain by 6 dB: DMR, YSF and NXDN
+feed the encoder at +6 dB (`DIG_MIC_GAIN_Q8` 511 in `src/dmr.c`, `src/ysftx.c` and `src/nxdntx.c`),
+where 1.7 had +12 dB (1019), which many microphones found too hot and distorted on a shout. P25 keeps
++12 dB (`MIC_GAIN_Q8` in `src/p25tx.c`), as WaveX 1.8 does.
+
+1. On a DMR channel into a dummy load at the lowest power on an allowed frequency, key by hand and
+   speak a steady tone at a normal level: read the deviation on an outside meter. Expect about 6 dB
+   below the 1.7 level, and a loud shout clean, not harsh.
+2. Repeat on a YSF channel and on an NXDN channel: expect the same 6 dB drop.
+3. On a P25 channel: expect the deviation unchanged from 1.7 (+12 dB).
+
+Pass: DMR, YSF and NXDN voice sits 6 dB below 1.7 and stays clean on a shout, P25 is unchanged, and
+nothing here keys the transmitter by itself.

@@ -52,7 +52,7 @@ int main(void) {
 	for (int z = 0; z < MZ; z++) if (mn[z] > 40) {
 		const chan_t *held = chans_get(z, 0);
 		for (int n = 0; n < 140000; n++) {
-			chans_get(z, 1 + n % 40);
+			chans_get(z, 1 + n % 40); chans_get(z, 1 + (n + 20) % 40);	// three looks a round: the wrap lands on each in turn
 			if (held->rx != (uint32_t)model[z][0] || chans_get(z, 0) != held) { printf("the channel in use left the cache after %d\n", n); return 1; }
 		}
 		break;
