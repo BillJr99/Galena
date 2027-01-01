@@ -507,7 +507,8 @@ static void tone_draw(int full)
 		p = put_s(p, "  audio "); p = put_s(p, tonefind.heard ? v_ctcss[tonefind.heard] : "-"); *p++ = ' '; p = put_fix(p, tonefind.hshare, 0); *p++ = '%'; *p = 0;
 		gfx_fill(0, 268, SAFE_W, 14, C_BG); gfx_text_c(&f_tiny, SAFE_W / 2, 270, t, C_GROUP, C_BG);
 	}
-}	static int tone_active; static int tone_from_mr, tone_zone, tone_index;	// 1.8 (#241): the channel it was opened on
+}
+static int tone_active; static int tone_from_mr, tone_zone, tone_index;	// 1.8 (#241): the channel it was opened on
 #ifdef GALENA_SIM
 void ui_demo_tone(int *k, int *i, int *inv, unsigned *v) { *k = tonefind.kind; *i = tonefind.index; *inv = tonefind.inverted; *v = tonefind.value; }	// tests: what the finder has
 #endif
