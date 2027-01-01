@@ -2,10 +2,11 @@
 // WaveX DM-32: DMR Tier III trunking, receive (ETSI TS 102 361-4): camp on the TSCC (the channel tuned when it is
 // turned on), follow voice grants (TV / BTV / PV to us) to their payload channel and slot, back on P_CLEAR, the call's
 // terminator or silence. Channels from Chan_Freq broadcasts and absolute grants (learned), else the fixed plan
-// (PC page: base, first LPCN, spacing). Listening only: nothing is sent to the system.
+// (PC page: base, first LPCN, spacing). Capacity Plus and Hytera XPT (src/capplus.h) reuse the same
+// plan: their repeater n = (LSN + 1) / 2. Listening only: nothing is sent to the system.
 #pragma once
 #include <stdint.h>
-enum { TRUNK_T3 = 0, TRUNK_CONPLUS_EXP = 1 };
+enum { TRUNK_T3 = 0, TRUNK_CONPLUS_EXP = 1, TRUNK_CAPPLUS = 2, TRUNK_XPT = 3 };
 typedef struct {
 	uint8_t state, follow_ts, unmapped_n;
 	uint16_t lpcn, unmapped;
@@ -17,11 +18,16 @@ typedef struct {
 	uint32_t cp_src, cp_grp;
 	uint16_t cp_op[8];			// messages seen, by opcode low bits
 	uint8_t cp_raw[16][12];			// the last 16 raw CSBK payloads, for the bench export
+	// Capacity Plus / XPT (receive only): the rest channel as an LSN, the call followed, and counts.
+	uint8_t cap_rest, cap_call, cap_slot, cap_free;
+	uint16_t cap_calls, cap_unmapped, cap_hunts, cap_returns;
 } t3_view_t;
 enum { T3_OFF, T3_HUNT, T3_CAMPED, T3_FOLLOW };
 extern t3_view_t t3;
 void t3_start(uint32_t tscc_hz, uint32_t my_id, uint32_t tg_only);
 void t3_start_conplus(uint32_t tscc_hz, uint32_t my_id, uint32_t tg_only, int follow);
+void t3_start_capplus(uint32_t hz, uint32_t my_id, uint32_t tg_only, int follow);
+void t3_start_xpt(uint32_t hz, uint32_t my_id, uint32_t tg_only, int follow);
 int t3_conplus_capture(uint8_t *out, int max);	// bench export: magic, counters, then the last 16 raw payloads
 void t3_stop(void);
 void t3_plan(uint32_t base_hz, uint16_t first, uint8_t spacing_code, int32_t rx_offset_hz);

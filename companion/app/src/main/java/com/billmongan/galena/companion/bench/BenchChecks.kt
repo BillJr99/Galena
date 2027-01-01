@@ -288,6 +288,22 @@ val benchChecks: List<BenchCheck> = listOf(
         "The RTC seeds the clock at power-on, the GPS takes over, OK writes the GPS time to the RTC, a 6.25 kHz frequency shows its 10 Hz digits, and nothing transmits.",
         "galena-wavex-17-clock-0101: the radio's clock and 6.25 kHz digits",
     ),
+    BenchCheck(
+        "G36",
+        "Capacity Plus receive (listen only)",
+        false,
+        "Tune to a Capacity Plus rest channel and set Trunking to CP listen: the status line reads 'CP seen, not decoded' and the capture (cable command w, magic GTC2) counts messages, calls and unmapped repeaters with the last 16 raw payloads. Set CP follow: the receiver follows the rest channel, follows a listed call whose talkgroup passes the filter, and returns to the rest after the call; read the capture's rest LSN, call LSN, slot and talkgroup. Set My group and repeat with another talkgroup: expect it not followed; a private call to our own DMR ID is followed.",
+        "Listen mode counts without retuning, follow mode follows the rest and the wanted calls and comes back, and nothing transmits.",
+        "galena-capplus: Capacity Plus receive (listen only)",
+    ),
+    BenchCheck(
+        "G37",
+        "Hytera XPT receive (listen only)",
+        false,
+        "Tune to an XPT repeater and set Trunking to XPT listen: the status line reads 'XPT seen, not decoded' and the capture (cable command w, magic GTC2) counts messages and the free repeater taken as the rest. Set XPT follow: the receiver waits on the free repeater, follows a listed group call whose talkgroup passes the filter, and returns to the free repeater after the call. Set My group and repeat with another talkgroup: expect it not followed.",
+        "Listen mode counts without retuning, follow mode follows the free repeater and the wanted calls and comes back, and nothing transmits.",
+        "galena-xpt: Hytera XPT receive (listen only)",
+    ),
 )
 
 /** Every card on the bench, the three backup checks first. */

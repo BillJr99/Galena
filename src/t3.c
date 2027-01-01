@@ -5,6 +5,7 @@
 #include <string.h>
 #include "t3.h"
 #include "conplus.h"
+#include "capplus.h"
 
 t3_view_t t3;
 static uint32_t tscc, me, tg_only, nosig, follow_ms, heard_ms;
@@ -106,9 +107,191 @@ static void conplus_pdu(int dt, const uint8_t *b, int ok)
 	pend = 1; pend_hz = hz; pend_ts = g.ts + 1;
 }
 
+// ---- Capacity Plus / Hytera XPT (receive only) ----
+// The layouts are the facts in capplus.h. A site has no control channel: an idle radio waits on a
+// rest channel, a call starts there, and the rest moves. The engine follows the rest channel, follows
+// a listed call that passes the talkgroup filter, and goes back to the rest on the call's end. The
+// repeater number is the plan's channel number, so the PC page's DMR plan is the repeater table.
+static uint8_t cap_rest, cap_tuned, cap_hunt;
+static uint32_t cap_now, cap_end_ms;
+static int cap_pend, cap_pend_call; static uint32_t cap_pend_hz; static int cap_pend_ts;
+static struct { uint8_t open, len, rest; uint32_t ms; uint8_t d[CAP_SEG_MAX]; } cap_seg[2];
+static uint8_t lsn_rep(uint8_t lsn) { return (uint8_t)((lsn + 1) / 2); }
+static uint8_t lsn_slot(uint8_t lsn) { return (uint8_t)((lsn & 1u) ? 1 : 2); }
+static uint8_t rest_lsn(uint8_t rep) { return (uint8_t)(2u * rep - 1u); }
+static uint32_t rep_hz(uint8_t rep) { return lookup(rep); }
+static uint8_t rep_of_hz(uint32_t hz)
+{
+	if (!p_base) return 0;
+	for (uint8_t r = 1; r <= CAP_REP_MAX; r++) if (lookup(r) == hz) return r;
+	return 0;
+}
+static int cap_wants(uint32_t dst, int group)
+{
+	if (group) return tg_only == 0 || dst == tg_only;
+	return me != 0 && dst == (me & 0xFFFFu);	// a private call to us, as Tier III does (CP IDs are 16 bits)
+}
+static void cap_raw_add(const uint8_t *b)
+{
+	memcpy(t3.cp_raw[t3.cp_raw_n], b, 12);
+	t3.cp_raw_n = (uint8_t)((t3.cp_raw_n + 1) % 16);
+}
+// A rest channel announcement: note it, and follow it unless a call is playing or listen mode is on
+static void cap_rest_seen(uint8_t lsn)
+{
+	if (lsn == 0 || lsn > CAP_LSN_MAX) return;
+	cap_rest = lsn; t3.cap_rest = lsn; t3.cap_free = lsn_rep(lsn);
+	nosig = 0;
+	uint32_t hz = rep_hz(lsn_rep(lsn));
+	if (!hz) { t3.unmapped = lsn_rep(lsn); bump(&t3.cap_unmapped); return; }
+	if (!t3.follow || t3.state == T3_FOLLOW) return;
+	t3.state = T3_CAMPED;
+	cap_tuned = lsn_rep(lsn);
+	if (t3.hz != hz) { cap_pend = 1; cap_pend_call = 0; cap_pend_hz = hz; cap_pend_ts = 0; }
+}
+// Follow a listed call (a group through the talkgroup filter, or a private call to us)
+static void cap_follow(uint8_t lsn, uint32_t dst, uint32_t src)
+{
+	uint8_t rep = lsn_rep(lsn);
+	uint32_t hz = rep_hz(rep);
+	if (!hz) { t3.unmapped = rep; bump(&t3.cap_unmapped); return; }
+	t3.cap_call = lsn; t3.cap_slot = lsn_slot(lsn);
+	t3.tg = dst; t3.src = src; t3.lpcn = rep;
+	cap_end_ms = 0;
+	bump(&t3.cap_calls);
+	if (!t3.follow || t3.state == T3_FOLLOW) return;
+	cap_tuned = rep;
+	cap_pend = 1; cap_pend_call = 1; cap_pend_hz = hz; cap_pend_ts = lsn_slot(lsn);
+}
+static void cap_late_entry(const cap_activity_t *a)
+{
+	if (t3.state == T3_FOLLOW) return;
+	for (uint8_t i = 0; i < CAP_LSN_MAX; i++) {
+		if ((a->voice & (1u << i)) && cap_wants(a->dst[i], 1)) { cap_follow((uint8_t)(i + 1), a->dst[i], 0); return; }
+		if ((a->radio & (1u << i)) && cap_wants(a->rid[i], 0)) { cap_follow((uint8_t)(i + 1), a->rid[i], 0); return; }
+	}
+}
+static void cap_site_status(const cap_csbk_t *c)
+{
+	uint8_t i = c->seg_index;
+	if (c->part & 2u) { cap_seg[i].len = 0; cap_seg[i].rest = c->rest; cap_seg[i].open = 1; cap_seg[i].ms = cap_now; }
+	else if (cap_seg[i].open && (cap_seg[i].rest != c->rest || cap_now - cap_seg[i].ms > 600u)) cap_seg[i].open = 0;
+	cap_activity_t a; int ready = 0;
+	if (cap_seg[i].open && cap_seg[i].len + CAP_SEG_OCTETS <= CAP_SEG_MAX) {
+		memcpy(&cap_seg[i].d[cap_seg[i].len], c->data, CAP_SEG_OCTETS);
+		cap_seg[i].len = (uint8_t)(cap_seg[i].len + CAP_SEG_OCTETS);
+		cap_seg[i].ms = cap_now;
+		if (c->part & 1u) { cap_seg[i].open = 0; ready = cap_activity(cap_seg[i].d, cap_seg[i].len, &a); }
+	} else cap_seg[i].open = 0;
+	cap_rest_seen(c->rest);				// may retune: the status is read before the call
+	if (ready) cap_late_entry(&a);
+}
+static void xpt_status_seen(const xpt_status_t *st)
+{
+	if (st->free) cap_rest_seen(rest_lsn(st->free));
+	else if (t3.state != T3_FOLLOW && cap_tuned) cap_rest_seen(rest_lsn(cap_tuned));
+	if (t3.state == T3_FOLLOW) return;
+	for (uint8_t i = 0; i < XPT_BANK; i++) {
+		uint8_t n = (uint8_t)(st->bank * XPT_BANK + i);
+		if (n >= CAP_LSN_MAX) break;
+		if (st->state[i] == XPT_SLOT_GROUP && st->id[i] != 0 && cap_wants(st->id[i], 1)) {
+			cap_follow((uint8_t)(n + 1), st->id[i], 0);
+			return;
+		}
+	}
+}
+static void cap_pdu(int dt, const uint8_t *b, int ok)
+{
+	if (dt != 3) return;				// CSBK only; MBC and data are not used
+	if (t3.mode == TRUNK_XPT) {
+		if (b[1] != XPT_FID) return;
+		if (ok) bump(&t3.cp_crc_ok); else bump(&t3.cp_crc_bad);
+		bump(&t3.cp_seen); cap_raw_add(b);
+		if (!ok) return;
+		xpt_status_t st;
+		if (xpt_status(b, &st)) xpt_status_seen(&st); else bump(&t3.cp_other);
+		return;
+	}
+	cap_csbk_t c;
+	if (!cap_csbk_parse(b, &c)) return;
+	if (ok) bump(&t3.cp_crc_ok); else bump(&t3.cp_crc_bad);
+	bump(&t3.cp_seen); cap_raw_add(b);
+	if (!ok) return;				// a bad CRC never camps, counts or follows
+	switch (c.op) {
+	case CAP_CSBKO_NEIGHBORS: bump(&t3.cp_nb); cap_rest_seen(c.rest); break;
+	case CAP_CSBKO_PREAMBLE: cap_rest_seen(c.rest); break;
+	case CAP_CSBKO_SITE_STATUS: cap_site_status(&c); break;
+	default: bump(&t3.cp_other); break;
+	}
+}
+static void cap_begin(uint32_t hz)
+{
+	cap_rest = 0; t3.cap_rest = 0; t3.cap_call = 0; t3.cap_slot = 0; t3.cap_free = 0;
+	cap_tuned = rep_of_hz(hz); cap_hunt = cap_tuned; cap_now = 0; cap_end_ms = 0;
+	cap_pend = 0; cap_pend_call = 0; cap_pend_hz = 0; cap_pend_ts = 0;
+	cap_seg[0].open = cap_seg[1].open = 0;
+	nosig = 0;
+	t3.state = cap_tuned ? T3_CAMPED : T3_HUNT;
+}
+void t3_start_capplus(uint32_t hz, uint32_t my_id, uint32_t tg, int follow)
+{
+	t3_start(hz, my_id, tg);				// memsets t3, so mode/follow start at 0 (TRUNK_T3)
+	t3.mode = TRUNK_CAPPLUS;
+	t3.follow = (uint8_t)(follow ? 1 : 0);
+	cap_begin(hz);
+}
+void t3_start_xpt(uint32_t hz, uint32_t my_id, uint32_t tg, int follow)
+{
+	t3_start(hz, my_id, tg);
+	t3.mode = TRUNK_XPT;
+	t3.follow = (uint8_t)(follow ? 1 : 0);
+	cap_begin(hz);
+}
+static int cap_poll(uint32_t ms, int voice, int ended, uint32_t *hz, int *ts)
+{
+	cap_now += ms;
+	if (cap_pend) {
+		cap_pend = 0; t3.hz = cap_pend_hz;
+		if (cap_pend_call) {
+			t3.state = T3_FOLLOW; follow_ms = 0; heard_ms = 0; cap_end_ms = 0;
+		} else { t3.state = T3_CAMPED; nosig = 0; }
+		*hz = cap_pend_hz; *ts = cap_pend_ts; return 1;
+	}
+	if (t3.state == T3_FOLLOW) {
+		follow_ms += ms;
+		if (voice) { heard_ms = 0; cap_end_ms = 0; } else heard_ms += ms;
+		if (ended && cap_end_ms == 0) cap_end_ms = cap_now;
+		if ((cap_end_ms && cap_now - cap_end_ms > 4000u) ||
+		    (!cap_end_ms && heard_ms > (follow_ms > 1500u ? 1000u : 2500u)) || follow_ms > 99000u) {
+			t3.cap_call = 0;
+			t3.state = T3_CAMPED; nosig = 0; mbc_wait = 0;
+			bump(&t3.cap_returns);
+			uint32_t rh = cap_rest ? rep_hz(lsn_rep(cap_rest)) : 0;
+			if (rh && rh != t3.hz) { t3.hz = rh; *hz = rh; *ts = 0; return 1; }
+			if (rh) return 0;
+			t3.state = T3_HUNT; cap_hunt = cap_tuned;
+		}
+		return 0;
+	}
+	nosig += ms;
+	if (t3.state == T3_CAMPED) {
+		if (nosig > (t3.mode == TRUNK_XPT ? 20000u : 5000u)) { t3.state = T3_HUNT; cap_hunt = cap_tuned; bump(&t3.cap_hunts); }
+	} else if (t3.state == T3_HUNT) {
+		if (cap_tuned == 0 || nosig > 2600u) {
+			uint8_t r = cap_hunt;
+			for (uint8_t k = 0; k < CAP_REP_MAX; k++) { r = (uint8_t)(r % CAP_REP_MAX + 1); if (rep_hz(r)) break; }
+			cap_hunt = r; cap_tuned = r; nosig = 0;
+			uint32_t hz2 = rep_hz(r);
+			if (hz2 && hz2 != t3.hz) { t3.hz = hz2; *hz = hz2; *ts = 0; return 1; }
+		}
+	}
+	return 0;
+}
+
 static void pdu(int dt, const uint8_t *b, int ok)
 {
 	if (t3.mode == TRUNK_CONPLUS_EXP) { conplus_pdu(dt, b, ok); return; }
+	if (t3.mode == TRUNK_CAPPLUS || t3.mode == TRUNK_XPT) { cap_pdu(dt, b, ok); return; }
 	if (dt == 5) {					// MBC continuation: the CdefParms block after a grant or a Chan_Freq
 		if (!mbc_wait) return;
 		mbc_wait = 0;
@@ -144,10 +327,24 @@ static void pdu(int dt, const uint8_t *b, int ok)
 	}
 	if (t3.state == T3_CAMPED) nosig = 0;
 }
-// Bench export (docs/BENCH-TESTS.md): magic, mode, follow, raw count, eight 16-bit counters,
-// eight 16-bit per-opcode counts, the last grant's LCN/TS/src/grp, then the last 16 raw payloads.
+// Bench export (docs/BENCH-TESTS.md). Con+ (GTC1): magic, mode, follow, raw count, six 16-bit
+// counters, eight per-opcode counts, the last grant's LCN/TS/src/grp, then 16 raw payloads.
+// Capacity Plus / XPT (GTC2): magic, mode, follow, raw count, six counters, the rest/call LSN,
+// slot, rest repeater, talkgroup, source, then 16 raw payloads.
 int t3_conplus_capture(uint8_t *out, int max)
 {
+	if (t3.mode == TRUNK_CAPPLUS || t3.mode == TRUNK_XPT) {
+		if (max < 32 + 16 * 12) return 0;
+		memset(out, 0, 32);
+		memcpy(out, "GTC2", 4);
+		out[4] = t3.mode; out[5] = t3.follow; out[6] = t3.cp_raw_n;
+		uint16_t c[6] = { t3.cp_seen, t3.cap_calls, t3.cap_unmapped, t3.cap_hunts, t3.cap_returns, t3.cp_nb };
+		for (int i = 0; i < 6; i++) { out[8 + i * 2] = (uint8_t)c[i]; out[9 + i * 2] = (uint8_t)(c[i] >> 8); }
+		out[20] = t3.cap_rest; out[21] = t3.cap_call; out[22] = t3.cap_slot; out[23] = t3.cap_free;
+		memcpy(out + 24, &t3.tg, 4); memcpy(out + 28, &t3.src, 4);
+		memcpy(out + 32, t3.cp_raw, 16 * 12);
+		return 32 + 16 * 12;
+	}
 	if (max < 50 + 16 * 12) return 0;
 	memset(out, 0, 50);
 	memcpy(out, "GTC1", 4);
@@ -165,6 +362,7 @@ int t3_poll(uint32_t ms, int voice, int ended, uint32_t *hz, int *ts)
 {
 	if (t3.state == T3_OFF) return 0;
 	while (eq_t != eq_h) { int i = eq_t % EQ; pdu(eq[i].dt, eq[i].b, eq[i].ok); eq_t++; }
+	if (t3.mode == TRUNK_CAPPLUS || t3.mode == TRUNK_XPT) return cap_poll(ms, voice, ended, hz, ts);
 	if (t3.state == T3_FOLLOW) {
 		follow_ms += ms;
 		if (voice) { heard_ms = 0; } else heard_ms += ms;

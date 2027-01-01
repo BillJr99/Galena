@@ -252,6 +252,17 @@ Take the second radio away and put the antenna on. Nothing in this phase keys th
 - **G22** Fill the LCN plan from a real capture, set Con+ follow, and read the capture after a grant.
   Expect the last grant's LCN, timeslot, source and group, and the follow switch; the unmapped LCN
   shows when the LCN is not in the table. Telemetry: none.
+- **G36** Tune to a Capacity Plus rest channel and set Trunking to CP listen. Expect the status line
+  "CP seen, not decoded" and the capture (cable command `w`, magic `GTC2`) counting messages, calls
+  and unmapped repeaters. Set CP follow and listen through a call: expect the receiver to follow the
+  rest channel, follow a listed call whose talkgroup passes the filter, and come back to the rest.
+  Read the capture's rest LSN, call LSN, slot and talkgroup. Telemetry: `crc_bad` proves frames were
+  heard; nothing transmits.
+- **G37** Tune to an XPT repeater and set Trunking to XPT listen. Expect the status line
+  "XPT seen, not decoded" and the capture (`GTC2`) counting messages and the free repeater taken as
+  the rest. Set XPT follow: expect the receiver to wait on the free repeater, follow a listed group
+  call whose talkgroup passes the filter, and come back to the free repeater. Telemetry: `crc_bad`
+  proves frames were heard; nothing transmits.
 
 
 - **G24** With the cable on, load a made-up street map through the offline web page (answer the area

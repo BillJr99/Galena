@@ -42,4 +42,11 @@ check "Con+ refused on NXDN" "$(run "$P" "vfo:146520000 vfomode:2 quiet t:500 se
 # M2: both Con+ modes carry the channel's talk group into the filter (the packed row reads row|stored|filter).
 check "Con+ listen keeps the group filter" "$(run "$P" "t:100 set:0,1 t:200 set:24,3 trunk")" "66307|"
 check "Con+ follow keeps the group filter" "$(run "$P" "t:100 set:0,1 t:200 set:24,4 trunk")" "66564|"
+# Capacity Plus and XPT: same DMR-only rule, and both keep the channel's talk group in the filter.
+check "CP refused on P25" "$(run "$P" "$CC set:24,5 trunk")" "0|"
+check "XPT refused on P25" "$(run "$P" "$CC set:24,7 trunk")" "0|"
+check "CP listen keeps the group filter" "$(run "$P" "t:100 set:0,1 t:200 set:24,5 trunk")" "66821|"
+check "CP follow keeps the group filter" "$(run "$P" "t:100 set:0,1 t:200 set:24,6 trunk")" "67078|"
+check "XPT listen keeps the group filter" "$(run "$P" "t:100 set:0,1 t:200 set:24,7 trunk")" "67335|"
+check "XPT follow keeps the group filter" "$(run "$P" "t:100 set:0,1 t:200 set:24,8 trunk")" "67592|"
 echo "$n checks, $fails failed"; [ $fails = 0 ]

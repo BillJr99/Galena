@@ -19,6 +19,8 @@ upstream notices.
 | Inter, the font the bitmaps in `src/fonts.h` are made from (The Inter Project Authors) | SIL OFL 1.1 | `LICENSES/OFL-Inter.txt` |
 | P25 IMBE encoder/decoder (`src/imbe`, Pavel Yazev 2009, via OP25) | GPL-3.0 | `src/imbe/README.txt`, header comments |
 | DMR link control: talker alias and GPS Info decoding (`src/rf/dmr_lc.c`, used by `src/dmr.c`, from RadioFoundry `core/dmr/call/dmr_lc.c`, The RadioFoundry Authors) | MIT | `LICENSES/MIT.txt`; header comment in `src/rf/dmr_lc.c` |
+| Capacity Plus layouts (`src/capplus.c`, `src/capplus.h`, facts only, from N2UGS `core/dmr/trunk/capplus.c` commit `78ec13f5e`, The RadioFoundry Authors, via W2WFP's radioworks) | MIT | `LICENSES/MIT.txt`; header comment in `src/capplus.h` |
+| Hytera XPT layouts (`src/capplus.c`, `src/capplus.h`, facts only, from N2UGS `core/dmr/trunk/xpt.c` commit `9240b786c`, Jeremy Medinac N2UGS) | GPL-3.0-or-later | LICENSE |
 | FD6818 AFC off in FM receive (`src/rf_afc.h`, `src/rf.c`; intent and the A-section words from RadioFoundry #1958, commit 7cdaf075cc, The RadioFoundry Authors) | MIT | `LICENSES/MIT.txt`; header comment in `src/rf_afc.h` |
 | Stock DM-32UV codeplug layout (`cps/stock_import.c`, the offsets and record fields of `definitions/dm32uv.wcp` from WaffleCPS, commit 896348513, compuvin) | GPL-3.0 | WaffleCPS repo (not vendored here) |
 | SSTV receive (`src/sstv.c`, a C port of PicoSSTV, Jonathan P Dawson 2025) | MIT | header comment in `src/sstv.c` |

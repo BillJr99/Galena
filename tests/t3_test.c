@@ -104,6 +104,77 @@ int main(void)
 	for (int i = 0; i < 5; i++) { t3_rx(3, nb, 1, 0); t3_poll(1000, 0, 0, &hz, &ts); }
 	CHECK(t3.state == T3_CAMPED, "Con+ camped: live traffic keeps resetting the silence timer");
 
+	// ---- Capacity Plus (receive only) ----
+	// Synthetic vectors for OUR decoder, from the facts in src/capplus.h. Not proof of the protocol.
+	t3_plan(451000000u, 1, 3, 0);			// repeater 1 = 451.000, 12.5 kHz steps
+	t3_start_capplus(451000000u, 3112345, 0, 1);
+	uint8_t cnb[12] = { 0x3B, 0x10, 1 };			// neighbour: the rest channel is LSN 1
+	t3_rx(3, cnb, 1, 0);
+	CHECK(!t3_poll(30, 0, 0, &hz, &ts) && t3.state == T3_CAMPED && t3.cap_rest == 1 && t3.cap_free == 1,
+	      "CP neighbour: camps on the rest channel");
+	// site status: a group call TG 31665 on LSN 3 (repeater 2, slot 1)
+	uint8_t ss[12] = { 0x3E, 0x10, (uint8_t)(3u << 6 | 1u), 0x20, 0xC1, 0, 0, 0, 0, 0, 0, 0 };
+	t3_rx(3, ss, 1, 0);
+	CHECK(t3_poll(30, 0, 0, &hz, &ts) && hz == 451012500u && ts == 1 && t3.state == T3_FOLLOW && t3.tg == 193 && t3.cap_call == 3,
+	      "CP site status: follows a listed group call to repeater 2 slot 1");
+	CHECK(!t3_poll(30, 0, 1, &hz, &ts) && t3.state == T3_FOLLOW, "CP follow: a terminator alone does not leave yet");
+	CHECK(t3_poll(5000, 0, 0, &hz, &ts) && hz == 451000000u && ts == 0 && t3.state == T3_CAMPED,
+	      "CP follow: back to the rest channel after the hang time");
+	t3_start_capplus(451000000u, 3112345, 42, 1);
+	t3_rx(3, ss, 1, 0);
+	CHECK(!t3_poll(30, 0, 0, &hz, &ts) && t3.state == T3_CAMPED, "CP follow: another talk group is not followed");
+	ss[4] = 42;
+	t3_rx(3, ss, 1, 0);
+	CHECK(t3_poll(30, 0, 0, &hz, &ts) && t3.state == T3_FOLLOW && t3.tg == 42, "CP follow: our talk group is followed");
+	// a private call to our own 16-bit CP radio ID
+	t3_start_capplus(451000000u, 3112345, 0, 1);
+	uint8_t ps[12] = { 0x3E, 0x10, (uint8_t)(3u << 6 | 1u), 0, 0, 0x80, 0x80, (uint8_t)((3112345 >> 8) & 0xFF), (uint8_t)(3112345 & 0xFF), 0, 0, 0 };
+	t3_rx(3, ps, 1, 0);
+	CHECK(t3_poll(30, 0, 0, &hz, &ts) && t3.state == T3_FOLLOW && t3.cap_call == 1 && t3.tg == (3112345 & 0xFFFF),
+	      "CP follow: a private call to our own ID is followed");
+	// listen mode counts and never retunes
+	t3_start_capplus(451000000u, 3112345, 0, 0);
+	t3_rx(3, ss, 1, 0);
+	CHECK(!t3_poll(30, 0, 0, &hz, &ts) && t3.state == T3_CAMPED && t3.cap_calls == 1 && t3.cp_seen == 1,
+	      "CP listen: counts the call, never retunes");
+	// a bad CRC never camps or follows
+	t3_start_capplus(451000000u, 3112345, 0, 1);
+	t3_rx(3, ss, 0, 0);
+	CHECK(!t3_poll(30, 0, 0, &hz, &ts) && t3.state == T3_CAMPED && t3.cap_calls == 0 && t3.cp_crc_bad == 1,
+	      "CP CRC: a bad block is counted, never followed");
+	// no plan: an unmapped repeater is not followed
+	t3_plan(0, 0, 0, 0);
+	t3_start_capplus(451000000u, 3112345, 0, 1);
+	t3_rx(3, ss, 1, 0);
+	CHECK(!t3_poll(30, 0, 0, &hz, &ts) && t3.cap_calls == 0 && t3.cap_unmapped > 0, "CP: an unmapped repeater is not followed");
+	t3_plan(451000000u, 1, 3, 0);
+	t3_start_capplus(451000000u, 3112345, 0, 1);
+	uint8_t ccap[242];
+	CHECK(t3_conplus_capture(ccap, sizeof ccap) == 224 && !memcmp(ccap, "GTC2", 4) && ccap[4] == TRUNK_CAPPLUS,
+	      "CP capture: GTC2 header and size");
+
+	// ---- Hytera XPT (receive only) ----
+	t3_start_xpt(451000000u, 3112345, 0, 1);
+	// bank 0, free repeater 2, slot 1 a group call TG 42
+	uint8_t xs[12] = { 0x0A, 0x68, (uint8_t)(2u << 4 | 0x0C), 0x00, 42, 0, 0, 0, 0, 0, 0, 0 };
+	t3_rx(3, xs, 1, 0);
+	CHECK(t3_poll(30, 0, 0, &hz, &ts) && hz == 451000000u && ts == 1 && t3.state == T3_FOLLOW && t3.tg == 42 && t3.cap_rest == 3,
+	      "XPT status: the free repeater is the rest, a listed group call is followed");
+	CHECK(!t3_poll(30, 0, 1, &hz, &ts) && t3.state == T3_FOLLOW, "XPT follow: a terminator alone does not leave yet");
+	CHECK(t3_poll(5000, 0, 0, &hz, &ts) && hz == 451012500u && ts == 0 && t3.state == T3_CAMPED,
+	      "XPT follow: back to the free repeater after the hang time");
+	t3_start_xpt(451000000u, 3112345, 0, 0);
+	t3_rx(3, xs, 1, 0);
+	CHECK(!t3_poll(30, 0, 0, &hz, &ts) && t3.state == T3_CAMPED && t3.cap_calls == 1, "XPT listen: counts the call, never retunes");
+	uint8_t xo[12] = { 0x05, 0x68 };
+	t3_rx(3, xo, 1, 0);
+	CHECK(!t3_poll(30, 0, 0, &hz, &ts) && t3.cp_other == 1, "XPT: another opcode is counted, not decoded");
+	t3_start_xpt(451000000u, 3112345, 0, 1);
+	t3_rx(3, xs, 0, 0);
+	CHECK(!t3_poll(30, 0, 0, &hz, &ts) && t3.cap_calls == 0 && t3.cp_crc_bad == 1, "XPT CRC: a bad block is counted, never followed");
+	uint8_t xcap[242];
+	CHECK(t3_conplus_capture(xcap, sizeof xcap) == 224 && !memcmp(xcap, "GTC2", 4) && xcap[4] == TRUNK_XPT, "XPT capture: GTC2 header and mode");
+
 	t3_start(450500000u, 3112345, 0);			// Tier III
 	t3_rx(3, cg, 1, 0);
 	CHECK(!t3_poll(30, 0, 0, &hz, &ts) && t3.mode == TRUNK_T3 && t3.cp_seen == 0, "Tier III ignores FID 0x06");

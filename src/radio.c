@@ -695,6 +695,28 @@ int radio_trunk_conplus(int follow)
 	changed = 1;
 	return 1;
 }
+// Capacity Plus and Hytera XPT (receive only): a DMR channel only, the PC plan is the repeater table.
+// Following is a separate switch; listen mode counts and never retunes.
+int radio_trunk_capplus(int follow)
+{
+	if (!(dmr_active() && !txing)) return 0;
+	plans();
+	t3_on = 1;
+	t3_tscc = rf.hz;
+	t3_start_capplus(t3_tscc, saved.dmr_id, trunk_filter, follow);
+	changed = 1;
+	return 1;
+}
+int radio_trunk_xpt(int follow)
+{
+	if (!(dmr_active() && !txing)) return 0;
+	plans();
+	t3_on = 1;
+	t3_tscc = rf.hz;
+	t3_start_xpt(t3_tscc, saved.dmr_id, trunk_filter, follow);
+	changed = 1;
+	return 1;
+}
 enum { P25_MONITOR = 2 };
 int radio_p25_monitoring(void) { return trunk_on == P25_MONITOR; }
 int radio_p25_monitor(int on)
