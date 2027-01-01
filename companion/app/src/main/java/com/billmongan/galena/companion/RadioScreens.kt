@@ -17,8 +17,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import kotlin.concurrent.thread
 
-/** The names `src/pcread.h` gives the four read-back areas. */
-private val AREA_NAMES = mapOf(0 to "start-up picture", 1 to "DMR IDs", 2 to "repeaters", 3 to "satellites")
+/** The names `src/pcread.h` gives the read-back areas. */
+private val AREA_NAMES = mapOf(0 to "start-up picture", 1 to "DMR IDs", 2 to "repeaters", 3 to "satellites", 4 to "street map")
 
 /** The power words `src/chans.h` encodes in record byte 26 bits 4-5. */
 private val POWER_WORDS = listOf("radio", "low", "mid", "high")
@@ -324,6 +324,34 @@ fun RadioReadoutSection(port: () -> SerialPort?, onDisconnected: () -> Unit = {}
         Text("Last readout", style = MaterialTheme.typography.titleSmall)
         lines.take(80).forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
         if (lines.size > 80) Text("and ${lines.size - 80} more", style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+/**
+ * The N6 street-map screen (`docs/APRS-MAP.md`): save the radio's area, load a picked `.n2map`, and put a
+ * saved area back. This is the one part of the companion that writes the radio, and only after the caller
+ * shows the confirmation and says yes. A backup without a map part offers no bytes to put back.
+ */
+@Composable
+fun StreetMapSection(
+    status: String,
+    hasSavedArea: Boolean,
+    busy: Boolean,
+    onSaveArea: () -> Unit,
+    onLoadMap: () -> Unit,
+    onPutBack: () -> Unit,
+) {
+    Text("Street map (APRS)", style = MaterialTheme.typography.titleMedium)
+    Text(UNTESTED_WARNING, color = MaterialTheme.colorScheme.error)
+    Text(status)
+    OutlinedButton(onClick = onSaveArea, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+        Text("Save the street-map area")
+    }
+    OutlinedButton(onClick = onLoadMap, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+        Text("Load a street-map file")
+    }
+    OutlinedButton(onClick = onPutBack, enabled = !busy && hasSavedArea, modifier = Modifier.fillMaxWidth()) {
+        Text(if (hasSavedArea) "Put the saved area back" else "No saved area to put back")
     }
 }
 

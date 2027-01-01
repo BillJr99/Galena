@@ -256,6 +256,14 @@ val benchChecks: List<BenchCheck> = listOf(
         "The loaded map draws without transmitting, an interrupted load leaves no half map, and another firmware overwriting the area only removes the map.",
         "galena-n6-street-map: the loaded street map",
     ),
+    BenchCheck(
+        "G25",
+        "The saved street-map area in a backup",
+        false,
+        "Open an old backup with no map part and confirm Put back offers nothing and sends no map command. Load a made-up .n2map through the Companion, then Back up again: the bundle carries the 0x748000 part and reads back identical. Put the earlier saved area back from the backup's map part. Unplug during a load and start another: no half map is shown.",
+        "An old bundle without a map still opens and never clears a map, a new bundle holds the exact saved area, a cut transfer leaves no half map marked good, and put-back restores byte for byte.",
+        "galena-n6-street-map-backup: the saved area in a backup",
+    ),
 )
 
 /** Every card on the bench, the three backup checks first. */

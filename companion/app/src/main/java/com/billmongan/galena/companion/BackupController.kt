@@ -6,7 +6,7 @@ package com.billmongan.galena.companion
  */
 class BackupController(
     private val newSession: () -> Dm32Session,
-    private val saveBackup: (ByteArray, ByteArray) -> BackupRecord,
+    private val saveBackup: (ByteArray, ByteArray, ByteArray?) -> BackupRecord,
 ) {
     var status: String = "Connect the radio, then back up its flash."
         private set
@@ -22,7 +22,15 @@ class BackupController(
             s.enterProgram()
             val bytes = s.backup(BACKUP_END) { done, total -> status = "Reading flash: $done / $total bytes" }
             val channels = s.backupFrom(BackupController.CHANNEL_BASE, BackupController.CHANNEL_LEN) { done, total -> status = "Reading channels: $done / $total bytes" }
-            lastRecord = saveBackup(bytes, channels)
+            // N6: the street-map area is saved with the backup when this firmware answers for it. An older
+            // firmware refuses area 4, and the backup is still complete without a map; it never blocks the save.
+            val map = try {
+                s.mapArea().also { status = "Reading the street-map area: $it.size bytes" }
+            } catch (e: RuntimeException) {
+                status = "This firmware has no street-map area; the backup holds none."
+                null
+            }
+            lastRecord = saveBackup(bytes, channels, map)
             "Backup saved."
         } catch (e: RuntimeException) {
             e.message ?: "failed"
@@ -48,6 +56,6 @@ class BackupController(
 
 /** App-private budget for one backup plus its package slack. */
 fun defaultSpaceBudget(): SpaceBudget = SpaceBudget(
-    backupBytes = BackupController.BACKUP_END.toLong() + BackupController.CHANNEL_LEN.toLong() + 512L,
-    packageBytes = BackupController.BACKUP_END.toLong() + BackupController.CHANNEL_LEN.toLong() + PACKAGE_SLACK_BYTES,
+    backupBytes = BackupController.BACKUP_END.toLong() + BackupController.CHANNEL_LEN.toLong() + MAP_LEN + 512L,
+    packageBytes = BackupController.BACKUP_END.toLong() + BackupController.CHANNEL_LEN.toLong() + MAP_LEN + PACKAGE_SLACK_BYTES,
 )

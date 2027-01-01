@@ -1,8 +1,8 @@
 # APRS street map on the radio (N6)
 
-Status: host reader/renderer, C decoder and the flash-area guard are done. The area is approved at
-`0x748000..0x7F7FFF` with conditions below; the host pre-read/backup and the write path are next.
-Receive only; nothing here keys a transmitter.
+Status: the host reader/renderer, the C decoder, the flash-area guard, the offline web card and the
+Companion screen are done; the area is approved at `0x748000..0x7F7FFF` with the conditions below.
+Receive only; nothing here keys a transmitter. Only the bench row and a real radio remain.
 
 ## What exists
 
@@ -62,8 +62,10 @@ the conditions below are mandatory.
 4. The header sector is written last, so a broken transfer is not a map; the mark is written after the
    CRC passes. The CRC is everything after the 256-byte header (the index, data and width fields are
    checked separately by the open bounds).
-5. Read-back area 4 exposes the whole area. The quick/Companion backup format joins it in the second
-   PR; a full-chip backup already contains the bytes because it reads the whole chip.
+5. Read-back area 4 exposes the whole area. The Companion backup bundle carries it as a third part
+   (mark sector included) and an older bundle without that part still opens; putting an old bundle back
+   offers no bytes and writes nothing. A full-chip web backup already contains the bytes because it reads
+   the whole chip.
 6. Another firmware may overwrite the map. Galena then shows no map, and nothing else breaks.
 
 `aprs_map_check()` streams the CRC of everything after the header once after a whole-file write; the
@@ -113,7 +115,9 @@ cover mutated headers, indexes and payloads with and without a corrected CRC.
 
 1. Done: the area decision, `flash_area.h` and its edge test, the byte-source reader with the
    write-path checked flag, and `aprs_map_check()` for the one-shot CRC.
-2. Draw it in the APRS map view: project map metres with the header `kx`/`ky` and `lat0`/`lon0`,
-   pick the level whose cell size fits the current radius, and spend a bounded time per pass.
-3. The host pre-read/backup and the cable/Companion write path, with the header sector last.
-4. Bench steps in `docs/BENCH-TESTS.md`; card `galena-n2ugs-takes`.
+2. Done: the APRS view draws the loaded map with a projection helper and a bounded pass budget.
+3. Done: the host pre-read/save/compare/confirm and the cable `n`/`m`/`p` write path, header sector last,
+   in the offline web card (`tools/channels.html`) and the Companion screen.
+4. Done: bench rows G24 (`galena-n6-street-map`) and G25 (`galena-n6-street-map-backup`) in
+   `docs/BENCH-TESTS.md`; card `galena-n2ugs-takes`.
+5. Left: a run on real hardware, which no simulation here can stand in for.

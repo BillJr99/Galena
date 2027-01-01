@@ -53,10 +53,9 @@ internal const val CRCS_BYTES = 2 + 4 * CH_SECTORS
 internal const val BENCH_TELEMETRY_BYTES = 16
 
 /**
- * Drives the DM-32 programming mode over a [SerialPort], read only.
- *
- * This class deliberately has no restore, flash or page-write path: it only puts the radio into
- * programming mode and reads flash. The flasher app owns every write path.
+ * Drives the DM-32 programming mode over a [SerialPort]. It is read only except for the N6 street-map
+ * area: [mapWrite] and [mapPutBack] are the one write path this app has, used only from the street-map
+ * screen after the person confirms (`docs/APRS-MAP.md`). The flasher app owns firmware and page writes.
  */
 class Dm32Session(
     private val port: SerialPort,

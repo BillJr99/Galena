@@ -451,3 +451,20 @@ everything else keeps working.
 
 Pass: the loaded map draws without transmitting, an interrupted load leaves no half map, the old area
 is saved and restorable, and losing the map breaks nothing else.
+
+## galena-n6-street-map-backup: the saved area in a backup
+
+Unverified on hardware. Receive only. The Companion's backup keeps the whole street-map area, mark sector
+included, as a third part; the cable commands are the same `n`/`m`/`p` the web page uses.
+
+1. Back up a radio that has no map: open the bundle and confirm it lists no street-map part, and that
+   putting it back offers nothing and writes no `n`, `m` or `p` command.
+2. Load a made-up `.n2map` through the Companion, then back up again: the bundle now carries the
+   `0x748000` part and its bytes read back the same as the file's area.
+3. Put the earlier saved area back from the backup's map part: the bytes read back identical, mark
+   sector included.
+4. Unplug the cable during a load: the radio shows no map afterwards, and the next complete load or
+   put-back works.
+
+Pass: an old bundle without a map still opens and never clears a map, a new bundle holds the exact
+saved area, a cut transfer leaves no half map marked good, and put-back restores byte for byte.

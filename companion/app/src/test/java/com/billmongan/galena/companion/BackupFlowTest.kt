@@ -55,7 +55,7 @@ class BackupFlowTest {
 
         val port = AreaFake(base, area)
         val dir = tmp.newFolder()
-        val c = BackupController({ Dm32Session(port) }, { b, ch -> persistBackup(dir, b, ch) })
+        val c = BackupController({ Dm32Session(port) }, { b, ch, _ -> persistBackup(dir, b, ch) })
         assertEquals("Backup saved.", c.backUp())
         assertTrue("it read the flash", port.writes > 100)
 

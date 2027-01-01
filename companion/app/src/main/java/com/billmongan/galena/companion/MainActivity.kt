@@ -154,7 +154,13 @@ fun CompanionScreen() {
     val controller = remember {
         BackupController(
             { Dm32Session(port ?: error("Connect the radio first")) },
-            { bytes, channels -> persistBackup(ctx.filesDir, bytes, channels) },
+            { bytes, channels, map -> persistBackup(ctx.filesDir, bytes, channels, map = map) },
+        )
+    }
+    val mapController = remember {
+        MapController(
+            { Dm32Session(port ?: error("Connect the radio first")) },
+            { File(ctx.filesDir, MAP_AREA_FILE_NAME) },
         )
     }
     var status by remember { mutableStateOf(controller.status) }
@@ -165,6 +171,11 @@ fun CompanionScreen() {
     var openedOwn by remember { mutableStateOf(false) }
     var shareUri by remember { mutableStateOf<Uri?>(null) }
     var confirmShare by remember { mutableStateOf(false) }
+    var mapStatus by remember { mutableStateOf(mapController.status) }
+    var savedMap by remember { mutableStateOf(mapController.savedArea()) }
+    var hasSavedArea by remember { mutableStateOf(savedMap != null) }
+    var pendingMap by remember { mutableStateOf<ByteArray?>(null) }
+    var confirmBack by remember { mutableStateOf(false) }
 
     fun work(action: () -> String) {
         if (busy) return
@@ -193,6 +204,8 @@ fun CompanionScreen() {
             rows = Rows(img.zones, img.hasChannels)
             openedName = displayName(ctx, uri)
             shareUri = uri
+            savedMap = bundle.map
+            hasSavedArea = bundle.map != null
             status = "Opened ${openedName ?: "backup"}."
             return
         }
@@ -202,6 +215,8 @@ fun CompanionScreen() {
         rows = Rows(img.zones, img.hasChannels)
         openedName = displayName(ctx, uri)
         shareUri = uri
+        savedMap = null
+        hasSavedArea = false
         status = "Opened ${openedName ?: "backup"}."
     }
 
@@ -240,6 +255,54 @@ fun CompanionScreen() {
         }
     }
 
+    val openMapFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        mapStatus = "Reading the street-map file."
+        thread {
+            var result: Result<ByteArray> = Result.failure(Exception("could not read"))
+            runCatching {
+                // A provider may not know the length; a negative one is allowed and the cap decides.
+                val size = ctx.contentResolver.openAssetFileDescriptor(uri, "r")?.length ?: -1L
+                require(size in 1..(MAP_MAX + 1L) || size < 0) { "That file is larger than a street map." }
+                val raw = ctx.contentResolver.openInputStream(uri)?.use { stream ->
+                    val cap = MAP_MAX + 1
+                    val buf = ByteArray(cap)
+                    var got = 0
+                    while (got < cap) {
+                        val n = stream.read(buf, got, cap - got)
+                        if (n < 0) break
+                        got += n
+                    }
+                    if (got == 0) error("Could not read the file.")
+                    if (got < cap) buf.copyOf(got) else error("That file is larger than a street map.")
+                } ?: error("Could not read the file.")
+                require(raw.size.toLong() == size || size < 0) { "That file changed while it was read." }
+                result = Result.success(raw)
+            }
+            android.os.Handler(ctx.mainLooper).post {
+                runCatching { pendingMap = result.getOrThrow() }.onFailure {
+                    mapStatus = it.message ?: "That file is not a street map."
+                }
+            }
+        }
+    }
+
+    /** The map screen's work: same busy guard and cable handling as [work]. */
+    fun mapWork(action: () -> String) {
+        if (busy) return
+        busy = true; connector.begin(); mapStatus = "Working. Do not unplug the cable."
+        thread {
+            val r = try { action() } catch (_: Exception) { "Operation failed. Check the cable and saved area." }
+            android.os.Handler(ctx.mainLooper).post {
+                mapStatus = r
+                savedMap = mapController.savedArea()
+                hasSavedArea = savedMap != null
+                busy = false; connector.end()
+                if (r == BackupController.CABLE_UNPLUGGED || r == BackupController.UNEXPECTED_ANSWER) connector.closePort()
+            }
+        }
+    }
+
     fun openLast() {
         status = "Reading backup."
         thread {
@@ -247,6 +310,7 @@ fun CompanionScreen() {
             android.os.Handler(ctx.mainLooper).post {
                 if (saved == null) {
                     status = "No saved backup yet."; openedName = null; shareUri = null; rows = null; openedOwn = false
+                    savedMap = null; hasSavedArea = false
                 } else {
                     val img = runCatching { BackupImage.parse(saved.bytes, saved.channels) }.getOrNull()
                     if (img == null) {
@@ -256,6 +320,8 @@ fun CompanionScreen() {
                         openedName = "last backup"
                         shareUri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", File(ctx.filesDir, BACKUP_FILE_NAME))
                         openedOwn = true
+                        savedMap = saved.map
+                        hasSavedArea = saved.map != null
                         status = if (img.hasChannels) "Opened last backup: ${img.zones.size} zones." else "Opened last backup: no channel area."
                     }
                 }
@@ -324,6 +390,17 @@ fun CompanionScreen() {
 
             item { ChannelEditorSection() }
 
+            item {
+                StreetMapSection(
+                    status = mapStatus,
+                    hasSavedArea = hasSavedArea,
+                    busy = busy && port != null,
+                    onSaveArea = { mapWork { mapController.saveArea() } },
+                    onLoadMap = { openMapFile.launch(arrayOf("*/*")) },
+                    onPutBack = { confirmBack = true },
+                )
+            }
+
             item { RepeaterSection(repeaterStore, port = { port }, onDisconnected = { connector.closePort() }) }
 
             item { BenchSection(port = { port }, onDisconnected = { connector.closePort() }) }
@@ -355,6 +432,46 @@ fun CompanionScreen() {
                 }
             }
         }
+    }
+
+    pendingMap?.let { bytes ->
+        AlertDialog(
+            onDismissRequest = { pendingMap = null },
+            title = { Text("Load this street map?") },
+            text = {
+                Text(
+                    "Replace the street-map area with this ${bytes.size}-byte file? Your saved copy can be put " +
+                        "back later. Continue writes it to the radio.",
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    mapWork { mapController.loadMap(bytes) }
+                    pendingMap = null
+                }) { Text("Write") }
+            },
+            dismissButton = {
+                OutlinedButton(onClick = { pendingMap = null }) { Text("Cancel") }
+            },
+        )
+    }
+
+    if (confirmBack) {
+        AlertDialog(
+            onDismissRequest = { confirmBack = false },
+            title = { Text("Put the saved area back?") },
+            text = { Text("Write the saved bytes back over the street-map area, mark sector included?") },
+            confirmButton = {
+                Button(onClick = {
+                    val saved = savedMap ?: mapController.savedArea()
+                    mapWork { mapController.putBack(saved) }
+                    confirmBack = false
+                }) { Text("Write") }
+            },
+            dismissButton = {
+                OutlinedButton(onClick = { confirmBack = false }) { Text("Cancel") }
+            },
+        )
     }
 
     if (confirmShare) {
