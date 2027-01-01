@@ -30,8 +30,14 @@ void chm_set_nac_tx(chan_t *c, int nac);
 // NXDN RAN: -1 the radio's, else 0-63 (RX 0: every RAN). TX is its own copy in xt[1].
 int chm_ran_rx(const chan_t *c);
 int chm_ran_tx(const chan_t *c);
+int chm_ran_tx_has(const chan_t *c);			// 1 when the TX RAN field itself holds a value
 void chm_set_ran_rx(chan_t *c, int ran);
 void chm_set_ran_tx(chan_t *c, int ran);
+// The value the transmitter sends from a channel ([c] 0 is the VFO): an explicit TX field wins, even the
+// wildcard; with TX "Same" the channel's own receive value goes out, except a receive Any (NAC F7E / RAN 0),
+// which falls back to [setting] and never sends the wildcard. An unmarked channel or the VFO sends [setting].
+int chm_nac_send(const chan_t *c, int setting);
+int chm_ran_send(const chan_t *c, int setting);	// 0..63, as nxdntx_cfg.ran takes it
 // dPMR color code: -1 the radio's, else 0-63
 int chm_dpmr_cc(const chan_t *c);
 void chm_set_dpmr_cc(chan_t *c, int cc);
