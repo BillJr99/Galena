@@ -273,6 +273,14 @@ val benchChecks: List<BenchCheck> = listOf(
         "galena-n6-street-map-backup: the saved area in a backup",
     ),
     BenchCheck(
+        "G27",
+        "DMR+ reflectors and Quick settings",
+        true,
+        "Hold SK2 on a DMR channel: expect Quick settings with Talk group, Timeslot, Color code and More settings. OK on Timeslot changes it on this channel and Home shows the new slot; # puts back the channel's own. Pick another channel and back: the channel's own again. On a P25 channel type a talk group and OK: Home shows it until another channel is picked. On an FM channel with a split OK on Repeater toggles reverse. Then open Tools > Reflectors on a DMR channel or VFO, OK on DMR+ reflector, type 4370 and OK into a dummy load at the lowest power while a second receiver listens: expect the private call to 4370 (or the prefixed number) and the reflector row showing 4370. OK on Unlink (4000) and Link status (5000). Step Gateway prefix: None, 1, 2 ... 9, None, and the M17 Talk to row keeps its own bit.",
+        "Quick settings changes the channel in use and # restores it, and a DMR+ link sends the short private call with the prefix, with nothing keyed on air by the agent.",
+        "galena-wavex-17-rest-0101: DMR+ reflectors and Quick settings",
+    ),
+    BenchCheck(
         "G28",
         "The radio's clock and 6.25 kHz digits",
         false,

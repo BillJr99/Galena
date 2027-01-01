@@ -498,6 +498,32 @@ carries the area as a third part. No app but the web page sends a map write.
 Pass: a bundle without a map still opens and says so, the saved file and the backup part hold the exact
 area bytes, and a cut transfer leaves no half map marked good.
 
+## galena-wavex-17-rest-0101: DMR+ reflectors and Quick settings
+
+Unverified on hardware. Two WaveX 1.7 features. Quick settings (remko janse, PR #153) is a short
+Settings page opened by SK2 held (the default on a new radio): the channel's own talk group, timeslot
+and colour code (P25 / NXDN / dPMR talk group, an FM split's repeater) and a More settings page. A
+change counts for that channel until another is picked, and # puts back what the channel says. DMR+
+(EA7JRS, PR #105) adds DMR+ reflectors to Tools > Reflectors: a short private call to 4001-4999 links
+ that reflector, 5000 asks the link, 4000 unlinks, and a Gateway prefix row steers those calls through
+DMRGateway to the DMR+ network.
+
+1. Hold SK2 on a DMR channel: expect Quick settings with Talk group, Timeslot, Color code and More
+   settings. OK on Timeslot changes it on this channel and Home shows the new slot; # puts back the
+   channel's own. Pick another channel and back: the channel's own again.
+2. Hold SK2 on a P25 channel: expect Talk group (Group) and More settings. Type a talk group and OK:
+   Home shows it and it stays until another channel is picked. Hold SK2 on an FM channel with a split:
+   expect Repeater and More settings; OK toggles reverse and Home hears the input frequency.
+3. On a DMR channel or VFO open Tools > Reflectors, OK on DMR+ reflector, type 4370 and OK into a dummy
+   load at the lowest power on an allowed frequency while a second receiver listens: expect the private
+   call to 4370 (or the prefixed number with a Gateway prefix set) and the reflector row showing 4370.
+4. OK on Unlink (4000) and Link status (5000): expect the private call with the prefix, and the row
+   clearing on unlink. Step Gateway prefix: expect None, 1, 2 ... 9, None, and the M17 Talk to row
+   keeping its own bit.
+
+Pass: Quick settings changes the channel in use and # restores it, and a DMR+ link sends the short
+private call with the prefix, with nothing keyed on air by the agent.
+
 ## galena-wavex-17-clock-0101: the radio's clock and 6.25 kHz digits
 
 Unverified on hardware. The radio's battery-backed clock (RTC) keeps the local time while the radio

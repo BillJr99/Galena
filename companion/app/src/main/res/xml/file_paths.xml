@@ -4,4 +4,6 @@
     <files-path name="backup" path="dm32-backup.v1" />
     <!-- Only a checked update while the person decides, never the rest of the cache. -->
     <cache-path name="updates" path="updates" />
+    <!-- Only the bench result file the person asked to share, never the rest of the cache. -->
+    <cache-path name="bench" path="bench" />
 </paths>

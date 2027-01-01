@@ -35,6 +35,8 @@
 - [x] CAT / rigctld: split, CTCSS, mode; saved 20 s after the last change (EA7JRS, #110)
 - [x] Low-stack warning: kept in the crash log over a restart, a toast once, Radio check "Stack low" (EA7JRS, #119)
 - [x] Flicker-free Settings and list rows (Eric, #141); Inbox and Pager rows three to a screen with the message on two lines; titles that don't fit drawn a size smaller
+- [x] Quick settings (remko janse, PR #153): SK2 held (the default on a new radio) opens a short Settings page with the channel's own talk group, timeslot and colour code (P25 / NXDN / dPMR talk group, an FM split's repeater) and a More settings page (GPS, cable, power, width, backlight, auto off, brightness). A change counts for that channel until another is picked; # puts back what the channel says (src/ui.c, src/radio.c, src/wx11.inc)
+- [x] DMR+ reflectors (EA7JRS, PR #105): Tools > Reflectors on DMR links a reflector 4001-4999 with a short private call, asks the link (5000) and unlinks (4000), and a Gateway prefix row (None, 1-9) steers those calls through DMRGateway to the DMR+ network; the prefix shares the M17 settings byte's bits 4-7 (src/gw.inc)
 
 ## 1.5
 - [x] DMR with Baofeng's own firmware and other makes (#75): private call requests, radio checks (ETSI and Motorola forms) and call alerts answered; confirmed data acknowledged; Motorola TMS texts read and acknowledged; texts with their own header read. Settings > DMR & digital > DMR replies (On: answers only this radio's ID) and Text format (Standard, ETSI, Motorola); WaveX texts as in 1.4
