@@ -248,6 +248,14 @@ val benchChecks: List<BenchCheck> = listOf(
         "The channel's own field goes out as set, the limits hold, a wildcard receive value never goes out by accident, and nothing transmits without a hand on the PTT.",
         "galena-chtx-1231: the channel TX NAC and RAN on the air",
     ),
+    BenchCheck(
+        "G24",
+        "The loaded street map",
+        false,
+        "Load a made-up .n2map through the Companion or the offline web page, answering the area check and the save prompt. Open the APRS map: streets appear at 1 km and 5 km. Unplug the cable partway through a second load: no map is shown and every other app still works. Check the read-back area over the cable and compare it with the file.",
+        "The loaded map draws without transmitting, an interrupted load leaves no half map, and another firmware overwriting the area only removes the map.",
+        "galena-n6-street-map: the loaded street map",
+    ),
 )
 
 /** Every card on the bench, the three backup checks first. */

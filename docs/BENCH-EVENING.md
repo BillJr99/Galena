@@ -236,6 +236,10 @@ Take the second radio away and put the antenna on. Nothing in this phase keys th
   Expect the last grant's LCN, timeslot, source and group, and the unmapped count when the LCN is not
   in the table. Telemetry: none.
 
+
+- **G24** With the cable on, load a made-up street map through the Companion or the offline page
+  (answer the area check and the save prompt). Open the APRS map at 1 km and 5 km: expect streets.
+  Unplug partway through a second load: expect no map and every other app working. Telemetry: none.
 When every phase is done, tap **Report** and save the text or JSON through the file picker. The
 report carries the firmware version, the marks, notes and every telemetry diff, so nothing has to be
 written down by hand.
