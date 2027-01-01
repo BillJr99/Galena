@@ -135,6 +135,11 @@ void radio_chan_tg(uint32_t tg);	// a talk group called on the DMR channel in us
 void radio_chan_call(uint32_t id, int group);	// 1.6: an ID or talk group called on the DMR channel or DMR VFO in use (group 0: private)
 int radio_dmr_in_use(void);		// 1.6: on a DMR channel or the VFO in DMR
 int radio_chan_dmr(void);		// on a DMR channel (not the VFO)
+void radio_dst_set(uint32_t id, int group);	// DMR: talk to this talk group (group 1) or ID (0) on the channel in use
+void radio_dst_clear(void);		// back to the channel's own talk group
+int radio_dst_active(void);		// a destination from Contacts is in use on this channel
+int radio_dst_group(void);		// the call type PTT uses now: 1 group, 0 private
+uint32_t radio_chan_own_tg(void);	// the channel's own talk group
 
 // Band scope: n samples of the signal around the frequency, step apart
 #define SCOPE_N 41
@@ -176,7 +181,8 @@ void radio_roam_set(int mode, int below_dbm, uint32_t after_ms);	// EA7JRS (#66)
 int radio_roam_now(void);		// look for a better repeater now; 0 if not on a DMR repeater channel
 int radio_roam_mode(void);
 int radio_roam_kept(void);		// on a repeater reached by roaming, with the talk group you brought
-int radio_trunk(int on);			// P25 trunking on the current frequency (the control channel)
+int radio_trunk(int on);			// trunking on the current frequency (the control channel)
+int radio_trunk_conplus(int follow);	// Connect Plus (experimental, receive only): DMR only, 0 elsewhere
 int radio_trunking(void);
 int radio_p25_monitoring(void);
 int radio_p25_monitor(int on);		// stay on the tuned control channel, without following grants

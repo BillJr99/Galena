@@ -14,9 +14,11 @@
 #include "../src/analog.h"
 #include "../src/same.h"
 #include "../src/radio.h"
+#include "../src/t3.h"
 #include "../src/rf.h"
 #include "../src/chans.h"
 #include "../src/chmode.h"
+#include "../src/contacts.h"
 #include "../src/settings.h"
 #include "../src/p25.h"
 #include "../src/nxdn.h"
@@ -392,6 +394,9 @@ int main(int argc, char **argv)
 			if (!strcmp(t, "callend")) { dmr_call.active = 0; continue; }	// 1.6: tests: the DMR call heard ends
 			if (!strcmp(t, "notes")) { int a, b; ui_notes(&a, &b); printf("txt=%d call=%d|", a, b); continue; }	// 1.6: tests: the top bar's TXT and CALL counts
 			if (!strcmp(t, "rows")) { int n = ui_ched_n(); for (int i = 0; i < n; i++) { char a[224], b[64]; if (ui_ched_row(i, a, b)) printf("%s=%s|", a, b); } continue; }	// 1.7: tests: the channel editor's rows
+			if (!strcmp(t, "ctdump")) { int n = contacts_count(); printf("%d|", n); for (int i = 0; i < n; i++) { contact_t c; if (contacts_get(i, &c)) printf("%s=%u%s|", c.name, c.id, c.priv ? "p" : ""); } continue; }	// 1.7: tests: the DMR contacts
+			if (!strcmp(t, "ctstate")) { extern int ui_ct_state(void); printf("%08x|", ui_ct_state()); continue; }	// 1.7: tests: the Contacts page's state
+			if (!strcmp(t, "cttoast")) { extern const char *ui_toast_text(void); printf("%s|", ui_toast_text()); continue; }	// tests: the last toast
 			if (!strcmp(t, "fmp")) { int n = fmp_count(saved.x + FMP_AT); printf("%d", n); for (int i = 0; i < n; i++) printf(":%d", fmp_get(saved.x + FMP_AT, i)); printf("|"); continue; }	// 1.5.1: the FM presets
 			if (!strcmp(t, "hz")) { printf("%u%s|", (unsigned)rv.hz, rv.scan ? "s" : ""); continue; }	// 1.5: tests: the frequency the radio is on (s: scanning)
 			if (!strncmp(t, "p25call:", 8)) {	// tests: a P25 group call heard on this talk group
@@ -445,6 +450,14 @@ int main(int argc, char **argv)
 			if (!strcmp(t, "offs")) { int ui_demo_offs(void); printf("%d|", ui_demo_offs()); continue; }	// tests: the Offset row, as its index
 			if (!strcmp(t, "detstate")) { int ui_demo_det(void); printf("%d|", ui_demo_det()); continue; }	// tests: mode detection's index (-1 idle)
 			if (!strcmp(t, "trunk")) { int ui_demo_trunk(void); printf("%d|", ui_demo_trunk()); continue; }	// tests: Trunking row, stored row, filter set
+			if (!strcmp(t, "conplus")) {							// tests: the Con+ capture (n, mode, follow, raw n, seen, nb, grants, other)
+				uint8_t cap[242]; int n = t3_conplus_capture(cap, sizeof cap);
+				printf("%d %u %u %u %u %u %u %u|", n, (unsigned)cap[4], (unsigned)cap[5], (unsigned)cap[6],
+				       (unsigned)(cap[8] | cap[9] << 8), (unsigned)(cap[10] | cap[11] << 8),
+				       (unsigned)(cap[12] | cap[13] << 8), (unsigned)(cap[14] | cap[15] << 8));
+				continue;
+			}
+			if (!strcmp(t, "p25mon")) { printf("%d|", radio_p25_monitoring()); continue; }	// tests: the P25 monitor flag
 			if (!strcmp(t, "wxastate")) { int ui_demo_wxa(void); int v = ui_demo_wxa(); printf("%d %d %d|", v & 255, (v >> 8) & 255, (v >> 16) & 1); continue; }	// tests: the screen, the app on it, and whether an alert plays
 			if (!strcmp(t, "who")) { printf("%s|", rv.name); continue; }	// tests: the channel the radio is on
 #ifdef GALENA_SIM

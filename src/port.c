@@ -19,6 +19,7 @@
 #include "gps.h"
 #include "dmr.h"
 #include "bench.h"
+#include "t3.h"
 #include "wxtext.h"
 #include "net.h"
 #include "sats.h"
@@ -339,6 +340,14 @@ static void pc_frame(uint8_t cmd, const uint8_t *p, int n)
 		uint8_t out[16];
 		memcpy(out, &b, sizeof b);	// LE on this target; docs/BENCH-TELEMETRY.md
 		reply(cmd, out, sizeof out);
+		return;
+	}
+	case 'w': {					// Con+ bench capture: counters and the last 16 raw CSBK payloads
+		if (n) break;
+		uint8_t cap[242];
+		int len = t3_conplus_capture(cap, sizeof cap);
+		if (!len) break;
+		reply(cmd, cap, len);
 		return;
 	}
 	case 'h': {					// 1.4.1: a CRC-32 of each channel-area sector: area 0 -> 0, 48, 48 x u32

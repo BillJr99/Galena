@@ -33,6 +33,16 @@ The radio is powered on the bench with no antenna, no cable and nothing else.
   new value and RAN to keep its own. Telemetry: none.
 - **G17** On a YSF channel set DG-ID TX, DG-ID RX and Room, Back, reopen. Expect all three to read
   back and Voice to read Default (DN). Telemetry: none.
+- **G21** Open Contacts on a DMR channel. Expect the built-in talk groups and your contacts in name
+  order. OK on one: the channel's talk group changes and Home shows it. Telemetry: none.
+- **G21** `#` on a contact, change its name and ID, Back to save. Expect it in its new sorted place.
+  `*` twice deletes it, `*` once does not. Telemetry: none.
+- **G21** P1 / P2 to the P25 page, `#` on a talk group, name it, Back. Expect the name in Contacts
+  and on the P25 channel's talk group row. Telemetry: none.
+- **G21** P1 / P2 to the RX lists page, OK on a list, `#` to add a talk group, 0 to name the list,
+  Back. Expect the list's groups and name. Telemetry: none.
+- **G21** Add 255 contacts. Expect the 256th refused with a clear message and a duplicate ID refused.
+  Telemetry: none.
 - **G15** Settings > Region: set Region 2. Tune the VFO to 144.100 MHz FM and look at Home: expect
   the note `CW / SSB / weak signal segment` / `Not for FM voice in Region 2` once. Telemetry: none.
 - **G15** Tune to 146.520 MHz FM: expect no note. Set a digital mode on 144.390 MHz: expect the data
@@ -103,11 +113,31 @@ so the telemetry before/after pair still works for every card in this phase.
   radio still transmits. Telemetry: `batt` falls, `resets` stays put.
 - **G16** On a YSF channel set Voice to VW and press PTT. Expect `YSF VW transmit is not supported`.
   Set it back to DN and PTT behaves as it did. Telemetry: `resets` and `crashes` stay put.
+- **G20** Load a module with the flasher or the offline web page (it keeps the slot's one backup
+  first), power on and check the codec page shows the module's name and status loaded. Key a digital
+  voice mode into the load on an allowed frequency: the call goes out. Choose Turn off until restart
+  and key again: the refusal returns until the next restart. Telemetry: `batt` falls, `resets` and
+  `crashes` stay put.
 
 ## Second radio
 
-Replace the dummy load with a second handheld, close by or through an attenuator, as the signal
-source and receiver. Never radiate on a band neither radio is licensed for.
+The dummy load stays on for the G17 transmit checks, so a second handheld can listen to what goes
+out; take it off for the receive checks below, where the second handheld is the signal source. Keep
+it close by or through an attenuator. Never radiate on a band neither radio is licensed for.
+
+- **G17** With the dummy load still on, key the subject's P25 channel at the lowest power while the
+  second receiver listens. Expect the TX NAC you set on its call display. Telemetry: `batt` falls,
+  `uptime` advances.
+- **G17** Do the same on an NXDN and an NXDN96 channel. Expect the TX RAN you set on the second
+  receiver's call display. Telemetry: `crc_bad` rises with the digital frames.
+- **G23** P25 limits: set TX NAC to 0, key into the load, and expect NAC 0 on the second receiver;
+  set FFF and expect FFF. Telemetry: `batt` falls, `uptime` advances.
+- **G23** NXDN limits: set TX RAN to 0 then 63 on an NXDN and an NXDN96 channel, keying into the load:
+  expect 0 and 63. Telemetry: `crc_bad` rises.
+- **G23** With the channel's RAN at Any (0) and TX RAN at Same, key: expect the Settings > Digital
+  RAN, not 0. Set TX RAN to 0 by hand and key: expect 0. Telemetry: none.
+- **G23** With the channel's NAC at F7E (Any) and TX NAC at Same, key: expect the Settings > Digital
+  NAC, not F7E. Set TX NAC to F7E by hand and key: expect F7E. Telemetry: none.
 
 - **G03** Tune a steady FM carrier with a CTCSS tone from the second radio and listen 30 s on
   section A and B. Expect clean audio with no buzz building after about 2 s. Telemetry: none.
@@ -144,9 +174,9 @@ source and receiver. Never radiate on a band neither radio is licensed for.
   none.
 - **G06** Press 6 to exit, then 0 to follow calls. Expect the receiver to wait for a new grant.
   Telemetry: none.
-- **G17** Listen on the second radio while the subject keys its YSF channel into the load. Expect
-  the DG-ID and room you set on the second receiver's call display. Telemetry: `crc_bad` rises with
-  the digital frames.
+- **G17** With the dummy load still on, key the subject's YSF channel at the lowest power while the
+  second receiver listens. Expect the DG-ID you set on its YSF call display. Telemetry: `crc_bad`
+  rises with the digital frames.
 
 ## Antenna, receive only
 
@@ -198,6 +228,13 @@ Take the second radio away and put the antenna on. Nothing in this phase keys th
   Telemetry: none.
 - **G14** End a call mid-text. Expect the half-received text to be dropped while a finished text
   and position stay. Telemetry: none.
+- **G22** Tune to a Connect Plus control channel and set Trunking to Con+ listen. Expect the status
+  line "Con+ seen, not decoded" and the capture (cable command `w`) counting messages by opcode with
+  the CRC good/bad split. Telemetry: `crc_bad` may rise; the split answers whether the FID 0x06 mask
+  is the ETSI `0xA5A5`.
+- **G22** Fill the LCN plan from a real capture, set Con+ follow, and read the capture after a grant.
+  Expect the last grant's LCN, timeslot, source and group, and the unmapped count when the LCN is not
+  in the table. Telemetry: none.
 
 When every phase is done, tap **Report** and save the text or JSON through the file picker. The
 report carries the firmware version, the marks, notes and every telemetry diff, so nothing has to be

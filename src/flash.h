@@ -19,6 +19,8 @@ uint32_t flash_id(void);
 #define FLASH_APRS2    0xFB9000u
 #define FLASH_APMSG    0xFBA000u	// APRS+: the APRS messages, two sectors used in turn
 #define FLASH_APMSG2   0xFBB000u
+#define FLASH_CONTACTS 0xFBC000u	// your DMR contacts made on the radio (contacts.h): two sectors used in turn
+#define FLASH_CONTACTS2 0xFBD000u	// the other copy, so a power cut mid-write keeps the last list
 #define FLASH_RPT      0xFC0000u	// repeaters from the website: "WXRP" header sector, then 32-byte records
 #define FLASH_RPT_END  0xFF0000u
 int flash_save(uint32_t addr, const void *buf, uint32_t len);

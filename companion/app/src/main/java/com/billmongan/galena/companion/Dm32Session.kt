@@ -213,6 +213,8 @@ class Dm32Session(
     /** `c`: a zone's channels from [first] on; the radio decides how many fit (`src/pcread.c`). */
     fun zoneChannels(zone: Int, first: Int): ByteArray {
         require(zone >= 0 && first >= 0) { "the zone or first channel is negative" }
+        // The frame carries the zone in one byte; 256 would silently read zone 0, as `zones` says.
+        require(zone <= 255) { "the zone is outside 0..255" }
         val payload = byteArrayOf(
             (zone and 0xFF).toByte(), (first and 0xFF).toByte(), (first shr 8 and 0xFF).toByte(),
         )

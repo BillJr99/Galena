@@ -798,7 +798,7 @@ int dmr_tx(int on, uint32_t tx_hz, int power, uint32_t dst, int group, uint32_t 
 	if (!active) return 0;
 	if (on) {
 		if (txing) return 1;
-		if (!VOICE_BUILT) return 0;		// no voice code: never an empty voice call (data and texts have their own way out)
+		if (!voice_ready) return 0;		// no voice code: never an empty voice call (data and texts have their own way out)
 		if (rf.section == '-') return 0;
 		if (!tx_policy_ok(tx_hz, 1)) return 0;
 		spk_on(0);

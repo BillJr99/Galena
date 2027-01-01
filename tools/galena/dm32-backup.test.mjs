@@ -109,7 +109,11 @@ test("restore excludes every protected byte and keeps adjacent pages", () => {
   const pages = plan.restorePages(0x2000, false, false);
   assert.deepEqual(pages.slice(0, 2), [4096, 12288]);
   assert.equal(pages.at(-1), 0xc8000);
-  assert.equal(plan.restorePages(0x2000, true, true).at(-1), 0x6db000);
+  const withContacts = plan.restorePages(0x2000, true, true);
+  assert.equal(withContacts.at(-1), 0xFBD000);
+  assert.ok(withContacts.includes(0xFBC000), "Galena's own contacts sector is restored");
+  assert.ok(withContacts.includes(0xFBD000), "the second contacts copy is restored");
+  assert.ok(withContacts.indexOf(0x6db000) < withContacts.indexOf(0xFBC000), "the stock contacts come first");
 });
 
 test("an interrupted read names only a complete saved chunk and refuses a different radio", async () => {

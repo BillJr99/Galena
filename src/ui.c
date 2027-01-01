@@ -6,6 +6,7 @@
 #include "track.h"
 #include "fmpre.h"
 #include "chans.h"
+#include "contacts.h"
 #include "gfx.h"
 #include "gps.h"
 #include "geo.h"
@@ -39,6 +40,7 @@
 #include "flex.h"
 #include "sats.h"
 #include "digivoice.h"
+#include "codec_module.h"
 #include "dmr.h"
 #include "iddb.h"
 #include "gps.h"
@@ -57,7 +59,7 @@
 
 radio_view_t rv;
 
-enum { S_HOME, S_APPS, S_SETTINGS, S_ABOUT, S_APP, S_PIN, S_PC };	// S_PC (1.3.1): the PC at work over the cable
+enum { S_HOME, S_APPS, S_SETTINGS, S_ABOUT, S_APP, S_PIN, S_PC, S_CODEC };	// S_PC (1.3.1): the PC at work over the cable; S_CODEC: the voice codec page
 enum { A_P25, A_SCOPE, A_SCAN, A_CONTACTS, A_ZONES, A_CHANNELS, A_RECENT, A_APRS, A_SAT, A_WEATHER, A_REPEAT,
        A_FM, A_PAGER, A_DUAL, A_CLOCK, A_TOOLS, A_TEXT, A_GPS, A_KEYTEST, A_RADIOCHK, A_SIGNALS, A_HUNT, A_GAME, A_RSSI, A_TONE, A_MORSE, A_CALL, A_REF, A_LIGHT, A_CB, A_CLONE, A_SMETER, A_WAYPT, A_DTMF, A_WIRESX, A_NET,
        A_CHEDIT, A_FIND, A_VOR, A_FCOUNT, A_TRACKAPP, A_WXALERT, A_NUMENT, A_SSTV, A_DMRCHK, A_GW, A_SSDV, A_MSGS, A_INBOX, A_DV, A_NONE };	// A_GW: Reflectors (gw.inc, EA7JRS); A_SSDV: SSDV images (ssdv.inc, EA7JRS)
@@ -251,7 +253,8 @@ static const char *const v_roglvl[] = { "High", "Mid", "Low" };	// 1.5 (Discord)
 static const char *const v_txtfmt[] = { "Standard", "ETSI", "Motorola" };	// 1.5 (#75): the DMR text format sent (any is read)
 static const int8_t drxg_db[] = { 0, 3, 6, 9, 12, -6, -3 };
 static const char *const v_vox[] = { "Off", "1", "2", "3", "4", "5" };
-static const char *const v_trunk[] = { "Off", "All calls", "My group" };
+// Con+ listen/follow are experimental and receive only (src/conplus.h): they never key a transmitter.
+static const char *const v_trunk[] = { "Off", "All calls", "My group", "Con+ listen", "Con+ follow" };
 // EA7JRS (#66): roaming keeping your talk group; its level and wait; the DTMF dialer's lead-in (the first is the default)
 static const char *const v_roam[] = { "Off", "On", "Keep TG" };
 static const char *const v_roamlvl[] = { "-105 dBm", "-100 dBm", "-95 dBm", "-90 dBm", "-115 dBm", "-110 dBm" };
@@ -271,7 +274,7 @@ static const uint32_t tg_ids[] = { 91, 93, 3100, 92, 95, 8, 9, 2, 310, 311, 9990
 enum { SET_MODE, SET_SQ, SET_STEP, SET_BW, SET_OFFS, SET_TONE, SET_DCS, SET_CC, SET_TS, SET_TG, SET_POWER, SET_TOT, SET_ROGER, SET_BUSY, SET_MIC,
        SET_LIGHT, SET_GPS, SET_TZ, SET_HOURS, SET_VOX, SET_DECODE, SET_MDC, SET_PERMIT, SET_PORT, SET_TRUNK, SET_ROAM, SET_TEXTBG, SET_BOOTSND, SET_THEME, SET_AUTOLOCK, SET_PIN, SET_DLEVEL, SET_APO, SET_LATCH, SET_CALLCH, SET_SCANRES, SET_SCANBOOT, SET_BTRIM, SET_AUTOOFS, SET_WIDERX, SET_SHAREPOS, SET_SK2, SET_TRIM, SET_BRIGHT, SET_DIM, SET_ENDBEEP,
        SET_SCANALL, SET_PRIOW, SET_SAVER, SET_SLEEP, SET_WXALERT, SET_TRACK, SET_SATALARM, SET_TALIAS, SET_SK1K, SET_SK1L, SET_SK2L, SET_P1L, SET_P2L, SET_WDOG,
-       SET_APRSF, SET_CBREG, SET_ZWX, SET_ZOLD, SET_LED, SET_APATH, SET_RTONE, SET_RDCS, SET_CTCSSM, SET_DCSM, SET_REGION, SET_PAGEALERT, SET_PAGERMODE, SET_MICD, SET_DRXG, SET_ROAMLVL, SET_ROAMT, SET_DTMFLEAD, SET_HIPOW, SET_FMRXG, SET_ROGLVL, SET_DREPLY, SET_TXTFMT, SET_ABOUT, SET_BEEPLVL, NSET };	// 1.2.1: the two receive rows	// 1.1.3: the four before About (saved at x[225..228])	// 1.3: APRS path and later rows at x[151..]
+       SET_APRSF, SET_CBREG, SET_ZWX, SET_ZOLD, SET_LED, SET_APATH, SET_RTONE, SET_RDCS, SET_CTCSSM, SET_DCSM, SET_REGION, SET_PAGEALERT, SET_PAGERMODE, SET_MICD, SET_DRXG, SET_ROAMLVL, SET_ROAMT, SET_DTMFLEAD, SET_HIPOW, SET_FMRXG, SET_ROGLVL, SET_DREPLY, SET_TXTFMT, SET_CODEC, SET_ABOUT, SET_BEEPLVL, NSET };	// 1.2.1: the two receive rows	// 1.1.3: the four before About (saved at x[225..228])	// 1.3: APRS path and later rows at x[151..]
 static setting_t settings[NSET] = {
 	[SET_MODE] = { "Mode", IC_RADIO, C_BLUE, 11, v_mode, 0 },
 	[SET_SQ] = { "Squelch", IC_SCOPE, C_BLUE, 10, v_sq, 4 },	// 1.1.3: 4 to start (2 before)
@@ -340,7 +343,7 @@ static setting_t settings[NSET] = {
 	[SET_MDC] = { "MDC ID", IC_CHAT, C_ORANGE, 4, v_mdc, 0 },
 	[SET_PERMIT] = { "Talk tone", IC_FM, C_TEAL, 2, v_onoff, 0 },
 	[SET_PORT] = { "Cable", IC_RADIO, C_BLUE, PORT_N, port_names, 0 },
-	[SET_TRUNK] = { "Trunking", IC_REPEAT, C_ORANGE, 3, v_trunk, 0 },
+	[SET_TRUNK] = { "Trunking", IC_REPEAT, C_ORANGE, 5, v_trunk, 0 },
 	[SET_ROAM] = { "Roaming", IC_REPEAT, C_TEAL, 3, v_roam, 0 },	// EA7JRS (#66): Off / On / Keep TG
 	[SET_ROAMLVL] = { "Roam below", IC_REPEAT, C_TEAL, 6, v_roamlvl, 0 },	// EA7JRS (#66): the repeater counts as gone under this
 	[SET_ROAMT] = { "Roam after", IC_REPEAT, C_TEAL, 6, v_roamt, 0 },	// and after this long
@@ -359,6 +362,7 @@ static setting_t settings[NSET] = {
 	[SET_ROGLVL] = { "Roger level", IC_CHAT, C_GREEN, 3, v_roglvl, 0 },	// 1.5: the roger tones' deviation (x[166])
 	[SET_DREPLY] = { "DMR replies", IC_P25, C_PURPLE, 2, v_onrev, 0 },	// 1.5 (#75): answer private-call requests, checks, alerts, texts (x[167])
 	[SET_TXTFMT] = { "Text format", IC_CHAT, C_PURPLE, 3, v_txtfmt, 0 },	// 1.5 (#75): DMR standard (UTF-16LE), ETSI (BE, as 1.4) or Motorola TMS texts (x[168])
+	[SET_CODEC] = { "Voice codec", IC_P25, C_PURPLE, 0, 0, 0 },	// the loaded module: name, status, Remove (codec_module.h)
 	[SET_ABOUT] = { "About", IC_RADIO, C_GRAY, 0, 0, 0 },
 };
 #if defined(WASM) || !defined(__csky__)
@@ -386,7 +390,7 @@ _Static_assert(NSET <= 102, "no room for another Settings row: x[151..187] is fu
 // 1.5.1: the FM presets (fmpre.h) right after the rows, the weather codes after them (weather.inc: x[178..187]). Rows 65 and
 // up take x[151 + (row - 65)] and the last row (About) is never kept: a new row needs room found first
 _Static_assert(FMP_N == 8, "the FM app says 8 presets (full, two columns of four)");
-_Static_assert(SET_ABOUT == NSET - 2 && SET_BEEPLVL == NSET - 1 && 86 + SET_ABOUT - 1 < FMP_AT, "no room for another Settings row: x[151..168] is full (x[169..177]: the FM presets); rows after About are kept in bits (slot)");
+_Static_assert(SET_ABOUT == NSET - 2 && SET_BEEPLVL == NSET - 1 && 86 + SET_CODEC - 1 < FMP_AT, "no room for another Settings row: x[151..168] is full (x[169..177]: the FM presets); rows after About are kept in bits (slot)");
 _Static_assert(FMP_AT + FMP_BYTES <= 178, "the FM presets run into the weather codes");
 static uint8_t beep_row;	// 1.6: Beep level is kept in x[45] bits 1-2 (no byte left for a row): its slot is this stand-in (settings_apply, settings_restore)
 static uint8_t *slot(int i) { return i == SET_BEEPLVL ? &beep_row : i < 19 ? &saved.v[i] : i < 28 ? &saved.x[32 + i] : i < 40 ? &saved.x[160 + i] : i < 65 ? &saved.x[165 + i] : &saved.x[86 + i]; }	// 1.3: rows 65 and up at x[151..187] (they ran into the waypoints at x[230..253])	// (x[200..204]: the PIN)	// where row i is kept (x[64..121] are taken)
@@ -503,13 +507,15 @@ static void settings_apply(int i)	// a row's value to the radio, and kept for th
 	case SET_TRUNK:
 		if (restoring) { settings[i].v = 0; break; }	// never on by itself at power-on: the channel decides
 		{
-			if (!radio_trunk(v > 0)) {		// not a control channel: the row goes off, and no stale TG filter stays
+			int want = v;
+			int started = want >= 3 ? radio_trunk_conplus(want == 4) : radio_trunk(want > 0);
+			if (!started) {			// not a control channel: the row goes off, and no stale TG filter stays
 				settings[i].v = 0; v = 0; radio_trunk_filter(0);
-				toast("Trunking: tune a DMR, NXDN or P25 control channel");
+				toast(want >= 3 ? "Con+ needs a DMR control channel" : "Trunking: tune a DMR, NXDN or P25 control channel");
 			} else {
 				uint32_t tg = rv.mode == 2 ? radio_p25_tg() : (rv.mode == 3 || rv.mode == 4) ? (saved.nxdn_tg ? saved.nxdn_tg : 1) : rv.tg;
-				radio_trunk_filter(v == 2 ? (uint16_t)tg : 0);
-				toast(v ? "Trunking: following calls from this control channel" : "Trunking off");
+				radio_trunk_filter(want >= 2 ? (uint16_t)tg : 0);	// My group and both Con+ modes keep the group filter
+				toast(want == 3 ? "Con+ listen: counting, not following" : want == 4 ? "Con+ follow: following mapped grants" : want ? "Trunking: following calls from this control channel" : "Trunking off");
 			}
 		}
 		break;
@@ -677,8 +683,14 @@ static color_t ink_on(color_t c)
 	unsigned r = (unsigned)(c >> 11) << 3, g = (unsigned)((c >> 5) & 63) << 2, b = (unsigned)(c & 31) << 3;
 	return (77 * r + 150 * g + 29 * b) >> 8 > 140 ? RGB(0, 0, 0) : C_WHITE;
 }
+#ifdef GALENA_SIM
+static char toast_last[80];			// tests: the last toast's text (the radio does not need it)
+#endif
 static void toast_c(const char *s, color_t c)	// a toast in a colour (the mode button: the mode's own)
 {
+#ifdef GALENA_SIM
+	strncpy(toast_last, s, sizeof toast_last - 1); toast_last[sizeof toast_last - 1] = 0;
+#endif
 	// 1.3: a message too long for one line of the small type goes on two lines of the tiny one (it was cut off at both ends)
 	char l1[80], l2[80];
 	strncpy(l1, s, 79); l1[79] = 0; l2[0] = 0;
@@ -714,6 +726,9 @@ static void toast_c(const char *s, color_t c)	// a toast in a colour (the mode b
 }
 static void toast(const char *s) { toast_c(s, C_GROUP); }
 void ui_toast(const char *s) { toast(s); }
+#ifdef GALENA_SIM
+const char *ui_toast_text(void) { return toast_last; }
+#endif
 // 1.3.1: what the PC is doing over the cable (the Channel Manager, the website's pages), on the whole screen: what it
 // is, a bar and "n of m", "Keep the cable in"; then a page that says it is done, for a few seconds or until a key.
 // The screen it was on comes back after. Kept lit meanwhile (main.c, ui_pc_active). Not over the power-on PIN.
@@ -993,7 +1008,7 @@ static void home_info(void)
 }
 
 // Well-known talkgroups (Brandmeister and common local numbers)
-static const struct { uint32_t id; const char *name; } tgs[] = {
+static const ct_default_t tgs[] = {	// (put in as your contacts once: contacts_seed; then yours to change or delete)
 	{ 91, "Worldwide" }, { 93, "N. America" }, { 3100, "USA" }, { 92, "Europe" }, { 95, "Asia-Pacific" },
 	{ 8, "Regional" }, { 9, "Local" }, { 2, "Cluster" }, { 310, "TAC 310" }, { 311, "TAC 311" },
 	{ 3181, "New England" }, { 9990, "Parrot" }, { 9998, "Echo" }, { 31000, "USA bridge" },
@@ -1148,7 +1163,7 @@ static void home_side_b(void)
 	} else if (sm == 8) {			// D-STAR: MY / UR from the slow data, the text message
 		SB_FIT(&f_small, 14, B_Y + 6, rv.rx ? "D-STAR CALL" NO_VOICE_MARK : "D-STAR", rv.rx ? C_GREEN : C_DIM);
 		SB_FIT(&f_med, 14, B_Y + 24, dstar.my[0] ? dstar.my : rv.rx ? "Voice" : "Listening", rv.rx ? C_CYAN : C_TEXT);
-		if (dstar.text[0]) put_s(t, dstar.text); else if (dstar.ur[0]) { p = put_s(t, "UR "); put_s(p, dstar.ur); } else if (!VOICE_BUILT) put_s(t, NO_VOICE_CARD); else { p = put_s(t, "My call "); put_s(p, saved.call[0] ? saved.call : "not set"); }
+		if (dstar.text[0]) put_s(t, dstar.text); else if (dstar.ur[0]) { p = put_s(t, "UR "); put_s(p, dstar.ur); } else if (!voice_ready) put_s(t, NO_VOICE_CARD); else { p = put_s(t, "My call "); put_s(p, saved.call[0] ? saved.call : "not set"); }
 		SB_FIT(&f_small, 14, B_Y + 46, t, rv.rx ? C_TEXT : C_DIM);
 	} else if (sm == 5) {			// dPMR (receive only): the caller's ID from the header
 		if (mu) mute_text(t, mu, "CC", (uint32_t)(dpmr.cc >= 0 ? dpmr.cc : 0), 0);
@@ -1156,13 +1171,13 @@ static void home_side_b(void)
 		SB_FIT(&f_small, 14, B_Y + 6, t, rv.rx && !mu ? C_GREEN : C_DIM);
 		if (dpmr.id) { p = put_s(t, "From "); put_u(p, dpmr.id, 1, ' '); } else put_s(t, rv.rx ? "Voice" : "Listening");
 		SB_FIT(&f_med, 14, B_Y + 24, t, rv.rx && !mu ? C_CYAN : C_TEXT);
-		if (!codec_ready() && (VOICE_BUILT || !dpmr.to)) put_s(t, NO_VOICE_CARD);	// 1.5 (#83): the called ID too, once both halves are in
+		if (!codec_ready() && (voice_ready || !dpmr.to)) put_s(t, NO_VOICE_CARD);	// 1.5 (#83): the called ID too, once both halves are in
 		else if (dpmr.to) { p = put_s(t, "To "); p = put_u(p, dpmr.to, 1, ' '); put_s(p, "   receive only"); }
 		else put_s(t, "Receive only");
 		SB_FIT(&f_small, 14, B_Y + 46, t, C_DIM);
 	} else if (sm == 3 || sm == 4) {	// NXDN: the caller from the VCALL
 		if (mu) mute_text(t, mu, "RAN", nxdn.ran, 0);
-		else { p = put_s(t, rv.rx ? (VOICE_BUILT ? "NXDN CALL   RAN " : "NXDN" NO_VOICE_MARK "  RAN ") : "NXDN   RAN "); put_u(p, nxdn.ran, 1, ' '); }		// 1.7: idle, the one sent
+		else { p = put_s(t, rv.rx ? (voice_ready ? "NXDN CALL   RAN " : "NXDN" NO_VOICE_MARK "  RAN ") : "NXDN   RAN "); put_u(p, nxdn.ran, 1, ' '); }		// 1.7: idle, the one sent
 		SB_FIT(&f_small, 14, B_Y + 6, t, rv.rx && !mu ? C_GREEN : C_DIM);
 		if (nxdn.ids) { p = put_s(t, nxdn.group ? "TG " : "To "); if (nxdn.group) put_tg(p, TGN_NXDN, nxdn.dst); else put_u(p, nxdn.dst, 1, ' '); }
 		else put_s(t, rv.rx ? "Voice" : "Listening");
@@ -1461,7 +1476,10 @@ static void p25_draw(int full)
 	int tvoice = radio_trunk_voice(&thz, &ttg);
 	if (!on) { p = put_s(t, "Off: the radio is on "); put_s(p, mode_name(rv.mode)); }
 	else if (radio_trunking()) {
-		if (tvoice) { p = put_s(t, rv.rx ? "TRUNK CALL  " : "TRUNK  "); p = put_freq(p, thz, 4); }
+		if (t3.mode == TRUNK_CONPLUS_EXP) {
+			p = put_s(t, t3.follow ? "Con+ following" : "Con+ seen, not decoded");
+		}
+		else if (tvoice) { p = put_s(t, rv.rx ? "TRUNK CALL  " : "TRUNK  "); p = put_freq(p, thz, 4); }
 		else if (radio_trunk_cc_lost()) put_s(t, radio_p25_monitoring() ? "Control ch. lost" : "Control ch. lost: trying");
 		else if (p25t.seen) { p = put_s(t, "Control ch.  sys "); for (int i = 8; i >= 0; i -= 4) *p++ = hx[(p25t.sysid >> i) & 15];
 			p = put_s(p, " site "); put_u(p, p25t.site, 1, ' '); }
@@ -3032,52 +3050,9 @@ static char *put_local(char *p, double jd)	// a time as local h:mm
 }
 #include "sat_ui.inc"
 
-// ---- contacts: your DMR ID, then the talkgroups (OK calls one on the VFO in DMR) ----
-static int id_edit;
-static uint32_t id_val;
-// Contacts: your IDs first (DMR / P25 ID, NXDN ID, NXDN talk group, NXDN RAN), then the talk groups
-#define C_IDS 6
-static const char *const id_title[C_IDS] = { "My DMR ID", "My NXDN ID", "NXDN talk group", "NXDN RAN", "My MDC ID", "Emergency calls" };
-static const char *const id_help[C_IDS] = { "Your radioid.net ID (P25 too)", "1 to 65519", "1 to 65519", "0 to 63", "1 to 65535 (sent as 4 hex digits)", "" };
-static const uint32_t id_max[C_IDS] = { 16777215u, 65519u, 65519u, 63u, 65535u, 1u };
 // saved.x[64..100]: reserved, ex-privacy. WaveX kept its DMR privacy type, keys and transmit switch here; Galena has no
 // encryption and leaves these bytes unused so the saved layout (and the PC page's copy of it) stays as it was
 void ui_reapply(void) { analog_apply(); }
-static uint32_t id_get(int k)
-{
-	switch (k) {
-	case 0: return radio_dmr_id();
-	case 1: return saved.nxdn_id ? saved.nxdn_id : 1;
-	case 2: return saved.nxdn_tg ? saved.nxdn_tg : 1;
-	case 3: return saved.nxdn_ran ? saved.nxdn_ran : 1;
-	default: { uint32_t m = (uint32_t)(saved.x[0] << 8 | saved.x[1]); return m ? m : 1; }
-	}
-}
-static void contact_row(int i, char *a, char *b)
-{
-	if (i == 5) { put_s(a, id_title[i]); put_s(b, dmr_emergency ? "ON" : "Off"); return; }
-	if (i < C_IDS) {
-		put_s(a, id_title[i]);
-		if (i == 0 && !radio_dmr_id()) put_s(b, "not set"); else put_u(b, id_get(i), 1, ' ');
-		return;
-	}
-	put_u(a, tgs[i - C_IDS].id, 1, ' ');
-	put_s(b, tgs[i - C_IDS].name);
-}
-static void contacts_draw(void)
-{
-	if (id_edit) {
-		char t[80];
-		app_title(id_title[id_edit - 1]);
-		gfx_round(CARD_X, 80, CARD_W, 60, 14, C_CARD, C_BG);
-		if (id_val) put_u(t, id_val, 1, ' '); else put_s(t, "-");
-		gfx_text_c(&f_big, SAFE_W / 2, 94, t, C_TEXT, C_CARD);
-		gfx_text_c(&f_small, SAFE_W / 2, 160, id_help[id_edit - 1], C_DIM, C_BG);
-		gfx_text_c(&f_small, SAFE_W / 2, 184, "Back: delete    OK: save", C_DIM, C_BG);
-		return;
-	}
-	list_draw("Contacts", "OK: call it on the VFO (DMR)");
-}
 
 // 1.2.1: the standard DCS code in a 23-bit word the chip read off the air (0x69 / 0x6A), which can sit at any
 // rotation and either way up, as the stock firmware's code search takes it. An inverted code is also some other
@@ -3340,6 +3315,7 @@ static void dmrchk_key(int k)
 
 #include "wx11.inc"
 #include "gw.inc"		// APRS+: Reflectors, the gateways of hotspots and repeaters (Copyright (C) 2026 Manuel - EA7JRS)
+#include "contacts.inc"		// 1.7: the Contacts pages (contacts.c) -- after wx11.inc and gw.inc, as WaveX includes it
 #include "ssdv.h"
 #include "ssdv.inc"		// APRS+: SSDV pictures in FSK (Copyright (C) 2026 Manuel - EA7JRS)
 
@@ -3527,7 +3503,7 @@ static void open_app(int id)
 	if (id == A_APRS) { aprs_open(); led_unread &= (uint8_t)~1; }
 	if (id == A_PAGER) { pager_open(); led_unread &= (uint8_t)~4; }
 	if (id == A_SSTV) sstv_open();
-	if (id == A_CONTACTS) { id_edit = 0; list_set(NTGS + C_IDS, 0, contact_row); }
+	if (id == A_CONTACTS) contacts_open();
 	if (id == A_SAT) { sat_view = -1; sat_tuned = 0; lst_row = 0; sats_open(0); }
 	if (id == A_RECENT) {
 		// A new signal must never turn a displayed MDC row into a dial action.
@@ -3613,11 +3589,11 @@ static void app_key(int k)
 	if (k == K_BACK && app_id == A_INBOX && inbox_back()) return;	// EA7JRS
 	if (k == K_BACK && app_id == A_FM && fm_from_key) { fm_from_key = 0; screen = S_HOME; home_draw(); return; }
 	if (k == K_BACK && app_id == A_CHANNELS && ch_edit) { int n = (int)strlen(ch_name); if (n) ch_name[n - 1] = 0; else ch_edit = 0; ch_tap = -1; channels_draw(); return; }
-	if (k == K_BACK && app_id == A_CONTACTS && id_edit) { id_val /= 10; contacts_draw(); return; }
 	if (k == K_BACK && app_id == A_SAT && sat_view >= 0) { int was = sat_view; sat_view = -1; sat_tuned = 0; sats_open(0); for (int i = 0; i < NSATS; i++) if (sat_ord[i] == was) sats_open(i); sats_draw(); return; }
 	if (k == K_BACK && app_id == A_PAGER && page_view >= 0) { page_view = -1; pager_draw(); return; }
 	if (app_id == A_SSTV && sstv_key(k)) return;	// typing its frequency
 	if (k == K_BACK && app_id == A_APRS && aprs_back_key()) return;	// APRS+: inside the APRS app (aprs_ui.inc)
+	if (k == K_BACK && app_id == A_CONTACTS && contacts_back()) return;	// 1.7: inside a Contacts card
 	if (app_id == A_LIGHT) { gfx_clear(C_BG); backlight(1); if (light_home) { light_home = 0; screen = S_HOME; home_draw(); } else open_app(A_TOOLS); return; }	// any key: the light off (the white border too)
 	if (k == K_BACK) {
 		if (app_id == A_DMRCHK || app_id == A_P25) { dvapps_back(app_id); return; }	// EA7JRS: back to DV
@@ -3991,39 +3967,7 @@ static void app_key(int k)
 		break;
 	case A_APRS: aprs_key(k); break;
 	case A_GPS: gps_key(k); break;
-	case A_CONTACTS:
-		if (id_edit) {
-			uint32_t mx = id_max[id_edit - 1];
-			if (k >= K_0 && k <= K_9 && id_val * 10 + (uint32_t)(k - K_0) <= mx) id_val = id_val * 10 + (uint32_t)(k - K_0);
-			else if (k == K_OK) {
-				int w = id_edit - 1;
-				if (w == 0) saved.dmr_id = id_val;
-				else if (w == 1 && id_val) saved.nxdn_id = (uint16_t)id_val;
-				else if (w == 2 && id_val) saved.nxdn_tg = (uint16_t)id_val;
-				else if (w == 3) saved.nxdn_ran = (uint8_t)id_val;
-				else if (w == 4 && id_val) { saved.x[0] = (uint8_t)(id_val >> 8); saved.x[1] = (uint8_t)id_val; analog_apply(); }
-				settings_dirty(); id_edit = 0; list_set(NTGS + C_IDS, w, contact_row);
-			}
-			contacts_draw();
-			return;
-		}
-		if (k == K_OK && lst_i == 5) { dmr_emergency = !dmr_emergency; toast(dmr_emergency ? "DMR calls go out as emergency" : "Emergency off"); list_set(NTGS + C_IDS, 5, contact_row); contacts_draw(); return; }
-		if (k == K_OK && lst_i < C_IDS) { id_edit = lst_i + 1; id_val = 0; contacts_draw(); return; }	// typed fresh
-		if (k == K_OK) {
-			uint32_t id = tgs[lst_i - C_IDS].id;
-			if (radio_chan_dmr()) { radio_chan_tg(id); screen = S_HOME; home_draw(); toast("Talk group on this channel\n(until you change channel)"); return; }	// (bug 29: the channel stays)
-			settings[SET_TG].v = TG_CUSTOM; memcpy(&saved.x[130], &id, 4);	// a talk group not in the short list: kept as Custom
-			for (int t = 0; t < 12; t++) if (tg_ids[t] == id) settings[SET_TG].v = (uint8_t)t;
-			settings[SET_MODE].v = 1;
-			saved.v[SET_TG] = settings[SET_TG].v; saved.v[SET_MODE] = 1; settings_dirty();
-			int was = 0;
-			if (!radio_is_vfo()) { was = vfo_clean(); radio_toggle_vfo(); }
-			radio_set_dmr(1, settings[SET_CC].v, settings[SET_TS].v + 1, id);
-			screen = S_HOME; home_draw(); vfo_clean_note(was);
-			return;
-		}
-		list_key(k);
-		break;
+	case A_CONTACTS: contacts_key(k); break;
 	case A_SAT: sats_key(k); break;
 	case A_PAGER:
 		if (page_view >= 0) { if (k == K_BACK) { page_view = -1; pager_draw(); } return; }
@@ -4049,14 +3993,14 @@ static const char *const grp_name[] = { "Channel", "FM", "DMR & digital", "Displ
 	"CTCSS", "DCS" };	// 1.2.1: the last two are pages opened from the FM group, not groups of the first page
 static const uint8_t grp_icon[] = { IC_RADIO, IC_FM, IC_P25, IC_WEATHER, IC_TOOLS, IC_GPS, IC_RADIO, IC_ZONES, IC_RADIO };
 static const color_t grp_color[] = { C_BLUE, C_PINK, C_PURPLE, C_ORANGE, C_RED, C_GREEN, C_TEAL, C_TEAL, C_GRAY };
-static const int8_t grp_rows[][18] = {
+static const int8_t grp_rows[][19] = {
 	{ SET_MODE, SET_SQ, SET_STEP, SET_BW, SET_OFFS, SET_AUTOOFS, SET_POWER, SET_HIPOW, SET_TOT, SET_BUSY, -1 },
 #ifdef WAVEX_VOX
 	{ SET_CTCSSM, SET_DCSM, SET_ROGER, SET_ROGLVL, SET_MIC, SET_FMRXG, SET_VOX, SET_MDC, SET_DTMFLEAD, -1 },
 #else	// 1.5: no VOX for now (it is being reworked on the mic level the factory program reads)
 	{ SET_CTCSSM, SET_DCSM, SET_ROGER, SET_ROGLVL, SET_MIC, SET_FMRXG, SET_MDC, SET_DTMFLEAD, -1 },
 #endif
-	{ SET_CC, SET_TS, SET_TG, SET_TRUNK, SET_ROAM, SET_ROAMLVL, SET_ROAMT, SET_PERMIT, SET_MICD, SET_DLEVEL, SET_DRXG, SET_DECODE, SET_CALLCH, SET_SHAREPOS, SET_TALIAS, SET_DREPLY, SET_TXTFMT, -1 },
+	{ SET_CC, SET_TS, SET_TG, SET_TRUNK, SET_ROAM, SET_ROAMLVL, SET_ROAMT, SET_PERMIT, SET_MICD, SET_DLEVEL, SET_DRXG, SET_DECODE, SET_CALLCH, SET_SHAREPOS, SET_TALIAS, SET_DREPLY, SET_TXTFMT, SET_CODEC, -1 },
 	{ SET_THEME, SET_BRIGHT, SET_LIGHT, SET_DIM, SET_LED, SET_HOURS, SET_TZ, SET_BOOTSND, SET_ENDBEEP, SET_BEEPLVL, SET_PAGERMODE, SET_PAGEALERT, -1 },
 	{ SET_AUTOLOCK, SET_PIN, SET_APO, SET_SLEEP, SET_SAVER, SET_WDOG, SET_LATCH, SET_BTRIM, -1 },
 	{ SET_SCANRES, SET_SCANALL, SET_PRIOW, SET_SCANBOOT, SET_WXALERT, SET_TRACK, SET_SATALARM, SET_WIDERX, SET_TRIM, SET_GPS, SET_TEXTBG, SET_PORT, -1 },
@@ -4086,6 +4030,7 @@ static const char *set_text(int i, const char **val, int *icon, color_t *col)
 		if (!t) *q++ = '0'; else { *q++ = t < 0 ? '-' : '+'; q = put_u(q, (uint32_t)(a / 10), 1, ' '); *q++ = '.'; *q++ = (char)('0' + a % 10); }
 		*q = 0; *val = trs;
 	}
+	else if (set_id(i) == SET_CODEC) { const char *cn = codec_module_name(); *val = cn[0] ? cn : "none"; }
 	else if (st->n) *val = st->values[st->v];
 	else if (set_id(i) == SET_CTCSSM) *val = settings[SET_RTONE].v || settings[SET_TONE].v ? "On" : "Off";
 	else if (set_id(i) == SET_DCSM) *val = settings[SET_RDCS].v || settings[SET_DCS].v ? "On" : "Off";
@@ -4216,6 +4161,7 @@ static void settings_key(int k)
 	} else if (k == K_P2 || k == K_P1 || k == K_OK || k == K_HASH) {
 		int id = set_id(set_i);
 		setting_t *s = &settings[id];
+		if (id == SET_CODEC) { screen = S_CODEC; ui_redraw(); return; }	// the module's name, status and Remove
 		if (id == SET_CTCSSM || id == SET_DCSM) {	// 1.2.1: its own page (Receive, Transmit); # here turns both off
 			int rx = id == SET_CTCSSM ? SET_RTONE : SET_RDCS, tx = id == SET_CTCSSM ? SET_TONE : SET_DCS;
 			if (k == K_HASH) { settings[rx].v = settings[tx].v = 0; settings_apply(rx); settings_apply(tx); set_row(set_i); return; }
@@ -4252,6 +4198,37 @@ static void settings_key(int k)
 	set_row(old);
 	set_row(set_i);
 	if (set_grp >= 0 && (set_id(old) == SET_TZ || set_id(set_i) == SET_TZ || set_id(old) == SET_TRIM || set_id(set_i) == SET_TRIM || set_id(old) == SET_VOX || set_id(set_i) == SET_VOX)) set_hint();
+}
+
+static int codec_confirm;
+static void codec_draw(void)
+{
+	gfx_fill(0, 0, SAFE_W, SAFE_H, C_BG);
+	status_bar();
+	gfx_text_c(&f_med, SAFE_W / 2, 70, "Voice codec", C_TEXT, C_BG);
+	char t[80], *p = put_s(t, "Name  ");
+	const char *cn = codec_module_name();
+	p = put_s(p, cn[0] ? cn : "none");
+	*p = 0;
+	gfx_text_c(&f_small, SAFE_W / 2, 110, t, C_TEXT, C_BG);
+	p = put_s(t, "Status  ");
+	p = put_s(p, codec_module_status());
+	*p = 0;
+	gfx_text_c(&f_small, SAFE_W / 2, 134, t, C_DIM, C_BG);
+	gfx_text_c(&f_small, SAFE_W / 2, 190, codec_confirm ? "OK again to turn it off" : "OK  Turn off until restart", C_TEXT, C_BG);
+	gfx_text_c(&f_tiny, SAFE_W / 2, 214, "Use this to side load a legally obtained", C_DIM, C_BG);
+	gfx_text_c(&f_tiny, SAFE_W / 2, 228, "or licensed codec.", C_DIM, C_BG);
+	gfx_text_c(&f_small, SAFE_W / 2, 252, "Back  Settings", C_DIM, C_BG);
+}
+static void codec_key(int k)
+{
+	if (k == K_BACK) { codec_confirm = 0; screen = S_SETTINGS; settings_draw(); return; }
+	if (k != K_OK) return;
+	if (!codec_confirm) { codec_confirm = 1; codec_draw(); return; }
+	codec_module_remove();
+	codec_confirm = 0;
+	screen = S_SETTINGS; settings_draw();
+	toast("Codec off until restart");
 }
 
 static void about_draw(void)
@@ -4295,6 +4272,7 @@ void ui_init(void)
 	memset(&rv, 0, sizeof rv);
 	rv.ts = 1; rv.cc = 1; rv.tg = 91; strcpy(rv.tg_name, "WORLDWIDE");
 	settings_restore();
+	contacts_seed(tgs, NTGS);	// 1.7: the first start only: the talk groups above become contacts (contacts.h)
 	sats_init();
 	fm_khz = saved.fm_khz >= 65000 && saved.fm_khz <= 108000 ? saved.fm_khz : 100000;
 	{ uint32_t sys[4]; int n = 0;			// P25 trunking: the systems to scan
@@ -4321,6 +4299,7 @@ void ui_redraw(void)
 	case S_APPS: apps_draw(); break;
 	case S_SETTINGS: settings_draw(); break;
 	case S_ABOUT: about_draw(); break;
+	case S_CODEC: codec_draw(); break;
 	case S_APP: app_draw(); break;
 	case S_PIN: pin_draw(); break;
 	case S_PC: pc_draw(0, 0); break;
@@ -4689,6 +4668,7 @@ static void ui_key2(int k)
 	case S_APPS: apps_key(k); break;
 	case S_SETTINGS: settings_key(k); break;
 	case S_ABOUT: if (k == K_BACK) { screen = S_SETTINGS; settings_draw(); } break;
+	case S_CODEC: codec_key(k); break;
 	case S_APP: app_key(k); break;
 	}
 }
@@ -4816,6 +4796,7 @@ void ui_tick(uint32_t ms)
 	  if (inbox_seq != ib_seq) { ib_seq = inbox_seq; if (screen == S_APPS) apps_draw(); else if (screen == S_APP && (app_id == A_INBOX || app_id == A_MSGS)) app_draw(); } }
 	keys11_tick(ms); star_tick(ms); gw_tick(ms); ssdv_tick(); mt_ms += ms; del_ms += ms; tr_clear_ms += ms; if (skip_ms < 999999) skip_ms += ms;
 	wx_same_tick(ms); wxalert_tick(ms); sleep11_tick(ms); pass_alarm_tick(ms);
+	contacts_tick(ms);
 	dmrchk_track(ms);
 	if (screen == S_APP && app_id == A_DMRCHK && !toast_ms && (dck_acc += ms) >= 250) { dck_acc = 0; dmrchk_draw(0); }
 	{ static uint32_t fc_t, vr_t; if (screen == S_APP && app_id == A_FCOUNT && (fc_t += ms) >= 250) { fc_t = 0; fcount_draw(0); }

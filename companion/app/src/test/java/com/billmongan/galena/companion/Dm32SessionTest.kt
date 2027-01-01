@@ -347,6 +347,9 @@ class Dm32SessionTest {
         assertThrows(IllegalArgumentException::class.java) { s.zones(Int.MAX_VALUE) }
         assertThrows(IllegalArgumentException::class.java) { s.zoneChannels(-1, 0) }
         assertThrows(IllegalArgumentException::class.java) { s.zoneChannels(0, -1) }
+        // The frame carries the zone in one byte; 256 would silently read zone 0.
+        assertThrows(IllegalArgumentException::class.java) { s.zoneChannels(256, 0) }
+        assertThrows(IllegalArgumentException::class.java) { s.zoneChannels(Int.MAX_VALUE, 0) }
     }
 
     @Test fun channelSectorRefusesASectorOrPartOutsideTheArea() {

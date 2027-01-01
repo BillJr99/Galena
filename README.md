@@ -53,6 +53,12 @@ What changes from WaveX:
   received voice is silent and PTT is refused with "No AMBE voice in this
   build". Voice in P25 (IMBE), YSF VW (receive), M17 (Codec 2) and FM works as in
   WaveX.
+- **Codec module slot.** A user can side load a voice codec module the radio then
+  uses; the published firmware checks it at start-up and refuses digital voice
+  without one. Galena never contains, builds, hosts, links to or names a source
+  for a codec. Settings > DMR & digital > Voice codec shows its name and status
+  and can turn it off until restart. See
+  [docs/CODEC-MODULE.md](docs/CODEC-MODULE.md).
 
 The dPMR receiver reads both IDs from a valid call header. If it misses
 the header, it can still assemble the IDs from the following frames.
@@ -110,7 +116,7 @@ MESSAGES holds the text inbox. The bottom dock holds CALL, TEXT, RADIO and SETUP
 
 | ![The ZONES app](docs/screenshots/app-a-zones.png) | ![The CHANNELS app](docs/screenshots/app-a-channels.png) | ![The CONTACTS app](docs/screenshots/app-a-contacts.png) |
 |---|---|---|
-| The ZONES app: your zones and the radio's old ones. | The CHANNELS app: edit, add and move channels. | The CONTACTS app: DMR IDs and talk groups. |
+| The ZONES app: your zones and the radio's old ones. | The CHANNELS app: edit, add and move channels. | The CONTACTS app: a page per mode, your own DMR contacts, talk groups, rooms and receive lists. |
 
 Zones hold up to 128 lists and 4,000 channels (FM, DMR, NXDN, P25, YSF,
 M17, D-STAR and receive-only dPMR). Galena preserves WaveX 1.7 digital
@@ -123,6 +129,12 @@ The host tests cover receive settings for P25, NXDN, dPMR, YSF and M17.
 They also check that a channel keeps its settings after a rename and reload.
 Changing a setting after switching modes clears the previous mode's settings.
 These checks run on synthetic channel records. They do not test reception on a radio.
+
+Contacts has a page per mode (P1 / P2): your own DMR contacts (the built-in talk groups are put in on the
+first start), P25 / NXDN / dPMR talk groups, YSF rooms, FM MDC IDs and the 16 receive lists. Each mode's
+settings page holds your IDs and the radio's own values. OK on a contact uses it on a channel of that mode
+(or the VFO); # edits, * twice deletes. Your contacts are kept in two flash sectors used in turn, so a power
+cut mid-write keeps the last good list.
 
 The 1.7 receive gate (a channel's NAC, RAN, colour code, DG-ID, CAN and its
 selective talk group, own ID and receive list) covers P25, NXDN, dPMR, YSF and M17.
@@ -185,15 +197,32 @@ or muted, not squawked.
 
 WaveX 1.7's per-channel transmit settings are kept in the channel record (src/chmode.c): a P25
 NAC and an NXDN RAN of their own, a YSF DG-ID, WIRES-X room and DN / VW choice. A P25 TX NAC or
-NXDN TX RAN that is not set reads as the receive value, so a channel from before 1.7 and a
-cleared field both send the receive setting. Nothing outside src/chmode.c reads them yet, so what
-the radio sends is unchanged; the channel editor and Contacts are the next slices.
+NXDN TX RAN that is not set reads as the channel's receive value, so a channel from before 1.7 and
+a cleared field both send the receive setting. On a channel the transmitter sends the channel's
+own field; on the VFO it sends the Settings > Digital one, as before. A receive Any (a P25 NAC of
+F7E or an NXDN RAN of 0) with the transmit field at Same sends the Settings value, so the wildcard
+never goes out by accident; an explicit transmit field of that same value does go out.
+
+The Channel app's Edit screen shows the new rows where the mode has the field: TX NAC on P25,
+TX RAN on NXDN, DG-ID TX and WIRES-X room on YSF, and Voice (DN or VW) on YSF. Each is a picker
+of the same shape as the receive row beside it, so it never appears on a mode without that field.
+
+Bench mode writes one fixed 16-byte telemetry record over the cable (command 'v' from the
+companion app). It holds the uptime, the stack headroom the program never used, the start cause
+and count, the last crash vector and count, the supply millivolts, the GPS fix flags and the
+digital CRC-bad counter. A reading that is not known yet carries its not-known code, not zero.
+The companion Bench screen reads and formats the same fields; nothing in the record is sent by
+radio.
 
 CTCSS (51 tones) and DCS (104 codes) both ways,
 any repeater offset, 1750 Hz burst on SK1 while transmitting, roger beep.
 DMR talk groups come from the codeplug lists or typed in CALL. Your DMR
 ID and callsign go in Settings. The P25 app can follow calls or stay on one control channel
 with key 6. Trunking is receive only. P25 Phase 2 is not planned.
+An experimental Connect Plus mode (Settings > Trunking > Con+ listen) listens to a
+MOTOTRBO Connect Plus control channel and counts its messages by opcode, with a
+good/bad CRC split. It does not follow calls until you fill the channel plan and
+choose Con+ follow. It never transmits.
 
 For M17, the receiver also reads the LSF's META field: a text message
 (subtype 0) or a GNSS position (subtype 1), kept for the call and dropped

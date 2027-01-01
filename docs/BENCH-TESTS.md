@@ -286,10 +286,9 @@ Pass: the rows match the mode on a radio, and `sh tests/editor_rows_test.sh` rep
 
 ## galena-chmode-tx-1231: per-mode transmit fields
 
-Unverified on hardware. Storage first, then the air. A P25 TX NAC and an NXDN TX RAN are kept per
-channel, but this build's encoder still sends the radio setting from Settings > Digital until a later
-slice reads the channel field, so those two are read-back checks. The YSF DG-ID reaches the air and
-VW is enforced on PTT.
+Unverified on hardware. Storage first, then the air. On a channel the transmitter sends the
+channel's own P25 TX NAC or NXDN TX RAN; a field left at `Same` sends the channel's receive value,
+and the VFO sends Settings > Digital. The YSF DG-ID reaches the air and VW is enforced on PTT.
 
 1. On a P25 channel, step TX NAC once from `Same` to a value of its own, press Back, reopen: TX NAC
    reads the value you set and NAC keeps its own.
@@ -297,14 +296,16 @@ VW is enforced on PTT.
    value and RAN keeps its own.
 3. On a YSF channel, set DG-ID TX, DG-ID RX and Room, press Back, reopen: all three read back, and
    Voice still reads Default (DN) until you set it.
-4. Put the antenna port on a dummy load at the lowest power. Key by hand while a second receiver, close
-   by or through an attenuator, listens on the frequency: expect the DG-ID you set on the second
-   receiver's YSF call display.
-5. On the same YSF channel, set Voice to VW and press PTT: expect `YSF VW transmit is not supported`.
+4. Put the antenna port on a dummy load at the lowest power. Key by hand while a second receiver,
+   close by or through an attenuator, listens on the frequency: expect the P25 NAC or NXDN RAN you
+   set on the second receiver's call display.
+5. On a YSF channel, key into the same load with a second receiver listening: expect the DG-ID you
+   set on its YSF call display.
+6. On the same YSF channel, set Voice to VW and press PTT: expect `YSF VW transmit is not supported`.
    Set it back to DN and PTT works again.
 
-Pass: every field reads back after a save, the YSF DG-ID goes out as set, VW is refused with its
-reason, and no transmission happens without a hand on the PTT.
+Pass: every field reads back after a save, the P25 NAC, NXDN RAN and YSF DG-ID go out as set, VW is
+refused with its reason, and no transmission happens without a hand on the PTT.
 
 ## galena-repeater-list-1231: the companion repeater list, nearest first
 
@@ -341,3 +342,93 @@ radio's USB serial port in programming mode, with the handshake in tools/dm32-ba
 
 Pass: every field reads back, a power cycle raises the reset count, the clear zeroes it, and nothing
 keys a transmitter.
+
+## galena-codec-sideload-1231: a user-loaded voice codec module
+
+Unverified on hardware. The only step that keys a transmitter is step 3, into a dummy load on an
+allowed frequency. No real AMBE codec, source or binary is used, read or tested; a made-up module
+that puts out a tone and fixed bits stands in.
+
+1. With the slot empty, power on and open Settings > DMR & digital > Voice codec: the name is
+   `none` and the status is `none`. Key a digital voice mode: PTT refuses with "No AMBE voice in
+   this build" and the idle screens keep the "(silent)" mark.
+2. Load a module with the Companion app or the offline web page (it keeps a verified backup of the
+   old slot content first). Power on: the codec page shows the module's name and status `loaded`.
+   Power on with SK2 held: the status is `skipped` and PTT refuses as with no module.
+3. With the module loaded, key a digital voice mode into a dummy load on an allowed frequency: the
+   call goes out, and the refusal texts and the "(silent)" mark follow the module rather than the
+   no-codec texts. The band, power, timeout and encryption limits are unchanged.
+4. On the codec page choose Turn off until restart and key again: the refusal returns until the
+   next restart. The slot still holds the module, so a restart loads it again.
+
+Pass: the module is used only when it is loaded and passes its self test, nothing transmits
+without one, and the transmit limits are unchanged.
+## galena-wavex-17-contacts: Contacts pages and your own DMR contacts
+
+Unverified on hardware. Nothing here keys a transmitter.
+
+The Contacts app has a page per mode (P1 / P2): your own DMR contacts (the built-in talk groups are put in on
+the first start), P25 / NXDN / dPMR talk groups, YSF rooms, FM MDC IDs and the 16 receive lists. Each mode's
+settings page holds your IDs and the radio's own values. OK on a contact uses it: on a channel of that mode
+until you change channel, else on the VFO in that mode. # edits, * twice deletes.
+
+On the PC simulator `make test` builds `build/sim` and runs `tests/contacts_test.sh`, which adds a contact,
+uses it on a repeater channel, edits and deletes it, walks the built-in talk groups, the channel's own talk
+group and the last caller, and checks the destination read back. `tests/contacts_host.c` checks the flash
+sector: sorting, the ID limit, a duplicate ID, a 12-character name, a full list, a damaged sector, WaveX's own
+single-sector list, and a write cut off after the erase (the other sector keeps the last good list).
+
+On a radio:
+
+1. Open Contacts on a DMR channel. Expect the built-in talk groups (Worldwide, Local, ...) and any contacts
+   you made, in name order. OK on one: the channel's talk group changes and Home shows it.
+2. # on a contact, change its name and ID, Back to save. Expect it in its new sorted place.
+3. * twice on a contact deletes it. * once does not.
+4. P1 / P2 to the P25 page, # on a talk group, name it, Back. Expect the name in Contacts and on the P25
+   channel's talk group row.
+5. P1 / P2 to the RX lists page, OK on a list, # to add a talk group, 0 to name the list, Back. Expect the
+   list's groups and name.
+6. Add 255 contacts. Expect the 256th refused with a clear message, and a duplicate ID refused.
+
+Pass: the pages match the mode on a radio, and `sh tests/contacts_test.sh` and `./build/contacts_host` report
+0 failed.
+
+## galena-n2ugs-takes: Connect Plus receive (experimental)
+
+Unverified on hardware. Receive only: nothing here keys a transmitter. The layout is the fact set in
+`src/conplus.h`, where two public decoders agree (facts only, no code copied). The Con+ CRC mask is
+unconfirmed, so the capture counts good and bad CRC separately.
+
+1. Tune to a Connect Plus control channel (a system you own or are licensed to receive). Set Trunking
+   to "Con+ listen". Read the status line: it shows "Con+ seen, not decoded". Read the bench capture
+   over the cable (command `w`): note the messages seen, the per-opcode counts, and the CRC good/bad
+   counts.
+2. Leave it listening through several control-channel messages. Send back the capture: the raw count,
+   the per-opcode counts, and the CRC good/bad split. The split answers whether the ETSI `0xA5A5`
+   mask is right for FID `0x06`.
+3. Fill the LCN-to-frequency plan (the PC page's DMR base, first LCN and spacing) from a real capture,
+   then set Trunking to "Con+ follow". Read the status line and the capture after a grant: the last
+   grant's LCN, timeslot, source and group, and whether it followed (the unmapped count when the LCN is
+   not in the table).
+
+Pass: the radio camps and counts without following in listen mode, the CRC good/bad split is recorded,
+and a mapped grant is followed only with the follow switch on. Nothing transmits.
+
+## galena-chtx-1231: the channel TX NAC and RAN on the air
+
+Unverified on hardware. A channel's own P25 TX NAC or NXDN TX RAN goes out; a field left at `Same`
+sends the channel's receive value, except a receive Any (NAC `F7E`, RAN 0), which sends the Settings >
+Digital value so the wildcard never goes out by accident. An explicit transmit field of that same
+value does go out. The VFO sends the setting.
+
+1. On a P25 channel set TX NAC to 0 and key into a dummy load at the lowest power while a second
+   receiver listens: expect NAC 0. Set it to FFF: expect FFF.
+2. On an NXDN channel set TX RAN to 0 and then 63, keying into the load with a second receiver
+   listening: expect RAN 0 and RAN 63 on its call display. Repeat on an NXDN96 channel.
+3. With the channel's RAN at 0 (Any) and TX RAN at Same: expect the Settings > Digital RAN, not 0.
+   Set TX RAN to 0 by hand and key: expect 0.
+4. With the channel's NAC at F7E (Any) and TX NAC at Same: expect the Settings > Digital NAC, not F7E.
+   Set TX NAC to F7E by hand and key: expect F7E.
+
+Pass: the channel's own field goes out as set, the limits hold, a wildcard receive value never goes
+out by accident, and nothing transmits without a hand on the PTT.

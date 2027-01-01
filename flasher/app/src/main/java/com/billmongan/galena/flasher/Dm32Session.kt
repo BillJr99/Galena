@@ -57,17 +57,26 @@ class Dm32Session(
         check(exchange(byteArrayOf(Dm32Protocol.CMD_ACK), byteArrayOf(Dm32Protocol.CMD_ACK), 1500)) { "programming mode handshake failed" }
     }
 
-    /** Reads the first [end] bytes of flash into a backup and records its SHA-256 in the workflow. */
-    fun backup(end: Int, readSize: Int = Dm32Protocol.BLOCK_SIZE): ByteArray {
-        val out = ByteArray(end)
-        workflow.beginBackup(end)
+    /** Reads the first [end] bytes of flash into a backup and records its SHA-256 in the workflow. With
+     * [includeContacts] the two Galena contact sectors follow the codeplug image, so a restore can put them back. */
+    fun backup(end: Int, readSize: Int = Dm32Protocol.BLOCK_SIZE, includeContacts: Boolean = false): ByteArray {
+        val total = end + if (includeContacts) Dm32Protocol.CONTACTS_SIZE else 0
+        val out = ByteArray(total)
+        workflow.beginBackup(total)
         try {
             var addr = 0
             while (addr < end) {
                 val n = minOf(readSize, end - addr)
                 readBlock(addr, n).copyInto(out, addr)
                 addr += n
-                workflow.recordBackupProgress(addr, end)
+                workflow.recordBackupProgress(addr, total)
+            }
+            if (includeContacts) {
+                for (i in 0 until Dm32Protocol.CONTACTS_PAGES) {
+                    val a = Dm32Protocol.CONTACTS_START + i * Dm32Protocol.PAGE_SIZE
+                    readBlock(a, Dm32Protocol.PAGE_SIZE).copyInto(out, end + i * Dm32Protocol.PAGE_SIZE)
+                    workflow.recordBackupProgress(end + (i + 1) * Dm32Protocol.PAGE_SIZE, total)
+                }
             }
         } catch (e: RuntimeException) {
             workflow.fail(e.message ?: "backup failed")
@@ -97,7 +106,7 @@ class Dm32Session(
      * and refuses if they differ unless [allowCalibrationMismatch] is true.
      * [expectedSha256] must match the backup bytes.
      */
-    fun restore(backup: ByteArray, expectedSha256: String, allowCalibrationMismatch: Boolean = false) {
+    fun restore(backup: ByteArray, expectedSha256: String, allowCalibrationMismatch: Boolean = false, contacts: Boolean = false) {
         val total = workflow.startRestore(backup, expectedSha256)
         try {
             val calEnd = Dm32Protocol.CALIBRATION_PAGE_ADDR + Dm32Protocol.PAGE_SIZE
@@ -119,23 +128,35 @@ class Dm32Session(
                 if (addr == Dm32Protocol.CALIBRATION_PAGE_ADDR) continue
                 val pageId = readBlock(addr + Dm32Protocol.PAGE_SIZE - 1, 1)[0]
                 if (pageId == Dm32Protocol.CALIBRATION_PAGE_ID) continue
-                val frame = Dm32Protocol.buildRestorePageFrame(
-                    addr, backup.copyOfRange(addr, addr + Dm32Protocol.PAGE_SIZE),
-                )
-                var ok = false
-                for (t in 1..3) {
-                    port.drop(); port.write(frame)
-                    ok = port.read(1, 4000).contentEquals(byteArrayOf(Dm32Protocol.CMD_ACK))
-                    if (ok) break
-                    pause(300)
+                writeRestorePage(addr, backup.copyOfRange(addr, addr + Dm32Protocol.PAGE_SIZE))
+            }
+            if (contacts) {
+                val off = backup.size - Dm32Protocol.CONTACTS_SIZE
+                for (i in 0 until Dm32Protocol.CONTACTS_PAGES) {
+                    writeRestorePage(
+                        Dm32Protocol.CONTACTS_START + i * Dm32Protocol.PAGE_SIZE,
+                        backup.copyOfRange(off + i * Dm32Protocol.PAGE_SIZE, off + (i + 1) * Dm32Protocol.PAGE_SIZE),
+                    )
                 }
-                check(ok) { "the radio stopped taking pages at 0x${addr.toString(16)}" }
             }
         } catch (e: RuntimeException) {
             workflow.fail(e.message ?: "restore failed")
             throw e
         }
         workflow.reset()
+    }
+
+    /** Writes one 4 KB restore page, retrying a lost ACK three times. */
+    private fun writeRestorePage(addr: Int, bytes: ByteArray) {
+        val frame = Dm32Protocol.buildRestorePageFrame(addr, bytes)
+        var ok = false
+        for (t in 1..3) {
+            port.drop(); port.write(frame)
+            ok = port.read(1, 4000).contentEquals(byteArrayOf(Dm32Protocol.CMD_ACK))
+            if (ok) break
+            pause(300)
+        }
+        check(ok) { "the radio stopped taking pages at 0x${addr.toString(16)}" }
     }
 
     /** Flashes the verified image named [name] to a radio in update mode. Needs a completed backup first. */

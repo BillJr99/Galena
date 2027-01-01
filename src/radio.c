@@ -457,6 +457,12 @@ int radio_dmr_in_use(void) { return vfo ? vfo_dmr == 1 : zone_chan(zone, idx)->d
 static uint32_t ch_tg(void) { if (vfo) return vfo_tg; return roam_keep ? roam_k_tg : ch_over_tg ? ch_over_tg : zone_chan(zone, idx)->tg; }
 static int ch_ts(void) { if (vfo) return vfo_ts; return roam_keep ? roam_k_ts : zone_chan(zone, idx)->ts; }
 static int ch_group(void) { if (vfo) return vfo_grp; return roam_keep ? roam_k_grp : ch_over_tg ? ch_over_grp : zone_chan(zone, idx)->group; }
+// Contacts (contacts.inc): a contact picked for the channel in use goes through radio_chan_call; these read it back
+void radio_dst_set(uint32_t id, int group) { if (!vfo) roam_keep = 0; radio_chan_call(id, group); changed = 1; }
+void radio_dst_clear(void) { ch_over_tg = 0; view(); changed = 1; }
+int radio_dst_active(void) { return !vfo && !roam_keep && ch_over_tg; }
+int radio_dst_group(void) { return ch_group(); }
+uint32_t radio_chan_own_tg(void) { if (vfo) return vfo_tg; return roam_keep ? roam_k_tg : zone_chan(zone, idx)->tg; }
 
 // ---- Dual watch with side B's whole state (GitHub bugs 25 and 31, OE1PNN; Copyright (C) 2026 Manuel - EA7JRS,
 // GPL-3.0-or-later). Before, dual watch looked at B as FM without its tone: a DMR B was never heard, and with DMR (or
@@ -659,6 +665,18 @@ int radio_trunk(int on)
 		for (int i = 0; i < trunk_nsys; i++) if (trunk_sys[i] == trunk_cc) trunk_cur = i;
 	}
 	else if (tap_mode == 3) { rf_quick_tune(trunk_cc); p25_rx_reset(); }
+	changed = 1;
+	return 1;
+}
+// Connect Plus (experimental, receive only): a DMR control channel only. Returns 0 anywhere else,
+// so the Settings row goes off with the usual message. Following is a separate switch.
+int radio_trunk_conplus(int follow)
+{
+	if (!(dmr_active() && !txing)) return 0;
+	plans();
+	t3_on = 1;
+	t3_tscc = rf.hz;
+	t3_start_conplus(t3_tscc, saved.dmr_id, trunk_filter, follow);
 	changed = 1;
 	return 1;
 }
@@ -1224,12 +1242,13 @@ int radio_ptt(int down)
 	// refuse with the real reason instead of silently sending DN.
 	if (digital_now() == 6 && radio_ysf_vw()) { gw_once = 0; why = "YSF VW transmit is not supported"; return 0; }
 	// no AMBE code in this build: P25 (IMBE), dPMR (receive only, below) and M17 (Codec 2) go on, the other digital modes stop here
-	if (!VOICE_BUILT && digital_now() && digital_now() != 3 && digital_now() != 5 && digital_now() != 7) { gw_once = 0; why = NO_VOICE; return 0; }
+	if (!voice_ready && digital_now() && digital_now() != 3 && digital_now() != 5 && digital_now() != 7) { gw_once = 0; why = NO_VOICE; return 0; }
 	if (digital_now() && permit) permit_tone();
 	if (digital_now() == 3) {			// P25: the physical layer, voice from the IMBE encoder
 		if (!saved.dmr_id) { why = "Set your radio ID (Contacts)"; return 0; }
 		voice_stop();
-		p25tx_cfg_t c = { p25_tx_nac, gw_once && gw_tg ? (uint16_t)gw_tg : p25_tx_tg, saved.dmr_id, 1, 2 };
+		const chan_t *xc = dch();
+		p25tx_cfg_t c = { (uint16_t)chm_nac_send(xc, p25_tx_nac), gw_once && gw_tg ? (uint16_t)gw_tg : p25_tx_tg, saved.dmr_id, 1, 2 };
 		gw_once = 0;
 		p25tx_start(&c);
 		if (!phy_tx_begin(hz, power_now(), 1800, 0x5F, p25tx_chunk, p25tx_pcm)) {
@@ -1280,8 +1299,9 @@ int radio_ptt(int down)
 	if (digital_now() == 2 || digital_now() == 4) {	// NXDN: AMBE+2 voice, the physical layer
 		if (!codec_ready()) { why = NO_VOICE; return 0; }
 		voice_stop();
+		const chan_t *xc = dch();
 		nxdntx_cfg_t c = { saved.nxdn_id ? saved.nxdn_id : 1, gw_once && gw_tg ? (uint16_t)gw_tg : saved.nxdn_tg ? saved.nxdn_tg : 1, 1,
-				   saved.nxdn_ran ? saved.nxdn_ran : 1, (uint8_t)(digital_now() == 4) };
+			   (uint8_t)chm_ran_send(xc, saved.nxdn_ran ? saved.nxdn_ran : 1), (uint8_t)(digital_now() == 4) };
 		gw_once = 0;
 		nxdntx_start(&c);
 		if (!phy_tx_begin(hz, power_now(), digital_now() == 4 ? 2400 : 1050, 0x5F, nxdntx_chunk, nxdntx_pcm)) {
@@ -2050,7 +2070,7 @@ void radio_tick(uint32_t ms)
 		} else if (p25_tx == 1 && !phy_busy()) {	// the watchdog stopped it
 			// test4: PTT is still held: key up again (a new header, the voice goes on after a short gap), up to three
 			// times in an over; only then give up with the message
-			p25tx_cfg_t c = { p25_tx_nac, p25_tx_tg, saved.dmr_id, 1, 2 };
+			p25tx_cfg_t c = { (uint16_t)chm_nac_send(dch(), p25_tx_nac), p25_tx_tg, saved.dmr_id, 1, 2 };
 			if (p25_rekeys < 3) {
 				p25_rekeys++;
 				p25tx_start(&c);
