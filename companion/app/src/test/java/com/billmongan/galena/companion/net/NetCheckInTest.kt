@@ -76,6 +76,14 @@ class NetCheckInTest {
         assertEquals(listOf(1, 2), store.checkIns.map { it.number })
     }
 
+    /** The call is upper case and trimmed on an edit too, so an edited check-in matches a new one. */
+    @Test fun editingKeepsTheCallUpperCaseAndTrimmed() {
+        val store = NetStore(tmp("editcase"))
+        val a = store.checkIn(NetCheckIn(call = "N0AAA"))!!
+        store.edit(a.id, a.copy(call = " n0xyz "))
+        assertEquals("N0XYZ", store.checkIns.first().call)
+    }
+
     @Test fun startingANetAfterClosingStartsItEmpty() {
         val file = tmp("restart")
         val store = NetStore(file)
