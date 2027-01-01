@@ -173,6 +173,12 @@ fun CompanionScreen() {
     var confirmShare by remember { mutableStateOf(false) }
     var mapStatus by remember { mutableStateOf(mapController.status) }
     var hasSavedArea by remember { mutableStateOf(mapController.savedArea() != null) }
+    var pendingBackupMap by remember { mutableStateOf<ByteArray?>(null) }
+    var confirmSaveMap by remember { mutableStateOf(false) }
+    val canSaveBackupMap = pendingBackupMap?.let { pm ->
+        val cur = mapController.savedArea()
+        cur == null || !cur.contentEquals(pm)
+    } == true
 
     fun work(action: () -> String) {
         if (busy) return
@@ -192,18 +198,14 @@ fun CompanionScreen() {
         error(status)
     }
 
-    /** Saves a backup's street-map part, when it has one, and says what it holds. */
+    /** Says what a backup's street-map part holds and stages it for the save button. */
     fun noteBundleMap(map: ByteArray?) {
-        if (map == null) {
-            mapStatus = "This backup holds no street-map part; nothing was saved."
-            return
+        pendingBackupMap = map
+        mapStatus = if (map == null) {
+            "This backup holds no street-map part; nothing was saved."
+        } else {
+            "This backup holds ${MapAreaController.text(MapAreaController.describe(map))}. Choose Save below to keep it as the area file."
         }
-        runCatching { writeDurable(File(ctx.filesDir, MAP_AREA_FILE_NAME), map) }
-            .onSuccess {
-                hasSavedArea = true
-                mapStatus = "This backup holds ${MapAreaController.text(MapAreaController.describe(map))}; saved for the web page."
-            }
-            .onFailure { mapStatus = "This backup's street-map part could not be saved." }
     }
 
     fun readOpened(uri: Uri, raw: ByteArray) {
@@ -225,6 +227,7 @@ fun CompanionScreen() {
         rows = Rows(img.zones, img.hasChannels)
         openedName = displayName(ctx, uri)
         shareUri = uri
+        pendingBackupMap = null
         mapStatus = "A raw flash file has no named parts, so it has no saved street-map area."
         status = "Opened ${openedName ?: "backup"}."
     }
@@ -370,7 +373,9 @@ fun CompanionScreen() {
                     status = mapStatus,
                     hasSavedArea = hasSavedArea,
                     busy = busy && port != null,
+                    canSaveBackupMap = canSaveBackupMap,
                     onReadArea = { mapWork { mapController.saveArea() } },
+                    onSaveBackupMap = { confirmSaveMap = true },
                 )
             }
 
@@ -405,6 +410,32 @@ fun CompanionScreen() {
                 }
             }
         }
+    }
+
+    if (confirmSaveMap) {
+        AlertDialog(
+            onDismissRequest = { confirmSaveMap = false },
+            title = { Text("Save this backup's street-map area?") },
+            text = {
+                Text(
+                    "Write the saved area file from this backup? It holds ${pendingBackupMap?.size ?: 0} bytes, " +
+                        "mark sector included, and the web page takes it for put-back.",
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    pendingBackupMap?.let { pm ->
+                        runCatching { writeDurable(File(ctx.filesDir, MAP_AREA_FILE_NAME), pm) }
+                            .onSuccess { hasSavedArea = true }
+                    }
+                    pendingBackupMap = null
+                    confirmSaveMap = false
+                }) { Text("Save") }
+            },
+            dismissButton = {
+                OutlinedButton(onClick = { confirmSaveMap = false }) { Text("Cancel") }
+            },
+        )
     }
 
     if (confirmShare) {

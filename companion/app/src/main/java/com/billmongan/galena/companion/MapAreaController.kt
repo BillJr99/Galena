@@ -55,7 +55,7 @@ class MapAreaController(
             } else {
                 writeDurable(savedAreaFile(), first)
                 hasSavedArea = true
-                "Saved the street-map area (${first.size} bytes): ${describe(first)}."
+                "Saved the street-map area (${first.size} bytes): ${text(describe(first))}."
             }
         } catch (e: RuntimeException) {
             e.message ?: "failed"
@@ -83,8 +83,8 @@ class MapAreaController(
             }
             val stored = le32(bytes, 12)
             val crc = CRC32().apply { update(bytes, 256, size - 256) }.value
-            if (crc != stored.toLong()) return MapAreaState.Damaged("header CRC does not match")
-            return MapAreaState.Valid(name(bytes), size, stored.toLong())
+            if (crc != (stored and 0xFFFFFFFFL)) return MapAreaState.Damaged("header CRC does not match")
+            return MapAreaState.Valid(name(bytes), size, stored and 0xFFFFFFFFL)
         }
 
         /** The header's NUL-terminated printable name at bytes 16..39. */

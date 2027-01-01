@@ -98,12 +98,13 @@ Slice 3d adds a repeater list. **Import repeater CSV** picks a CHIRP or Repeater
 
 The street map (N6) is read only here, like everything else. **Street map (APRS)** has one action:
 **Read and save the street-map area** reads `0x748000..0x7F7FFF` twice over the cable through the `r`
-command, refuses when the two reads differ, and names what the area holds: nothing (all `0xFF`), a valid
-N2MP map with its name, size and CRC, or damaged bytes. It also keeps the exact 0xB0000 bytes in the
-app's own file (`galena-street-area.bin`), which the offline web page takes for its **Put the saved area
-back** action; the same bytes ride along in the backup bundle as a third part. Only the web page writes
-the radio's map area: the Companion sends no `n`, `m` or `p` command at all. Nothing here keys a
-transmitter. The screen is pictured at phone and laptop width in
+command, refuses when the two reads differ, and names what the area holds. Empty means every byte is
+`0xFF`: the radio has no map to save. Valid means a clean N2MP image: the screen shows its name, its size
+and its CRC. Damaged means there are bytes but they are not a clean N2MP image (bad magic, version, size
+or CRC); nothing is written from them. It also keeps the exact 0xB0000 bytes in the app's own file
+(`galena-street-area.bin`), which the offline web page takes for its **Put the saved area
+back** action; the same bytes ride along in the backup bundle as a third part. The web page is the only
+map writer: the Companion sends no `n`, `m` or `p` command at all. Nothing here keys a transmitter. The screen is pictured at phone and laptop width in
 [map-phone-light.png](screenshots/companion/map-phone-light.png),
 [map-phone-dark.png](screenshots/companion/map-phone-dark.png),
 [map-laptop-light.png](screenshots/companion/map-laptop-light.png) and

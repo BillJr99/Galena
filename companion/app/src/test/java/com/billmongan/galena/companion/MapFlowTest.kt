@@ -7,6 +7,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.util.zip.CRC32
 
 /** The N6 street-map area as the read-only Companion sees it (`src/port.c` area 4, docs/APRS-MAP.md). */
 class MapFlowTest {
@@ -93,6 +94,41 @@ class MapFlowTest {
         val notMap = fixtureArea().copyOf()
         notMap[0] = 0x00
         assertTrue(MapAreaController.describe(notMap) is MapAreaState.Damaged)
+    }
+
+    /** A copy of the fixture whose real CRC has bit 31 set ([high]) or clear, stored correctly. */
+    private fun areaWithCrc(high: Boolean): ByteArray {
+        val base = fixtureArea()
+        val size = le32(base, 8)
+        for (v in 0..255) {
+            val a = base.copyOf()
+            a[256] = v.toByte()
+            val crc = CRC32().apply { update(a, 256, size - 256) }.value
+            if ((crc ushr 31 and 1L) == (if (high) 1L else 0L)) {
+                writeLe32(a, 12, crc.toInt())
+                return a
+            }
+        }
+        throw AssertionError("no byte gives the wanted CRC top bit")
+    }
+
+    private fun le32(b: ByteArray, at: Int): Int =
+        (b[at].toInt() and 0xFF) or ((b[at + 1].toInt() and 0xFF) shl 8) or
+            ((b[at + 2].toInt() and 0xFF) shl 16) or ((b[at + 3].toInt() and 0xFF) shl 24)
+
+    private fun writeLe32(b: ByteArray, at: Int, v: Int) {
+        b[at] = v.toByte(); b[at + 1] = (v shr 8).toByte()
+        b[at + 2] = (v shr 16).toByte(); b[at + 3] = (v shr 24).toByte()
+    }
+
+    /** A CRC at or above 0x80000000 must not read as damaged: le32 is signed. */
+    @Test fun aHighBitCrcIsStillAValidMap() {
+        val high = MapAreaController.describe(areaWithCrc(high = true))
+        assertTrue("a high-bit CRC was called $high", high is MapAreaState.Valid)
+        assertTrue((high as MapAreaState.Valid).crc >= 0x80000000L)
+        val low = MapAreaController.describe(areaWithCrc(high = false))
+        assertTrue("a low-bit CRC was called $low", low is MapAreaState.Valid)
+        assertTrue((low as MapAreaState.Valid).crc < 0x80000000L)
     }
 
     @Test fun savingTheAreaWritesTheExactFileTheWebPageTakesBack() {
