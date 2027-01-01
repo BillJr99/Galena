@@ -288,6 +288,14 @@ val benchChecks: List<BenchCheck> = listOf(
         "The RTC seeds the clock at power-on, the GPS takes over, OK writes the GPS time to the RTC, a 6.25 kHz frequency shows its 10 Hz digits, and nothing transmits.",
         "galena-wavex-17-clock-0101: the radio's clock and 6.25 kHz digits",
     ),
+    BenchCheck(
+        "G38",
+        "TETRA reception on one channel",
+        false,
+        "Use a wired test source and a shielded receiver. Note the current channel and mode. Open Tools > TETRA receive. Feed a generated trunked signal, then press OK and feed a direct call. Check both RF sections at 25 kHz IF, the measured rate near 32 kHz, the change in mean at +1 kHz (about 1,200 counts), polarity with # and response through 9 kHz. Check the network and call IDs against the source. Watch Lost during redraws and after a gap. Check the stack low mark. Press Back and verify the original channel, mode and normal 8 kHz reception.",
+        "Both modes decode the test IDs without audio or transmission. Lost stays at zero during normal redraws. After a gap the receiver resynchronizes. The stack retains headroom and the old receiver works on exit.",
+        "galena-n2ugs-tetra: fixed-channel reception",
+    ),
 )
 
 /** Every card on the bench, the three backup checks first. */

@@ -270,6 +270,11 @@ int main(void)
 		rf_tune_tone(146550000, 1, 0, 0x13);
 		n0 = nlog; c7_tone_type = -1;
 		wide_open = 1;
+		dvmem_owner = DV_TETRA;
+		check(N("TETRA refuses digital and FM without touching the receiver"),
+		      !tx_policy_ok(146550000, 1) && !rf_tx_on(146550000, 1, 0, 2, 0x13)
+		      && wide_open && nlog == n0 && !rf_transmitting(), "");
+		dvmem_owner = DV_NONE;
 		int ok = rf_tx_on(146550000, 1, 0, 2, 0x13);
 		check(N("FM transmit closes the wide input"), !wide_open, "");
 		uint16_t want = sec ? 0xA02A : 0x802A;

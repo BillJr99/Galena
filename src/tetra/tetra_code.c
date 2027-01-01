@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // TETRA's channel coding for signaling (tetra_code.h). Clauses are EN 300 392-2's
-#include <string.h>
+#include "../mini.h"
 #include "tetra_code.h"
 
 uint32_t tetra_val(const uint8_t *p, unsigned pos, unsigned n)

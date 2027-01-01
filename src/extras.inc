@@ -2,10 +2,10 @@
 // ---- Tools and the extra tools: a scrolling Tools list; Signal graph, Tone scan, Morse; the repeater helpers
 // (reverse, talkaround) as Tools rows. Included by ui.c after the lists.
 
-enum { T_GRAPH, T_TONE, T_REV, T_TALK, T_MORSE, T_SMETER, T_WAYPT, T_DTMF, T_SSDV, T_NET, T_TRACK, T_FCOUNT, T_VOR, T_FIND, T_REF, T_LIGHT, T_SAVE, T_CLONE, T_CHECK, T_ABOUT, NTOOL };
+enum { T_GRAPH, T_TONE, T_REV, T_TALK, T_MORSE, T_SMETER, T_WAYPT, T_DTMF, T_SSDV, T_NET, T_TRACK, T_FCOUNT, T_VOR, T_FIND, T_REF, T_LIGHT, T_SAVE, T_CLONE, T_CHECK, T_ABOUT, T_TETRA, NTOOL };
 static const char *const tool_name[NTOOL] = { "Signal graph", "Tone scan", "Reverse", "Talkaround", "Morse",
 	"S-meter", "Waypoints", "DTMF dialer", "SSDV images", "Network", "GPS track", "Freq counter", "VOR ident", "Find channel", "Reference", "Flashlight", "Save VFO", "Clone to radio", "Radio check",
-	"About WaveX" };	// (EA7JRS: WIRES-X, Reflectors and DMR check are in the DV tile)
+	"About WaveX", "TETRA receive" };	// (EA7JRS: WIRES-X, Reflectors and DMR check are in the DV tile)
 static void tool_row(int i, char *a, char *b)
 {
 	put_s(a, tool_name[i]);
@@ -608,3 +608,36 @@ static void morse_key(int k)
 	}
 }
 static int morse_back(void) { if (!mo_n) return 0; mo_txt[--mo_n] = 0; morse_draw(0); return 1; }
+
+// G38. Only the changing fields need repainting while the pump runs.
+static void tetra_draw(int full)
+{
+	tetra_view_t *v = tetra_view();
+	char t[48], *p;
+	int x = SAFE_W / 2;
+	if (!v) return;
+	if (full) {
+		app_title(v->direct ? "TETRA direct" : "TETRA trunked");
+		p = put_freq(t, rv.hz, 5); put_s(p, " MHz");
+		gfx_text_c(&f_small, x, 51, t, C_TEXT, C_BG);
+		gfx_round(CARD_X, 77, CARD_W, 132, 12, C_CARD, C_BG);
+		gfx_text_c(&f_small, x, 219, "Receive only", C_CYAN, C_BG);
+		gfx_text_c(&f_small, x, 241, "No audio", C_DIM, C_BG);
+		gfx_text_c(&f_tiny, x, 270, "OK changes mode", C_DIM, C_BG);
+		gfx_text_c(&f_tiny, x, 288, "# flips polarity", C_DIM, C_BG);
+	}
+	gfx_fill(14, 83, SAFE_W - 28, 120, C_CARD);
+	const char *state = !v->available ? "Input unavailable" : !v->rate ? "Measuring rate" :
+		v->rate < 24000 || v->rate > 36000 ? "Check sample rate" : !v->locked ? "Searching" :
+		v->encrypted ? "Encrypted" : "Synchronized";
+	gfx_text_c(&f_small, x, 84, state, v->locked ? C_GREEN : C_ORANGE, C_CARD);
+	p = put_u(t, v->rate, 1, ' '); p = put_s(p, " Hz  Lost "); put_u(p, v->drops, 1, ' ');
+	gfx_text_c(&f_tiny, x, 111, t, C_DIM, C_CARD);
+	p = put_s(t, "Network "); p = put_u(p, v->mcc, 1, ' '); *p++ = '/'; put_u(p, v->mnc, 1, ' ');
+	gfx_text_c(&f_tiny, x, 131, v->locked ? t : "Network unknown", C_TEXT, C_CARD);
+	p = put_u(t, v->source, 1, ' '); p = put_s(p, " to "); put_u(p, v->destination, 1, ' ');
+	gfx_text_c(&f_tiny, x, 151, v->locked && v->destination ? t : "No call details", C_TEXT, C_CARD);
+	p = put_s(t, v->polarity < 0 ? "- " : "+ "); p = put_s(p, "CRC "); p = put_u(p, v->good, 1, ' ');
+	*p++ = '/'; put_u(p, v->bad, 1, ' ');
+	gfx_text_c(&f_tiny, x, 176, t, C_DIM, C_CARD);
+}

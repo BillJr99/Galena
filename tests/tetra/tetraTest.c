@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "monitor.h"
 #include "tetra_dl.h"
 #include "tetra_fm.h"
 #include "tetraSignal.h"
@@ -197,6 +198,17 @@ static void receive(double counts, double off_hz, double noise, bool good)
 		CHECK(seen.bad == 0, "noise: %u wrong resources", seen.bad);
 		return;
 	}
+	tetra_begin(0, 1, 500);
+	for (unsigned i = 0; i + 256 <= n; i += 256)
+		tetra_samples(pcm + i, 256, 32000, 0);
+	tetra_view_t *v = tetra_view();
+	CHECK(v && v->locked && v->mcc == MCC && v->mnc == MNC && v->good > 250, "radio downlink");
+	tetra_samples(pcm, 256, 31936, 0);
+	CHECK(v->good > 250, "two milliseconds of timer jitter must preserve sync history");
+	tetra_samples(pcm, 256, 32000, 1);
+	CHECK(!v->locked && !v->good && v->drops == 1, "reset on loss");
+	tetra_end();
+	CHECK(!tetra_view() && !tetra_buffer(), "release shared RAM");
 	CHECK(dl.valid && dl.mcc == MCC && dl.mnc == MNC && dl.cc == CC, "cell %u/%u/%u", dl.mcc, dl.mnc, dl.cc);
 	CHECK(dl.sysinfo && dl.main_hz == 490537500u && dl.la == 4242, "sysinfo %u Hz LA %u", dl.main_hz, dl.la);
 	CHECK(dl.bursts > BURSTS - 12 && dl.crc_bad == 0 && dl.crc_good > 250, "%u bursts, crc %u good %u bad", dl.bursts,

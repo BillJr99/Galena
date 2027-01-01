@@ -4,6 +4,7 @@
 //
 // Register values are the chip's working values on this radio (the FD6818 has no public datasheet; the tables match
 // what the stock firmware writes and what other open firmware found on the DM-32).
+#include "dvmem.h"
 #include "rf.h"
 #include "settings.h"
 #include "rf_afc.h"
@@ -626,6 +627,7 @@ int tx_hw_ok(uint32_t hz) { return (hz >= 136000000u && hz <= 174000000u) || (hz
 static int prs_hz(uint32_t hz) { return (hz >= 462550000u && hz <= 462725000u) || (hz >= 467550000u && hz <= 467725000u); }
 int tx_policy_ok(uint32_t hz, int digital)
 {
+	if (dvmem_owner == DV_TETRA) return 0;
 	if (settings_pc_write) return 0;	// a PC session is writing the live settings block
 	if (!tx_hw_ok(hz)) return 0;	// the hardware
 	if (prs_hz(hz)) return 0;
@@ -641,6 +643,7 @@ int tx_policy_ok(uint32_t hz, int digital)
 // Copyright (C) 2026 Manuel - EA7JRS, GPL-3.0-or-later
 const char *rf_tx_why(uint32_t hz, int digital)
 {
+	if (dvmem_owner == DV_TETRA) return "TETRA receive only";
 	if (settings_pc_write) return "Settings are being written\nWait for the PC session";
 	if (section == '-') return "Radio chip not locked";
 	if (hz >= 406000000u && hz <= 406100000u) return "406.0-406.1 MHz: distress\nbeacons, never transmitted";
@@ -656,9 +659,9 @@ const char *rf_tx_why(uint32_t hz, int digital)
 
 int rf_tx_on(uint32_t hz, int wide, int power, int tone, uint16_t value)
 {
-	c7_wide_close();
 	if (section == '-' || txing) return 0;
 	if (!tx_policy_ok(hz, 0)) return 0;
+	c7_wide_close();
 	if (!tx_hw_ok(hz)) return 0;
 	if (open_now) { speaker(0); open_now = 0; rf.open = 0; }
 	tx_hz = hz;

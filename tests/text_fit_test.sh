@@ -5,7 +5,7 @@
 sim=build/sim_fit
 if [ ! -x "$sim" ]; then
 	gcc -O1 -w -DGALENA_SIM -DSIM_FITCHECK -Isrc -o "$sim" sim/sim.c sim/sim_hw.c src/gfx.c src/ui.c src/gps.c src/geo.c \
-		src/region.c src/bandplan.c src/tonefind.c src/radio.c src/widetap.c src/ssdv.c src/rs8.c src/chans.c src/chmode.c src/contacts.c src/track.c src/settings.c \
+		src/region.c src/bandplan.c src/tonefind.c src/radio.c src/widetap.c src/tetra/*.c src/ssdv.c src/rs8.c src/chans.c src/chmode.c src/contacts.c src/track.c src/settings.c \
 		src/repeaters.c src/aprs.c src/aprs_map.c src/afsk.c src/ax25.c src/fx25.c src/il2p.c src/aprs_fmt.c src/pocsag.c \
 		src/flex.c src/same.c src/sstv.c src/sstvtx.c src/sats.c src/sgp4.c src/fmath.c src/analog.c \
 		src/wxtext.c src/t3.c src/conplus.c src/boot.c src/iddb.c src/pcread.c src/inbox.c src/rds.c src/bench.c || exit 1
@@ -16,6 +16,8 @@ run() { n=$((n + 1)); out=$(SIM_FLASH=/nonexistent SIM_POKE="$poke" $sim "$1" bu
 	[ -n "$out" ] && { echo "FAIL $1"; echo "$out"; fails=$((fails + 1)); }; }
 for i in $(seq 0 49); do run "open:$((200 + i)) t:300"; done
 for i in $(seq 0 10); do run "open:$((100 + i)) t:300"; done
+run "open:111 t:600"
+run "open:111 ok # t:600"
 run "open:998 t:300"
 run "open:999 t:300"
 # 1.7 (PR #180): the Home name line drops to the small size and cuts with ".." when a channel's name is too wide
