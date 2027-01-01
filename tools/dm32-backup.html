@@ -469,7 +469,10 @@ function restorePages(cal, fixCal, contacts) {
   const pages = [];
   for (let p = 0x1000; p < 0xC9000; p += 0x1000)
     if (fixCal || !overlaps(p, p + 0x1000, cal, cal + 0x1000)) pages.push(p);
-  if (contacts) for (let p = 0x278000; p < 0x6DC000; p += 0x1000) pages.push(p);
+  if (contacts) {
+    for (let p = 0x278000; p < 0x6DC000; p += 0x1000) pages.push(p);
+    pages.push(0xFBC000, 0xFBD000);	// Galena's own DMR contacts (src/contacts.h): both copies, so a power cut mid-restore keeps a list
+  }
   return pages;
 }
 function showPlan() {
@@ -482,7 +485,7 @@ function showPlan() {
   el.textContent = "Size and calibration header checked. No checksum verified. " +
     pages.length + " candidate pages. Channels 0x1000–0xC8FFF. Calibration at 0x" + cal.toString(16) +
     (fix ? " will be replaced. Radio identity override selected." : " stays protected. Radio match pending.") +
-    (contacts ? " Contacts 0x278000–0x6DBFFF included." : " Contacts skipped.") +
+    (contacts ? " Contacts 0x278000–0x6DBFFF and Galena's own DMR contacts 0xFBC000–0xFBDFFF included." : " Contacts skipped.") +
     " All other ranges skipped.";
 }
 $("rsContacts").onchange = $("rsCal").onchange = showPlan;

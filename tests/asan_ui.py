@@ -10,6 +10,7 @@ import os, random, re, struct, subprocess, sys, tempfile
 TOP = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 QUICK = len(sys.argv) > 1 and sys.argv[1] == 'quick'
 EXTRA = os.environ.get('EXTRA', '').split()
+if '-DGALENA_SIM' not in EXTRA: EXTRA.append('-DGALENA_SIM')	# the sim source list from the Makefile, with the sim's own macro
 VOICE_DIR = os.environ.get('VOICE_DIR', '')	# (the Makefile's: the build with the AMBE voice source)
 if VOICE_DIR: EXTRA += ['-DVOICE_AMBE', '-I' + VOICE_DIR, '-Isrc', '-Isrc/mbe']
 WORK = tempfile.mkdtemp(prefix='wx-asan-')

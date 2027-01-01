@@ -33,7 +33,7 @@ class FlasherController(
             val s = newSession()
             s.enterProgram()
             inProgramMode = true
-            val bytes = s.backup(BACKUP_END)
+            val bytes = s.backup(BACKUP_END, includeContacts = true)
             try {
                 saveBackup(bytes)
             } catch (e: RuntimeException) {
@@ -129,18 +129,24 @@ class FlasherController(
     ): String {
         (eligibility as? RestoreCheck.Refused)?.let { status = it.reason; return status }
         val record = (eligibility as RestoreCheck.Ready).record
-        if (data.size != BACKUP_END || (record != null && checkRestore(record, data, true) !is RestoreCheck.Ready)) {
+        if ((data.size != BACKUP_SIZE && data.size != BACKUP_END) ||
+            (record != null && checkRestore(record, data, true) !is RestoreCheck.Ready)) {
             status = "Incomplete or changed backup. Restore refused."
             return status
         }
+        val contacts = data.size == BACKUP_SIZE
         return run("Restore complete. Turn the radio off and on.") {
             val s = newSession()
             s.enterProgram()
             inProgramMode = true
-            s.restore(data, record?.sha256 ?: FirmwareImage.sha256Hex(data))
+            s.restore(data, record?.sha256 ?: FirmwareImage.sha256Hex(data), contacts = contacts)
             onRestored()
         }
     }
 
-    companion object { const val BACKUP_END = 0x140000 }
+    companion object {
+        const val BACKUP_END = 0x140000
+        /** The codeplug image plus the two Galena contact sectors; a backup before this change is [BACKUP_END]. */
+        const val BACKUP_SIZE = BACKUP_END + Dm32Protocol.CONTACTS_SIZE
+    }
 }
