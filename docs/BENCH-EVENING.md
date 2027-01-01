@@ -255,6 +255,12 @@ Take the second radio away and put the antenna on. Nothing in this phase keys th
   from the radio's own clock or the GPS. Open Clock, Up, OK while the GPS has the time: expect Radio's
   clock set, and a power cycle keeps it. Tune to 446.10625 MHz: expect 446.10625, not 446.1062.
   Telemetry: none.
-When every phase is done, tap **Report** and save the text or JSON through the file picker. The
-report carries the firmware version, the marks, notes and every telemetry diff, so nothing has to be
-written down by hand.
+
+When every phase is done, tap **Save results** to write `galena-bench-YYYYMMDD-HHMM.json` through
+the file picker, or **Share** to send that same file through the Android share sheet. The same two
+actions are on the **Report** screen as **Save text** and **Save JSON**. The JSON carries `format`
+`galena-bench`, `version` 1, the app version and the time, the firmware version, and every mark, note
+and telemetry before/after pair; a value that is not known is written `unknown`, never 0. The file
+holds no radio serial, no contacts and no channel names, and nothing is sent by itself.
+
+Keep the file, or send it to whoever works on the firmware.

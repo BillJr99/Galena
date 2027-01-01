@@ -15,6 +15,7 @@ data class BenchRow(
     val note: String,
     val before: BenchTelemetry?,
     val after: BenchTelemetry?,
+    val firmware: String = "unknown",
 )
 
 /**
@@ -27,6 +28,14 @@ class BenchStore(file: File) : SavedListStore(file) {
     /** The saved rows keyed by check id. A check with no saved row is simply absent. */
     fun rows(): Map<String, BenchRow> = loadedRows().map { it.toRow() }.associateBy { it.id }
 
+    /**
+     * The last radio version read, kept beside the rows so Save and Share agree after a restart. Blank
+     * when no version was ever read, which the report writes as `unknown`.
+     */
+    fun firmware(): String =
+        loadedRows().mapNotNull { it.optString("firmware").takeIf(String::isNotBlank) }.firstOrNull()
+            ?: "unknown"
+
     /** Replaces the saved rows. */
     fun save(rows: List<BenchRow>) {
         synchronized(writeLock) { store(rows.map { it.toJson() }) }
@@ -38,35 +47,41 @@ class BenchStore(file: File) : SavedListStore(file) {
         note = optString("note"),
         before = optJSONObject("before")?.toTelemetry(),
         after = optJSONObject("after")?.toTelemetry(),
+        firmware = optString("firmware").ifBlank { "unknown" },
     )
 
     private fun BenchRow.toJson(): JSONObject = JSONObject()
         .put("id", id)
         .put("mark", mark.name)
         .put("note", note)
+        .put("firmware", firmware.ifBlank { "unknown" })
         .put("before", before?.toJson() ?: JSONObject.NULL)
         .put("after", after?.toJson() ?: JSONObject.NULL)
 
     private fun JSONObject.toTelemetry(): BenchTelemetry = BenchTelemetry(
-        uptimeS = optInt("uptimeS"),
-        stackFree = optInt("stackFree"),
-        resets = optInt("resets"),
-        cause = optInt("cause"),
-        vec = optInt("vec"),
-        crashes = optInt("crashes"),
-        battMv = optInt("battMv"),
-        satfix = optInt("satfix"),
-        crcBad = optInt("crcBad"),
+        uptimeS = optIntOrNull("uptimeS"),
+        stackFree = optIntOrNull("stackFree"),
+        resets = optIntOrNull("resets"),
+        cause = optIntOrNull("cause"),
+        vec = optIntOrNull("vec"),
+        crashes = optIntOrNull("crashes"),
+        battMv = optIntOrNull("battMv"),
+        satfix = optIntOrNull("satfix"),
+        crcBad = optIntOrNull("crcBad"),
     )
 
+    /** A field that is absent or JSON null is unknown, not zero. */
+    private fun JSONObject.optIntOrNull(key: String): Int? =
+        if (has(key) && !isNull(key)) optInt(key) else null
+
     private fun BenchTelemetry.toJson(): JSONObject = JSONObject()
-        .put("uptimeS", uptimeS)
-        .put("stackFree", stackFree)
-        .put("resets", resets)
-        .put("cause", cause)
-        .put("vec", vec)
-        .put("crashes", crashes)
-        .put("battMv", battMv)
-        .put("satfix", satfix)
-        .put("crcBad", crcBad)
+        .put("uptimeS", uptimeS ?: JSONObject.NULL)
+        .put("stackFree", stackFree ?: JSONObject.NULL)
+        .put("resets", resets ?: JSONObject.NULL)
+        .put("cause", cause ?: JSONObject.NULL)
+        .put("vec", vec ?: JSONObject.NULL)
+        .put("crashes", crashes ?: JSONObject.NULL)
+        .put("battMv", battMv ?: JSONObject.NULL)
+        .put("satfix", satfix ?: JSONObject.NULL)
+        .put("crcBad", crcBad ?: JSONObject.NULL)
 }
