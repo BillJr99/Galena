@@ -5,23 +5,32 @@ import java.util.Locale
 /**
  * The bench telemetry record (docs/BENCH-TELEMETRY.md, `src/bench.h`): one fixed 16-byte little-endian
  * record of what a session did. [parse] returns null when the record is short or its magic is not `GBT1`.
+ * A field is null when it is not known, so a missing value is never read as zero.
  */
 data class BenchTelemetry(
-    val uptimeS: Int,
-    val stackFree: Int,
-    val resets: Int,
-    val cause: Int,
-    val vec: Int,
-    val crashes: Int,
-    val battMv: Int,
-    val satfix: Int,
-    val crcBad: Int,
+    val uptimeS: Int?,
+    val stackFree: Int?,
+    val resets: Int?,
+    val cause: Int?,
+    val vec: Int?,
+    val crashes: Int?,
+    val battMv: Int?,
+    val satfix: Int?,
+    val crcBad: Int?,
 ) {
     /** One short line for the screen, in the document's field order. */
     fun describe(): String = String.format(
         Locale.US,
-        "uptime=%d s stack=%d B resets=%d cause=%d vec=%d crashes=%d batt=%d mV satfix=0x%02X crc_bad=%d",
-        uptimeS, stackFree, resets, cause, vec, crashes, battMv, satfix, crcBad,
+        "uptime=%s s stack=%s B resets=%s cause=%s vec=%s crashes=%s batt=%s mV satfix=%s crc_bad=%s",
+        uptimeS ?: "unknown",
+        stackFree ?: "unknown",
+        resets ?: "unknown",
+        cause ?: "unknown",
+        vec ?: "unknown",
+        crashes ?: "unknown",
+        battMv ?: "unknown",
+        satfix?.let { String.format(Locale.US, "0x%02X", it) } ?: "unknown",
+        crcBad ?: "unknown",
     )
 
     companion object {
@@ -55,20 +64,37 @@ data class BenchTelemetry(
 
 /**
  * The difference between two records in plain words, naming only the fields that changed. Uptime wraps
- * at 65535 s as the document says, so its difference is taken across one wrap.
+ * at 65535 s as the document says, so its difference is taken across one wrap. A field that is unknown
+ * on either side is left out: there is no difference to name.
  */
 fun telemetryDiff(before: BenchTelemetry, after: BenchTelemetry): List<String> {
     val out = ArrayList<String>()
-    val up = after.uptimeS - before.uptimeS
-    if (up != 0) out += "Uptime +${if (up < 0) up + 65536 else up} s."
-    if (after.stackFree != before.stackFree) out += "Stack low water ${signed(after.stackFree - before.stackFree)} B."
-    if (after.resets != before.resets) out += "Power-ons ${signed(after.resets - before.resets)}."
-    if (after.crashes != before.crashes) out += "Crashes ${signed(after.crashes - before.crashes)}."
-    if (after.crcBad != before.crcBad) out += "Bad-CRC digital frames ${signed(after.crcBad - before.crcBad)}."
-    if (after.battMv != before.battMv) out += "Battery ${signed(after.battMv - before.battMv)} mV."
-    if (after.cause != before.cause) out += "Last start cause ${after.cause} (was ${before.cause})."
-    if (after.vec != before.vec) out += "Crash vector ${after.vec} (was ${before.vec})."
-    if (after.satfix != before.satfix) {
+    if (before.uptimeS != null && after.uptimeS != null) {
+        val up = after.uptimeS - before.uptimeS
+        if (up != 0) out += "Uptime +${if (up < 0) up + 65536 else up} s."
+    }
+    if (before.stackFree != null && after.stackFree != null && after.stackFree != before.stackFree) {
+        out += "Stack low water ${signed(after.stackFree - before.stackFree)} B."
+    }
+    if (before.resets != null && after.resets != null && after.resets != before.resets) {
+        out += "Power-ons ${signed(after.resets - before.resets)}."
+    }
+    if (before.crashes != null && after.crashes != null && after.crashes != before.crashes) {
+        out += "Crashes ${signed(after.crashes - before.crashes)}."
+    }
+    if (before.crcBad != null && after.crcBad != null && after.crcBad != before.crcBad) {
+        out += "Bad-CRC digital frames ${signed(after.crcBad - before.crcBad)}."
+    }
+    if (before.battMv != null && after.battMv != null && after.battMv != before.battMv) {
+        out += "Battery ${signed(after.battMv - before.battMv)} mV."
+    }
+    if (before.cause != null && after.cause != null && after.cause != before.cause) {
+        out += "Last start cause ${after.cause} (was ${before.cause})."
+    }
+    if (before.vec != null && after.vec != null && after.vec != before.vec) {
+        out += "Crash vector ${after.vec} (was ${before.vec})."
+    }
+    if (before.satfix != null && after.satfix != null && after.satfix != before.satfix) {
         out += String.format(Locale.US, "GPS fix byte 0x%02X (was 0x%02X).", after.satfix, before.satfix)
     }
     if (out.isEmpty()) out += "No change."

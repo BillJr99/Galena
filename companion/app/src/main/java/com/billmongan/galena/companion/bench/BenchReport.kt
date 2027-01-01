@@ -2,6 +2,9 @@ package com.billmongan.galena.companion.bench
 
 import org.json.JSONArray
 import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /** One check's row in the report: the check, its mark, its note and its telemetry pair. */
 data class BenchReportRow(
@@ -13,11 +16,22 @@ data class BenchReportRow(
     val diff: List<String>,
 )
 
+/** What wrote the report and when. A blank field is written as `unknown`, never as zero. */
+data class BenchReportHeader(
+    val firmware: String,
+    val appVersion: String,
+    val time: String,
+)
+
+/** The report file's name: `galena-bench-YYYYMMDD-HHMM.<ext>`. */
+fun benchReportFileName(ext: String): String =
+    "galena-bench-" + SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date()) + "." + ext
+
 /** The whole report as plain text, the form the user reads before saving or sharing. */
 fun benchReportText(firmware: String, rows: List<BenchReportRow>): String = buildString {
     val counts = BenchMark.values().associateWith { m -> rows.count { it.mark == m } }
     appendLine("GALENA BENCH REPORT")
-    appendLine("firmware=$firmware")
+    appendLine("firmware=${firmware.ifBlank { "unknown" }}")
     appendLine(
         "pass=${counts[BenchMark.PASS] ?: 0} fail=${counts[BenchMark.FAIL] ?: 0} " +
             "skip=${counts[BenchMark.SKIP] ?: 0} unrun=${counts[BenchMark.UNRUN] ?: 0}",
@@ -36,9 +50,13 @@ fun benchReportText(firmware: String, rows: List<BenchReportRow>): String = buil
 }
 
 /** The same report as JSON, so the web page and a workbench can read it. */
-fun benchReportJson(firmware: String, rows: List<BenchReportRow>): String {
+fun benchReportJson(header: BenchReportHeader, rows: List<BenchReportRow>): String {
     val o = JSONObject()
-    o.put("firmware", firmware)
+    o.put("format", "galena-bench")
+    o.put("version", 1)
+    o.put("firmware", header.firmware.ifBlank { "unknown" })
+    o.put("appVersion", header.appVersion.ifBlank { "unknown" })
+    o.put("time", header.time.ifBlank { "unknown" })
     o.put("pass", rows.count { it.mark == BenchMark.PASS })
     o.put("fail", rows.count { it.mark == BenchMark.FAIL })
     o.put("skip", rows.count { it.mark == BenchMark.SKIP })
@@ -63,12 +81,12 @@ fun benchReportJson(firmware: String, rows: List<BenchReportRow>): String {
 }
 
 private fun telemetryJson(t: BenchTelemetry): JSONObject = JSONObject()
-    .put("uptimeS", t.uptimeS)
-    .put("stackFree", t.stackFree)
-    .put("resets", t.resets)
-    .put("cause", t.cause)
-    .put("vec", t.vec)
-    .put("crashes", t.crashes)
-    .put("battMv", t.battMv)
-    .put("satfix", t.satfix)
-    .put("crcBad", t.crcBad)
+    .put("uptimeS", t.uptimeS ?: "unknown")
+    .put("stackFree", t.stackFree ?: "unknown")
+    .put("resets", t.resets ?: "unknown")
+    .put("cause", t.cause ?: "unknown")
+    .put("vec", t.vec ?: "unknown")
+    .put("crashes", t.crashes ?: "unknown")
+    .put("battMv", t.battMv ?: "unknown")
+    .put("satfix", t.satfix ?: "unknown")
+    .put("crcBad", t.crcBad ?: "unknown")

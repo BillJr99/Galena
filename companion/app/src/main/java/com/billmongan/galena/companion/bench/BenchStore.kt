@@ -48,25 +48,29 @@ class BenchStore(file: File) : SavedListStore(file) {
         .put("after", after?.toJson() ?: JSONObject.NULL)
 
     private fun JSONObject.toTelemetry(): BenchTelemetry = BenchTelemetry(
-        uptimeS = optInt("uptimeS"),
-        stackFree = optInt("stackFree"),
-        resets = optInt("resets"),
-        cause = optInt("cause"),
-        vec = optInt("vec"),
-        crashes = optInt("crashes"),
-        battMv = optInt("battMv"),
-        satfix = optInt("satfix"),
-        crcBad = optInt("crcBad"),
+        uptimeS = optIntOrNull("uptimeS"),
+        stackFree = optIntOrNull("stackFree"),
+        resets = optIntOrNull("resets"),
+        cause = optIntOrNull("cause"),
+        vec = optIntOrNull("vec"),
+        crashes = optIntOrNull("crashes"),
+        battMv = optIntOrNull("battMv"),
+        satfix = optIntOrNull("satfix"),
+        crcBad = optIntOrNull("crcBad"),
     )
 
+    /** A field that is absent or JSON null is unknown, not zero. */
+    private fun JSONObject.optIntOrNull(key: String): Int? =
+        if (has(key) && !isNull(key)) optInt(key) else null
+
     private fun BenchTelemetry.toJson(): JSONObject = JSONObject()
-        .put("uptimeS", uptimeS)
-        .put("stackFree", stackFree)
-        .put("resets", resets)
-        .put("cause", cause)
-        .put("vec", vec)
-        .put("crashes", crashes)
-        .put("battMv", battMv)
-        .put("satfix", satfix)
-        .put("crcBad", crcBad)
+        .put("uptimeS", uptimeS ?: JSONObject.NULL)
+        .put("stackFree", stackFree ?: JSONObject.NULL)
+        .put("resets", resets ?: JSONObject.NULL)
+        .put("cause", cause ?: JSONObject.NULL)
+        .put("vec", vec ?: JSONObject.NULL)
+        .put("crashes", crashes ?: JSONObject.NULL)
+        .put("battMv", battMv ?: JSONObject.NULL)
+        .put("satfix", satfix ?: JSONObject.NULL)
+        .put("crcBad", crcBad ?: JSONObject.NULL)
 }

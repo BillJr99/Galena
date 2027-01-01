@@ -212,7 +212,10 @@ companion app). It holds the uptime, the stack headroom the program never used, 
 and count, the last crash vector and count, the supply millivolts, the GPS fix flags and the
 digital CRC-bad counter. A reading that is not known yet carries its not-known code, not zero.
 The companion Bench screen reads and formats the same fields; nothing in the record is sent by
-radio.
+radio. The screen saves its marks, notes and before/after readings as
+`galena-bench-YYYYMMDD-HHMM.json` with **Save results**, or sends that same file with **Share**;
+the JSON names the format and version, carries the app version and the time, writes `unknown`
+for a value it does not have, and holds no radio serial, contacts or channel names.
 
 CTCSS (51 tones) and DCS (104 codes) both ways,
 any repeater offset, 1750 Hz burst on SK1 while transmitting, roger beep.

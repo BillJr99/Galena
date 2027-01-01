@@ -33,6 +33,17 @@ class BenchStoreTest {
     }
 
     @Test
+    fun aMissingTelemetryFieldReadsAsUnknownNotNullZero() {
+        val file = folder.newFile("galena-bench.json")
+        file.writeText("[{\"id\":\"G01\",\"mark\":\"PASS\",\"note\":\"n\",\"before\":{\"uptimeS\":5}}]")
+        val before = BenchStore(file).rows()["G01"]?.before!!
+        assertEquals(5, before.uptimeS)
+        assertNull(before.stackFree)
+        assertNull(before.resets)
+        assertNull(before.crcBad)
+    }
+
+    @Test
     fun savingAgainReplacesTheRows() {
         val file = folder.newFile("galena-bench.json")
         val store = BenchStore(file)

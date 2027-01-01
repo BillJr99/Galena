@@ -240,6 +240,13 @@ Take the second radio away and put the antenna on. Nothing in this phase keys th
 - **G24** With the cable on, load a made-up street map through the Companion or the offline page
   (answer the area check and the save prompt). Open the APRS map at 1 km and 5 km: expect streets.
   Unplug partway through a second load: expect no map and every other app working. Telemetry: none.
-When every phase is done, tap **Report** and save the text or JSON through the file picker. The
-report carries the firmware version, the marks, notes and every telemetry diff, so nothing has to be
-written down by hand.
+When every phase is done, tap **Save results** to write `galena-bench-YYYYMMDD-HHMM.json` through
+the file picker, or **Share** to send that same file through the Android share sheet. The same two
+actions are on the **Report** screen as **Save text** and **Save JSON**. The JSON carries `format`
+`galena-bench`, `version` 1, the app version and the time, the firmware version, and every mark, note
+and telemetry before/after pair; a value that is not known is written `unknown`, never 0. The file
+holds no radio serial, no contacts and no channel names, and nothing is sent by itself.
+
+Hand the file back on the bench card: attach it to the card or put it in the dispatch outputs folder
+(`~/Documents/workspace/outputs/dispatch-1208/`), and the coordinator reads the marks, notes and
+telemetry from it to open new cards. Nothing has to be written down by hand.
