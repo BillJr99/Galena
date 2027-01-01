@@ -145,6 +145,7 @@ static int aprs_map_loaded(int32_t mla, int32_t mlo, int km)
 		aprs_map_level = level; aprs_map_e = e; aprs_map_n = n;
 		aprs_map_next_cell = 0xFFFFFFFFu; aprs_map_next_off = 0; aprs_map_next_skip = 0;
 	}
+	wd_feed();
 	aprs_map_scale = MAP_R / half;
 	aprs_map_ox = MAP_CX - e * aprs_map_scale;
 	aprs_map_oy = MAP_CY + n * aprs_map_scale;

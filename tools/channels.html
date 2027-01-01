@@ -82,7 +82,7 @@
 <script type="module">
 import { MODES, POWER, txAllowed, US_2M_70CM, checkChannels, serializeChannels, parseChannels, isDigitalGroup, setDigitalGroup } from "./galena/channels.mjs";
 import { planForRadio, writeToRadio, planStillHolds, restoreBackup, checkBackup, BACKUP_SECTORS } from "./galena/channels-radio.mjs";
-import { readArea, sameBytes, describeArea, writeMap, putBack, MAP_MAX } from "./galena/aprs-map-host.mjs";
+import { readArea, sameBytes, describeArea, writeMap, putBack, MAP_SAVE_MAX } from "./galena/aprs-map-host.mjs";
 // The page: it reads the file, checks it, saves a copy, or sends the file to the radio over the cable. The channel
 // rules live in galena/channels.mjs, the radio layout in galena/channels-radio.mjs.
 const $ = id => document.getElementById(id);
@@ -343,8 +343,10 @@ $("mapLoad").onclick = async () => {
   const f = $("mapFile").files[0];
   if (!f) { say($("st4"), "Choose a .n2map file first.", false); return; }
   try {
-    let old = savedArea;
-    if (!old) old = await mapAreaChecked();
+    const old = await mapAreaChecked();
+    if (savedArea && !sameBytes(old, savedArea))
+      say($("st4"), "The area changed since your saved copy; a fresh copy has been saved again.", false);
+    savedArea = old.slice();
     const bytes = new Uint8Array(await f.arrayBuffer());
     if (!confirm("Replace the street-map area holding " + describeArea(old) +
         " with " + f.name + " (" + bytes.length + " bytes)? Your saved copy can be put back later. Continue writes it.")) return;
@@ -358,11 +360,11 @@ $("mapBack").onclick = async () => {
   if (!f) { say($("st4"), "Choose the saved area file.", false); return; }
   try {
     const bytes = new Uint8Array(await f.arrayBuffer());
-    if (bytes.length !== MAP_MAX) { say($("st4"), "That file is " + bytes.length + " bytes, not the " + MAP_MAX + "-byte area.", false); return; }
+    if (bytes.length !== MAP_SAVE_MAX) { say($("st4"), "That file is " + bytes.length + " bytes, not the " + MAP_SAVE_MAX + "-byte area.", false); return; }
     if (!confirm("Write the saved bytes back over the street-map area?")) return;
     const r = await putBack(mapIo, bytes, { confirmed: true });
     savedArea = null;
-    say($("st4"), r.ok ? "Old area restored. There is no map until one is loaded again." : "The radio refused the restore.", r.ok);
+    say($("st4"), r.ok ? "Old area restored byte for byte (mark sector included)." : "The radio refused the restore.", r.ok);
   } catch (e) { say($("st4"), "Put back: " + (e.message || e), false); }
 };
 

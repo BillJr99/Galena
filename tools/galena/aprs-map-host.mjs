@@ -8,8 +8,10 @@ import { readMap, crc32, MapError, MAP_HEADER, MAP_MAGIC } from "./aprs-map.mjs"
 export const MAP_AREA = 4;			// src/pcread.h PCR_MAP
 export const MAP_ADDR = 0x748000;
 export const MAP_END = 0x7F8000;
-export const MAP_SECTORS = (MAP_END - MAP_ADDR) / 4096;
-export const MAP_MAX = MAP_END - MAP_ADDR;
+export const MAP_MAX = 0xAF000;			// the image: sectors 0..174
+export const MAP_SECTORS = MAP_MAX / 4096;
+export const MAP_SAVE_MAX = MAP_END - MAP_ADDR;	// the whole area, mark sector included
+export const MAP_SAVE_SECTORS = MAP_SAVE_MAX / 4096;
 
 const encoder = new TextEncoder();
 
@@ -21,8 +23,8 @@ export function looksLikeMap(bytes) {
 
 /** The whole area, sector by sector, so the caller can save it before anything is written. */
 export async function readArea(io) {
-	const out = new Uint8Array(MAP_MAX);
-	for (let s = 0; s < MAP_SECTORS; s++)
+	const out = new Uint8Array(MAP_SAVE_MAX);
+	for (let s = 0; s < MAP_SAVE_SECTORS; s++)
 		for (let part = 0; part < 4; part++) {
 			const b = await io.readPart(MAP_AREA, s, part);
 			if (b.length !== 1024) throw new Error(`short area read at sector ${s} part ${part}`);
@@ -65,6 +67,7 @@ export async function writeMap(io, bytes, { confirmed = true } = {}) {
 	checkImage(bytes);
 	const nsec = Math.ceil(bytes.length / 4096);
 	if (!nsec || nsec > MAP_SECTORS) throw new Error("map image too large");
+	// Only m.size counts on the radio: the last sector's padding is irrelevant to the map.
 	const image = new Uint8Array(nsec * 4096).fill(0xff);
 	image.set(bytes);
 	const start = await io.command("n", new Uint8Array());
@@ -76,11 +79,13 @@ export async function writeMap(io, bytes, { confirmed = true } = {}) {
 
 /** Put the previously saved area back, byte for byte. No map checks: it may be any old contents. */
 export async function putBack(io, saved, { confirmed = true } = {}) {
-	if (saved.length !== MAP_MAX) throw new Error(`saved area is ${saved.length} bytes, want ${MAP_MAX}`);
+	if (saved.length !== MAP_SAVE_MAX) throw new Error(`saved area is ${saved.length} bytes, want ${MAP_SAVE_MAX}`);
 	const start = await io.command("n", new Uint8Array());
 	if (!start || start[0] !== 1) throw new Error("the radio would not start an area restore");
-	for (let s = 1; s < MAP_SECTORS; s++) await sendSector(io, "p", confirmed, s, saved.subarray(s * 4096, s * 4096 + 4096));
-	const end = await sendSector(io, "p", confirmed, 0, saved);
+	// The mark sector is written last, so a broken restore leaves no half map.
+	for (let s = 1; s < MAP_SAVE_SECTORS - 1; s++) await sendSector(io, "p", confirmed, s, saved.subarray(s * 4096, s * 4096 + 4096));
+	await sendSector(io, "p", confirmed, 0, saved);
+	const end = await sendSector(io, "p", confirmed, MAP_SAVE_SECTORS - 1, saved.subarray((MAP_SAVE_SECTORS - 1) * 4096));
 	return { ok: end[0] === 1 };
 }
 

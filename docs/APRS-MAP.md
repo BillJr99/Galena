@@ -35,8 +35,9 @@ map loaded from data flash, not a replacement for the compiled extract.
 
 ## Where the map lives
 
-Approved by the coordinator: `FLASH_MAP 0x748000`, `FLASH_MAP_END 0x7F8000`, cap
-`FLASH_MAP_MAX 0xB0000` (the last 0x8000 bytes stay clear of the ID database at `0x800000`).
+Approved by the coordinator: `FLASH_MAP 0x748000`, `FLASH_MAP_END 0x7F8000`. The image cap is
+`FLASH_MAP_MAX 0xAF000` (sectors 0..174); sector 175 at `0x7F7000` holds the mark and is never part
+of the image. The whole area `0xB0000` (mark sector included) is what the host saves and puts back.
 
 The risk is the same kind Galena already takes: its boot picture (`0x720000..0x747FFF`) and ID
 database (`>= 0x800000`) also live in the stock "purpose undocumented" area. RadioFoundry,
@@ -46,19 +47,25 @@ overwrite anything there; `0x700000..` is RadioFoundry's data. So this is not a 
 the conditions below are mandatory.
 
 1. Nothing writes the area by itself. Only a user-loaded map is written there.
-2. Before the first write the Companion or the web page reads the whole area. Not blank and no `N2MP`
-   header: save it to a file, read it back and compare, tell the user in plain words, and continue only
-   after a yes. Offer "put the old contents back".
-3. The radio refuses a map write unless the host says the area was checked. `flash_area.h` grows by
-   exactly `0x748000..0x7F7FFF`; `tests/flash_area_test.c` checks both edges (0x747FFF, 0x748000,
-   0x7F7FFF, 0x7F8000) and nothing reaches 0x800000.
-4. The header sector is written last, so a broken transfer is not a map. The CRC is checked after the
-   write and the result is kept (see below).
-5. The area joins the PC read-back and backup/restore (`pcread`, `Dm32Session`, `BackupStorage`).
+2. Before the first write the Companion or the web page reads the whole area (mark sector included).
+   It saves it to a file, reads it back and compares, tells the user in plain words, and continues only
+   after a yes. "Put back" writes those exact bytes, so a saved map becomes visible again and blank
+   stock bytes stay blank.
+3. The radio requires a host that says the area was checked (the checked byte) and an `n` start before
+   any sector goes; it cannot know that a person said yes. The web card and the Companion prompt are
+   where that confirmation lives. `flash_area.h` grows by exactly `0x748000..0x7F7FFF`;
+   `tests/flash_area_test.c` checks both edges (0x747FFF, 0x748000, 0x7F7FFF, 0x7F8000) and nothing
+   reaches 0x800000.
+4. The header sector is written last, so a broken transfer is not a map; the mark is written after the
+   CRC passes. The CRC is everything after the 256-byte header (the index, data and width fields are
+   checked separately by the open bounds).
+5. Read-back area 4 exposes the whole area. The quick/Companion backup format joins it in the second
+   PR; a full-chip backup already contains the bytes because it reads the whole chip.
 6. Another firmware may overwrite the map. Galena then shows no map, and nothing else breaks.
 
-`aprs_map_check()` streams the header CRC32 once after a whole-file write; the write path keeps that
-result next to the header and `aprs_map_open_flash()` trusts it instead of recomputing 700 KB at boot.
+`aprs_map_check()` streams the CRC of everything after the header once after a whole-file write; the
+write path keeps that result and `aprs_map_open_flash()` trusts it instead of recomputing the image at
+boot.
 The format stores a line that crosses a cell boundary as separate clipped runs in every cell it
 crosses (that is how the published converter writes it). A viewport therefore sees the part of a
 road that lies inside it without depending on the neighbour cell; the test builds two adjacent runs
@@ -68,8 +75,10 @@ The fixed-seed fuzz loops report how many images pass `open()` (C 2771, JavaScri
 and fail below 500. Every full-length mutation gets a corrected CRC, so only the bounds checks can
 refuse it.
 
-The header CRC32 over 720,896 bytes takes about 6.9 ms in the host C reader (measured on the bench,
-not the radio).
+The CRC over the full 0xB0000 area took about 6.9 ms in the host C reader. The on-radio time is not
+measured; the write path feeds the watchdog on every flash read, so the one pass does not hold the
+main loop without a feed. Code size is covered by the CI firmware build (which still fits the flash
+ceiling), not measured here.
 
 ## Source and licence of the format
 

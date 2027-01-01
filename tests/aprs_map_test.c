@@ -149,13 +149,14 @@ static int check_resume(const aprs_map_t *m, int level, const char *what)
 	nfull = 0;
 	if (aprs_map_walk(m, level, full_cb, 0) != 1) { printf("FAIL %s: full walk\n", what); return 1; }
 	if (nfull > MAX_REC) { printf("FAIL %s: more than %d segments\n", what, MAX_REC); return 1; }
-	for (uint32_t budget = 1; budget <= (uint32_t)nfull; budget++) {
+	uint32_t cells = (uint32_t)m->levels[level].nx * m->levels[level].ny;
+	for (uint32_t budget = 1; budget <= (uint32_t)nfull + cells; budget++) {
 		nview = 0;
 		uint32_t next = 0xFFFFFFFFu, off = 0, skip = 0, calls = 0;
 		for (;;) {
 			int r = aprs_map_walk_view(m, level, 0, 0, m->width, m->height, budget, &next, &off, &skip, view_cb, 0);
 			if (r < 0) { printf("FAIL %s: view walk bad at budget %u\n", what, budget); return 1; }
-			if (++calls > (uint32_t)nfull + 2) { printf("FAIL %s: view walk did not finish at budget %u\n", what, budget); return 1; }
+			if (++calls > (uint32_t)nfull + cells + 2) { printf("FAIL %s: view walk did not finish at budget %u\n", what, budget); return 1; }
 			if (r == 0) break;
 		}
 		if (!same_recs(nfull)) { printf("FAIL %s: budget %u gave %d segments, want %d\n", what, budget, nview, nfull); return 1; }
@@ -288,10 +289,28 @@ int main(int argc, char **argv)
 	work[64 + 2] = 16; fix_crc(work, size);
 	if (aprs_map_open(work, size, &m)) { printf("FAIL M1 shift 16 accepted\n"); return 1; }
 
+	// M5: a version other than 1 is refused.
+	memcpy(work, buf, size);
+	work[4] = 2; fix_crc(work, size);
+	if (aprs_map_open(work, size, &m)) { printf("FAIL M5 version 2 accepted\n"); return 1; }
+
 	// M2/H1 resume: every per-call budget must join into exactly the full walk, mid-line included.
 	if (!aprs_map_open(buf, size, &m)) { printf("FAIL reopen\n"); return 1; }
 	if (check_resume(&m, 0, "fixture level 0")) return 1;
 	if (check_resume(&m, 1, "fixture level 1")) return 1;
+	// M2: an empty cell still costs budget; with a budget of 1 one pass visits one cell.
+	{
+		uint32_t nv = 0xFFFFFFFFu, no = 0, ns = 0, vc = 0;
+		for (;;) {
+			int r = aprs_map_walk_view(&m, 1, 0, 0, m.width, m.height, 1, &nv, &no, &ns, view_cb, 0);
+			if (r < 0) { printf("FAIL M2 bad view\n"); return 1; }
+			vc++;
+			if (vc > 200) { printf("FAIL M2 did not finish\n"); return 1; }
+			if (r == 0) break;
+		}
+		// One pass per cell plus one per segment: the budget bounds both.
+		if (vc != 8 * 8 + 1) { printf("FAIL M2: %u passes for 64 cells and 1 segment\n", vc); return 1; }
+	}
 	for (uint32_t seed = 0; seed < 200; seed++) {
 		static struct rcell rc[16]; int nc; uint16_t cs, nx, ny;
 		uint32_t rs = make_random_map(work, seed, rc, &nc, &cs, &nx, &ny);

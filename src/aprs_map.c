@@ -59,6 +59,8 @@ static int open_common(aprs_map_t *m, uint32_t len, int check_crc)
 	uint16_t hlen;
 	if (!m || len < APRS_MAP_HEADER) return 0;
 	if (!g32(m, 0, &magic) || magic != APRS_MAP_MAGIC) return 0;
+	uint8_t ver;
+	if (!get(m, 4, &ver, 1) || ver != APRS_MAP_VERSION) return 0;
 	if (!g16(m, 6, &hlen) || hlen != APRS_MAP_HEADER) return 0;
 	if (!g32(m, 8, &size) || size != len) return 0;
 	if (check_crc && !aprs_map_check(m->src.ctx, m->src.get, len)) return 0;
@@ -115,11 +117,9 @@ int aprs_map_open_flash(void *ctx, aprs_map_get_fn get, uint32_t len, int checke
 static int walk_cell(const aprs_map_t *m, int k, uint32_t c, uint32_t *off, uint32_t *skipp,
 		     aprs_map_seg_fn fn, void *ctx, uint32_t *used, uint32_t max_segs)
 {
-	uint16_t cell, nx, shift;
-	uint32_t index, data;
-	if (!g16(m, 64 + k * 16, &cell) || !g16(m, 64 + k * 16 + 2, &shift)) return 0;
-	if (!g16(m, 64 + k * 16 + 4, &nx)) return 0;
-	if (!g32(m, 64 + k * 16 + 8, &index) || !g32(m, 64 + k * 16 + 12, &data)) return 0;
+	// open_common already checked these against the image length; never re-read them from flash.
+	uint16_t cell = m->levels[k].cell, nx = m->levels[k].nx, shift = m->levels[k].shift;
+	uint32_t index = m->levels[k].index, data = m->levels[k].data;
 	if (!cell || !nx || shift > APRS_MAP_MAX_SHIFT) return 0;
 	uint32_t unit = 1u << shift;
 	uint64_t ox = (uint64_t)(c % nx) * cell, oy = (uint64_t)(c / nx) * cell;
@@ -197,8 +197,8 @@ int aprs_map_level_for(const aprs_map_t *m, double view_m)
 int aprs_map_walk(const aprs_map_t *m, int level, aprs_map_seg_fn fn, void *ctx)
 {
 	if (level < 0 || level >= m->nlev) return 0;
-	uint16_t nx, ny;
-	if (!g16(m, 64 + level * 16 + 4, &nx) || !g16(m, 64 + level * 16 + 6, &ny)) return 0;
+	uint16_t nx = m->levels[level].nx, ny = m->levels[level].ny;
+	if (!nx || !ny) return 0;
 	uint32_t used = 0;
 	for (uint32_t c = 0; c < (uint32_t)nx * ny; c++) {
 		uint32_t off = 0, skip = 0;
@@ -213,8 +213,7 @@ int aprs_map_walk_view(const aprs_map_t *m, int level, int64_t x0, int64_t y0, i
 		       aprs_map_seg_fn fn, void *ctx)
 {
 	if (level < 0 || level >= m->nlev || !next_cell || !next_off || !next_skip || !max_segs) return -1;
-	uint16_t cell, nx, ny;
-	if (!g16(m, 64 + level * 16, &cell) || !g16(m, 64 + level * 16 + 4, &nx) || !g16(m, 64 + level * 16 + 6, &ny)) return -1;
+	uint16_t cell = m->levels[level].cell, nx = m->levels[level].nx, ny = m->levels[level].ny;
 	if (!cell || !nx || !ny) return -1;
 	int64_t mx0 = x0 < 0 ? 0 : x0, my0 = y0 < 0 ? 0 : y0;
 	int64_t mx1 = x1 > (int64_t)m->width ? m->width : x1;
@@ -228,8 +227,10 @@ int aprs_map_walk_view(const aprs_map_t *m, int level, int64_t x0, int64_t y0, i
 	if (c == 0xFFFFFFFFu) c = cy0 * nx + cx0;
 	uint32_t last = cy1 * nx + cx1;
 	if (c > last) return 0;
-	uint32_t used = 0;
+	uint32_t used = 0, visited = 0;
 	while (c <= last) {
+		if (visited >= max_segs) { *next_cell = c; *next_off = 0; *next_skip = 0; return 1; }
+		visited++;
 		uint32_t cy = c / nx, cx = c % nx, off = *next_off, skip = *next_skip;
 		int r = walk_cell(m, level, c, &off, &skip, fn, ctx, &used, max_segs);
 		if (r == 0) return -1;
