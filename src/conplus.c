@@ -9,6 +9,7 @@ int conplus_parse_grant(const uint8_t *b, conplus_grant_t *g)
 	g->grp = ((uint32_t)b[5] << 16) | ((uint32_t)b[6] << 8) | b[7];
 	g->lcn = (uint8_t)(b[8] >> 4);
 	g->ts = (uint8_t)((b[8] >> 3) & 1);
+	g->opt = b[9];					// DSD-FME: 2 = group, 3 = private (single source)
 	return 1;
 }
 

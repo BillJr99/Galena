@@ -1231,7 +1231,7 @@ int radio_ptt(int down)
 	// refuse with the real reason instead of silently sending DN.
 	if (digital_now() == 6 && radio_ysf_vw()) { gw_once = 0; why = "YSF VW transmit is not supported"; return 0; }
 	// no AMBE code in this build: P25 (IMBE), dPMR (receive only, below) and M17 (Codec 2) go on, the other digital modes stop here
-	if (!VOICE_BUILT && digital_now() && digital_now() != 3 && digital_now() != 5 && digital_now() != 7) { gw_once = 0; why = NO_VOICE; return 0; }
+	if (!voice_ready && digital_now() && digital_now() != 3 && digital_now() != 5 && digital_now() != 7) { gw_once = 0; why = NO_VOICE; return 0; }
 	if (digital_now() && permit) permit_tone();
 	if (digital_now() == 3) {			// P25: the physical layer, voice from the IMBE encoder
 		if (!saved.dmr_id) { why = "Set your radio ID (Contacts)"; return 0; }

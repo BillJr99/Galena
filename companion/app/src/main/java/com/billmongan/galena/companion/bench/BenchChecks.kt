@@ -218,6 +218,14 @@ val benchChecks: List<BenchCheck> = listOf(
     ),
     BenchCheck(
         "G20",
+        "A user-loaded voice codec module",
+        true,
+        "With the slot empty, power on and open Settings > DMR & digital > Voice codec: the name is none and the status is none; key a digital voice mode and PTT refuses. Load a module with the flasher or the offline web page (it keeps the slot's one backup first), power on and check the codec page shows the module's name and status loaded; power on with SK2 held and the status is skipped. With the module loaded, key a digital voice mode into a dummy load on an allowed frequency and confirm the call goes out. Choose Turn off until restart and key again: the refusal returns until the next restart.",
+        "The module is used only when it is loaded and passes its self test, nothing transmits without one, and the transmit limits are unchanged.",
+        "galena-codec-sideload-1231: a user-loaded voice codec module",
+    ),
+    BenchCheck(
+        "G22",
         "Connect Plus receive (experimental)",
         false,
         "Tune to a Connect Plus control channel and set Trunking to Con+ listen: the status line reads 'Con+ seen, not decoded'. Read the bench capture (cable command w) and note messages seen, per-opcode counts, and the CRC good/bad split. Fill the LCN plan from a real capture, set Con+ follow, and read the capture after a grant: the last grant's LCN, timeslot, source and group, and whether it followed.",

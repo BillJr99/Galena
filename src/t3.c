@@ -83,16 +83,20 @@ static void conplus_pdu(int dt, const uint8_t *b, int ok)
 	int op = b[0] & 0x3F;
 	if (ok) t3.cp_crc_ok++; else t3.cp_crc_bad++;	// the FID 0x06 mask is unconfirmed: count both
 	t3.cp_seen++;
-	t3.cp_op[op & 7]++;
 	memcpy(t3.cp_raw[t3.cp_raw_n], b, 12);
 	t3.cp_raw_n = (uint8_t)((t3.cp_raw_n + 1) % 16);
-	if (t3.state == T3_HUNT) { t3.state = T3_CAMPED; nosig = 0; }
+	if (!ok) return;					// a bad CRC never camps, counts an opcode or follows
+	t3.cp_op[op & 7]++;
+	// Camp on the neighbour list (design 4.2); any good block while camped resets the silence timer.
+	if (t3.state == T3_HUNT) { if (op == CONPLUS_CSBKO_NEIGHBOUR) { t3.state = T3_CAMPED; nosig = 0; } }
+	else if (t3.state == T3_CAMPED) nosig = 0;
 	if (op == CONPLUS_CSBKO_NEIGHBOUR) { t3.cp_nb++; conplus_neighbour_t nb; (void)conplus_parse_neighbour(b, &nb); return; }
 	if (op != CONPLUS_CSBKO_GRANT) { t3.cp_other++; return; }
 	t3.cp_grants++;
 	conplus_grant_t g; conplus_parse_grant(b, &g);
 	t3.cp_src = g.src; t3.cp_grp = g.grp; t3.cp_lcn = g.lcn; t3.cp_ts = g.ts;
 	if (!t3.follow) return;					// listen only: count, never retune
+	if (g.opt == 3) return;					// a private call: do not follow, as Tier III does
 	uint32_t hz = lookup(g.lcn);					// the user's channel table (learned, then the PC plan)
 	if (!hz) { t3.unmapped = g.lcn; t3.unmapped_n++; return; }
 	if (tg_only && g.grp != tg_only) return;

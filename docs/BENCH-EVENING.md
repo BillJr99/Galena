@@ -103,6 +103,11 @@ so the telemetry before/after pair still works for every card in this phase.
   radio still transmits. Telemetry: `batt` falls, `resets` stays put.
 - **G16** On a YSF channel set Voice to VW and press PTT. Expect `YSF VW transmit is not supported`.
   Set it back to DN and PTT behaves as it did. Telemetry: `resets` and `crashes` stay put.
+- **G20** Load a module with the flasher or the offline web page (it keeps the slot's one backup
+  first), power on and check the codec page shows the module's name and status loaded. Key a digital
+  voice mode into the load on an allowed frequency: the call goes out. Choose Turn off until restart
+  and key again: the refusal returns until the next restart. Telemetry: `batt` falls, `resets` and
+  `crashes` stay put.
 
 ## Second radio
 
@@ -198,11 +203,11 @@ Take the second radio away and put the antenna on. Nothing in this phase keys th
   Telemetry: none.
 - **G14** End a call mid-text. Expect the half-received text to be dropped while a finished text
   and position stay. Telemetry: none.
-- **G20** Tune to a Connect Plus control channel and set Trunking to Con+ listen. Expect the status
+- **G22** Tune to a Connect Plus control channel and set Trunking to Con+ listen. Expect the status
   line "Con+ seen, not decoded" and the capture (cable command `w`) counting messages by opcode with
   the CRC good/bad split. Telemetry: `crc_bad` may rise; the split answers whether the FID 0x06 mask
   is the ETSI `0xA5A5`.
-- **G20** Fill the LCN plan from a real capture, set Con+ follow, and read the capture after a grant.
+- **G22** Fill the LCN plan from a real capture, set Con+ follow, and read the capture after a grant.
   Expect the last grant's LCN, timeslot, source and group, and the unmapped count when the LCN is not
   in the table. Telemetry: none.
 

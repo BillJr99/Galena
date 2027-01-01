@@ -22,6 +22,10 @@
 - [x] GPS: course smoothed from 10 km/h, 15 m steps when slow, kept when still; fixes averaged standing still; error in m or ft (EA7JRS, #149)
 - [x] Dual watch with side B's whole state (channel, tone, squelch, decoder); B kept 5 s; a talk group picked on a DMR channel stays on the channel; Recent calls opens a channel; SSTV restores the radio (EA7JRS, #137)
 - [x] Beep level (Mid, Low, High; x[45] bits 1-2); DTMF pair set before it starts; compass waits while receiving; Pager says receive only (EA7JRS, #140)
+- [x] Per-mode transmit fields stored in the channel record: a P25 TX NAC, an NXDN TX RAN, and on YSF a TX DG-ID, WIRES-X room and DN or VW choice. A field not set reads as the radio's setting, so an older channel behaves as before. The P25 TX NAC and NXDN TX RAN are stored and not sent yet.
+- [x] Companion repeater list: import from CHIRP CSV or RepeaterBook CSV, sorted nearest first by distance from your GPS or the address in Settings, and the U.S. band plan is skipped when you are outside the U.S. Repeaters out of the radio's bands stay listed but cannot be tuned.
+- [x] Channel editor rows for the WaveX 1.7 digital settings: Edit channel shows TX NAC on P25, TX RAN on NXDN, DG-ID TX, WIRES-X room and Voice (DN or VW) on YSF. A row never appears on a mode without that field.
+- [x] Bench mode telemetry: one fixed 16-byte record over the cable with the uptime, the stack headroom, the start cause and count, the last crash vector and count, the supply millivolts, the GPS fix flags and the digital CRC-bad counter; a reading not known yet carries its not-known code. The companion Bench screen formats the same fields.
 - [x] A refused transmission says why: no transmitter below 136 MHz (CB), marine receive only, 406.0-406.1 never, listen-only install, synthesizer not locked (EA7JRS, #135)
 - [x] Tools > CB: # switches AM / FM (x[45] bits 3-4) (EA7JRS, #121)
 - [x] FM radio presets kept over power-off (x[169..177], 8 presets; 1.5 wrote the last Settings rows over them)

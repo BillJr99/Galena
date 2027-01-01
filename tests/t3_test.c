@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "../src/t3.h"
+#include "../src/conplus.h"
 static int fails;
 #define CHECK(c, m) do { if (!(c)) { printf("FAIL %s\n", m); fails++; } else printf("ok   %s\n", m); } while (0)
 static void put(uint8_t *b, int from, int n, uint32_t v) { for (int i = 0; i < n; i++) { int p = from + i, bit = (v >> (n - 1 - i)) & 1; if (bit) b[p >> 3] |= (uint8_t)(0x80 >> (p & 7)); else b[p >> 3] &= (uint8_t)~(0x80 >> (p & 7)); } }
@@ -43,6 +44,14 @@ int main(void)
 	// is the two-source fact set in src/conplus.h, and a real capture may still disagree.
 	uint8_t cap[242];
 	CHECK(t3_conplus_capture(cap, sizeof cap) == 242 && !memcmp(cap, "GTC1", 4), "Con+ capture: header and size");
+	CHECK(t3_conplus_capture(cap, 100) == 0, "Con+ capture: refuses a buffer that is too small");
+	// the parser facts from src/conplus.h
+	uint8_t pg[12] = { 0x03, 0x06, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x9F, 0x02, 0, 0 };
+	conplus_grant_t gp; conplus_parse_grant(pg, &gp);
+	CHECK(gp.src == 0x010203 && gp.grp == 0x040506 && gp.lcn == 9 && gp.ts == 1 && gp.opt == 2, "Con+ grant parse: src, group, LCN, TS, options");
+	uint8_t pn[12] = { 0x01, 0x06, 0x3F, 0x01, 0x02, 0x03, 0x04, 0, 0, 0, 0, 0 };
+	conplus_neighbour_t np; conplus_parse_neighbour(pn, &np);
+	CHECK(np.nb[0] == 0x3F && np.nb[1] == 1 && np.nb[2] == 2 && np.nb[3] == 3 && np.nb[4] == 4, "Con+ neighbour parse: five 6-bit IDs");
 	t3_plan(451000000u, 1, 3, 0);
 	t3_start_conplus(450500000u, 3112345, 0, 0);	// listen: count, do not follow
 	uint8_t nb[12] = { 0x01, 0x06 }; t3_rx(3, nb, 1, 0);
@@ -69,7 +78,16 @@ int main(void)
 
 	t3_start_conplus(450500000u, 3112345, 0, 0);
 	put(cg, 64, 4, 9); t3_rx(3, cg, 0, 0);	// bad CRC
-	CHECK(!t3_poll(30, 0, 0, &hz, &ts) && t3.cp_crc_bad == 1 && t3.cp_crc_ok == 0 && t3.cp_seen == 1, "Con+ CRC: good and bad counted separately");
+	CHECK(!t3_poll(30, 0, 0, &hz, &ts) && t3.cp_crc_bad == 1 && t3.cp_crc_ok == 0 && t3.cp_seen == 1
+	      && t3.state == T3_HUNT && t3.cp_grants == 0, "Con+ CRC: good and bad counted, a bad CRC never camps or follows");
+	t3_start_conplus(450500000u, 3112345, 0, 1);
+	t3_rx(3, cg, 0, 0);	// bad CRC in follow mode
+	CHECK(!t3_poll(30, 0, 0, &hz, &ts) && t3.state == T3_HUNT && t3.cp_grants == 0, "Con+ follow: a bad CRC grant is not followed");
+	t3_start_conplus(450500000u, 3112345, 0, 1);
+	put(cg, 64, 4, 9); cg[9] = 3; t3_rx(3, cg, 1, 0);	// private call
+	CHECK(!t3_poll(30, 0, 0, &hz, &ts) && t3.state == T3_HUNT, "Con+ follow: a private call is not followed");
+	cg[9] = 2; t3_rx(3, cg, 1, 0);					// group call
+	CHECK(t3_poll(30, 0, 0, &hz, &ts) && t3.state == T3_FOLLOW, "Con+ follow: a group call is followed");
 	uint8_t co[12] = { 0x05, 0x06 }; t3_rx(3, co, 1, 0);
 	CHECK(!t3_poll(30, 0, 0, &hz, &ts) && t3.cp_other == 1 && t3.cp_seen == 2, "Con+ unknown opcode counted, no follow");
 	uint8_t cf[12] = { 0x19, 0x00 }; t3_rx(3, cf, 1, 0);

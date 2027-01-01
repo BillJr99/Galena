@@ -12,8 +12,8 @@ typedef struct {
 	uint32_t tg, src, hz, alohas, grants, sys;
 	// Connect Plus (experimental, receive only): the layout is known from two public decoders
 	// (src/conplus.h), but following is a separate switch until the LCN table is filled.
-	uint8_t mode, follow, cp_seen, cp_nb, cp_grants, cp_other, cp_crc_ok, cp_crc_bad, cp_raw_n;
-	uint8_t cp_lcn, cp_ts;
+	uint8_t mode, follow, cp_raw_n, cp_lcn, cp_ts;
+	uint16_t cp_seen, cp_nb, cp_grants, cp_other, cp_crc_ok, cp_crc_bad;
 	uint32_t cp_src, cp_grp;
 	uint16_t cp_op[8];			// messages seen, by opcode low bits
 	uint8_t cp_raw[16][12];			// the last 16 raw CSBK payloads, for the bench export
