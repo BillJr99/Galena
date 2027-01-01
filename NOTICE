@@ -90,3 +90,11 @@ Manuel - EA7JRS, Copyright (C) 2026 Manuel - EA7JRS, and stay GPL-3.0-or-later.
 The RTC keeps the local time while the radio is off and the GPS takes over when
 it has the time; a 6.25 kHz channel shows its 10 Hz digits (446.10625) small
 after the fourth decimal on Home.
+
+WaveX 1.8 tone-finder work (`src/tonefind.c`, `src/tonefind.h`, `src/rf.c`,
+`src/rf.h`, `src/extras.inc`, `sim/sim_hw.c`) is taken from WaveX commit
+`c245d15b9ba107333ca1b347c849b0b95dd621d6`, tag v1.8, by Alex Harvey and
+contributors, GPL-3.0-or-later (#220): a voice that slides over bins is not taken
+for a CTCSS tone, the chip's own tone scan is a second opinion, a DCS code read
+the other way up gets its right name, and leaving the Tone app puts the channel
+back (#241). Upstream text was read as data only.

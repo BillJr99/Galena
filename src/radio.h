@@ -77,6 +77,7 @@ int radio_wide(void);
 int radio_rpt_ok_take(void);		// 1 once after "Repeater answered"
 int radio_rpt_fail_take(void);		// 1 once after "Repeater didn't answer"
 void radio_tone_find(int on);		// the flat audio to tonefind.c (the Tone app); no voice while it is on
+int radio_tone_signal(void);		// 1.8: the finder hears a signal
 void radio_set_tone(uint16_t tone);	// the VFO's transmit tone or code (CTCSS 0.1 Hz or DCS 0x8000 | code)
 void radio_set_rtone(uint16_t tone);	// 1.2.1: and the one it listens for
 uint16_t radio_tone(void);		// receive tone of what the radio is on

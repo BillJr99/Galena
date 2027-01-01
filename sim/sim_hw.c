@@ -47,6 +47,10 @@ void rf_poll(int sq)
 void rf_mute(int m) {}
 void rf_peek_mute(int on) { (void)on; }	// 1.7 (#168): the sim does not model the speaker
 int rf_level(void) { return fake(at); }
+void rf_dcs_probe(uint16_t code) { (void)code; }		// the sim has no chip decoder; the host tests cover it
+int rf_dcs_probe_read(void) { return 0; }
+void rf_sub_scan(int on) { (void)on; }
+int rf_sub_scan_read(uint16_t *v) { (void)v; return 0; }
 uint32_t sim_tuned_hz(void) { return at; }
 void rf_quick_tune(uint32_t hz) { at = hz; }
 uint16_t rf_reg(uint8_t r) { return 0; }

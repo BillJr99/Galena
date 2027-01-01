@@ -1586,11 +1586,14 @@ void scope_stop(void) { if (scope_on) { scope_on = 0; rf_mute(hold); tune(); } }
 void radio_retune(void) { if (!txing && !scope_on) tune(); }	// 1.5: the receiver set up again (Hunt's attenuator off)
 
 // ---- decoders: the receive audio to APRS and POCSAG while their apps are open (APRS also on 144.390) ----
+static uint8_t tone_sig;		// 1.8: the Tone app hears a signal (counts down 0.5 s after it goes)
+int radio_tone_signal(void) { return tone_sig != 0; }
 void radio_tone_find(int on)		// listen for the tone (no voice meanwhile)
 {
 	on = on != 0;
 	if (on == tonefind_on) return;
 	tonefind_on = on;
+	tone_sig = 0;
 	if (on) { rf_decode(0); tonefind_reset(); }
 	tune();
 }
@@ -2182,7 +2185,19 @@ void radio_tick(uint32_t ms)
 			if (n) pager_feed(buf, n);
 			on = (uint8_t)((pager_mode != 2 && pocsag_busy()) || (pager_mode != 1 && flex_busy()));
 		}
-		else if (tap_mode == 11) { if (n) tonefind_samples(buf, n); on = 0; }	// the tone finder
+		else if (tap_mode == 11) {	// the tone finder
+			// 1.8: only while a signal is there (an empty channel's noise could be read as a tone), and from scratch when
+			// one starts, so two stations' tones aren't mixed in one window
+			static uint32_t tone_t;
+			if ((uint32_t)(millis() - tone_t) >= 20) {
+				tone_t = millis();
+				int q = rf_quiet_dbm(), lv = rf_level(), thr = q < 0 && q + 6 > -118 ? q + 6 : -118;
+				if (thr > -90) thr = -90;
+				if (lv >= thr) { if (!tone_sig) tonefind_reset(); tone_sig = 25; } else if (tone_sig) tone_sig--;
+			}
+			if (n && tone_sig) tonefind_samples(buf, n);
+			on = 0;
+		}
 		else if (tap_mode == 12) { if (n) ssdvrx_samples(buf, n); on = 0; }	// SSDV (EA7JRS)
 		else if (tap_mode == 7) {
 			if (n) wxtext_samples(buf, n);

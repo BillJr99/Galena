@@ -387,6 +387,7 @@ int main(int argc, char **argv)
 			if (!strcmp(t, "route")) { extern int sim_route; printf("%d|", sim_route); continue; }	// 1.5: tests: the decoders' route (1) or the mic's (0)
 			if (!strcmp(t, "phyoff")) { extern int sim_phy_off_asks; printf("%d|", sim_phy_off_asks); sim_phy_off_asks = 0; continue; }	// 1.5: phy_busy() asked with it off
 			if (!strcmp(t, "aprshz")) { printf("%u|", (unsigned)radio_aprs_hz()); continue; }	// 1.5.1: tests: the APRS frequency in use
+			if (!strcmp(t, "tonest")) { void ui_demo_tone(int *, int *, int *, unsigned *); int k, i, inv; unsigned v; ui_demo_tone(&k, &i, &inv, &v); printf("%d %d %u %d|", k, i, v, inv); continue; }	// tests: the tone finder's result
 			if (!strncmp(t, "aprsm17:", 8)) { extern void aprs_heard_m17(const char *, int32_t, int32_t, int, int, int, int, const char *); aprs_heard_m17("N7WAV", 40000000, -74000000, 1, 90, 30, 100, "M17 test"); continue; }	// tests: an M17 GNSS position
 			if (!strcmp(t, "aprslist")) { extern void ui_aprs_list(void); ui_aprs_list(); continue; }	// tests: the APRS stations heard
 			if (!strcmp(t, "txbits")) {	// tests: the frame's bits all go out before aprs_send_raw returns

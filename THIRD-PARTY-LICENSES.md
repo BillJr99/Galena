@@ -65,3 +65,4 @@ run `make test` and `make all`, and include the refreshed tables with the
 release source. The firmware build uses the checked-in tables offline.
 It compares the raw image with a build that omits the map and fails if
 the increase exceeds 73,728 bytes. See the [bench checks](docs/BENCH-TESTS.md#aprs-highway-map).
+| WaveX 1.8 tone-finder work (the settled CTCSS test, the chip tone scan, DCS turned the right way up, the channel restored on leaving Tone; `src/tonefind.c`, `src/tonefind.h`, `src/rf.c`, `src/rf.h`, `src/extras.inc`; from WaveX `c245d15b9ba107333ca1b347c849b0b95dd621d6`, tag v1.8; Alex Harvey and contributors) | GPL-3.0-or-later | LICENSE |
