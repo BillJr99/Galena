@@ -278,9 +278,19 @@ Take the second radio away and put the antenna on. Nothing in this phase keys th
   web page's put-back accepts byte for byte. Back up again: expect the 0x748000 part in the bundle.
   Telemetry: none.
 - **G28** With no battery clock, power on and open Clock: expect the GPS time when it has one and none
-  before. Set the time by hand (Clock, Down), power off and on: expect the hand-set time gone, the clock
-  from the radio's own clock or the GPS. Open Clock, Up, OK while the GPS has the time: expect Radio's
-  clock set, and a power cycle keeps it. Tune to 446.10625 MHz: expect 446.10625, not 446.1062.
+  before. Set the time by hand with its date (Clock, Down, ten digits), power off and on: expect the
+  typed time kept from the radio's own clock; a hand-set time with no date still goes back to the
+  GPS. Open Clock, Up, OK while the GPS has the time: expect Radio's clock set, and a power cycle
+  keeps it. Tune to 446.10625 MHz: expect 446.10625, not 446.1062.
+  Telemetry: none.
+- **G40** WaveX 1.8 first pieces, all receive-only. Watch Home through a scan and a dual-watch look:
+  expect the same channel's talk group. Start a call: expect dual watch to stay on it. Side B opens on
+  its own squelch. On a DMR channel the Morse CW beacon, fox, ARTS and APRS emergency say Needs an FM
+  channel and key nothing. A timed beacon on DMR: positions a minute apart, the emergency every
+  minute, Share GPS only after your own voice. No speaker clicks in scan or dual watch. An encrypted
+  trunked P25 call is silent until its link control says. A hand-set time with a date survives
+  power-off. After a PC read a dark screen wakes on a key. Received texts and pages come back after
+  power-off; a text going out reads Not sent.
   Telemetry: none.
 - **G30** On an FM channel, turn on the APRS emergency signal (beeps, Morse, open microphone), the Morse
   app's send, the CW beacon and ARTS: expect each to key into the dummy load and stop. On a DMR, P25, YSF,

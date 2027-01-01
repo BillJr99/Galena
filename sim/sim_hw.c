@@ -316,6 +316,7 @@ void rf_dmr(int on, uint32_t hz) {}
 p25_state_t p25;
 void p25_start(void) { p25.alg = 0x80; } void p25_samples(const int16_t *x, int n) {} void p25_poll(void) {} uint32_t p25_t_dem, p25_t_fec, p25_t_voc;
 int p25_encrypted(void) { return p25.prot || (p25.es_ok && p25.alg != 0x80); }	// as src/p25.c, for the sim
+void p25_trunked(int on) { (void)on; }				// the sim has no P25 trunked call
 #include "../src/p25tx.h"
 #include "../src/phy.h"
 p25tx_stats_t p25tx_stats; phy_stats_t phy_stats;

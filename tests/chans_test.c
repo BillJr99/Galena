@@ -48,6 +48,15 @@ int main(void) {
 	char nm[8]; for (int z = 0; z < MZ; z++) { sprintf(nm, "Z%d", z); if (chans_new_zone(nm) != z) { printf("zone\n"); return 1; } }
 	srand(7);
 	if (!ops(0, 6000)) return 1;
+	// the channel in use stays decoded while others come and go, also when the 16-bit use stamp wraps
+	for (int z = 0; z < MZ; z++) if (mn[z] > 40) {
+		const chan_t *held = chans_get(z, 0);
+		for (int n = 0; n < 140000; n++) {
+			chans_get(z, 1 + n % 40);
+			if (held->rx != (uint32_t)model[z][0] || chans_get(z, 0) != held) { printf("the channel in use left the cache after %d\n", n); return 1; }
+		}
+		break;
+	}
 	check("end"); int tot = 0; for (int k = 0; k < MZ; k++) tot += mn[k];
 	// 1.3: every channel of a zone that a rule names, out in one go (chans_remove_where): 150 rounds on the long list
 	// (it lies across both member sectors), a few channels to a whole zone each time, with more random editing between

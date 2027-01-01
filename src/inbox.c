@@ -24,7 +24,7 @@ void inbox_add(int type, const char *from, const char *text)
 	copy(f, from, sizeof f); copy(t, text, sizeof t);
 	if (!t[0]) return;
 	for (int i = 0; i < ninbox; i++)		// the same one again lately: once
-		if (inbox[i].type == type && !strcmp(inbox[i].from, f) && !strcmp(inbox[i].text, t) && c_mins - inbox[i].at_min < 10) return;
+		if (inbox[i].at_min != INBOX_PREVIOUS_BOOT && inbox[i].type == type && !strcmp(inbox[i].from, f) && !strcmp(inbox[i].text, t) && c_mins - inbox[i].at_min < 10) return;
 	memmove(&inbox[1], &inbox[0], sizeof inbox[0] * (NINBOX - 1));
 	inbox_t *m = &inbox[0];
 	m->type = (uint8_t)type; m->hour = c_hour; m->minute = c_min; m->unread = 1; m->at_min = c_mins;

@@ -13,8 +13,11 @@ typedef struct {
 	uint8_t lsd_n;			// the name collector: octets of the message in hand
 	uint8_t lsd_b[10];			// ... its eight characters and two check octets
 	uint8_t lsd_duid;			// the LDU kind its last octets came in (a gap when it repeats)
+	uint8_t known, unk;		// 1.8: this call said whether it is encrypted; frames heard before it did
 } p25_state_t;
 extern p25_state_t p25;
+void p25_trunked(int on);		// on a trunked system: no voice until the call has said whether it is encrypted
+int p25_unsure(void);			// a trunked call that has not said yet (held)
 int p25_encrypted(void);		// 1.7 (GitHub #178): this call is encrypted, by its link control or its encryption sync
 void p25_start(void);
 void p25_samples(const int16_t *x, int n);

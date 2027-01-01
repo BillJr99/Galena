@@ -7,6 +7,7 @@
 #include "board.h"
 #include "c7000.h"
 #include "mini.h"
+#include "rf.h"
 
 #define C7(o)	REG(0x11000000u + (o))
 #define FIFO	((volatile uint8_t *)0x16000980u)
@@ -48,6 +49,7 @@ static void on(int o)
 	playing = o;
 	if (o) { C7(0x080) |= 1u << 7; pin_out(PIN_AMP, 1); }
 	else { pin_out(PIN_AMP, 0); C7(0x080) &= ~(1u << 7); head = tail = 0; }
+	rf_speaker_dirty();		// this wrote the amplifier behind speaker()'s back: it must write its switches again
 }
 // Digital level (Settings): an automatic gain on the decoded voice, quiet talkers up and loud ones down, within
 // 0.25x .. 4x, toward a steady level; off: as decoded
