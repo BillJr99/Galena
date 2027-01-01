@@ -22,7 +22,8 @@ saved_t saved; radio_view_t rv; rf_status_t rf; gps_t gps; wxtext_t wxt; dmr_msg
 dmr_stats_t dmr_stats;
 uint32_t host_dummy;
 static uint8_t flash[0x1000000];
-void settings_dirty(void) {} void settings_flush(void) {} int settings_state(uint32_t *c) { *c = 1; return 1; }
+static int flush_count;
+void settings_dirty(void) {} void settings_flush(void) { flush_count++; } int settings_state(uint32_t *c) { *c = 1; return 1; }
 int flash_save(uint32_t a, const void *b, uint32_t n) { memcpy(flash + (a & 0xFFFFFF), b, n); return 1; }
 int flash_read(uint32_t a, void *b, uint32_t n) { memcpy(b, flash + (a & 0xFFFFFF), n); return 1; }
 uint32_t flash_id(void) { return 0xC84018; }
@@ -208,6 +209,22 @@ int main(void)
 	ch_part[0] = 0; ch_part[1] = 0; ch_part[2] = 0;	// sector 0, part 0
 	send_pc_frame('H', ch_part, (int)sizeof ch_part);
 	ok("channels 'H': valid part 0 accepted as on main", reply_checksum_ok(1) && out[2] == ('H' | 0x80) && out[5] == 1);
+
+	// ---- the PC settings session ('O' / 'R' / 'W' / 'C'): it edits the live block, with an undo ----
+	uint8_t w[2 + 6] = { 0x28, 0x07, 'K', '7', 'A', 'B', 'C', 0 };	// offset 1832 = saved.call
+	send_pc_frame('O', 0, 0);
+	ok("settings 'O': answered", reply_checksum_ok(1) && out[2] == ('O' | 0x80) && out[5] == 1);
+	send_pc_frame('W', w, 8);
+	ok("settings 'W': the live block is edited, not flushed", reply_checksum_ok(1) && out[5] == 1 && !strcmp(saved.call, "K7ABC") && flush_count == 0);
+	send_pc_frame('O', 0, 0);
+	{
+		uint8_t rq[4] = { 0x28, 0x07, 16, 0 };
+		send_pc_frame('R', rq, 4);
+		ok("settings 'O' again: the uncommitted edit is put back", reply_checksum_ok(16) && !memcmp(out + 5, "N7WAV", 5));
+	}
+	send_pc_frame('W', w, 8);
+	send_pc_frame('C', 0, 0);
+	ok("settings 'C': the edit is committed and flushed", reply_checksum_ok(1) && out[5] == 1 && !strcmp(saved.call, "K7ABC") && flush_count == 1);
 
 	printf("port_kiss_test: %d of %d checks passed\n", checks - fails, checks);
 	return fails != 0;
