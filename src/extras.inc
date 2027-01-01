@@ -320,8 +320,8 @@ static void dtmf_key(int k)
 // ---- WIRES-X: search the node, connect to a room by its 5-digit ID, disconnect (YSF channel; the node answers) ----
 // EA7JRS (Copyright (C) 2026 Manuel - EA7JRS): and the node's rooms (P1: all, P2: the FCS ones, by a search for
 // "FCS"), 20 at a time, to pick one and connect; the rooms reuse this app's buffer.
-static ysf_wx_list_t wiresx_rooms;
-#define WXL (&wiresx_rooms)
+#include "dvmem.h"
+#define WXL ((ysf_wx_list_t *)dvmem)	// the shared digital-voice RAM: no static copy
 static uint32_t wx_room_in; static int wx_n; static uint32_t wx_seen, wxl_seen;
 static int wx_view, wx_kind, wx_start, wx_wait_ms;	// view 1: the rooms, 2: typing a name to find; kind 4 all, 5 FCS or a search; the first asked
 static char wx_find[17]; static int wx_finding;		// (W4PFI, PR #243) the name searched for; 1: the list is that search
@@ -382,7 +382,14 @@ static void wiresx_draw(int full)
 	gfx_text_c(&f_big, SAFE_W / 2, 200, t, wx_n ? C_TEXT : C_SEP, C_CARD);
 	wx_seen = ysf.wx_seq;
 }
-void wiresx_open(void) { memset(WXL, 0, sizeof *WXL); ysf_wx_list = WXL; wx_view = 0; wxl_seen = 0; wx_start = 1; }
+void wiresx_open(void)
+{
+	ysf_wx_list = 0;
+	if (dvmem_owner != DV_NONE && dvmem_owner != DV_YSFLIST) return;	// another receiver has the shared RAM
+	dvmem_owner = DV_YSFLIST;
+	memset(WXL, 0, sizeof *WXL); ysf_wx_list = WXL; wx_view = 0; wxl_seen = 0; wx_start = 1;
+}
+static void wiresx_done(void) { if (dvmem_owner == DV_YSFLIST) { ysf_wx_list = 0; dvmem_owner = DV_NONE; } }
 static void wiresx_ask(int kind, int start)
 {
 	if (start < 1) start = 1;
@@ -444,6 +451,7 @@ static int wiresx_back(void)
 static void wiresx_tick(uint32_t ms)
 {
 	if (screen != S_APP || app_id != A_WIRESX) return;
+	if (dvmem_owner != DV_YSFLIST || !ysf_wx_list) { wx_view = 0; return; }	// another mode took the shared RAM
 	if (wx_view == 1 && !WXL->n && !WXL->done && wx_wait_ms < 20000 && (wx_wait_ms += ms) >= 20000) wiresx_draw(1);	// no answer
 	if (WXL->seq != wxl_seen && wx_view == 1) wiresx_list_draw();
 	else if (ysf.wx_seq != wx_seen && !wx_view) wiresx_draw(0);

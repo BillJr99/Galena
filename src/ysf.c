@@ -13,6 +13,7 @@
 //  - VW voice: 18 bytes a block, the IMBE code words (P25's 144 bits) under a fixed interleave.
 #include "conceal.h"
 #include "ysf.h"
+#include "dvmem.h"
 #include "fsk4.h"
 #include "digivoice.h"
 #include "voice.h"
@@ -281,6 +282,7 @@ static void wl_bytes(const uint8_t *d, int n)
 	ysf_wx_list_t *L = ysf_wx_list;
 	for (int i = 0; i < n && wl_on; i++) {
 		uint8_t b = d[i];
+		if (!ysf_wx_list || dvmem_owner != DV_YSFLIST) { wl_on = 0; return; }	// the shared RAM went to another owner
 		if (!L || wl_pos > 1100) { wl_end(2); return; }
 		if (wl_etx) { wl_end(b == wl_sum ? 1 : 2); return; }
 		if (wl_pos < 29) {

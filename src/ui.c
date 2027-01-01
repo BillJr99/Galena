@@ -358,11 +358,11 @@ static setting_t settings[NSET] = {
 	[SET_TRACK] = { "GPS track", IC_GPS, C_BLUE, 5, v_track, 0 },
 	[SET_SATALARM] = { "Pass alarm", IC_SAT, C_ORANGE, 3, v_satalarm, 0 },
 	[SET_TALIAS] = { "Send alias", IC_CONTACTS, C_GREEN, 2, v_onoff, 0 },
-	[SET_SK1K] = { "SK1 key", IC_RADIO, C_BLUE, 18, v_keyact, 0 },
+	[SET_SK1K] = { "SK1 key", IC_RADIO, C_BLUE, 17, v_keyact, 0 },
 	[SET_SK1L] = { "SK1 hold", IC_RADIO, C_TEAL, 18, v_keyact, 0 },
 	[SET_SK2L] = { "SK2 hold", IC_RADIO, C_TEAL, 18, v_keyact, 16 },	// (PR #153: Quick settings on a new radio)
-	[SET_P1L] = { "P1 hold", IC_RADIO, C_PURPLE, 18, v_keyact, 0 },
-	[SET_P2L] = { "P2 hold", IC_RADIO, C_PURPLE, 18, v_keyact, 0 },
+	[SET_P1L] = { "P1 hold", IC_RADIO, C_PURPLE, 17, v_keyact, 0 },
+	[SET_P2L] = { "P2 hold", IC_RADIO, C_PURPLE, 17, v_keyact, 0 },
 	[SET_TRIM] = { "Freq trim", IC_SCOPE, C_TEAL, 11, v_trim, 0 },
 	[SET_SHAREPOS] = { "Share GPS", IC_GPS, C_GREEN, 2, v_onoff, 0 },
 	[SET_WIDERX] = { "Wide receive", IC_SCOPE, C_PURPLE, 2, v_onoff, 0 },
@@ -3563,7 +3563,7 @@ static void app_draw(void)
 	case A_SMETER: smeter_draw(1); return;
 	case A_WAYPT: waypt_draw(1); return;
 	case A_DTMF: dtmf_draw(1); return;
-	case A_WIRESX: wiresx_open(); wiresx_draw(1); return;
+	case A_WIRESX: wiresx_draw(1); return;
 	case A_GW: gw_open(); return;
 	case A_SSDV: ssdv_open(); return;
 	case A_MSGS: msgs_draw(); return;	// EA7JRS
@@ -3607,6 +3607,8 @@ static void app_draw(void)
 
 static void open_app(int id)
 {
+	if (id == A_WIRESX) wiresx_open();	// the list and view survive redraws
+	else wiresx_done();			// another app: the shared RAM goes back
 	if (id == A_TETRA && !radio_tetra(1, 1)) { toast("Receiver busy"); return; }
 	if (id != A_TETRA && tetra_view()) radio_tetra(0, 0);
 	fm_from_key = 0; fm_list = 0; msg_from = 0;	// (EA7JRS: MESSAGES sets it again after)
@@ -3745,7 +3747,7 @@ static void app_key(int k)
 		if (app_id == A_RADIOCHK || app_id == A_RSSI || app_id == A_TONE || app_id == A_REF || app_id == A_CLONE || app_id == A_SMETER || app_id == A_WAYPT) { if (app_id == A_TONE) tone_leave(0); open_app(A_TOOLS); return; }
 		if (app_id == A_MORSE) { if (!morse_back()) open_app(A_TOOLS); return; }
 		if (app_id == A_DTMF) { if (!dtmf_back()) open_app(A_TOOLS); return; }
-		if (app_id == A_WIRESX) { if (!wiresx_back()) dvapps_back(A_WIRESX); return; }
+		if (app_id == A_WIRESX) { if (!wiresx_back()) { wiresx_done(); dvapps_back(A_WIRESX); } return; }
 		if (app_id == A_INBOX || (msg_from && (app_id == A_APRS || app_id == A_PAGER || app_id == A_TEXT))) { msgs_back(app_id); return; }	// EA7JRS: back to MESSAGES
 		if (app_id == A_GW) { if (!gw_back()) dvapps_back(A_GW); return; }
 		if (app_id == A_TETRA || app_id == A_SSDV) { open_app(A_TOOLS); return; }
@@ -4529,7 +4531,7 @@ static const char *plan_note_of(void);
 static int latch_on(void) { return settings[SET_LATCH].v && settings[SET_TOT].v; }
 void ui_ptt(int down)
 {
-	if (pttb_hold) return;		// (PR #204) side B's key owns this transmission
+	if (pttb_hold) { if (!down) pttb_end(); return; }	// (PR #204) side B's key owns this transmission; main PTT ends it
 	if (down) radio_wake();
 	if (screen == S_PIN && !pin_new) return;		// locked until the PIN
 	if (latch_on()) { if (!down) return; down = !rv.tx; }
@@ -5011,6 +5013,7 @@ void ui_tick(uint32_t ms)
 	{ static uint8_t once; if (!once) { once = 1; if (saved.x[136] == 1) radio_dual(1); } }	// 1.3: dual watch as it was at power-off
 	{ static uint32_t up_ms, ib_seq; up_ms += ms; inbox_clock(rv.hour, rv.minute, up_ms / 60000u); dmr_clock_min = (uint16_t)(rv.hour * 60 + rv.minute);	// EA7JRS: the inbox's clock; a new message shows
 	  if (inbox_seq != ib_seq) { ib_seq = inbox_seq; if (screen == S_APPS) apps_draw(); else if (screen == S_APP && (app_id == A_INBOX || app_id == A_MSGS)) app_draw(); } }
+	if (pttb_hold && raw_key != pttb_key) pttb_end();	// (PR #204) fail-safe: the held key is gone
 	keys11_tick(ms); star_tick(ms); gw_tick(ms); ssdv_tick(); wiresx_tick(ms); mt_ms += ms; del_ms += ms; tr_clear_ms += ms; if (skip_ms < 999999) skip_ms += ms;
 	wx_same_tick(ms); wxalert_tick(ms); sleep11_tick(ms); pass_alarm_tick(ms);
 	contacts_tick(ms);

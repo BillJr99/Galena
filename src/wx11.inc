@@ -48,12 +48,12 @@ static void key_action(int a)
 	case 14: open_app(A_WEATHER); return;
 	case 15: open_app(A_FIND); return;
 	case 16: quick_open(); return;	// (PR #153)
-	case 17: pttb_begin(); return;	// (thiccnugget, PR #204) SK1/SK2 held: talk on side B
+	case 17: return;	// (thiccnugget, PR #204) PTT side B is a hold action only: never from key_action
 	}
 }
 // (thiccnugget, PR #204) SK1 hold / SK2 hold = PTT B: from 0.7 s until release, talk on side B. A short press stays the
 // key's own job
-int pttb_hold;
+int pttb_hold; static int pttb_key;
 static void pttb_begin(void)
 {
 	int ok;
@@ -72,7 +72,7 @@ static void pttb_begin(void)
 		ok = radio_ptt_other(1);
 	}
 	if (!ok) { toast(radio_tx_why()); return; }
-	pttb_hold = 1;
+	pttb_hold = 1; pttb_key = raw_key;
 	if (screen == S_HOME) home_live();
 	else toast("TX B");
 }

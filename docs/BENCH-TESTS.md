@@ -613,6 +613,7 @@ as CALL/SUFX ("N0CALL/D75"), and the transmit deviation is stepped in Tools > Ra
 Pass: the speaker shuts when an M17 or D-STAR call ends, the D-STAR text and CALL/SUFX are whole,
 and the deviation steps and is kept, with nothing keyed on air by the agent.
 
+
 ## galena-wavex-18-port: WIRES-X rooms and PTT side B
 
 Unverified on hardware. WaveX 1.8 (#204, #207, #243): the node's room list (all, FCS, or a search by
@@ -625,10 +626,12 @@ name) browsed 20 at a time, a room connected by its exact ID, and PTT B on a hel
 2. Press Up, type a room name, OK: expect the node's rooms whose name holds it, and OK connects to the
    selected one, echoing its ID; * disconnects.
 3. Hold SK1 or SK2 with Settings > SK1 hold / SK2 hold set to PTT side B: expect the radio to key side B
-   for as long as it is held and return to side A when let go. On an FM channel the same keys key side B.
+   for as long as it is held and return to side A when let go. Release ends the transmission at once; the
+   main PTT pressed and released while side B is on ends it too. On an FM channel the same keys key side B.
 
 Pass: the room list, search and connect work through the node, and a held SK1 or SK2 talks on side B
 without leaving side A, with nothing keyed on air by the agent.
+
 ## galena-n2ugs-scan-tones-0101: faster scan and the CTCSS tail
 
 Unverified on hardware. The scan leaves a quiet channel after about 20 ms (the receiver is read once its
