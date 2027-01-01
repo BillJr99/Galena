@@ -664,7 +664,7 @@ static uint32_t beacon_every(int mode)	// the time between beacons now, ms (mode
 {
 	uint32_t due;
 	if (mode == 6) due = 60000;				// your emergency: every minute
-	else if (mode <= 3) { static const uint16_t fixed_s[] = { 0, 300, 600, 1800 }; due = fixed_s[mode] * 1000u; }
+	else if (mode <= 3 || mode >= 7) { static const uint16_t fixed_s[] = { 0, 300, 600, 1800, 0, 0, 0, 120, 120, 120, 180, 900, 1200, 3600 }; due = fixed_s[mode] * 1000u; }
 	else {
 		const int p = aprs_cfg.sb < N_SB ? aprs_cfg.sb : 0;
 		int v = gps.speed_kmh10 / 10;

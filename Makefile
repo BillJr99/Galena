@@ -346,6 +346,7 @@ endif
 	sh tests/dual_test.sh
 	sh tests/knob_queue_test.sh
 	sh tests/w18_ui_test.sh
+	sh tests/w18_text_test.sh
 	sh tests/flex_test.sh
 	sh tests/flicker_test.sh
 	sh tests/banner_fit_test.sh

@@ -396,6 +396,7 @@ int main(int argc, char **argv)
 			if (!strcmp(t, "huntstep")) { uint32_t ui_demo_hunt_step(void); printf("%u|", (unsigned)ui_demo_hunt_step()); continue; }	// tests: Hunt's coarse step
 			if (!strncmp(t, "hunthz:", 7)) { uint32_t ui_demo_hunt_center(int); printf("%u|", (unsigned)ui_demo_hunt_center(atoi(t + 7))); continue; }	// tests: a Hunt window's centre
 			if (!strcmp(t, "huntst")) { uint32_t ui_demo_hunt_found(void); int ui_demo_hunt_best(void); printf("%u %d|", (unsigned)ui_demo_hunt_found(), ui_demo_hunt_best()); continue; }	// tests: Hunt's result so far
+			if (!strcmp(t, "text")) { const char *ui_demo_text(void); printf("%s|", ui_demo_text()); continue; }	// tests: the text being composed
 			if (!strncmp(t, "aprsm17:", 8)) { extern void aprs_heard_m17(const char *, int32_t, int32_t, int, int, int, int, const char *); aprs_heard_m17("N7WAV", 40000000, -74000000, 1, 90, 30, 100, "M17 test"); continue; }	// tests: an M17 GNSS position
 			if (!strcmp(t, "aprslist")) { extern void ui_aprs_list(void); ui_aprs_list(); continue; }	// tests: the APRS stations heard
 			if (!strcmp(t, "txbits")) {	// tests: the frame's bits all go out before aprs_send_raw returns
