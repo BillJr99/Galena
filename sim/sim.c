@@ -14,6 +14,7 @@
 #include "../src/analog.h"
 #include "../src/same.h"
 #include "../src/radio.h"
+#include "../src/t3.h"
 #include "../src/rf.h"
 #include "../src/chans.h"
 #include "../src/chmode.h"
@@ -449,6 +450,14 @@ int main(int argc, char **argv)
 			if (!strcmp(t, "offs")) { int ui_demo_offs(void); printf("%d|", ui_demo_offs()); continue; }	// tests: the Offset row, as its index
 			if (!strcmp(t, "detstate")) { int ui_demo_det(void); printf("%d|", ui_demo_det()); continue; }	// tests: mode detection's index (-1 idle)
 			if (!strcmp(t, "trunk")) { int ui_demo_trunk(void); printf("%d|", ui_demo_trunk()); continue; }	// tests: Trunking row, stored row, filter set
+			if (!strcmp(t, "conplus")) {							// tests: the Con+ capture (n, mode, follow, raw n, seen, nb, grants, other)
+				uint8_t cap[242]; int n = t3_conplus_capture(cap, sizeof cap);
+				printf("%d %u %u %u %u %u %u %u|", n, (unsigned)cap[4], (unsigned)cap[5], (unsigned)cap[6],
+				       (unsigned)(cap[8] | cap[9] << 8), (unsigned)(cap[10] | cap[11] << 8),
+				       (unsigned)(cap[12] | cap[13] << 8), (unsigned)(cap[14] | cap[15] << 8));
+				continue;
+			}
+			if (!strcmp(t, "p25mon")) { printf("%d|", radio_p25_monitoring()); continue; }	// tests: the P25 monitor flag
 			if (!strcmp(t, "wxastate")) { int ui_demo_wxa(void); int v = ui_demo_wxa(); printf("%d %d %d|", v & 255, (v >> 8) & 255, (v >> 16) & 1); continue; }	// tests: the screen, the app on it, and whether an alert plays
 			if (!strcmp(t, "who")) { printf("%s|", rv.name); continue; }	// tests: the channel the radio is on
 #ifdef GALENA_SIM

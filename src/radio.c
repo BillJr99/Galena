@@ -668,6 +668,18 @@ int radio_trunk(int on)
 	changed = 1;
 	return 1;
 }
+// Connect Plus (experimental, receive only): a DMR control channel only. Returns 0 anywhere else,
+// so the Settings row goes off with the usual message. Following is a separate switch.
+int radio_trunk_conplus(int follow)
+{
+	if (!(dmr_active() && !txing)) return 0;
+	plans();
+	t3_on = 1;
+	t3_tscc = rf.hz;
+	t3_start_conplus(t3_tscc, saved.dmr_id, trunk_filter, follow);
+	changed = 1;
+	return 1;
+}
 enum { P25_MONITOR = 2 };
 int radio_p25_monitoring(void) { return trunk_on == P25_MONITOR; }
 int radio_p25_monitor(int on)

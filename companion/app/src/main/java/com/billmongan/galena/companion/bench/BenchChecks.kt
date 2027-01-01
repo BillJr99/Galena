@@ -233,6 +233,14 @@ val benchChecks: List<BenchCheck> = listOf(
         "galena-wavex-17-contacts: Contacts pages and your own DMR contacts",
     ),
     BenchCheck(
+        "G22",
+        "Connect Plus receive (experimental)",
+        false,
+        "Tune to a Connect Plus control channel and set Trunking to Con+ listen: the status line reads 'Con+ seen, not decoded'. Read the bench capture (cable command w) and note messages seen, per-opcode counts, and the CRC good/bad split. Fill the LCN plan from a real capture, set Con+ follow, and read the capture after a grant: the last grant's LCN, timeslot, source and group, and whether it followed.",
+        "Listen mode camps and counts without following, the CRC good/bad split is recorded, and a mapped grant is followed only with the follow switch on; nothing transmits.",
+        "galena-n2ugs-takes: Connect Plus receive (experimental)",
+    ),
+    BenchCheck(
         "G23",
         "The channel TX NAC and RAN on the air",
         true,
