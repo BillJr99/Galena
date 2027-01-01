@@ -624,7 +624,7 @@ static void aprs_group_key(int k)
 // of every 60; and your callsign in Morse at the start and every 10 minutes. Man down: no key for the time set starts
 // the emergency for "Emerg. lasts", with a warning 30 s before; any key cancels the warning.
 static int cwb_wait(uint32_t ms); static int cwb_key(const char *s); static void cwb_expand(char *out, int max, const char *in);	// (cwb.inc)
-static uint32_t eai_ms, eai_id_ms; static uint8_t eai_was, eai_mic, md_warned, md_fired;
+static uint32_t eai_ms, eai_id_ms; static uint8_t eai_was, eai_mic, eai_told, md_warned, md_fired;
 static void aprs_note_banner(const char *head, const char *text, color_t bg, int chimes)
 {
 	gfx_round(2, 2, SAFE_W - 4, 76, 16, bg, C_BG);
@@ -647,7 +647,14 @@ static void eai_tick(void)		// every 100 ms
 	if (on && !eai_was) { eai_ms = 0; eai_id_ms = 600000; }
 	if (!on && eai_was && eai_mic) { radio_ptt(0); eai_mic = 0; }
 	eai_was = (uint8_t)on;
-	if (!on || !aprs_cfg.eai_local) return;
+	if (!on || !aprs_cfg.eai_local) { eai_told = 0; return; }
+	// WaveX 1.8 (c245d15) test10: beeps, Morse and the open microphone are for FM. On a digital channel each beep was a call to its
+	// talk group; said once, and the position still goes out over DMR (once a minute)
+	if (radio_digital()) {
+		if (eai_mic) { radio_ptt(0); eai_mic = 0; }
+		if (!eai_told) { eai_told = 1; ui_toast("Emergency signal: FM only\nThe position still goes out"); }
+		return;
+	}
 	if (!radio_ham_tx()) { if (eai_mic) { radio_ptt(0); eai_mic = 0; } return; }	// on an amateur band only (as the CW beacon)
 	eai_ms += 100; if (eai_id_ms < 600000) eai_id_ms += 100;
 	if (rv.tx && !eai_mic) return;			// (a beacon going out, or you on the PTT)

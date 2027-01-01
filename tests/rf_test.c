@@ -113,6 +113,9 @@ int main(void)
 		start(sec ? 0x4829 : 0x4819);
 		snprintf(d, sizeof d, "section %c id %04x", section, rf.chip_id);
 		check(N("the chip's ID picks the section"), section == S, d);
+		// ---- the FD6818B (section B) audio register: WaveX 1.8 / N2UGS cp36 write 7D=E92C on B, not the classic E35E
+		snprintf(d, sizeof d, "last 7D = %04x", last(0, 0x7D));
+		check(N("the audio register 7D matches the section"), last(0, 0x7D) == (sec ? 0xE92C : 0xE35E), d);
 
 		// ---- AFC (RadioFoundry #1958): FM receive has the chip's frequency control off (0x73 bit 4), on both sections
 		const uint16_t AFC_ON = sec ? 0x6681 : 0x4682, AFC_OFF = sec ? 0x6691 : 0x4692;
@@ -282,6 +285,7 @@ int main(void)
 		check(N("end of a DCS transmission: 52=828F (the 134.4 Hz turn-off code)"), t == 1 && nlog == n0 + 1 && wlog[n0].r == 0x52 && wlog[n0].v == 0x828F, logstr(n0));
 		n0 = nlog; rf_tx_off();
 		check(N("after it: 51=0 at once, then the receive code again with 52=028F and the receiver on"), wrote(n0, 0x51, 0x0000) >= 0 && last(n0, 0x51) == 0x802A && last(n0, 0x52) == 0x028F && last(n0, 0x30) == 0xBFF1 && !c7_tx, logstr(n0));
+		check(N("after TX: 24 back at its receive word (B 8C7E, A 0000)"), last(n0, 0x24) == (sec ? 0x8C7E : 0x0000), logstr(n0));
 		n0 = nlog; rf_tx_on(146550000, 1, 0, 3, 0x13);
 		check(N(sec ? "transmit D023I: 51=802A on the FD6818B" : "transmit D023I: 51=A02A"), last(n0, 0x51) == (sec ? 0x802A : 0xA02A), logstr(n0));
 		rf_tx_off();

@@ -283,6 +283,8 @@ void rf_init(void)
 	else if (try_section('A', 20)) section = 'A';
 	else if (try_section('B', 20)) { section = try_section('A', 60) ? 'A' : (try_section('B', 20) ? 'B' : '-'); }
 	else { section = '-'; load('A'); }
+	// WaveX 1.8 (main c245d15) and N2UGS cp36 (43d6d9bd8): set-up B's audio register 7D = E92C, GPIO 5 as
+	// function 1, and 24 cleared in FM transmit and back at RX, so FM transmit audio is no longer muffled
 	if (section == 'B') {
 		fd_wr(0x7D, 0xE92C);
 		fd_wr(0x33, (uint16_t)(fd_rd(0x33) & ~0x0202));
