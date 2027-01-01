@@ -24,6 +24,7 @@
 #include "net.h"
 #include "sats.h"
 #include "pcread.h"
+#include "aprs_map.h"
 void net_out(const uint8_t *p, int n) { if (port_mode() == PORT_NET) port_write(p, n); }
 
 #define IRQ_UART0 12
@@ -65,6 +66,12 @@ static void rx_watch(void)
 }
 int port_getc(void) { if (rx_t == rx_h) return -1; return rx[rx_t++ & (RXN - 1)]; }
 uint32_t port_rx_count(void) { return rx_n; }
+static int aprs_map_flash_read(void *ctx, uint32_t off, void *buf, uint32_t len)
+{
+	return flash_read((uint32_t)(uintptr_t)ctx + off, buf, len);
+}
+static uint8_t map_seen[(FLASH_MAP_END - FLASH_MAP) / 4096u / 8];
+static uint32_t map_last;
 static uint32_t pc_ok, pc_bad;		// 1.1.2: PC frames taken, and refused for their checksum
 uint32_t port_frames_ok(void) { return pc_ok; }
 uint32_t port_errors(void) { return pc_bad + rx_err; }
@@ -433,7 +440,50 @@ static void pc_frame(uint8_t cmd, const uint8_t *p, int n)
 		if (i0 == 0) ui_pc_note("reading zones", (uint32_t)z + 1, (uint32_t)zone_count(), 0);
 		return;
 	}
-	case 'E': {					// no boot screen
+		// ---- N6: a street map, written only after the host says the old area was saved ----
+	case 'n': {					// start a map load: forget any map now, so an interrupted write is no map
+		uint32_t blank = 0xFFFFFFFFu;
+		a[0] = (uint8_t)flash_save(FLASH_MAP_FLAG, &blank, sizeof blank);
+		memset(map_seen, 0, sizeof map_seen); map_last = 0;
+		reply(cmd, a, 1);
+		return;
+	}
+	case 'm': {					// checked flag, sector (2), part 0-3, 1024 bytes; sector 0 (the header) last
+		if (n != 4 + 1024) break;
+		int checked = p[0];
+		uint32_t sc = (uint32_t)(p[1] | p[2] << 8);
+		int part = p[3];
+		if (!checked) break;				// the radio never writes a map on its own
+		if (sc >= (FLASH_MAP_END - FLASH_MAP) / 4096u || part > 3) break;
+		memcpy(port_sect + 1024 * part, p + 4, 1024);
+		if (part < 3) { a[0] = 1; reply(cmd, a, 1); return; }
+		a[0] = (uint8_t)flash_save(FLASH_MAP + 4096u * sc, port_sect, 4096);
+		if (!a[0]) { reply(cmd, a, 1); return; }
+		if (sc == 0) {
+			for (uint32_t k = 1; k <= map_last; k++)
+				if (!(map_seen[k >> 3] & (1u << (k & 7)))) { a[0] = 0; flash_save(FLASH_MAP_FLAG, &(uint32_t){ ~APRS_MAP_FLAG }, 4); reply(cmd, a, 1); return; }
+			uint32_t size = 0;
+			if (!flash_read(FLASH_MAP + 8, &size, sizeof size) || size < APRS_MAP_HEADER || size > FLASH_MAP_MAX) {
+				a[0] = 0; flash_save(FLASH_MAP_FLAG, &(uint32_t){ ~APRS_MAP_FLAG }, 4); reply(cmd, a, 1); return;
+			}
+			if (!aprs_map_check((void *)(uintptr_t)FLASH_MAP, aprs_map_flash_read, size)) {
+				a[0] = 0; flash_save(FLASH_MAP_FLAG, &(uint32_t){ ~APRS_MAP_FLAG }, 4);
+				ui_pc_note("Street map: CRC failed", 0, 0, 1); reply(cmd, a, 1); return;
+			}
+			uint32_t flag = APRS_MAP_FLAG;
+			a[0] = (uint8_t)flash_save(FLASH_MAP_FLAG, &flag, sizeof flag);
+			memset(map_seen, 0, sizeof map_seen); map_last = 0;
+			if (a[0]) ui_pc_note("Street map written", 0, 0, 1);
+			reply(cmd, a, 1);
+			return;
+		}
+		map_seen[sc >> 3] |= (uint8_t)(1u << (sc & 7));
+		if (sc > map_last) map_last = sc;
+		if (sc) ui_pc_note("writing street map", sc, map_last, 0);
+		a[0] = 1; reply(cmd, a, 1);
+		return;
+	}
+case 'E': {					// no boot screen
 		memset(sect, 0xFF, sizeof sect);
 		a[0] = (uint8_t)flash_save(BOOT_IMG_ADDR, sect, 4096);
 		reply(cmd, a, 1);

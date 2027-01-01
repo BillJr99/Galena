@@ -10,6 +10,7 @@
 #include "chans.h"
 #include "iddb.h"
 #include "ui.h"
+#include "aprs_map.h"
 
 static int area(int a, uint32_t *base, uint32_t *nsec)
 {
@@ -18,6 +19,7 @@ static int area(int a, uint32_t *base, uint32_t *nsec)
 	case PCR_IDS: *base = FLASH_IDDB; *nsec = (FLASH_IDDB_END - FLASH_IDDB) / 4096u; return 1;
 	case PCR_RPT: *base = FLASH_RPT; *nsec = (FLASH_RPT_END - FLASH_RPT) / 4096u; return 1;
 	case PCR_SATS: *base = FLASH_TLE; *nsec = 1; return 1;
+	case PCR_MAP: *base = FLASH_MAP; *nsec = (FLASH_MAP_END - FLASH_MAP) / 4096u; return 1;
 	}
 	return 0;
 }
@@ -29,7 +31,8 @@ int pcread_area(int a, uint32_t sc, int part, uint8_t out[1024])
 }
 const char *pcread_area_name(int a)
 {
-	return a == PCR_BOOT ? "reading start-up picture" : a == PCR_IDS ? "reading DMR IDs" : a == PCR_RPT ? "reading repeaters" : "reading satellites";
+	return a == PCR_BOOT ? "reading start-up picture" : a == PCR_IDS ? "reading DMR IDs" : a == PCR_RPT ? "reading repeaters" :
+	       a == PCR_MAP ? "reading street map" : "reading satellites";
 }
 uint32_t pcread_area_used(int a)	// the header sector and the records after it (as the PC asks for them)
 {
@@ -39,6 +42,8 @@ uint32_t pcread_area_used(int a)	// the header sector and the records after it (
 		int n = radio_repeaters_web(); uint8_t h[12]; uint32_t sz = flash_read(FLASH_RPT, h, sizeof h) && h[8] == 48 ? 48u : 32u;
 		return 1 + ((uint32_t)(n > 0 ? n : 0) * sz + 4095u) / 4096u;
 	}
+	if (a == PCR_MAP) { uint32_t size; if (!flash_read(FLASH_MAP + 8, &size, sizeof size)) return 1;
+		return size >= APRS_MAP_HEADER && size <= FLASH_MAP_MAX ? 1 + (size + 4095u) / 4096u : (FLASH_MAP_END - FLASH_MAP) / 4096u; }
 	return 1;
 }
 // 'h': a CRC-32 (the zip one) of each 4 KB sector of the channel area, so the PC sees what differs from what it would

@@ -133,7 +133,9 @@ static int aprs_map_loaded(int32_t mla, int32_t mlo, int km)
 	if (!aprs_map_on) {
 		uint32_t flag = 0;
 		if (!flash_read(FLASH_MAP_FLAG, &flag, sizeof flag) || flag != APRS_MAP_FLAG) return 0;
-		if (!aprs_map_open_flash((void *)(uintptr_t)FLASH_MAP, aprs_map_flash_read, FLASH_MAP_MAX, 1, &aprs_map_img)) return 0;
+		uint32_t size = 0;
+		if (!flash_read(FLASH_MAP + 8, &size, sizeof size) || size < APRS_MAP_HEADER || size > FLASH_MAP_MAX) return 0;
+		if (!aprs_map_open_flash((void *)(uintptr_t)FLASH_MAP, aprs_map_flash_read, size, 1, &aprs_map_img)) return 0;
 		aprs_map_on = 1; aprs_map_level = -1;
 	}
 	double e, n; aprs_map_proj(&aprs_map_img, mla, mlo, &e, &n);
