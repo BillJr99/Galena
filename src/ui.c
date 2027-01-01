@@ -1318,7 +1318,8 @@ static void tile(int i)
 		// colour and white icon, with a ring round it in the theme's ring colour (C_RING: yellow on Outdoor)
 		int k = i - NV, cx = 30 + k * 160 / 3, y = 266;
 		color_t c = dock[k].color;
-		gfx_tile(cx - 19, y - 1, 38, 38, 10, sel ? 3 : 1, sel ? C_RING : C_GROUP, c, C_GROUP, icons_small[dock[k].icon], 9, 9, ICON_SMALL, C_WHITE);	// Eric (#93), each pixel once with its icon (1.7)
+		gfx_round_ring(cx - 19, y - 1, 38, 38, 10, sel ? 3 : 1, sel ? C_RING : C_GROUP, c, C_GROUP);
+		gfx_icon(cx - 10, y + 8, icons_small[dock[k].icon], ICON_SMALL, C_WHITE, c);
 		return;
 	}
 	int page = i / PAGE, k = i - page * PAGE;

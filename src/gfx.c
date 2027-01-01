@@ -193,14 +193,6 @@ static int corner_cov(int r, int k, int i)	// 0..16: how much of pixel (k, i) of
 // keeps the rounded corners of a panel under it (the dock's)
 void gfx_round_ring(int x, int y, int w, int h, int r, int t, color_t c, color_t fill, color_t bg)
 {
-	gfx_tile(x, y, w, h, r, t, c, fill, bg, 0, 0, 0, 0, 0);
-}
-// a rounded tile with its ring and an icon in it, each row made in RAM and written once (no icon drawn over the tile
-// afterwards: drawn again, a tile doesn't blink)
-void gfx_tile(int x, int y, int w, int h, int r, int t, color_t c, color_t fill, color_t bg, const uint8_t *mask, int ix, int iy, int size, color_t fg)
-{
-	color_t lut[16];
-	if (mask) for (int a = 0; a < 16; a++) lut[a] = gfx_blend(fg, fill, (unsigned)a);
 	if (2 * r > h) r = h / 2;
 	if (2 * r > w) r = w / 2;
 	int ri = r - t > 0 ? r - t : 0, ww = w > LCD_W ? LCD_W : w;
@@ -215,11 +207,6 @@ void gfx_tile(int x, int y, int w, int h, int r, int t, color_t c, color_t fill,
 			if (!oc && k == trim) trim++;		// outside the curve: not painted
 			row[k] = gfx_blend(p, bg, (unsigned)(oc * 15 + 8) / 16);
 		}
-		if (mask && j >= iy && j < iy + size)
-			for (int k = 0; k < size && ix + k < ww; k++) {
-				uint8_t v = mask[(j - iy) * ((size + 1) / 2) + k / 2], a = (k & 1) ? (v & 15) : (v >> 4);
-				if (a) row[ix + k] = lut[a];
-			}
 		int xx = x + trim, cw = ww - 2 * trim, cy = y + j, ch = 1, skip = trim;
 		if (cw <= 0) continue;
 		if (xx < 0) skip -= xx;
