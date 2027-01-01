@@ -2,6 +2,7 @@
 // WaveX DM-32: reads the 16 MB data flash on SPI0 (the codeplug and the factory calibration). Read only: WaveX never
 // writes or erases anything but the two settings sectors (flash.h).
 #include "flash.h"
+#include "flash_area.h"		// the one list of erasable areas; the host test checks its edges
 #include "board.h"
 #include "hw.h"
 
@@ -85,17 +86,10 @@ static int busy_wait(void)
 }
 static int wren(void) { select(1); int ok = xfer(0x06, 0); select(0); return ok; }
 
-static int ok_area(uint32_t addr)
-{
-	// only WaveX's own areas: the settings, the boot picture (40 sectors at 0x720000), the DMR ID database
-	// (0x800000-0xFEFFFF); never the stock codeplug, calibration or contacts below 0x700000
-	return addr == FLASH_SETTINGS || addr == FLASH_SETTINGS2 || (addr >= 0x720000u && addr < 0x748000u) ||
-	       (addr >= FLASH_IDDB && addr < FLASH_RPT_END);	// the ID database, track, channels, satellites, repeaters
-}
 int flash_erase(uint32_t addr)		// one 4 KB sector to FF
 {
 	wd_feed();
-	if (!ok_area(addr) || (addr & 0xFFF)) return 0;
+	if (!flash_area_ok(addr) || (addr & 0xFFF)) return 0;
 	if (!ready) init();
 	if (!busy_wait() || !wren()) return 0;
 	select(1);
@@ -106,14 +100,15 @@ int flash_erase(uint32_t addr)		// one 4 KB sector to FF
 static int program(uint32_t addr, const void *buf, uint32_t len);
 int flash_program(uint32_t addr, const void *buf, uint32_t len)	// into erased bytes, no erase (the GPS track)
 {
-	if (!ok_area(addr) || !ok_area(addr + len - 1) || ((addr ^ (addr + len - 1)) & ~0xFFFu)) return 0;
+	// the start's sector decides; a write never crosses a sector
+	if (!flash_area_ok(addr & ~0xFFFu) || len > 4096u || ((addr ^ (addr + len - 1)) & ~0xFFFu)) return 0;
 	if (!ready) init();
 	if (!busy_wait()) return 0;
 	return program(addr, buf, len);
 }
 int flash_save(uint32_t addr, const void *buf, uint32_t len)
 {
-	if (!ok_area(addr) || (addr & 0xFFF) || len > 4096) return 0;
+	if (!flash_area_ok(addr) || (addr & 0xFFF) || len > 4096) return 0;
 	if (!flash_erase(addr)) return 0;
 	return program(addr, buf, len);
 }

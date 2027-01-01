@@ -250,6 +250,14 @@ val benchChecks: List<BenchCheck> = listOf(
     ),
     BenchCheck(
         "G24",
+        "The loaded street map",
+        false,
+        "Load a made-up .n2map through the Companion or the offline web page, answering the area check and the save prompt. Open the APRS map: streets appear at 1 km and 5 km. Unplug the cable partway through a second load: no map is shown and every other app still works. Check the read-back area over the cable and compare it with the file.",
+        "The loaded map draws without transmitting, an interrupted load leaves no half map, and another firmware overwriting the area only removes the map.",
+        "galena-n6-street-map: the loaded street map",
+    ),
+    BenchCheck(
+        "G25",
         "DMR chats",
         true,
         "On a DMR channel open MESSAGES > Chats, open a chat, type a text and press OK into a dummy load at the lowest power on an allowed frequency while a second receiver listens: expect the text on its call display, to the person or talk group the chat is with. Send with no DMR channel: expect a refusal and the text left typed. Have a transmission fail: expect Not sent, and no second attempt after leaving and coming back. Type a text and leave with Back without OK: expect nothing sent.",

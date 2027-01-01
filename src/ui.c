@@ -2968,6 +2968,14 @@ static uint32_t miles10(int32_t la, int32_t lo)	// APRS+: on the great circle (g
 
 // ---- APRS: stations heard, a station's card, messages, the map, Setup (APRS+: aprs_ui.inc) ----
 #include "aprs_ui.inc"
+
+// A cable load has replaced the map under us: drop the cached header before the next draw.
+void ui_aprs_map_invalidate(void)
+{
+	aprs_map_on = 0; aprs_map_level = -1;
+	aprs_map_next_cell = 0xFFFFFFFFu; aprs_map_next_off = 0; aprs_map_next_skip = 0;
+	aprs_map_e = aprs_map_n = 0;
+}
 #include "nav.inc"
 static void chats_open_dmr(const char *from, const char *text); static int chats_unread(void);
 #include "inbox.inc"		// EA7JRS: MESSAGES and its Inbox

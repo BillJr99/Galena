@@ -9,6 +9,7 @@
 #define PCR_IDS  1	// the DMR ID database (FLASH_IDDB: the header sector, then 24-byte records)
 #define PCR_RPT  2	// the repeaters from the website (FLASH_RPT: the header sector, then 32-byte records)
 #define PCR_SATS 3	// the satellites from the website (FLASH_TLE, one sector)
+#define PCR_MAP  4	// N6: the user's street map (FLASH_MAP), written only after a load
 
 #define PCR_ZPAGE 46	// 'k': zones in one answer (3 + 46 x 22 bytes)
 #define PCR_ZENT  22	// kind, flags, channels (u16), name (18, zero padded)

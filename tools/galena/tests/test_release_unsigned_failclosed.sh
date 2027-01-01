@@ -29,7 +29,7 @@ copy_offline_inputs() {
   cp "$REPO_ROOT/tools/galena/offline-build.sh" "$REPO_ROOT/tools/galena/inline-pages.py" "$1/tools/galena/"
   # The pages, the wrapper modules they import, the shared rules those reach, and the no-network checker.
   cp "$REPO_ROOT"/tools/channels.html "$REPO_ROOT"/tools/dm32-backup.html "$REPO_ROOT"/tools/repeaters.html "$1/tools/"
-  for m in channels.mjs backup-manifest.mjs channels-radio.mjs; do
+  for m in channels.mjs backup-manifest.mjs channels-radio.mjs aprs-map.mjs aprs-map-host.mjs; do
     cp "$REPO_ROOT/tools/galena/$m" "$1/tools/galena/"
   done
   mkdir -p "$1/shared/channels" "$1/shared/backup" "$1/shared/radioarea" "$1/tools/ci"
