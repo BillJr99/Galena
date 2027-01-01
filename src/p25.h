@@ -9,8 +9,11 @@ typedef struct {
 	uint32_t src, dst;			// the caller's ID, the called unit (unit-to-unit calls)
 	uint8_t active, duid, group, alg;	// in a call, the last frame type, a group call, algorithm (0x80 clear)
 	uint8_t prot;			// 1.7 (GitHub #178): the call's link control says "protected" (encrypted)
+	uint8_t known, unk;		// 1.8: this call said whether it is encrypted; frames heard before it did
 } p25_state_t;
 extern p25_state_t p25;
+void p25_trunked(int on);		// on a trunked system: no voice until the call has said whether it is encrypted
+int p25_unsure(void);			// a trunked call that has not said yet (held)
 int p25_encrypted(void);		// 1.7 (GitHub #178): this call is encrypted, by its link control or its encryption sync
 void p25_start(void);
 void p25_samples(const int16_t *x, int n);

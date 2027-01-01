@@ -48,6 +48,19 @@ void disp_init(void)
 	cmd(0x29);							// display on
 }
 
+// 1.8 (#215: after a PC link session the screen stayed black and the keys seemed dead until a restart):
+// the panel is told again that it is awake and on, with the controller's bus set up, before a full redraw.
+// Harmless when it already is (sleep out on an awake panel does nothing)
+void disp_wake(void)
+{
+	lcd_bus_on();
+	LCD_CFG = 0x303;
+	LCD_EN |= 1;
+	for (int i = 0; i < 100000 && !(LCD_EN & 2); i++) {}
+	cmd(0x11); delay_ms(5);
+	cmd(0x29);
+}
+
 void disp_window(int x, int y, int w, int h)
 {
 	int x1 = x + w - 1, y1 = y + h - 1;

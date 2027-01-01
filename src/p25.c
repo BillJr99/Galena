@@ -16,6 +16,12 @@
 #include "golay23_tab.h"
 
 p25_state_t p25;
+// A trunked call joined through a grant update, which doesn't say whether it is encrypted, was played
+// until its first good link control: a chirp now and then. On a trunked system nothing is played
+// before the call has said it; after three frames without a word (a weak signal) it plays, as before.
+static uint8_t trunked;
+void p25_trunked(int on) { trunked = (uint8_t)(on != 0); }
+int p25_unsure(void) { return trunked && !p25.known && p25.unk <= 3; }
 static const int8_t fs[24] = { 3,3,3,3,3,-3,3,3,-3,-3,3,3,-3,-3,-3,-3,3,-3,3,-3,-3,-3,-3,-3 };	// 5575F5FF77FF
 
 #define NVF 27			// three LDUs
@@ -155,7 +161,7 @@ static void codeword(const uint8_t *cw, const uint8_t *rel)
 	if (e0 >= 2 || et >= 10) p25.bad++;
 	if (vf_head - vf_tail >= NVF) { p25_vf_drop++; return; }	// diag: the decoder fell behind
 	memcpy(vf[vf_head % NVF], t, sizeof t);
-	vf_e0[vf_head % NVF] = (uint8_t)e0; vf_et[vf_head % NVF] = (uint8_t)et; vf_enc[vf_head % NVF] = (uint8_t)p25_encrypted();
+	vf_e0[vf_head % NVF] = (uint8_t)e0; vf_et[vf_head % NVF] = (uint8_t)et; vf_enc[vf_head % NVF] = (uint8_t)(p25_encrypted() || p25_unsure());
 	WX_SYNC(); vf_head++;
 	p25.voice++;
 }
@@ -216,7 +222,7 @@ static void link_data(const uint8_t *bits, int ldu1)
 		// 1.7 (#178): the service options' "protected" bit (0x40) says the call is encrypted from its first LDU1,
 		// before the LDU2 with the algorithm: its voice was played as loud noise until then. Only the two standard
 		// voice formats (MFID 0 or 1) count
-		if ((lcf == 0x00 || lcf == 0x03) && d[1] <= 1) p25.prot = (d[2] & 0x40) != 0;
+		if ((lcf == 0x00 || lcf == 0x03) && d[1] <= 1) { p25.prot = (d[2] & 0x40) != 0; p25.known = 1; }
 		if (lcf == 0x00) {			// group voice: LCF, MFID, options, reserved, talkgroup (16), source (24)
 			p25.tg = (uint16_t)(d[4] << 8 | d[5]); p25.src = (uint32_t)d[6] << 16 | d[7] << 8 | d[8]; p25.group = 1;
 		} else if (lcf == 0x03) {		// unit to unit: LCF, MFID, options, target (24), source (24)
@@ -224,7 +230,7 @@ static void link_data(const uint8_t *bits, int ldu1)
 		}
 		p25.lc_ok++;
 	} else {					// MI (72), algorithm (8), key (16): 0x80 is clear
-		p25.alg = d[9]; p25.key = (uint16_t)(d[10] << 8 | d[11]);
+		p25.known = 1; p25.alg = d[9]; p25.key = (uint16_t)(d[10] << 8 | d[11]);
 		p25.es_ok++;
 	}
 }
@@ -260,11 +266,12 @@ static void frame_(const int8_t *s, int n)
 	if (p25.duid != 0x5 && p25.duid != 0xA) {	// a header, a terminator, signalling: the head step handled it
 		// (1.7, GitHub #178: at a call's end its encryption is forgotten, so the next call, clear, plays from its
 		// first frame; the frames still queued keep their own mark, vf_enc)
-		if (p25.duid == 0x3 || p25.duid == 0xF) { p25.active = 0; p25.prot = 0; p25.alg = 0x80; }
+		if (p25.duid == 0x3 || p25.duid == 0xF) { p25.active = 0; p25.prot = 0; p25.alg = 0x80; p25.known = p25.unk = 0; }
 		return;
 	}
 	p25.ldus++; p25.active = 1;
 	link_data(bits, p25.duid == 0x5);
+	if (!p25.known && p25.unk < 9) p25.unk++;
 	static uint8_t cw[144], cr[144];
 	const uint8_t *sr = fsk4_rel_of(s);		// EA7JRS: each bit's sureness, for the soft Golay decoding
 	for (int v = 0; v < 9; v++) {
@@ -405,7 +412,7 @@ static int head(const int8_t *sy, int n)
 static const fsk4_cfg_t cfg = { 5, fs, 24, 864, frame, head, 360, 0, 1, 0 };	// (EA7JRS: integrate and dump)
 int p25_encrypted(void) { return p25.prot || (p25.es_ok && p25.alg != 0x80); }
 void p25_start(void) { memset(&p25, 0, sizeof p25); fec_init(); p25.alg = 0x80; ham_votes = 0; lc_init(); vf_head = vf_tail = 0; conceal_reset(&p25_conceal); imbe_init(); fsk4_start(&cfg); }
-void p25_rx_reset(void) { fsk4_start(&cfg); p25.active = 0; p25.alg = 0x80; p25.prot = 0; vf_tail = vf_head; conceal_reset(&p25_conceal); }	// (the last call's encryption forgotten)	// a new frequency
+void p25_rx_reset(void) { fsk4_start(&cfg); p25.active = 0; p25.alg = 0x80; p25.prot = 0; p25.known = p25.unk = 0; vf_tail = vf_head; conceal_reset(&p25_conceal); }	// (the last call's encryption forgotten)	// a new frequency
 // EA7JRS: where the P25 time goes (84 MHz ticks, for Radio check): the demodulator, the frames' codes, the vocoder
 uint32_t p25_t_dem, p25_t_fec, p25_t_voc;
 void p25_samples(const int16_t *x, int n)

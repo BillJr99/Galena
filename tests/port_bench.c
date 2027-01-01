@@ -34,7 +34,8 @@ void hotspot_enable(int on) { (void)on; } void hotspot_poll(void) {}
 void irq_enable(int s, int on) { (void)s; (void)on; }
 uint32_t irq_off(void) { return 0; } void irq_restore(uint32_t p) { (void)p; }
 void disp_window(int x, int y, int w, int h) { (void)x; (void)y; (void)w; (void)h; } void disp_push(const uint16_t *p, uint32_t n) { (void)p; (void)n; } void backlight(int on) { (void)on; }
-int chans_zones(void) { return 0; } uint32_t iddb_count(void) { return 0; } int iddb_find(uint32_t id, char *c, char *n) { (void)id; (void)c; (void)n; return 0; } void iddb_reset(void) {}
+int chans_zones(void) { return 0; } uint32_t iddb_count(void) { return 0; } void chans_cache_clear(void) {}
+int iddb_find(uint32_t id, char *c, char *n) { (void)id; (void)c; (void)n; return 0; } void iddb_reset(void) {}
 void net_byte(int c) { (void)c; } void net_poll(uint32_t d) { (void)d; } void net_reset(void) {}
 void radio_channels_reload(void) {} int radio_monitoring(void) { return 0; } int radio_ptt(int on) { (void)on; return 0; }
 void radio_repeaters_reload(void) {} int radio_repeaters_web(void) { return 0; } int radio_text_send(const char *t) { (void)t; return 0; }

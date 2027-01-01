@@ -8,6 +8,7 @@
 #include <stdint.h>
 enum { IN_APRS, IN_POCSAG, IN_FLEX, IN_DMR, IN_WAVEX, IN_DSTAR, IN_M17, IN_NTYPES };
 #define NINBOX 16
+#define INBOX_PREVIOUS_BOOT UINT32_MAX	// at_min from the last boot is not comparable to this boot's uptime
 typedef struct { uint8_t type, hour, minute, unread; uint32_t at_min; char from[12]; char text[54]; } inbox_t;
 extern inbox_t inbox[NINBOX];		// [0] the newest
 extern int ninbox;

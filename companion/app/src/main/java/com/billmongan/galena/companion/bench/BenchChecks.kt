@@ -284,7 +284,7 @@ val benchChecks: List<BenchCheck> = listOf(
         "G28",
         "The radio's clock and 6.25 kHz digits",
         false,
-        "With no battery clock, power on and open Clock: expect the GPS time when it has one and none before; the seed refuses a missing, stopped or invalid clock. Set the time by hand (Clock, Down), power off and on: expect the hand-set time gone, the clock from the radio's own clock or the GPS. Open Clock and press Up: expect the GPS time and the radio's clock compared; OK while the GPS has the time reports Radio's clock set, and a power cycle keeps it. Tune to 446.10625 MHz: expect 446.10625, not 446.1062; tune to 446.103125: expect 446.103125.",
+        "With no battery clock, power on and open Clock: expect the GPS time when it has one and none before; the seed refuses a missing, stopped or invalid clock. Set the time by hand with its date (Clock, Down, ten digits), power off and on: expect the typed time kept from the radio's own clock; a hand-set time with no date still goes back to the GPS. Open Clock and press Up: expect the GPS time and the radio's clock compared; OK while the GPS has the time reports Radio's clock set, and a power cycle keeps it. Tune to 446.10625 MHz: expect 446.10625, not 446.1062; tune to 446.103125: expect 446.103125.",
         "The RTC seeds the clock at power-on, the GPS takes over, OK writes the GPS time to the RTC, a 6.25 kHz frequency shows its 10 Hz digits, and nothing transmits.",
         "galena-wavex-17-clock-0101: the radio's clock and 6.25 kHz digits",
     ),
@@ -303,6 +303,14 @@ val benchChecks: List<BenchCheck> = listOf(
         "Read the RF section (Tools > Diagnostics or the Radio check's chip id): 0x4829 is the newer section B. On that radio, key FM into a dummy load and listen on a second receiver: the audio is clear, not muffled. On the classic section A (0x4819) the behaviour is unchanged.",
         "FM transmit audio is clear on the newer RF section, with no muffled audio, and the classic section is unchanged.",
         "galena-wavex-18-fixes: the newer RF section's FM transmit audio",
+    ),
+    BenchCheck(
+        "G40",
+        "WaveX 1.8 first pieces",
+        false,
+        "On a channel with a talk group, watch Home through a scan and a dual-watch look at side B: expect the same channel's talk group. Start a call and let side B hear something: expect the receiver to stay on the call; end it and expect dual watch back. With a second receiver on side B's channel, expect B to open on its own squelch, not side A's. The unattended senders' FM-only refusals are G30. A timed APRS beacon on DMR: expect positions a minute apart, the emergency every minute, and Share GPS only after your own voice. Scan or run dual watch: expect no speaker clicks. A trunked P25 call before its link control: expect silence for three frames, then voice if nothing is said. Clock, Down, ten digits, OK, power off and on: expect the typed time kept. After a PC read, let the screen darken and press a key: expect the picture back. Receive a text, power off and on: expect it in MESSAGES, the pages back, and a text going out to read Not sent.",
+        "The channel in use keeps its talk group, a call holds dual watch, side B keeps its own squelch, DMR positions are a minute apart, no speaker clicks, an encrypted trunked call stays silent until its link control speaks, a hand-set time survives power-off, a dark screen wakes, and the received texts come back.",
+        "galena-wavex-18-first-0101: WaveX 1.8 first pieces",
     ),
 )
 

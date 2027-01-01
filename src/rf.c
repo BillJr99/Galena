@@ -232,8 +232,16 @@ static int decode_route;
 // 1.5: no longer used (rf_vox_listen isn't called): VOX reads the mic level on ADC channel 1 as the factory does, with
 // the mic where an idle receiver has it
 static int vox_route;
+static int spk_last = -1;
+static uint32_t spk_sig(int on) { return (uint32_t)((on != 0) | ((decode_route != 0) << 1) | ((vox_route != 0) << 2) | ((uint32_t)(uint8_t)section << 8)); }
+void rf_speaker_dirty(void) { spk_last = -1; }	// the switches were written elsewhere: speaker() must write them again
 static void speaker(int on)	// the receiver's audio to the speaker, amplifier on
 {
+	// every retune and every look at side B used to write the audio switches again (a click), though
+	// they were already in that state: only a real change touches them
+	uint32_t sig = spk_sig(on);
+	if (sig == spk_last) return;
+	spk_last = sig;
 	if (!on) pin_out(PIN_AMP, 0);	// amplifier first, so the switch doesn't click
 	if (decode_route) {
 		pin_out(PIN_SPK_SRC, 0);
@@ -573,6 +581,7 @@ int rf_transmitting(void) { return txing; }
 void rf_vox_listen(int on)		// 1.1.3: see vox_route
 {
 	vox_route = on;
+	spk_last = -1;				// the switches were set by hand: the next speaker() writes them all
 	if (!txing && !decode_route && !open_now) pin_out(PIN_AUDIO_SEL, !on);
 }
 int rf_mic_level(void) { return txing && section != '-' ? (int)(fd_rd(0x64) & 0x7FFF) : -1; }	// 1.1.3: the FD6818's mic amplitude in FM TX
@@ -659,6 +668,7 @@ const char *rf_tx_why(uint32_t hz, int digital)
 int rf_tx_on(uint32_t hz, int wide, int power, int tone, uint16_t value)
 {
 	c7_wide_close();
+	rf_speaker_dirty();
 	if (section == '-' || txing) return 0;
 	if (!tx_policy_ok(hz, 0)) return 0;
 	if (!tx_hw_ok(hz)) return 0;
@@ -679,6 +689,7 @@ int rf_tx_on(uint32_t hz, int wide, int power, int tone, uint16_t value)
 	else sub_none();
 	tx_dcs = tone >= 2;
 	if (section == 'B') fd_wr(0x28, 0x0A40);
+	rf_speaker_dirty();					// the receive gate was written here: the next speaker() writes its switches
 	if (section == 'A') {			// analog TX preparation (section B's set-up has none)
 		fd_wr(0x3F, 0x0000);
 		fd_wr(0x40, 0x34EA);
@@ -724,6 +735,7 @@ int rf_tx_tail(void)
 
 void rf_tx_off(void)
 {
+	spk_last = -1;
 	if (!txing) return;
 	ramp(tx_drive, 0, 50, 200);		// 10 ms down
 	delay_us(300);
@@ -772,6 +784,7 @@ static uint16_t dmr_drive;
 void rf_dmr(int on, uint32_t rx_hz)	// DMR receive on rx_hz (on), or back to FM (the caller retunes)
 {
 	c7_wide_close();
+	rf_speaker_dirty();
 	peek_mute = 0;
 	if (open_now) { speaker(0); open_now = 0; rf.open = 0; }
 	pa_safe();
@@ -783,7 +796,7 @@ void rf_dmr(int on, uint32_t rx_hz)	// DMR receive on rx_hz (on), or back to FM 
 		// 1.1.2b: section B as RadioFoundry's DM-32 B variant, word for word (the 0x2E / 0x2F / AFC words are gone)
 		// 1.1.2c: and the no-tone sub-audio words, as RadioFoundry's set_mode(DMR) writes them (css_words(false)); test6
 		// left them out, so after a DCS channel B entered DMR with the DCS pair
-		if (section == 'B') { fd_table(b_dmr, N(b_dmr)); fd_wr(0x2E, 0x8608); fd_wr(0x2F, 0x1890); }
+		if (section == 'B') { fd_table(b_dmr, N(b_dmr)); fd_wr(0x2E, 0x8608); fd_wr(0x2F, 0x1890); rf_speaker_dirty(); }	// b_dmr writes the receive gate 0x28
 		else fd_table(a_dmr, N(a_dmr));
 		fd_wr(0x73, section == 'B' ? B_AFC_ON : A_AFC_ON);	// DMR keeps the AFC on (FM turned it off); B's set-up may change it below
 		b_af = 0;

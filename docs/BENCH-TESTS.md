@@ -536,8 +536,8 @@ to it. On Home a 6.25 kHz channel shows its 10 Hz digits (446.10625) small after
 1. With no battery clock (a radio whose RTC has never been set), power on and open Clock: expect the
    time from the GPS when it has one, and no time before. The power-on seed refuses a missing,
    stopped or invalid clock.
-2. Set the time by hand (Clock, Down), power the radio off and on: expect the hand-set time gone
-   after the power cycle, the clock then from the radio's own clock or the GPS.
+2. Set the time by hand with its date (Clock, Down, ten digits), power the radio off and on: expect the
+   typed time kept from the radio's own clock; a hand-set time with no date still goes back to the GPS.
 3. Open Clock and press Up: expect the GPS time and the radio's clock compared. Press OK while the
    GPS has the time: expect "Radio's clock set". Power the radio off and on: expect the clock at the
    GPS time.
@@ -581,3 +581,36 @@ unchanged.
 
 Pass: FM transmit audio is clear on the newer RF section, with no muffled audio, and the classic section is
 unchanged.
+
+## galena-wavex-18-first-0101: WaveX 1.8 first pieces
+
+Unverified on hardware. The first batch of WaveX 1.8 fixes in Galena: the decoded-channel cache keeps
+the channel in use (least recently used goes); dual watch holds while a call rings or is up; side B
+keeps its own default squelch; timed APRS positions over DMR are at least a minute apart and Share GPS
+follows your own voice only; the speaker switches are written only on a real change; an encrypted P25
+trunked call stays silent until its link control speaks (three frames if nothing is said); a hand-set
+time with a date reaches the RTC; and the received texts come back after power-off.
+
+1. On a channel with a talk group, watch Home through a scan and a dual-watch look at side B: expect
+   the same channel's talk group, never another channel's.
+2. Start a call in the Call app and let side B hear something: expect the receiver to stay on the
+   call, not hop to B; end the call and expect dual watch back.
+3. With a second receiver on side B's channel, set side B's squelch and expect B to open on its own
+   setting, not side A's live one.
+4. The unattended senders' FM-only refusals are G30 here.
+5. Set a timed APRS beacon on a DMR channel: expect positions at least a minute apart, the emergency
+   position every minute, and Share GPS only after your own voice.
+6. Scan or run dual watch with the speaker on: expect no clicks from the speaker when nothing changes.
+7. Receive a trunked P25 call whose link control has not yet said whether it is encrypted: expect
+   silence for three frames, then voice if nothing is said.
+8. Clock, Down, type a time and date, OK, power off and on: expect the typed time back from the
+   radio's clock.
+9. After a PC read session, let the screen go dark and press a key: expect the picture and backlight
+   back, not a black panel.
+10. Receive a text, power off and on: expect MESSAGES to hold it, the pager pages to come back, and a
+    text going out at power-off to read Not sent.
+
+Pass: the channel in use keeps its talk group, a call holds dual watch, side B keeps its own squelch,
+DMR positions are a minute apart, no speaker clicks, an encrypted trunked call stays silent until its
+link control speaks, a hand-set time survives power-off, a dark screen wakes, and the received texts
+come back.
