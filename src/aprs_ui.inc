@@ -108,7 +108,7 @@ static int aprs_map_flash_read(void *ctx, uint32_t off, void *buf, uint32_t len)
 static aprs_map_t aprs_map_img;
 static int aprs_map_on, aprs_map_level;
 static double aprs_map_e, aprs_map_n;
-static uint32_t aprs_map_next_cell = 0xFFFFFFFFu, aprs_map_next_off;
+static uint32_t aprs_map_next_cell = 0xFFFFFFFFu, aprs_map_next_off, aprs_map_next_skip;
 static double aprs_map_scale, aprs_map_ox, aprs_map_oy;
 static const color_t aprs_map_col[12] = {
 	RGB(220, 40, 40), RGB(230, 120, 30), RGB(230, 190, 40), RGB(230, 190, 40),
@@ -141,13 +141,13 @@ static int aprs_map_loaded(int32_t mla, int32_t mlo, int km)
 	double half = (double)km * 1000.0, cell = aprs_map_img.levels[level].cell;
 	if (level != aprs_map_level || m_fabs(e - aprs_map_e) > cell / 2 || m_fabs(n - aprs_map_n) > cell / 2) {
 		aprs_map_level = level; aprs_map_e = e; aprs_map_n = n;
-		aprs_map_next_cell = 0xFFFFFFFFu; aprs_map_next_off = 0;
+		aprs_map_next_cell = 0xFFFFFFFFu; aprs_map_next_off = 0; aprs_map_next_skip = 0;
 	}
 	aprs_map_scale = MAP_R / half;
 	aprs_map_ox = MAP_CX - e * aprs_map_scale;
 	aprs_map_oy = MAP_CY + n * aprs_map_scale;
 	aprs_map_walk_view(&aprs_map_img, level, e - half, n - half, e + half, n + half, 256,
-			  &aprs_map_next_cell, &aprs_map_next_off, aprs_map_seg, 0);
+			  &aprs_map_next_cell, &aprs_map_next_off, &aprs_map_next_skip, aprs_map_seg, 0);
 	return 1;
 }
 #endif
