@@ -175,6 +175,7 @@ class MapFlowTest {
         assertTrue(died, died.contains("old mark is gone"))
         assertArrayEquals(goodArea(0), savedFile.readBytes())
 
+        fake.budget = Int.MAX_VALUE
         val retry = MapAreaController({ Dm32Session(fake) }, { savedFile })
         val loaded = retry.loadMap(mapFile(1))
         assertTrue(loaded, loaded.contains("Street map loaded"))
@@ -220,7 +221,7 @@ class MapFlowTest {
         val savedFile = File(dir, MAP_AREA_FILE_NAME)
         writeDurable(savedFile, goodArea(0))
         val fake = LiveFake(goodArea(1))
-        assertFalse(dir.setWritable(false))
+        assertTrue(dir.setWritable(false))
         try {
             val c = MapAreaController({ Dm32Session(fake) }, { savedFile })
             val status = c.loadMap(mapFile(2))
@@ -318,7 +319,7 @@ class MapFlowTest {
         val savedFile = { File(dir, MAP_AREA_FILE_NAME) }
         val c = MapAreaController({ Dm32Session(AreaFake(area)) }, savedFile)
         val status = c.saveArea()
-        assertTrue(status.contains("Saved the street-map area"))
+        assertTrue(status.contains("the first copy"), status)
         assertTrue(c.hasSavedArea)
         assertArrayEquals(area, savedFile().readBytes())
     }
@@ -329,7 +330,7 @@ class MapFlowTest {
         val file = File(dir, MAP_AREA_FILE_NAME)
         writeDurable(file, area)
         val c = MapAreaController({ Dm32Session(AreaFake(area)) }, { file })
-        assertTrue(c.saveArea().contains("unchanged"))
+        assertTrue(c.saveArea().contains("already holds"), c.status)
     }
 
     @Test fun progressReportsBytesAndACancelWritesNothing() {
