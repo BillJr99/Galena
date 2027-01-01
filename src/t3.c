@@ -109,9 +109,11 @@ static void conplus_pdu(int dt, const uint8_t *b, int ok)
 
 // ---- Capacity Plus / Hytera XPT (receive only) ----
 // The layouts are the facts in capplus.h. A site has no control channel: an idle radio waits on a
-// rest channel, a call starts there, and the rest moves. The engine follows the rest channel, follows
-// a listed call that passes the talkgroup filter, and goes back to the rest on the call's end. The
-// repeater number is the plan's channel number, so the PC page's DMR plan is the repeater table.
+// rest channel, a call starts there, and the rest moves. The engine reads the control blocks (the
+// neighbour / preamble / site status CSBKs and the XPT status), follows the rest channel, follows a
+// listed call that passes the talkgroup filter, and goes back to the rest on the call's end. It never
+// reads a voice LC, so an embedded LC (5 check bits) can never start a follow. The repeater table is
+// the current zone's channels, the PC plan their fallback.
 static uint8_t cap_rest, cap_tuned, cap_hunt;
 static uint32_t cap_now, cap_end_ms, cap_tuned_ms; static uint8_t cap_retuned;
 static int cap_pend, cap_pend_call; static uint32_t cap_pend_hz; static int cap_pend_ts;
@@ -189,13 +191,13 @@ static void cap_late_entry(const cap_activity_t *a)
 	for (uint8_t i = 0; i < CAP_LSN_MAX; i++) {
 		if (a->voice & (1u << i)) {
 			uint32_t dst = a->dst[i];
-			if ((uint8_t)(i + 1) == cap_left_lsn && dst == cap_left_dst && cap_call_group == 1 &&
+			if ((uint8_t)(i + 1) == cap_left_lsn && dst == cap_left_dst && cap_left_group == 1 &&
 			    cap_now - cap_left_ms < CAP_REGRANT_MS) continue;
 			if (cap_wants(dst, 1)) { cap_follow((uint8_t)(i + 1), dst, 0, 1); return; }
 		}
 		if (a->radio & (1u << i)) {
 			uint32_t dst = a->rid[i];
-			if ((uint8_t)(i + 1) == cap_left_lsn && dst == cap_left_dst && cap_call_group == 0 &&
+			if ((uint8_t)(i + 1) == cap_left_lsn && dst == cap_left_dst && cap_left_group == 0 &&
 			    cap_now - cap_left_ms < CAP_REGRANT_MS) continue;
 			if (cap_wants(dst, 0)) { cap_follow((uint8_t)(i + 1), dst, 0, 0); return; }
 		}
@@ -205,7 +207,7 @@ static void cap_site_status(const cap_csbk_t *c)
 {
 	uint8_t i = c->seg_index;
 	if (c->part & 2u) { cap_seg[i].len = 0; cap_seg[i].rest = c->rest; cap_seg[i].open = 1; cap_seg[i].ms = cap_now; }
-	else if (cap_seg[i].open && (cap_seg[i].rest != c->rest || cap_now - cap_seg[i].ms > 600u)) cap_seg[i].open = 0;
+	else if (cap_seg[i].open && (cap_seg[i].rest != c->rest || cap_now - cap_seg[i].ms > CAP_STATUS_GAP_MS)) cap_seg[i].open = 0;
 	cap_activity_t a; int ready = 0;
 	if (cap_seg[i].open && cap_seg[i].len + CAP_SEG_OCTETS <= CAP_SEG_MAX) {
 		memcpy(&cap_seg[i].d[cap_seg[i].len], c->data, CAP_SEG_OCTETS);
