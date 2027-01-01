@@ -85,13 +85,13 @@ While you transmit: <kbd>SK1</kbd> sends a 1750 Hz burst (repeater access), and 
 
 The parts of the home screen, from the top left down:
 
-1. **Clock** from the GPS. It shows "--:--" until the first fix. Settings \> Display & sound sets 12 or 24 hours and the time zone.
+1. **Clock** from the radio's battery-backed clock at power-on, then the GPS. It shows "--:--" until either has the time. Settings \> Display & sound sets 12 or 24 hours and the time zone. In CLOCK, <kbd>Up</kbd> compares the radio's clock with the GPS time and <kbd>OK</kbd> writes the GPS time to it.
 2. **GPS pin**: green with a fix.
 3. **Signal bars**.
 4. **Battery**.
 5. **Name** of the channel, or VFO. "TX" in red while you transmit.
 6. **Dot**: green while a signal is heard, red while you transmit.
-7. **Frequency** in MHz.
+7. **Frequency** in MHz. A 6.25 kHz channel shows its 10 Hz digits small after the fourth decimal (446.10625).
 8. **A** or **B** (red): the side in use.
 9. **Channel number** (blue), or **VFO**, or **SCAN** (red) while scanning.
 10. **SQ 4**: the squelch level, or **MON** while the monitor holds it open (orange).

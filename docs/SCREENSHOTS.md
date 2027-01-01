@@ -25,6 +25,7 @@ by its own Robolectric test instead, in the Companion section below.
 |---|---|---|
 | ![Home, channel mode](docs/screenshots/home.png) | Home, channel mode | the home screen |
 | ![Home, VFO mode](docs/screenshots/home_vfo.png) | Home, VFO mode | SK1 from home |
+| ![Home at 446.10625 MHz](docs/screenshots/home-625.png) | Home on a 6.25 kHz channel, its 10 Hz digits shown | tune the VFO to 446.10625 |
 | ![Apps grid](docs/screenshots/apps.png) | Apps grid | OK from home |
 | ![Settings](docs/screenshots/settings.png) | Settings | OK then SETUP |
 | ![About](docs/screenshots/about.png) | About | settings then About |
@@ -38,6 +39,7 @@ by its own Robolectric test instead, in the Companion section below.
 | ![CB radio](docs/screenshots/app-a-cb.png) | CB radio | OK then CB |
 | ![Channel list](docs/screenshots/app-a-channels.png) | Channel list | OK then CHANNELS |
 | ![Clock and timer](docs/screenshots/app-a-clock.png) | Clock and timer | OK then CLOCK |
+| ![The radio's clock](docs/screenshots/app-clock-rtc.png) | The radio's clock compared with the GPS time | CLOCK then Up |
 | ![Clone radio](docs/screenshots/app-a-clone.png) | Clone radio | TOOLS then Clone |
 | ![Contacts list](docs/screenshots/app-a-contacts.png) | Contacts list | OK then CONTACTS |
 | ![DMR check](docs/screenshots/app-a-dmrchk.png) | DMR check | TOOLS then DMR check |
