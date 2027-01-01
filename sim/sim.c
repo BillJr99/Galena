@@ -320,7 +320,7 @@ int main(int argc, char **argv)
 				void aprs_heard_c4fm(const char *, int32_t, int32_t, const char *); aprs_heard_c4fm(cl, (int32_t)(la * 1e5), (int32_t)(lo * 1e5), "FT5D"); ui_tick(400); ui_redraw(); continue;
 			}
 			if (!strncmp(t, "open:", 5)) { void ui_demo_open(int); ui_demo_open(atoi(t + 5)); continue; }	// an app by its tile
-			if (!strcmp(t, "cbmod")) { extern int sim_cb_fm, sim_cb_uk; printf("cb=%s%s am=%d|", sim_cb_fm ? "FM" : "AM", sim_cb_uk ? "+UK" : "", rv.am); continue; }	// EA7JRS: tests: CB radio's AM / FM, and the mode the card shows
+			if (!strcmp(t, "cbmod")) { extern uint8_t sim_cb_bits; printf("cb=%s%s am=%d|", (sim_cb_bits & 1) ? "FM" : "AM", (sim_cb_bits & 2) ? "+UK" : "", rv.am); continue; }	// EA7JRS: tests: CB radio's AM / FM, and the mode the card shows
 			if (!strcmp(t, "nap")) { extern int sim_nap; printf("%d|", sim_nap); continue; }	// tests: the battery saver asleep (1) or awake (0)
 			if (!strcmp(t, "mycall")) { strcpy(saved.call, "N0CALL"); saved.ssid = 9; continue; }	// APRS+: a callsign for the APRS demo
 			if (!strcmp(t, "aprsdemo")) {	// APRS+: APRS stations, a message and an object, as if heard
