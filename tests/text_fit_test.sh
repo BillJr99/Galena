@@ -18,5 +18,7 @@ for i in $(seq 0 49); do run "open:$((200 + i)) t:300"; done
 for i in $(seq 0 10); do run "open:$((100 + i)) t:300"; done
 run "open:998 t:300"
 run "open:999 t:300"
+run "vfo:446106250 t:300"	# 1.7: the 6.25 kHz home frequency line, with the small 10 Hz digits
+run "open:214 up t:300"	# 1.7: the radio's clock screen (Up on the clock app)
 echo "$n screens, $fails failed"
 [ $fails = 0 ]
