@@ -9,6 +9,13 @@
 #define APRS_MAP_VERSION 1
 #define APRS_MAP_MAX_SHIFT 15		// a cell coordinate stays in 16 bits after scaling
 #define APRS_MAP_MAX_CELLS 262144	// 256k cells: far past any real level grid
+#define APRS_MAP_TICK_MS 84000u		// the radio's tick rate (board.h TICK_MS)
+#define APRS_MAP_TIMEOUT_MS 10000u		// a load or restore must keep moving
+#define APRS_MAP_TIMEOUT_TICKS (APRS_MAP_TIMEOUT_MS * APRS_MAP_TICK_MS)
+static inline int aprs_map_timed_out(uint32_t now, uint32_t last)
+{
+	return (uint32_t)(now - last) > APRS_MAP_TIMEOUT_TICKS;
+}
 #define APRS_MAP_FLAG 0x4B4F324Eu	// "N2OK": the write path wrote a CRC-clean image
 
 // A byte source: 1 on success, 0 when the range is not available. The flash provider reads straight

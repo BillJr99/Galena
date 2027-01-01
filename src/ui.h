@@ -58,8 +58,8 @@ int ui_sleep_due(void);
 int ui_watchdog_on(void);
 void ui_toast(const char *s);
 int ui_zone_shown(int z);		// 1.4.1: the ZONES app lists zone z
-void ui_pc_note(const char *what, uint32_t done, uint32_t total, int fin);
-void ui_aprs_map_invalidate(void);	// the cable replaced the N6 map: drop the cached header	// 1.3.1: the PC's work over the cable, on the screen
+void ui_pc_note(const char *what, uint32_t done, uint32_t total, int fin); // 1.3.1: the PC's work over the cable, on the screen
+void ui_aprs_map_invalidate(void);	// the cable replaced the N6 map: drop the cached header
 int ui_pc_active(void);		// 1.1: Settings > Watchdog		// 1.1: the sleep timer has run out
 uint32_t ui_apo_ms(void);		// Settings > Auto power off, 0 off		// Settings > Start-up sound
 void ui_key_raw(int key);

@@ -51,6 +51,9 @@ the conditions below are mandatory.
    It saves it to a file, reads it back and compares, tells the user in plain words, and continues only
    after a yes. "Put back" writes those exact bytes, so a saved map becomes visible again and blank
    stock bytes stay blank.
+   Parts must keep arriving within 10 s of the last one; the same millisecond constant, tick rate and
+   unsigned clock arithmetic live in `src/aprs_map.h` and `tools/galena/aprs-map-host.mjs`, and both
+   tests drive a 9 s pass and an 11 s abort.
 3. The radio requires a host that says the area was checked (the checked byte) and an `n` start before
    any sector goes; it cannot know that a person said yes. The web card and the Companion prompt are
    where that confirmation lives. `flash_area.h` grows by exactly `0x748000..0x7F7FFF`;

@@ -25,6 +25,7 @@
 #include "sats.h"
 #include "pcread.h"
 #include "aprs_map.h"
+_Static_assert(TICK_MS == APRS_MAP_TICK_MS, "the map timeout assumes the board tick rate");
 void net_out(const uint8_t *p, int n) { if (port_mode() == PORT_NET) port_write(p, n); }
 
 #define IRQ_UART0 12
@@ -460,7 +461,7 @@ static void pc_frame(uint8_t cmd, const uint8_t *p, int n)
 		int part = p[3];
 		uint32_t lim = ismap ? (FLASH_MAP_FLAG - FLASH_MAP) / 4096u : (FLASH_MAP_END - FLASH_MAP) / 4096u;
 		if (!p[0] || !map_loading) break;		// the host says it checked; the load had a start
-		if ((uint32_t)(board_ticks() - map_ms) > 10000u / TICK_MS) { map_loading = 0; break; }
+		if (aprs_map_timed_out(board_ticks(), map_ms)) { map_loading = 0; break; }
 		if (sc >= lim || part != map_part) { map_loading = 0; ui_aprs_map_invalidate(); break; }
 		memcpy(port_sect + 1024 * part, p + 4, 1024);
 		map_ms = board_ticks();
@@ -578,6 +579,7 @@ static void mode_byte(int m, int c)
 
 void port_poll(void)
 {
+	if (map_loading && aprs_map_timed_out(board_ticks(), map_ms)) map_loading = 0;
 	static uint32_t last;
 	rx_watch();				// on every pass, in every cable mode: the PTT gate reads it too
 	uint32_t now = board_ticks();

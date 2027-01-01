@@ -337,6 +337,13 @@ int main(int argc, char **argv)
 		printf("FAIL crossing run in the right cell\n"); return 1;
 	}
 
+	// N1: the load timeout is 10 s in ticks, and unsigned subtraction survives the tick wrap.
+	if (APRS_MAP_TIMEOUT_TICKS != 10000u * APRS_MAP_TICK_MS || APRS_MAP_TIMEOUT_TICKS == 0) { printf("FAIL N1 timeout constant\n"); return 1; }
+	if (aprs_map_timed_out(APRS_MAP_TIMEOUT_TICKS + 1u, 0) == 0) { printf("FAIL N1 10 s not timed out\n"); return 1; }
+	if (aprs_map_timed_out(9000u * APRS_MAP_TICK_MS, 0) != 0) { printf("FAIL N1 9 s timed out\n"); return 1; }
+	if (aprs_map_timed_out(11000u * APRS_MAP_TICK_MS, 0) == 0) { printf("FAIL N1 11 s not timed out\n"); return 1; }
+	if (aprs_map_timed_out((uint32_t)(0xFFFFFFF0u + 9000u * APRS_MAP_TICK_MS), 0xFFFFFFF0u) != 0) { printf("FAIL N1 wrap timed out\n"); return 1; }
+
 	buf[size - 1] ^= 1;
 	if (aprs_map_open(buf, size, &m)) { printf("FAIL damaged image accepted\n"); return 1; }
 	if (aprs_map_open(buf, 8, &m)) { printf("FAIL short image accepted\n"); return 1; }

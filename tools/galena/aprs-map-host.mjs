@@ -5,6 +5,11 @@
 
 import { readMap, crc32, MapError, MAP_HEADER, MAP_MAGIC } from "./aprs-map.mjs";
 
+export const TICK_MS = 84000;			// the radio tick rate, src/aprs_map.h
+export const TIMEOUT_MS = 10000;
+export const TIMEOUT_TICKS = TIMEOUT_MS * TICK_MS;
+export function timedOut(now, last) { return ((now - last) >>> 0) > TIMEOUT_TICKS; }
+
 export const MAP_AREA = 4;			// src/pcread.h PCR_MAP
 export const MAP_ADDR = 0x748000;
 export const MAP_END = 0x7F8000;
@@ -41,9 +46,9 @@ export function sameBytes(a, b) {
 
 export function checkImage(bytes) {
 	if (!looksLikeMap(bytes)) throw new MapError("not an N2MP file");
-	const m = readMap(bytes.subarray(0, Math.min(bytes.length, MAP_MAX)));
-	if (m.size > MAP_MAX) throw new MapError(`map size ${m.size} does not fit the area`);
-	return m;
+	const size = bytes[8] | bytes[9] << 8 | bytes[10] << 16 | bytes[11] << 24;
+	if (size < MAP_HEADER || size > MAP_MAX) throw new MapError(`map size ${size} does not fit the area`);
+	return readMap(bytes.subarray(0, size));	// trailing bytes after the header size are ignored
 }
 
 async function sendSector(io, cmd, checked, sector, data) {
@@ -64,7 +69,8 @@ async function sendSector(io, cmd, checked, sector, data) {
  * yes. Sector 0 (the header) goes last, so an interrupted transfer leaves the checked mark clear.
  */
 export async function writeMap(io, bytes, { confirmed = true } = {}) {
-	checkImage(bytes);
+	const info = checkImage(bytes);
+	bytes = bytes.subarray(0, info.size);			// never upload trailing bytes past the header size
 	const nsec = Math.ceil(bytes.length / 4096);
 	if (!nsec || nsec > MAP_SECTORS) throw new Error("map image too large");
 	// Only m.size counts on the radio: the last sector's padding is irrelevant to the map.

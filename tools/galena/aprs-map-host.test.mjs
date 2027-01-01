@@ -4,7 +4,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { readMap, crc32, MapError } from "./aprs-map.mjs";
-import { readArea, sameBytes, checkImage, writeMap, putBack, describeArea,
+import { readArea, sameBytes, checkImage, writeMap, putBack, describeArea, timedOut,
+         TICK_MS, TIMEOUT_MS, TIMEOUT_TICKS,
          MAP_ADDR, MAP_MAX, MAP_SAVE_MAX, MAP_SECTORS, MAP_SAVE_SECTORS } from "./aprs-map-host.mjs";
 
 const FLAG_ADDR = 0x7F7000;
@@ -14,20 +15,23 @@ const DATA_SECTORS = MAP_SECTORS;
 
 function simRadio() {
 	const flash = new Uint8Array(0x1000000).fill(0xff);
-	let flag = 0xffffffff, last = 0, loading = 0, part = 0;
+	let flag = 0xffffffff, last = 0, loading = 0, part = 0, nowMs = 0, map_ms = 0;
+	const tick = () => (nowMs * TICK_MS) >>> 0;
 	const seen = new Uint8Array(MAP_SAVE_SECTORS / 8);
 	const sect = new Uint8Array(4096);
 	function command(cmd, payload) {
 		if (cmd === "n") {
-			flag = 0xffffffff; last = 0; loading = 1; part = 0; seen.fill(0);
+			flag = 0xffffffff; last = 0; loading = 1; part = 0; seen.fill(0); map_ms = tick();
 			return new Uint8Array([1]);
 		}
 		if (cmd !== "m" && cmd !== "p") return new Uint8Array([0]);
 		const checked = payload[0], s = payload[1] | payload[2] << 8, which = payload[3];
 		const data = payload.subarray(4);
 		const lim = cmd === "m" ? DATA_SECTORS : MAP_SAVE_SECTORS;
+		if (timedOut(tick(), map_ms)) loading = 0;
 		if (!checked || !loading || s >= lim || which > 3 || data.length !== 1024 || which !== part)
 			return new Uint8Array([0]);
+		map_ms = tick();
 		sect.set(data, which * 1024);
 		if (which < 3) { part++; return new Uint8Array([1]); }
 		part = 0;
@@ -53,7 +57,7 @@ function simRadio() {
 		command,
 		readPart: async (area, s, p) => { assert.equal(area, 4); return flash.slice(MAP_ADDR + s * 4096 + p * 1024, MAP_ADDR + s * 4096 + (p + 1) * 1024); },
 		flag: () => flag, flash,
-		loading: () => loading,
+		loading: () => loading, setNow: ms => { nowMs = ms; },
 	};
 }
 
@@ -133,4 +137,41 @@ test("checkImage accepts 0xAF000 and rejects one byte more or a wrong magic", ()
 	assert.throws(() => checkImage(sized(fixture, MAP_MAX + 1)), /size|fit/);
 	const bad = fixture.slice(); bad[0] ^= 1;
 	assert.throws(() => checkImage(bad), MapError);
+});
+
+test("the host clock and timeout constants are the firmware's, and 9 s passes while 11 s aborts", async () => {
+	const header = readFileSync(new URL("../../src/aprs_map.h", import.meta.url), "utf8");
+	const tick = Number(header.match(/#define APRS_MAP_TICK_MS\s+(\d+)/)[1]);
+	const ms = Number(header.match(/#define APRS_MAP_TIMEOUT_MS\s+(\d+)/)[1]);
+	assert.equal(TICK_MS, tick);
+	assert.equal(TIMEOUT_MS, ms);
+	assert.equal(TIMEOUT_TICKS, tick * ms);
+
+	const radio = simRadio();
+	await radio.command("n", new Uint8Array());
+	radio.setNow(9000);
+	const okPart = await radio.command("m", new Uint8Array([1, 1, 0, 0, ...new Uint8Array(1024)]));
+	assert.equal(okPart[0], 1);
+	radio.setNow(9000 + 11000);			// 11 s since the last part: too long
+	const late = await radio.command("m", new Uint8Array([1, 1, 0, 1, ...new Uint8Array(1024)]));
+	assert.equal(late[0], 0);
+	assert.equal(radio.loading(), 0);
+
+	// The 32-bit tick wraps at about 51 s; a 9 s gap across the wrap still passes.
+	const wrap = simRadio();
+	wrap.setNow(Math.floor(0xFFFFF000 / TICK_MS));
+	await wrap.command("n", new Uint8Array());
+	wrap.setNow(Math.floor(0xFFFFF000 / TICK_MS) + 9000);
+	const wrapped = await wrap.command("m", new Uint8Array([1, 1, 0, 0, ...new Uint8Array(1024)]));
+	assert.equal(wrapped[0], 1);
+});
+
+test("trailing bytes past the header size are not uploaded", async () => {
+	const radio = simRadio();
+	const junk = new Uint8Array(fixture.length + 777);
+	junk.set(fixture); for (let i = fixture.length; i < junk.length; i++) junk[i] = 0xA5;
+	await writeMap(radio, junk);
+	const area = await readArea(radio);
+	assert.equal(area[fixture.length], 0xff);
+	assert.equal(area[MAP_MAX - 1], 0xff);
 });
