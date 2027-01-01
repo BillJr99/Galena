@@ -235,7 +235,7 @@ int chans_new_zone(const char *name)
 		uint8_t h[4];
 		if (!flash_read(HDR, h, 4) || memcmp(h, "WXC1", 4)) {	// the area may hold old data: clear the list and records
 			memset(sec, 0xFF, 4096);
-			for (uint32_t a = MEMB; a < FLASH_CH + CH_TGN_AT; a += 4096u) if (!flash_save(a, sec, 4096)) return -1;	// (1.3: not the talk group names after them)
+			for (uint32_t a = MEMB; a < FLASH_CH + CH_TGN_AT2; a += 4096u) if (!flash_save(a, sec, 4096)) return -1;	// (1.3: not the talk group names after them)
 		}
 	}
 	memset(zl[nz].name, 0, sizeof zl[nz].name); strncpy(zl[nz].name, name, 16);
@@ -481,13 +481,38 @@ int chans_rxg(int n, char name[9], uint32_t *tg)
 // ---- 1.3: your own talk group names (chans.h) ----
 static struct { uint32_t key; char name[13]; uint8_t hit; } tgn_c[4];	// the last answers (a call asks many times a second)
 static uint8_t tgn_next;
-static void tgn_open(void)
+static uint8_t tgn_cur;			// 1.7: which copy is in use (0 = CH_TGN_AT, 1 = CH_TGN_AT2)
+static uint32_t tgn_seq;			// its sequence
+static uint32_t tgn_fnv(uint32_t h, const uint8_t *p, int n)
+{
+	for (int i = 0; i < n; i++) { h ^= p[i]; h *= 16777619u; }
+	return h;
+}
+static uint32_t tgn_base(void) { return FLASH_CH + (tgn_cur ? CH_TGN_AT2 : CH_TGN_AT); }
+// one copy: the header's seq and check over both sectors; an old table (bytes 9-15 zero) is sequence 0
+static int tgn_read_copy(uint32_t base, int *cnt, uint32_t *seq)
 {
 	uint8_t h[16];
-	tgn_n = 0;
-	memset(tgn_c, 0, sizeof tgn_c);
-	if (!flash_read(FLASH_CH + CH_TGN_AT, h, sizeof h) || memcmp(h, "WXTN", 4) || rd16(h + 6) != 16) return;
-	tgn_n = rd16(h + 4) <= CH_TGN_MAX ? rd16(h + 4) : 0;
+	if (!flash_read(base + 4096, sec, 4096)) return 0;
+	uint32_t hh = tgn_fnv(2166136261u, sec, 4096);
+	if (!flash_read(base, sec, 4096)) return 0;
+	memcpy(h, sec, 16);
+	if (memcmp(h, "WXTN", 4) || rd16(h + 6) != 16 || rd16(h + 4) > CH_TGN_MAX) return 0;
+	if (!h[8] && !h[9] && !h[10] && !h[11] && !h[12] && !h[13] && !h[14] && !h[15]) {
+		*seq = 0; *cnt = rd16(h + 4); return 1;
+	}
+	hh = tgn_fnv(hh, sec, 12); hh = tgn_fnv(hh, sec + 14, 4096 - 14);	// the seq (sec[8..11]) is under the check too
+	if ((uint16_t)(hh ^ (hh >> 16)) != (uint16_t)(h[12] | h[13] << 8)) return 0;
+	*seq = rd32(h + 8); *cnt = rd16(h + 4);
+	return 1;
+}
+static void tgn_open(void)
+{
+	int ca, cb; uint32_t sa, sb;
+	int a = tgn_read_copy(FLASH_CH + CH_TGN_AT, &ca, &sa), b = tgn_read_copy(FLASH_CH + CH_TGN_AT2, &cb, &sb);
+	tgn_n = 0; memset(tgn_c, 0, sizeof tgn_c); tgn_cur = 0; tgn_seq = 0;
+	if (a && (!b || sa >= sb)) { tgn_n = ca; tgn_seq = sa; }
+	else if (b) { tgn_cur = 1; tgn_n = cb; tgn_seq = sb; }
 }
 int chans_tg_names(void) { if (tgn_n < 0) tgn_open(); return tgn_n; }
 const char *chans_tg_name(int kind, uint32_t number)
@@ -501,7 +526,7 @@ const char *chans_tg_name(int kind, uint32_t number)
 	while (lo <= hi) {
 		int mid = (lo + hi) / 2;
 		uint8_t r[16];
-		if (!flash_read(FLASH_CH + CH_TGN_AT + 16u + 16u * (uint32_t)mid, r, sizeof r)) break;
+		if (!flash_read(tgn_base() + 16u + 16u * (uint32_t)mid, r, sizeof r)) break;
 		uint32_t v = rd32(r);
 		if (v == key) {
 			int n = 0;
@@ -523,7 +548,7 @@ uint32_t chans_tg_step(int kind, uint32_t from, int dir)
 	int lo = 0, hi = tgn_n;			// the first record with a key > key (dir 1) or >= key (dir -1)
 	while (lo < hi) {
 		int mid = (lo + hi) / 2; uint8_t r[4];
-		if (!flash_read(FLASH_CH + CH_TGN_AT + 16u + 16u * (uint32_t)mid, r, 4)) return 0;
+		if (!flash_read(tgn_base() + 16u + 16u * (uint32_t)mid, r, 4)) return 0;
 		uint32_t v = rd32(r);
 		if (dir > 0 ? v <= key : v < key) lo = mid + 1; else hi = mid;
 	}
@@ -531,7 +556,7 @@ uint32_t chans_tg_step(int kind, uint32_t from, int dir)
 	for (int pass = 0; pass < 2; pass++) {
 		if (i >= 0 && i < tgn_n) {
 			uint8_t r[4];
-			if (!flash_read(FLASH_CH + CH_TGN_AT + 16u + 16u * (uint32_t)i, r, 4)) return 0;
+			if (!flash_read(tgn_base() + 16u + 16u * (uint32_t)i, r, 4)) return 0;
 			uint32_t v = rd32(r);
 			if ((v >> 24) == (uint32_t)kind && (v & 0xFFFFFF)) return v & 0xFFFFFF;
 		}
@@ -540,10 +565,97 @@ uint32_t chans_tg_step(int kind, uint32_t from, int dir)
 		uint32_t want = dir > 0 ? lo_key : lo_key | 0xFFFFFF;
 		while (lo < hi) {
 			int mid = (lo + hi) / 2; uint8_t r[4];
-			if (!flash_read(FLASH_CH + CH_TGN_AT + 16u + 16u * (uint32_t)mid, r, 4)) return 0;
+			if (!flash_read(tgn_base() + 16u + 16u * (uint32_t)mid, r, 4)) return 0;
 			if (rd32(r) < want + (dir > 0 ? 0u : 1u)) lo = mid + 1; else hi = mid;
 		}
 		i = dir > 0 ? lo : lo - 1;
 	}
 	return 0;
+}
+
+// 1.7: names written on the radio (Contacts). The table has two copies, each with a sequence and a check; a write
+// goes to the other copy's second sector first, then its header sector, so a power cut keeps the old or the new list
+static int tgn_rec(int i, uint8_t r[16]) { return flash_read(tgn_base() + 16u + 16u * (uint32_t)i, r, 16); }
+static int tgn_find(uint32_t key, int *at)	// 1 there (at: its place), 0 not (at: where it would go), -1 can't read
+{
+	int lo = 0, hi = tgn_n; uint8_t r[16];
+	while (lo < hi) { int mid = (lo + hi) / 2; if (!tgn_rec(mid, r)) return -1; if (rd32(r) < key) lo = mid + 1; else hi = mid; }
+	*at = lo;
+	if (lo < tgn_n) { if (!tgn_rec(lo, r)) return -1; if (rd32(r) == key) return 1; }
+	return 0;
+}
+static int tgn_rewrite(int mode, int p, const uint8_t *rec)	// 0: delete p; 1: insert rec at p; 2: replace p
+{
+	int n = tgn_n, nn = mode == 1 ? n + 1 : mode == 0 ? n - 1 : n;
+	uint32_t other = FLASH_CH + (tgn_cur ? CH_TGN_AT : CH_TGN_AT2);
+	uint32_t seq = tgn_seq + 1;
+	uint8_t h[16]; memset(h, 0, 16); memcpy(h, "WXTN", 4);
+	wr16(h + 4, (uint16_t)nn); wr16(h + 6, 16);
+	// the second sector first: the other copy's first sector stays until the second is whole
+	memset(sec, 0xFF, 4096);
+	for (int i = 255; i <= 510 && i < nn; i++) {
+		uint8_t *d = sec + 16 + 16 * i - 4096;
+		if ((mode == 1 || mode == 2) && i == p) memcpy(d, rec, 16);
+		else if (!tgn_rec(mode == 0 ? (i < p ? i : i + 1) : mode == 1 ? (i < p ? i : i - 1) : i, d)) return 0;
+	}
+	uint32_t hh = tgn_fnv(2166136261u, sec, 4096);
+	if (!flash_save(other + 4096, sec, 4096)) { tgn_n = -1; return 0; }
+	memset(sec, 0xFF, 4096);
+	memcpy(sec, h, 16);
+	for (int i = 0; i <= 254 && i < nn; i++) {
+		uint8_t *d = sec + 16 + 16 * i;
+		if ((mode == 1 || mode == 2) && i == p) memcpy(d, rec, 16);
+		else if (!tgn_rec(mode == 0 ? (i < p ? i : i + 1) : mode == 1 ? (i < p ? i : i - 1) : i, d)) return 0;
+	}
+	sec[8] = (uint8_t)seq; sec[9] = (uint8_t)(seq >> 8); sec[10] = (uint8_t)(seq >> 16); sec[11] = (uint8_t)(seq >> 24);
+	hh = tgn_fnv(hh, sec, 12); hh = tgn_fnv(hh, sec + 14, 4096 - 14);
+	uint16_t ck = (uint16_t)(hh ^ (hh >> 16));
+	sec[12] = (uint8_t)ck; sec[13] = (uint8_t)(ck >> 8);
+	if (!flash_save(other, sec, 4096)) { tgn_n = -1; return 0; }
+	tgn_cur = !tgn_cur; tgn_seq = seq; tgn_n = nn; memset(tgn_c, 0, sizeof tgn_c);
+	return 1;
+}
+int chans_tg_set(int kind, uint32_t number, const char *name)	// a name for a number (a new one, or a new name)
+{
+	if (tgn_n < 0) tgn_open();
+	if (kind < 1 || kind > 255 || !number || number > 0xFFFFFF || !name || !name[0]) return 0;
+	uint32_t key = (uint32_t)kind << 24 | number;
+	uint8_t r[16]; memset(r, 0, 16); wr32(r, key);
+	for (int i = 0; i < 12 && name[i]; i++) r[4 + i] = (uint8_t)name[i];
+	int at, f = tgn_find(key, &at);
+	if (f < 0) return 0;
+	if (f) return tgn_rewrite(2, at, r);			// a rename: replace the record, with a fresh check
+	if (tgn_n >= CH_TGN_MAX) return 0;
+	return tgn_rewrite(1, at, r);
+}
+int chans_tg_del(int kind, uint32_t number)
+{
+	if (tgn_n < 0) tgn_open();
+	int at, f = tgn_find((uint32_t)kind << 24 | (number & 0xFFFFFF), &at);
+	return f == 1 && tgn_rewrite(0, at, 0);
+}
+uint32_t chans_tg_at(int kind, int i)	// the i-th number of a kind (in number order), 0 past the last
+{
+	if (tgn_n < 0) tgn_open();
+	int at; if (tgn_find((uint32_t)kind << 24, &at) < 0) return 0;
+	uint8_t r[16];
+	if (i < 0 || at + i >= tgn_n || !tgn_rec(at + i, r) || (rd32(r) >> 24) != (uint32_t)kind) return 0;
+	return rd32(r) & 0xFFFFFF;
+}
+int chans_tg_count(int kind)
+{
+	if (tgn_n < 0) tgn_open();
+	int a, b; if (tgn_find((uint32_t)kind << 24, &a) < 0) return 0;
+	if (kind >= 255) b = tgn_n;			// kind 255 has no next kind; the table ends here
+	else if (tgn_find((uint32_t)(kind + 1) << 24, &b) < 0) return 0;
+	return b - a;
+}
+// 1.7: a receive list written on the radio (Contacts > RX lists): its name and groups
+int chans_rxg_set(int n, const char *name, const uint32_t *tg, int count)
+{
+	if (n < 1 || n > CH_RXG || count < 0 || count > CH_RXG_N) return 0;
+	uint8_t b[56]; memset(b, 0, 56);
+	for (int i = 0; i < 8 && name && name[i]; i++) b[i] = (uint8_t)name[i];
+	for (int i = 0; i < count; i++) wr32(b + 8 + 4 * i, tg[i]);
+	return sector_edit(HDR + CH_RXG_AT + 56u * (uint32_t)(n - 1), b, 56);
 }

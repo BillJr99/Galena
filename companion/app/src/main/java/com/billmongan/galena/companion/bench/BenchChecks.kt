@@ -225,6 +225,14 @@ val benchChecks: List<BenchCheck> = listOf(
         "galena-codec-sideload-1231: a user-loaded voice codec module",
     ),
     BenchCheck(
+        "G21",
+        "Contacts pages and your own DMR contacts",
+        false,
+        "Open Contacts on a DMR channel: the built-in talk groups and your contacts appear in name order; OK on one uses it on the channel. # on a contact, change its name and ID, Back to save. * twice deletes, * once does not. P1 / P2 to the P25 page, # on a talk group, name it, Back. P1 / P2 to the RX lists page, OK on a list, # to add a talk group, 0 to name it, Back. Add 255 contacts: the 256th is refused and a duplicate ID is refused.",
+        "The pages match the mode on a radio, and `sh tests/contacts_test.sh` and `./build/contacts_host` report 0 failed.",
+        "galena-wavex-17-contacts: Contacts pages and your own DMR contacts",
+    ),
+    BenchCheck(
         "G22",
         "Connect Plus receive (experimental)",
         false,

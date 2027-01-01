@@ -163,14 +163,17 @@ class ChannelEditViewModel(
     /**
      * Sets a digital channel's group-call flag. A request that already matches the flag as the radio sees it is a
      * no-op: `1` stays `1`, an absent flag stays absent when clearing, and an explicit false stays false. Colour
-     * code, slot, talk group and every other field are left untouched.
+     * code, slot, talk group and every other field are left untouched, and a no-op leaves the file clean.
      */
-    fun setDigitalGroup(id: String, group: Boolean) = edit(id) { c ->
+    fun setDigitalGroup(id: String, group: Boolean) {
+        val c = channels().firstOrNull { it.optString("id") == id } ?: throw IllegalArgumentException("no channel $id")
         val current = c.optJSONObject("digital")?.opt("group")
-        if (jsTruthy(current) == group) return@edit
-        val digital = JSONObject(c.optJSONObject("digital")?.toString() ?: "{}")
-        digital.put("group", group)
-        c.put("digital", digital)
+        if (jsTruthy(current) == group) return
+        edit(id) { ch ->
+            val digital = JSONObject(ch.optJSONObject("digital")?.toString() ?: "{}")
+            digital.put("group", group)
+            ch.put("digital", digital)
+        }
     }
 
     /** Adds a channel. Its id is the first free `cN`, as CHIRP's reader names them. */

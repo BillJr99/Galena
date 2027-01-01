@@ -116,7 +116,7 @@ MESSAGES holds the text inbox. The bottom dock holds CALL, TEXT, RADIO and SETUP
 
 | ![The ZONES app](docs/screenshots/app-a-zones.png) | ![The CHANNELS app](docs/screenshots/app-a-channels.png) | ![The CONTACTS app](docs/screenshots/app-a-contacts.png) |
 |---|---|---|
-| The ZONES app: your zones and the radio's old ones. | The CHANNELS app: edit, add and move channels. | The CONTACTS app: DMR IDs and talk groups. |
+| The ZONES app: your zones and the radio's old ones. | The CHANNELS app: edit, add and move channels. | The CONTACTS app: a page per mode, your own DMR contacts, talk groups, rooms and receive lists. |
 
 Zones hold up to 128 lists and 4,000 channels (FM, DMR, NXDN, P25, YSF,
 M17, D-STAR and receive-only dPMR). Galena preserves WaveX 1.7 digital
@@ -129,6 +129,12 @@ The host tests cover receive settings for P25, NXDN, dPMR, YSF and M17.
 They also check that a channel keeps its settings after a rename and reload.
 Changing a setting after switching modes clears the previous mode's settings.
 These checks run on synthetic channel records. They do not test reception on a radio.
+
+Contacts has a page per mode (P1 / P2): your own DMR contacts (the built-in talk groups are put in on the
+first start), P25 / NXDN / dPMR talk groups, YSF rooms, FM MDC IDs and the 16 receive lists. Each mode's
+settings page holds your IDs and the radio's own values. OK on a contact uses it on a channel of that mode
+(or the VFO); # edits, * twice deletes. Your contacts are kept in two flash sectors used in turn, so a power
+cut mid-write keeps the last good list.
 
 The 1.7 receive gate (a channel's NAC, RAN, colour code, DG-ID, CAN and its
 selective talk group, own ID and receive list) covers P25, NXDN, dPMR, YSF and M17.
@@ -193,7 +199,8 @@ WaveX 1.7's per-channel transmit settings are kept in the channel record (src/ch
 NAC and an NXDN RAN of their own, a YSF DG-ID, WIRES-X room and DN / VW choice. A P25 TX NAC or
 NXDN TX RAN that is not set reads as the receive value, so a channel from before 1.7 and a
 cleared field both send the receive setting. The stored P25 TX NAC and
-NXDN TX RAN are not sent yet.
+NXDN TX RAN are not sent yet. Nothing outside src/chmode.c sends them, so what
+the radio sends is unchanged; the channel editor and Contacts read them.
 
 The Channel app's Edit screen shows the new rows where the mode has the field: TX NAC on P25,
 TX RAN on NXDN, DG-ID TX and WIRES-X room on YSF, and Voice (DN or VW) on YSF. Each is a picker

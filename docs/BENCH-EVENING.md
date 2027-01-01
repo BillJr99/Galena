@@ -33,6 +33,16 @@ The radio is powered on the bench with no antenna, no cable and nothing else.
   new value and RAN to keep its own. Telemetry: none.
 - **G17** On a YSF channel set DG-ID TX, DG-ID RX and Room, Back, reopen. Expect all three to read
   back and Voice to read Default (DN). Telemetry: none.
+- **G21** Open Contacts on a DMR channel. Expect the built-in talk groups and your contacts in name
+  order. OK on one: the channel's talk group changes and Home shows it. Telemetry: none.
+- **G21** `#` on a contact, change its name and ID, Back to save. Expect it in its new sorted place.
+  `*` twice deletes it, `*` once does not. Telemetry: none.
+- **G21** P1 / P2 to the P25 page, `#` on a talk group, name it, Back. Expect the name in Contacts
+  and on the P25 channel's talk group row. Telemetry: none.
+- **G21** P1 / P2 to the RX lists page, OK on a list, `#` to add a talk group, 0 to name the list,
+  Back. Expect the list's groups and name. Telemetry: none.
+- **G21** Add 255 contacts. Expect the 256th refused with a clear message and a duplicate ID refused.
+  Telemetry: none.
 - **G15** Settings > Region: set Region 2. Tune the VFO to 144.100 MHz FM and look at Home: expect
   the note `CW / SSB / weak signal segment` / `Not for FM voice in Region 2` once. Telemetry: none.
 - **G15** Tune to 146.520 MHz FM: expect no note. Set a digital mode on 144.390 MHz: expect the data

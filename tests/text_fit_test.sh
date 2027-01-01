@@ -4,8 +4,8 @@
 # and fail on any report, so a hint or a label cannot grow past the screen again. Needs gcc only.
 sim=build/sim_fit
 if [ ! -x "$sim" ]; then
-	gcc -O1 -w -DSIM_FITCHECK -Isrc -o "$sim" sim/sim.c sim/sim_hw.c src/gfx.c src/ui.c src/gps.c src/geo.c \
-		src/region.c src/bandplan.c src/tonefind.c src/radio.c src/ssdv.c src/rs8.c src/chans.c src/chmode.c src/track.c src/settings.c \
+	gcc -O1 -w -DGALENA_SIM -DSIM_FITCHECK -Isrc -o "$sim" sim/sim.c sim/sim_hw.c src/gfx.c src/ui.c src/gps.c src/geo.c \
+		src/region.c src/bandplan.c src/tonefind.c src/radio.c src/ssdv.c src/rs8.c src/chans.c src/chmode.c src/contacts.c src/track.c src/settings.c \
 		src/repeaters.c src/aprs.c src/afsk.c src/ax25.c src/fx25.c src/il2p.c src/aprs_fmt.c src/pocsag.c \
 		src/flex.c src/same.c src/sstv.c src/sstvtx.c src/sats.c src/sgp4.c src/fmath.c src/analog.c \
 		src/wxtext.c src/t3.c src/conplus.c src/boot.c src/iddb.c src/pcread.c src/inbox.c src/rds.c src/bench.c || exit 1
