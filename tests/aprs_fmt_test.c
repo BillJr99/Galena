@@ -20,6 +20,14 @@ static int parse(const char *tnc2)
 	return aprs_parse(f, n, &P);
 }
 
+static void devices(void)
+{
+	CHECK(aprs_device("APFMLT") && !strcmp(aprs_device("APFMLT"), "FMO-LITE"), "APFMLT '%s'", aprs_device("APFMLT"));
+	CHECK(aprs_device("APJMF1") && !strcmp(aprs_device("APJMF1"), "AR-APRS"), "APJMF1 '%s'", aprs_device("APJMF1"));
+	CHECK(aprs_device("APJMF2") && !strcmp(aprs_device("APJMF2"), "AR-LORA"), "APJMF2 '%s'", aprs_device("APJMF2"));
+	CHECK(aprs_device("APNETC") && !strcmp(aprs_device("APNETC"), "APRS.NET APRS-IS CLI"), "APNETC '%s'", aprs_device("APNETC"));
+}
+
 static void reading(void)
 {
 	parse("EA7JRS-9>APZWVX,WIDE1-1:!4903.50N/07201.75W-Test 001234");
@@ -194,6 +202,7 @@ void aprs_fmt_tests(int *checks, int *fails)
 {
 	C = checks; F = fails;
 	reading();
+	devices();
 	writing();
 	qsy();
 	bounds();

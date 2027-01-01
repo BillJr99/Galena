@@ -27,6 +27,7 @@ upstream notices.
 | dm32-web-cps-flasher | MIT | its own repo (not vendored here) |
 | D-STAR reflector list (`src/dstar_refl.h`, from DStarGateway by G4KLX) | per upstream | generator noted in the header |
 | M17 reflector list (`src/m17_refl.h`, from M17-Project hostfiles, DVRef data) | CC BY 4.0 | generator noted in the header |
+| APRS device identifier names (four entries in `src/aprs_fmt.c` from aprsorg/aprs-deviceid `tocalls.yaml`, commit 57c2a0b385; facts/data only, no code) | no licence identifier upstream | upstream repo (not vendored here) |
 | `shared/` (the shared channel file and any other MIT formats: the reader, writer, tests and fixtures) | MIT | `shared/LICENSE` |
 
 Full Galena sources, including the linked-in pieces above, ship with every
