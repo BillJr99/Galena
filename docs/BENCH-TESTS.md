@@ -446,13 +446,15 @@ everything else keeps working.
 
 1. With no map loaded, open the APRS map: no street lines from a map file appear (the static highway
    layer is unchanged) and every other app works.
-2. Load a made-up `.n2map` through the offline web page (the Companion only reads the area). The first
+2. Load a made-up `.n2map` through the offline web page or the Companion. The first
    time, save the old contents of `0x748000..0x7F7FFF`, compare the saved copy when you put it back, and
    say yes to the plain-language prompt before the radio writes anything.
 3. Open the APRS map at 1 km and 5 km: the street runs are drawn; turn the range and they follow.
 4. Start a second load and unplug the cable partway through: no map is shown afterwards and the radio
    still works. Read the area back over the cable: there is no `N2MP` header unless the write finished.
 5. Put the saved old contents back with the web page: the bytes read back the same.
+6. In the Companion, start another load and pull the cable half way through: the APRS map shows no
+   street lines, every other app still works, and loading again works.
 
 Pass: the loaded map draws without transmitting, an interrupted load leaves no half map, the old area
 is saved and restorable, and losing the map breaks nothing else.
@@ -545,6 +547,41 @@ to it. On Home a 6.25 kHz channel shows its 10 Hz digits (446.10625) small after
 Pass: the RTC seeds the clock at power-on, the GPS takes over, OK writes the GPS time to the RTC, a
 6.25 kHz frequency shows its 10 Hz digits, and nothing transmits.
 
+## galena-wavex-18-fixes: apps key only FM
+
+Unverified on hardware. The APRS emergency signal, the Morse app's send, the CW beacon, the fox and ARTS
+used to key whatever channel they sat on; on a digital channel each beep or poll went out on the talk group.
+They now work on FM only. Nothing here keys a radio unless a step says so.
+
+### G30. The unattended transmitters work on FM only
+
+1. On an FM channel, turn on the APRS emergency signal (APRS > Setup > Emergency: beeps, Morse, or the open
+   microphone), the Morse app's send (#), the CW beacon (Morse, Down) and ARTS: each keys into the dummy
+   load and stops. The APRS position still goes out.
+2. On a DMR channel, turn the same four on: each is refused with the reason on screen and no carrier goes
+   out. The APRS position still goes out over DMR, once a minute.
+3. Repeat on a P25, a YSF, an M17 and a D-STAR channel: each is refused, and the screen says why.
+
+Pass: no digital talk group is keyed by any of the four, the refusal says why, the position over DMR still
+goes out, and FM still keys.
+
+## galena-wavex-18-fixes: the newer RF section's FM transmit audio
+
+Unverified on hardware. The newer RF section (chip id 0x4829, set-up B) writes the audio register 0x7D =
+0xE92C and clears 0x24 in FM transmit, so its transmit audio is no longer muffled; the classic section A is
+unchanged.
+
+### G31. The newer RF section's FM transmit audio
+
+1. Read the RF section: Tools > Diagnostics, or the Radio check's chip id. 0x4829 is the newer section B,
+   0x4819 the classic section A.
+2. On the newer radio (B), key FM into a dummy load and listen on a second receiver: the audio is clear,
+   not muffled. Key a wide and a narrow channel.
+3. On the classic radio (A), do the same: the audio is as it was before.
+
+Pass: FM transmit audio is clear on the newer RF section, with no muffled audio, and the classic section is
+unchanged.
+
 ## galena-wavex-18-dstar-audio-0101: M17 and D-STAR audio, text and deviation
 
 Unverified on hardware. WaveX 1.8 (queztor, #175, #248, #251, #252, #254). The M17 and D-STAR
@@ -552,6 +589,8 @@ speaker now shuts 200 ms after the last voice frame, so an open speaker is not l
 ends. D-STAR receive keeps the text blocks only in order within one transmission and shows the caller
 as CALL/SUFX ("N0CALL/D75"), and the transmit deviation is stepped in Tools > Radio check, key 8
 (1000, 1100, 1200, 1300, 1400 Hz), for tests against a hotspot's BER.
+
+### G32. M17 and D-STAR audio, text and deviation
 
 1. Receive an M17 call and let it end: expect the speaker to go quiet within a fraction of a second,
    and the next call to play from its first frame. Do the same on D-STAR: the speaker stops at the

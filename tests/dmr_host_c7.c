@@ -6,3 +6,7 @@
 volatile uint32_t *host_reg(uint32_t a);
 #define REG(a) (*host_reg((uint32_t)(a)))
 #include "../src/c7000.c"
+
+// The DMR model has no wide discriminator input.
+void c7_wide_close(void) {}
+void c7_wide_block(void) {}

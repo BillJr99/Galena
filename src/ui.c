@@ -761,6 +761,7 @@ const char *ui_toast_text(void) { return toast_last; }
 static void home_name_text(char *t);
 void ui_home_name(void) { char t[80]; home_name_text(t); printf("%s|", t); }	// tests: the Home name line
 #endif
+
 // 1.3.1: what the PC is doing over the cable (the Channel Manager, the website's pages), on the whole screen: what it
 // is, a bar and "n of m", "Keep the cable in"; then a page that says it is done, for a few seconds or until a key.
 // The screen it was on comes back after. Kept lit meanwhile (main.c, ui_pc_active). Not over the power-on PIN.
@@ -5247,3 +5248,7 @@ void ui_tick(uint32_t ms)
 		else if (screen == S_HOME && !toast_ms) home_gps();
 	}
 }
+
+#ifdef GALENA_SIM
+const char *ui_cwb_note(void) { return cwb_note; }
+#endif
