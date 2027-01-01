@@ -514,12 +514,16 @@ void aprs_heard_m17(const char *call, int32_t lat_e5, int32_t lon_e5, int type, 
 	changed = 1;
 	team_heard(k);
 }
+const char *aprs_kind_name(int kind)			// the station screen's "Heard" line
+{
+	return kind == RXK_FX25 ? "FX.25" : kind == RXK_IL2P ? "IL2P" : kind == RXK_C4FM ? "C4FM" : kind == RXK_M17 ? "M17" : "AX.25";
+}
 #ifdef GALENA_SIM
 #include <stdio.h>
 void ui_aprs_list(void)			// tests: the stations heard (call, kind, lat, lon, text)
 {
 	printf("%d|", nstations);
-	for (int i = 0; i < nstations; i++) printf("%s:%d:%ld:%ld:%s|", stations[i].call, stations[i].kind, (long)stations[i].lat_e5, (long)stations[i].lon_e5, stations[i].text);
+	for (int i = 0; i < nstations; i++) printf("%s:%s:%ld:%ld:%s|", stations[i].call, aprs_kind_name(stations[i].kind), (long)stations[i].lat_e5, (long)stations[i].lon_e5, stations[i].text);
 }
 #endif
 void aprs_init(void)

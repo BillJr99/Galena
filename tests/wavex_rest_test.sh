@@ -8,5 +8,5 @@ check() { n=$((n+1)); if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $
 check "the Galena version line stays ours" "$(run "quiet ver")" "1.6|"
 check "the Home name line says VFO-A on the VFO" "$(run "quiet vfo:146520000 hname")" "VFO-A|"
 check "the Home name line keeps the channel name on a channel" "$(run "quiet sel:0,0 hname")" "2M CALL|"
-check "an M17 GNSS position is an APRS station" "$(run "quiet aprsm17:1 aprslist")" "1|N7WAV:4:40000000:-74000000:M17 test|"
+check "an M17 GNSS position is an APRS station" "$(run "quiet aprsm17:1 aprslist")" "1|N7WAV:M17:40000000:-74000000:M17 test|"
 echo "$n checks, $fails failed"; [ $fails = 0 ]
