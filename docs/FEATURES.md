@@ -71,7 +71,7 @@
 - [x] Hunt: a list of the six strongest signals found (1-6 listens, * clears); attenuator (0)
 - [x] VOR: the nearest VORs (OurAirports), tune, ident check, the radial from the GPS (EA7JRS, #54)
 - [x] SSDV images in FSK, 4800 / 2400 Bd, kept in flash (EA7JRS, #68)
-- [x] Tone finder: CTCSS and DCS from the flat audio (EA7JRS, #45)
+- [b] Tone finder: CTCSS and DCS from the flat audio, a steady-tone test so a talker's sliding voice is not taken for a tone, the radio chip's own scan as a second opinion, the code read the right way up on either RF section with # to turn it by hand, and OK, Back, PTT, screen dark or a cable write all putting the channel and squelch back (WaveX 1.8 #220, #241; EA7JRS #45)
 - [x] Morse app: CW beacon, fox and ARTS (EA7JRS, #44, #72), all Off until set; the send, beacon, fox and ARTS are FM only
 - [x] Repeaters with their mode (48-byte records), tools/repeaters.html (EA7JRS, #69)
 - [x] IARU region (Auto from the GPS, or set) for what the radio sends by itself (EA7JRS, #50)

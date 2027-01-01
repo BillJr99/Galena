@@ -713,3 +713,21 @@ where 1.7 had +12 dB (1019), which many microphones found too hot and distorted 
 
 Pass: DMR, YSF and NXDN voice sits 6 dB below 1.7 and stays clean on a shout, P25 is unchanged, and
 nothing here keys the transmitter by itself.
+
+## galena-wavex-18-tone-finder: the tone finder
+
+Unverified on hardware. Receive only: nothing here keys a transmitter except the PTT check, which is
+into a dummy load. From WaveX 1.8 (#220, #241).
+
+1. Open Tools > Tone on a quiet channel and have someone transmit a CTCSS tone: expect the found
+   tone to keep its name when they talk over it, and not to be taken from a voice that slides over
+   the bins. The small line shows what the chip and the audio each hear.
+2. On a channel with a DCS code, check the code's name on both RF sections (0x4819 classic and
+   0x4829 newer): it must read the same either way. Press # and the toast says the other way up;
+   press again to go back.
+3. With the Tone app open on a memory channel, leave it by OK, Back, PTT (into a dummy load), screen
+   dark and a cable write, one at a time: each time the radio goes back to the channel and squelch it
+   had, and the next Tone visit starts clean.
+
+Pass: a sliding voice is not named as a tone, the DCS name is right on both RF sections and after the
+user's turn switch, and every way out restores the channel and squelch.

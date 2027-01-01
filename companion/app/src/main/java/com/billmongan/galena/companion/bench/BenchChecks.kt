@@ -352,6 +352,14 @@ val benchChecks: List<BenchCheck> = listOf(
         "DMR, YSF and NXDN voice sits 6 dB below 1.7 and stays clean on a shout, P25 is unchanged, and nothing here keys the transmitter by itself.",
         "galena-wavex-18-mic-0101: the digital microphone level",
     ),
+    BenchCheck(
+        "G46",
+        "The tone finder",
+        false,
+        "Open Tools > Tone on a quiet channel: have someone transmit a CTCSS tone and talk over it, and check a DCS code reads the same name on both RF sections (0x4819 and 0x4829). Press # to turn it and back. With the app open on a memory channel, leave by OK, Back, PTT into a dummy load, screen dark and a cable write, one at a time, checking the channel and squelch return each time.",
+        "A sliding voice is not named as a tone, the DCS name is right on both sections and after #, and every way out restores the channel and squelch.",
+        "galena-wavex-18-tone-finder: the tone finder",
+    ),
 )
 
 /** Every card on the bench, the three backup checks first. */

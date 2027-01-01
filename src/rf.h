@@ -37,6 +37,10 @@ uint16_t rf_reg(uint8_t r);
 int rf_tx_on(uint32_t hz, int wide, int power, int tone, uint16_t value, uint8_t tail);	// FM transmit; 0 if refused. tail: 1.7 (N2UGS) 0 Off, 1 180, 2 120, 3 55 Hz
 int rf_tx_tail(void);			// 1.2.1: a DCS transmission: the 134.4 Hz turn-off code on (1: the caller keeps the carrier 180 ms)
 void rf_sub_peek(void);		// 1.2.1: a look at the tone / code flags between rf_poll passes
+void rf_dcs_probe(uint16_t code);	// 1.8: the Tone finder: the chip's DCS decoder on this code (0 off)
+int rf_dcs_probe_read(void);		// 1 the code as named, -1 upside down, 0 not known
+void rf_sub_scan(int on);		// 1.8: the chip's own tone scan (the Tone finder)
+int rf_sub_scan_read(uint16_t *v);	// its answer: 1 CTCSS, 2 DCS, 0 nothing
 void rf_peek_mute(int on);		// 1.7 (#168): the scan or dual watch is looking at a digital channel: no speaker
 void rf_speaker_dirty(void);		// 1.8 (#216): someone wrote the amplifier or its set-up behind speaker()'s back
 // Transmit range, as the installer set it (WXTXPOL in the image): 0 the ham bands (default), 1 listen only, 2 the
