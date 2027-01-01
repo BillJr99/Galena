@@ -65,12 +65,13 @@ typedef void (*aprs_map_seg_fn)(void *ctx, int cls, int x0, int y0, int x1, int 
 int aprs_map_walk(const aprs_map_t *m, int level, aprs_map_seg_fn fn, void *ctx);
 
 /**
- * Walk the cells overlapping a metre rectangle, row-major. Start with *next_cell = 0xFFFFFFFF and
- * *next_off = 0. Stops after max_segs segments: the two state words resume at the next segment
- * and 1 is returned. Returns 0 when the rectangle is done (both reset to the start values),
+ * Walk the cells overlapping a metre rectangle, row-major. Start with *next_cell = 0xFFFFFFFF,
+ * *next_off = 0 and *next_skip = 0. Stops after max_segs segments: the three state words resume
+ * at the next segment (a line stopped mid-way is entered again and its drawn segments skipped)
+ * and 1 is returned. Returns 0 when the rectangle is done (all three reset to the start values),
  * -1 on malformed cell data. A caller in the radio's main loop can therefore spend a bounded time
  * on the map each pass.
  */
 int aprs_map_walk_view(const aprs_map_t *m, int level, int64_t x0, int64_t y0, int64_t x1, int64_t y1,
-		       uint32_t max_segs, uint32_t *next_cell, uint32_t *next_off,
+		       uint32_t max_segs, uint32_t *next_cell, uint32_t *next_off, uint32_t *next_skip,
 		       aprs_map_seg_fn fn, void *ctx);

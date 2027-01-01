@@ -154,5 +154,5 @@ test("a fixed-seed fuzz of damaged images never hangs", () => {
 		}
 	}
 	console.log(`fuzz: 4000 images, ${opened} passed open()`);
-	assert.ok(opened > 0, "nothing reached the walk");
+	assert.ok(opened >= 500, `only ${opened} images reached the walk, want at least 500`);
 });

@@ -108,10 +108,11 @@ int aprs_map_open_flash(void *ctx, aprs_map_get_fn get, uint32_t len, int checke
 	return open_common(m, len, 0);
 }
 
-// Walk one cell from a byte offset within the level's data area. *off is updated so a caller can
-// resume after the segment budget. Returns 1 at the cell's end, 0 on malformed data, 2 when the
-// segment budget ran out (more of the cell remains).
-static int walk_cell(const aprs_map_t *m, int k, uint32_t c, uint32_t *off,
+// Walk one cell from a byte offset within the level's data area. *off is the byte position in the
+// cell and *skip the number of already-drawn segments at its first line, so a caller can resume in
+// the middle of a line. Returns 1 at the cell's end, 0 on malformed data, 2 when the segment budget
+// ran out (more of the cell remains).
+static int walk_cell(const aprs_map_t *m, int k, uint32_t c, uint32_t *off, uint32_t *skipp,
 		     aprs_map_seg_fn fn, void *ctx, uint32_t *used, uint32_t max_segs)
 {
 	uint16_t cell, nx, shift;
@@ -126,8 +127,9 @@ static int walk_cell(const aprs_map_t *m, int k, uint32_t c, uint32_t *off,
 	if (!g32(m, index + c * 4, &base) || !g32(m, index + (c + 1) * 4, &next)) return 0;
 	base += data; end = data + next;
 	if (end < base || end > m->size) return 0;
-	uint32_t p = base + *off;
+	uint32_t p = base + *off, skip = *skipp;
 	while (p < end) {
+		uint32_t line_start = p;
 		uint8_t hdr[2], pt[4];
 		if (p + 2 > end || !get(m, p, hdr, 2)) return 0;
 		int cls = hdr[0], n = hdr[1];
@@ -136,6 +138,7 @@ static int walk_cell(const aprs_map_t *m, int k, uint32_t c, uint32_t *off,
 		int32_t x = s16((uint16_t)(pt[0] | pt[1] << 8)), y = s16((uint16_t)(pt[2] | pt[3] << 8));
 		p += 4;
 		int64_t px = (int64_t)ox + (int64_t)x * unit, py = (int64_t)oy + (int64_t)y * unit;
+		uint32_t drawn = 0;
 		for (int i = 1; i < n; i++) {
 			uint8_t d2[2];
 			if (p + 2 > end || !get(m, p, d2, 2)) return 0;
@@ -153,10 +156,20 @@ static int walk_cell(const aprs_map_t *m, int k, uint32_t c, uint32_t *off,
 			int64_t qx = (int64_t)ox + (int64_t)x * unit, qy = (int64_t)oy + (int64_t)y * unit;
 			int pin = px >= 0 && px <= (int64_t)m->width && py >= 0 && py <= (int64_t)m->height;
 			int qin = qx >= 0 && qx <= (int64_t)m->width && qy >= 0 && qy <= (int64_t)m->height;
-			if (pin && qin) fn(ctx, cls, (int)px, (int)py, (int)qx, (int)qy);
+			if (skip) {
+				skip--;				// this segment was drawn by an earlier pass
+			} else {
+				if (pin && qin) fn(ctx, cls, (int)px, (int)py, (int)qx, (int)qy);
+				if (++*used >= max_segs) {
+					*off = line_start - base;
+					*skipp = drawn + 1;
+					return 2;
+				}
+			}
+			drawn++;
 			px = qx; py = qy;
-			if (++*used >= max_segs) { *off = p - base; return 2; }
 		}
+		*skipp = 0;
 	}
 	return 1;
 }
@@ -175,7 +188,7 @@ int aprs_map_level_for(const aprs_map_t *m, double view_m)
 	double target = view_m / 4.0;
 	for (int k = 0; k < m->nlev; k++) {
 		uint16_t cell;
-		if (m->src.get && !g16(m, 64 + k * 16, &cell)) break;
+		if (!g16(m, 64 + k * 16, &cell)) break;
 		if (cell >= target) best = k;
 	}
 	return best;
@@ -188,18 +201,18 @@ int aprs_map_walk(const aprs_map_t *m, int level, aprs_map_seg_fn fn, void *ctx)
 	if (!g16(m, 64 + level * 16 + 4, &nx) || !g16(m, 64 + level * 16 + 6, &ny)) return 0;
 	uint32_t used = 0;
 	for (uint32_t c = 0; c < (uint32_t)nx * ny; c++) {
-		uint32_t off = 0;
-		int r = walk_cell(m, level, c, &off, fn, ctx, &used, 0xFFFFFFFFu);
+		uint32_t off = 0, skip = 0;
+		int r = walk_cell(m, level, c, &off, &skip, fn, ctx, &used, 0xFFFFFFFFu);
 		if (r == 0) return 0;
 	}
 	return 1;
 }
 
 int aprs_map_walk_view(const aprs_map_t *m, int level, int64_t x0, int64_t y0, int64_t x1, int64_t y1,
-		       uint32_t max_segs, uint32_t *next_cell, uint32_t *next_off,
+		       uint32_t max_segs, uint32_t *next_cell, uint32_t *next_off, uint32_t *next_skip,
 		       aprs_map_seg_fn fn, void *ctx)
 {
-	if (level < 0 || level >= m->nlev || !next_cell || !next_off || !max_segs) return -1;
+	if (level < 0 || level >= m->nlev || !next_cell || !next_off || !next_skip || !max_segs) return -1;
 	uint16_t cell, nx, ny;
 	if (!g16(m, 64 + level * 16, &cell) || !g16(m, 64 + level * 16 + 4, &nx) || !g16(m, 64 + level * 16 + 6, &ny)) return -1;
 	if (!cell || !nx || !ny) return -1;
@@ -217,15 +230,17 @@ int aprs_map_walk_view(const aprs_map_t *m, int level, int64_t x0, int64_t y0, i
 	if (c > last) return 0;
 	uint32_t used = 0;
 	while (c <= last) {
-		uint32_t cy = c / nx, cx = c % nx, off = *next_off;
-		int r = walk_cell(m, level, c, &off, fn, ctx, &used, max_segs);
+		uint32_t cy = c / nx, cx = c % nx, off = *next_off, skip = *next_skip;
+		int r = walk_cell(m, level, c, &off, &skip, fn, ctx, &used, max_segs);
 		if (r == 0) return -1;
-		if (r == 2) { *next_off = off; *next_cell = c; return 1; }
+		if (r == 2) { *next_off = off; *next_skip = skip; *next_cell = c; return 1; }
 		*next_off = 0;
+		*next_skip = 0;
 		if (cx == cx1 && cy == cy1) break;
-		c = (cx + 1 < nx) ? cy * nx + cx + 1 : (cy + 1) * nx + cx0;
+		c = (cx < cx1) ? c + 1 : (cy + 1) * nx + cx0;
 	}
 	*next_cell = 0xFFFFFFFFu;	// done: the next view starts again at its first cell
 	*next_off = 0;
+	*next_skip = 0;
 	return 0;
 }

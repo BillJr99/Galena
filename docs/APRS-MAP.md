@@ -19,7 +19,9 @@ Receive only; nothing here keys a transmitter.
   is refused, and coordinates outside the map's width and height are dropped. `aprs_map_walk()`
   returns 0 when a cell is malformed; `aprs_map_walk_view()` walks only the cells overlapping a
   metre rectangle and resumes at an exact byte offset after a per-call segment budget, so a radio
-  main loop never spends an unbounded time on the map. The image is read through a byte-source
+  main loop never spends an unbounded time on the map. A pass stopped mid-line re-enters that line
+  and skips the segments already drawn, so joining passes with budgets 1..N gives exactly one full
+  walk; `tests/aprs_map_test.c` checks every budget on the fixture and on 200 random valid maps. The image is read through a byte-source
   callback (`aprs_map_get_fn`): the host test copies from memory, the data-flash provider reads
   straight with `flash_read`. `aprs_map_open_flash()` takes the length and a checked flag and does not
   recompute the CRC; `aprs_map_check()` streams the CRC once after a write.
@@ -57,6 +59,15 @@ the conditions below are mandatory.
 
 `aprs_map_check()` streams the header CRC32 once after a whole-file write; the write path keeps that
 result next to the header and `aprs_map_open_flash()` trusts it instead of recomputing 700 KB at boot.
+The format stores a line that crosses a cell boundary as separate clipped runs in every cell it
+crosses (that is how the published converter writes it). A viewport therefore sees the part of a
+road that lies inside it without depending on the neighbour cell; the test builds two adjacent runs
+of one road and reads the right one alone.
+
+The fixed-seed fuzz loops report how many images pass `open()` (C 2771, JavaScript 3648 of 4000)
+and fail below 500. Every full-length mutation gets a corrected CRC, so only the bounds checks can
+refuse it.
+
 The header CRC32 over 720,896 bytes takes about 6.9 ms in the host C reader (measured on the bench,
 not the radio).
 
