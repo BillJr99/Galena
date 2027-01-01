@@ -53,6 +53,12 @@ What changes from WaveX:
   received voice is silent and PTT is refused with "No AMBE voice in this
   build". Voice in P25 (IMBE), YSF VW (receive), M17 (Codec 2) and FM works as in
   WaveX.
+- **Codec module slot.** A user can side load a voice codec module the radio then
+  uses; the published firmware checks it at start-up and refuses digital voice
+  without one. Galena never contains, builds, hosts, links to or names a source
+  for a codec. Settings > DMR & digital > Voice codec shows its name and status
+  and can turn it off until restart. See
+  [docs/CODEC-MODULE.md](docs/CODEC-MODULE.md).
 
 The dPMR receiver reads both IDs from a valid call header. If it misses
 the header, it can still assemble the IDs from the following frames.

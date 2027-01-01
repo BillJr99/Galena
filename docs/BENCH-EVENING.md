@@ -103,6 +103,11 @@ so the telemetry before/after pair still works for every card in this phase.
   radio still transmits. Telemetry: `batt` falls, `resets` stays put.
 - **G16** On a YSF channel set Voice to VW and press PTT. Expect `YSF VW transmit is not supported`.
   Set it back to DN and PTT behaves as it did. Telemetry: `resets` and `crashes` stay put.
+- **G20** Load a module with the flasher or the offline web page (it keeps the slot's one backup
+  first), power on and check the codec page shows the module's name and status loaded. Key a digital
+  voice mode into the load on an allowed frequency: the call goes out. Choose Turn off until restart
+  and key again: the refusal returns until the next restart. Telemetry: `batt` falls, `resets` and
+  `crashes` stay put.
 
 ## Second radio
 

@@ -216,6 +216,14 @@ val benchChecks: List<BenchCheck> = listOf(
         "Every field reads back, a power cycle raises the reset count, the clear zeroes it, and nothing keys a transmitter.",
         "galena-bench-telemetry-1231: bench telemetry read and clear",
     ),
+    BenchCheck(
+        "G20",
+        "A user-loaded voice codec module",
+        true,
+        "With the slot empty, power on and open Settings > DMR & digital > Voice codec: the name is none and the status is none; key a digital voice mode and PTT refuses. Load a module with the flasher or the offline web page (it keeps the slot's one backup first), power on and check the codec page shows the module's name and status loaded; power on with SK2 held and the status is skipped. With the module loaded, key a digital voice mode into a dummy load on an allowed frequency and confirm the call goes out. Choose Turn off until restart and key again: the refusal returns until the next restart.",
+        "The module is used only when it is loaded and passes its self test, nothing transmits without one, and the transmit limits are unchanged.",
+        "galena-codec-sideload-1231: a user-loaded voice codec module",
+    ),
 )
 
 /** Every card on the bench, the three backup checks first. */
