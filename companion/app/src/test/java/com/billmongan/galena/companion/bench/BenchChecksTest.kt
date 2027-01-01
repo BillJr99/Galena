@@ -51,10 +51,10 @@ class BenchChecksTest {
     }
 
     @Test
-    fun onlyTheFiveTransmitSectionsAreMarkedAsTransmit() {
-        assertEquals(listOf("G01", "G10", "G11", "G15", "G16"), benchChecks.filter { it.needsTx }.map { it.id })
+    fun theTransmitSectionsAreMarkedAsTransmit() {
+        assertEquals(listOf("G01", "G10", "G11", "G15", "G17", "G16"), benchChecks.filter { it.needsTx }.map { it.id })
         val titles = benchChecks.filter { it.needsTx }.joinToString("\n") { it.title }
-        for (topic in listOf("Louder digital voice", "transmission that is refused", "Beacon retry", "band plan note", "channel editor rows")) {
+        for (topic in listOf("Louder digital voice", "transmission that is refused", "Beacon retry", "band plan note", "channel editor rows", "voice codec module")) {
             assertTrue("a transmit check is missing: $topic", titles.contains(topic))
         }
         assertFalse(backupChecks.any { it.needsTx })

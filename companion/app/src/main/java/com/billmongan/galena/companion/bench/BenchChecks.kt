@@ -185,6 +185,14 @@ val benchChecks: List<BenchCheck> = listOf(
         "galena-bandplan-1231: the band plan note on the screen",
     ),
     BenchCheck(
+        "G17",
+        "A user-loaded voice codec module",
+        true,
+        "With the slot empty, power on and open Settings > DMR & digital > Voice codec: the name is none and the status is none; key a digital voice mode and PTT refuses. Load a module with the flasher or the offline web page (it keeps the slot's one backup first), power on and check the codec page shows the module's name and status loaded; power on with SK2 held and the status is skipped. With the module loaded, key a digital voice mode into a dummy load on an allowed frequency and confirm the call goes out. Choose Turn off until restart and key again: the refusal returns until the next restart.",
+        "The module is used only when it is loaded and passes its self test, nothing transmits without one, and the transmit limits are unchanged.",
+        "galena-codec-sideload-1231: a user-loaded voice codec module",
+    ),
+    BenchCheck(
         "G16",
         "Per-mode channel editor rows",
         true,
