@@ -39,4 +39,7 @@ check "P25 My group is not monitor" "$(run "$P" "$CC set:24,2 p25mon")" "0|"
 check "P25 monitor is monitor" "$(run "$P" "$CC 6 p25mon")" "1|"
 check "Con+ refused on P25" "$(run "$P" "$CC set:24,3 trunk")" "0|"
 check "Con+ refused on NXDN" "$(run "$P" "vfo:146520000 vfomode:2 quiet t:500 set:24,3 trunk")" "0|"
+# M2: both Con+ modes carry the channel's talk group into the filter (the packed row reads row|stored|filter).
+check "Con+ listen keeps the group filter" "$(run "$P" "t:100 set:0,1 t:200 set:24,3 trunk")" "66307|"
+check "Con+ follow keeps the group filter" "$(run "$P" "t:100 set:0,1 t:200 set:24,4 trunk")" "66564|"
 echo "$n checks, $fails failed"; [ $fails = 0 ]

@@ -514,7 +514,7 @@ static void settings_apply(int i)	// a row's value to the radio, and kept for th
 				toast(want >= 3 ? "Con+ needs a DMR control channel" : "Trunking: tune a DMR, NXDN or P25 control channel");
 			} else {
 				uint32_t tg = rv.mode == 2 ? radio_p25_tg() : (rv.mode == 3 || rv.mode == 4) ? (saved.nxdn_tg ? saved.nxdn_tg : 1) : rv.tg;
-				radio_trunk_filter(want == 2 || want == 4 ? (uint16_t)tg : 0);	// Con+ follow keeps the group filter
+				radio_trunk_filter(want >= 2 ? (uint16_t)tg : 0);	// My group and both Con+ modes keep the group filter
 				toast(want == 3 ? "Con+ listen: counting, not following" : want == 4 ? "Con+ follow: following mapped grants" : want ? "Trunking: following calls from this control channel" : "Trunking off");
 			}
 		}

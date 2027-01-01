@@ -79,7 +79,8 @@ int main(void)
 	t3_start_conplus(450500000u, 3112345, 0, 0);
 	put(cg, 64, 4, 9); t3_rx(3, cg, 0, 0);	// bad CRC
 	CHECK(!t3_poll(30, 0, 0, &hz, &ts) && t3.cp_crc_bad == 1 && t3.cp_crc_ok == 0 && t3.cp_seen == 1
-	      && t3.state == T3_HUNT && t3.cp_grants == 0, "Con+ CRC: good and bad counted, a bad CRC never camps or follows");
+	      && t3.state == T3_HUNT && t3.cp_grants == 0 && t3.cp_lcn == 0 && t3.cp_ts == 0 && t3.cp_src == 0 && t3.cp_grp == 0,
+	      "Con+ CRC: good and bad counted, a bad CRC never camps, fills the LCN plan or follows");
 	t3_start_conplus(450500000u, 3112345, 0, 1);
 	t3_rx(3, cg, 0, 0);	// bad CRC in follow mode
 	CHECK(!t3_poll(30, 0, 0, &hz, &ts) && t3.state == T3_HUNT && t3.cp_grants == 0, "Con+ follow: a bad CRC grant is not followed");
@@ -92,6 +93,16 @@ int main(void)
 	CHECK(!t3_poll(30, 0, 0, &hz, &ts) && t3.cp_other == 1 && t3.cp_seen == 3, "Con+ unknown opcode counted, no follow");
 	uint8_t cf[12] = { 0x19, 0x00 }; t3_rx(3, cf, 1, 0);
 	CHECK(!t3_poll(30, 0, 0, &hz, &ts) && t3.cp_seen == 3, "Con+ ignores a non-0x06 FID");
+
+	// M1: the counters are 16-bit and saturate; a live control channel runs past 255.
+	t3_start_conplus(450500000u, 3112345, 0, 0);
+	t3.cp_seen = 0xFFFF; t3.cp_crc_ok = 0xFFFF;
+	t3_rx(3, nb, 1, 0);
+	CHECK(!t3_poll(30, 0, 0, &hz, &ts) && t3.cp_seen == 0xFFFF && t3.cp_crc_ok == 0xFFFF,
+	      "Con+ counters saturate at 16 bits instead of wrapping");
+	// L1: while camped, every good block resets the silence timer, so live traffic never drops to HUNT.
+	for (int i = 0; i < 5; i++) { t3_rx(3, nb, 1, 0); t3_poll(1000, 0, 0, &hz, &ts); }
+	CHECK(t3.state == T3_CAMPED, "Con+ camped: live traffic keeps resetting the silence timer");
 
 	t3_start(450500000u, 3112345, 0);			// Tier III
 	t3_rx(3, cg, 1, 0);
