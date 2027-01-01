@@ -266,10 +266,14 @@ radio. The screen saves its marks, notes and before/after readings as
 the JSON names the format and version, carries the app version and the time, writes `unknown`
 for a value it does not have, and holds no radio serial, contacts or channel names.
 
-CTCSS (51 tones) and DCS (104 codes) both ways,
-any repeater offset, a per-channel CTCSS tail at the end of a transmission
-(channel editor, CTCSS tail: Off, 180, 120 or 55 Hz; Off as before), 1750 Hz
-burst on SK1 while transmitting, roger beep.
+CTCSS (51 tones) and DCS (104 codes) both ways, with a Tone finder that names
+the tone or code from the flat audio, keeps a talker's sliding voice out, asks
+the radio chip as a second opinion, reads the code the right way up on either
+RF section (# turns it by hand), and puts the channel and squelch back when you
+leave it (OK, Back, PTT, screen dark, a cable write). Any repeater offset, a
+per-channel CTCSS tail at the end of a transmission (channel editor, CTCSS
+tail: Off, 180, 120 or 55 Hz; Off as before), 1750 Hz burst on SK1 while
+transmitting, roger beep.
 DMR talk groups come from the codeplug lists or typed in CALL. Your DMR
 ID and callsign go in Settings. The P25 app can follow calls or stay on one control channel
 with key 6. Trunking is receive only. P25 Phase 2 is not planned.

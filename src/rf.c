@@ -625,6 +625,18 @@ void rf_sub_peek(void)
 	if (SUB_FOUND(c)) sub_seen |= 1;
 	if (SUB_TAIL(c)) sub_seen |= 2;
 }
+void rf_dcs_probe(uint16_t code) { if (section == '-') return; if (code) sub_dcs(code & 0x1FF, 0x8000); else fd_wr(0x51, 0x0000); fd_wr(0x52, 0x028F); }
+int rf_dcs_probe_read(void) { uint16_t c = section == '-' ? 0 : fd_rd(0x0C) & 0xC000; return c == 0x4000 ? 1 : c == 0x8000 ? -1 : 0; }
+void rf_sub_scan(int on) { if (section == '-') return; fd_wr(0x51, on ? 0x0300 : 0x0000); }
+int rf_sub_scan_read(uint16_t *v)	// 1 CTCSS (*v in 0.1 Hz), 2 DCS (*v: the word's low 12 bits), 0 nothing
+{
+	if (section == '-' || txing || napping) return 0;
+	uint16_t h = fd_rd(0x69);
+	if (!(h & 0x8000)) { *v = fd_rd(0x6A) & 0xFFF; return 2; }
+	h = fd_rd(0x68);
+	if (!(h & 0x8000)) { *v = (uint16_t)((uint32_t)(h & 0x1FFF) * 4843u / 10000u); return 1; }
+	return 0;
+}
 
 static void ramp(uint16_t from, uint16_t to, int steps, int us)
 {

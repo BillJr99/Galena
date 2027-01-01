@@ -3615,6 +3615,7 @@ static void open_app(int id)
 	if (screen == S_APP && app_id == A_SSTV && id != A_SSTV) { radio_decoders(0); radio_force_fm(0); sstv_restore(); }	// (EA7JRS)
 	if (screen == S_APP && app_id == A_HUNT && id != A_HUNT) { rf_atten(0); scope_stop(); }	// 1.5: the sweep is Hunt's own (app_leave does this, open_app did not)
 	if (screen == S_APP && app_id == A_PAGER && id != A_PAGER) { radio_decoders(0); pager_restore(); }	// 1.2: the pager frequency and the flat audio are the Pager's own (app_leave does this, open_app did not)
+	if (screen == S_APP && app_id == A_TONE && id != A_TONE && tone_active) tone_leave(0);	// 1.8: leaving the finder by any app switch restores the channel
 	screen = S_APP;
 	app_id = id;
 	if (id == A_CHANNELS) channels_open(radio_zone());
@@ -3668,6 +3669,7 @@ static void sk2_action(void)		// Settings > SK2 key
 static void app_leave(void)
 {
 	if (app_id == A_TETRA) radio_tetra(0, 0);
+	if (app_id == A_TONE) tone_leave(0);	// 1.8: the channel and squelch go back when the Tone app is left
 	detect_stop();			// the user left Home: detection's result belongs to the screen it started on
 	radio_decoders(0);
 	if (app_id == A_SSTV) { radio_force_fm(0); sstv_restore(); }	// (EA7JRS)
@@ -4534,6 +4536,7 @@ void ui_ptt(int down)
 	if (latch_on()) { if (!down) return; down = !rv.tx; }
 	if (down) {
 		if (fm_on) fm_toggle();		// broadcast FM pauses for a transmission
+		if (screen == S_APP && app_id == A_TONE) tone_leave(0);	// 1.8: PTT leaves the finder: the channel and squelch go back
 		scope_off_for_tx();
 		detect_stop();			// a transmission is the user's: detection no longer owns the mode
 		if (!radio_ptt(1)) { toast(radio_tx_why()); return; }

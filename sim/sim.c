@@ -245,6 +245,7 @@ int main(int argc, char **argv)
 			if (!strncmp(t, "ticks:", 6)) { for (int n = atoi(t + 6); n > 0; n--) ui_tick(1); ui_tick(1000); ui_redraw(); continue; }	// so many turns of the main loop (the pass search)
 			if (!strncmp(t, "tone:", 5) || !strncmp(t, "dcs:", 4)) {	// what the Tone app would hear: tone:885 (0.1 Hz), dcs:023
 				static int16_t b[256]; int c = t[0] == 't'; double hz = atoi(t + 5) / 10.0; uint32_t w = tonefind_dcs_word((uint16_t)strtol(t + 4, 0, 8));
+				if (rf.section == 'A') w ^= 0x7FFFFF;	// the classic section's discriminator is the other way up
 				for (int i = 0; i < 8000 * 5 / 2; i++) {
 					b[i & 255] = (int16_t)(c ? 1200 * m_sin(6.283185307 * hz * i / 8000.0) + rand() % 4000 - 2000 : ((w >> ((int)(i * 134.4 / 8000.0) % 23) & 1) ? 1200 : -1200) + rand() % 800 - 400);
 					if ((i & 255) == 255) tonefind_samples(b, 256);
@@ -389,6 +390,12 @@ int main(int argc, char **argv)
 			if (!strcmp(t, "route")) { extern int sim_route; printf("%d|", sim_route); continue; }	// 1.5: tests: the decoders' route (1) or the mic's (0)
 			if (!strcmp(t, "phyoff")) { extern int sim_phy_off_asks; printf("%d|", sim_phy_off_asks); sim_phy_off_asks = 0; continue; }	// 1.5: phy_busy() asked with it off
 			if (!strcmp(t, "aprshz")) { printf("%u|", (unsigned)radio_aprs_hz()); continue; }	// 1.5.1: tests: the APRS frequency in use
+			if (!strcmp(t, "tonest")) { void ui_demo_tone(int *, int *, int *, unsigned *); int k, i, inv; unsigned v; ui_demo_tone(&k, &i, &inv, &v); printf("%d %d %u %d|", k, i, v, inv); continue; }	// tests: the tone finder's result
+			if (!strncmp(t, "rfsec:", 6)) { rf.section = t[6]; continue; }	// tests: which RF section the chip reports
+			if (!strcmp(t, "toneswap")) { extern int ui_tone_swap(void); printf("%d|", ui_tone_swap()); continue; }	// tests: the DCS way up in use
+			if (!strcmp(t, "toneptt")) { void ui_ptt(int); ui_ptt(1); ui_ptt(0); continue; }	// tests: PTT leaves the Tone app
+			if (!strcmp(t, "tonesleep")) { void ui_tone_screen_off(void); ui_tone_screen_off(); continue; }	// tests: screen dark leaves it
+			if (!strcmp(t, "tonepc")) { void ui_tone_pc_write(void); ui_tone_pc_write(); continue; }	// tests: a cable write leaves it
 			if (!strncmp(t, "aprsm17:", 8)) { extern void aprs_heard_m17(const char *, int32_t, int32_t, int, int, int, int, const char *); aprs_heard_m17("N7WAV", 40000000, -74000000, 1, 90, 30, 100, "M17 test"); continue; }	// tests: an M17 GNSS position
 			if (!strcmp(t, "aprslist")) { extern void ui_aprs_list(void); ui_aprs_list(); continue; }	// tests: the APRS stations heard
 			if (!strcmp(t, "txbits")) {	// tests: the frame's bits all go out before aprs_send_raw returns

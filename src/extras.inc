@@ -501,36 +501,89 @@ static void tone_draw(int full)
 		p = put_fix(t, ts_dbm, 0); put_s(p, " dBm");
 		gfx_text_c(&f_tiny, SAFE_W / 2, 178, t, C_DIM, C_CARD);
 	}
-}
+	{	// what each of the two hears, small (a photo of this line tells why, if the result is wrong)
+		static const char hx[] = "0123456789ABCDEF"; char t[48], *p = t; uint16_t a = rf_reg(0x68), b = rf_reg(0x69);
+		p = put_s(p, "chip "); for (int s = 12; s >= 0; s -= 4) *p++ = hx[a >> s & 15]; *p++ = ' '; for (int s = 12; s >= 0; s -= 4) *p++ = hx[b >> s & 15];
+		p = put_s(p, "  audio "); p = put_s(p, tonefind.heard ? v_ctcss[tonefind.heard] : "-"); *p++ = ' '; p = put_fix(p, tonefind.hshare, 0); *p++ = '%'; *p = 0;
+		gfx_fill(0, 268, SAFE_W, 14, C_BG); gfx_text_c(&f_tiny, SAFE_W / 2, 270, t, C_GROUP, C_BG);
+	}
+}	static int tone_active; static int tone_from_mr, tone_zone, tone_index;	// 1.8 (#241): the channel it was opened on
+#ifdef GALENA_SIM
+void ui_demo_tone(int *k, int *i, int *inv, unsigned *v) { *k = tonefind.kind; *i = tonefind.index; *inv = tonefind.inverted; *v = tonefind.value; }	// tests: what the finder has
+#endif
+static uint16_t ts_code; static uint8_t ts_known, ts_yes; static uint32_t ts_ask_ms;
 static void tone_open(void)
 {
-	if (!radio_is_vfo()) radio_vfo(rv.hz);	// the VFO on this frequency: its tone is ours to change
+	tone_active = 1;
+	tone_from_mr = !radio_is_vfo(); tone_zone = radio_zone(); tone_index = radio_index();
+	if (tone_from_mr) radio_vfo(rv.hz);	// the VFO on this frequency: its tone is ours to change
 	ts_ms = 0; ts_dbm = -160;
-	tonefind_dcs_swap = saved.x[45] & 1;
+	ts_code = 0; ts_known = 0; ts_yes = 0; ts_ask_ms = 0;
+	// 1.8: the discriminator audio comes the other way up on the classic RF section (A), so the user's own
+	// "DCS upside down" bit (saved.x[45] bit 0) only turns DCS after the section's way is taken into account.
+	tonefind_dcs_swap = (uint8_t)((saved.x[45] & 1) ^ (rf.section == 'A'));
 	radio_tone_find(1);
+	rf_sub_scan(1);
 }
 static void tone_tick(uint32_t ms)
 {
-	static uint8_t shown; static uint16_t shown_w;
+	static uint8_t shown, shown_inv; static uint16_t shown_w, shown_v;
+	if (!tonefind.kind && ts_code) { rf_dcs_probe(0); ts_code = 0; ts_yes = 0; ts_ask_ms = 0; if (ts_known != 2) ts_known = 0; }
+	if (tonefind.kind == 2 && !ts_known) {	// which way up is it? three answers running from the chip, or 2 s without one
+		if (ts_code != tonefind.value) { ts_code = tonefind.value; ts_yes = 0; ts_ask_ms = 0; rf_dcs_probe(ts_code); }
+		int a = rf_dcs_probe_read(); if (tonefind.inverted) a = -a;
+		if (a > 0) ts_yes = (int8_t)(ts_yes > 0 ? ts_yes + 1 : 1); else if (a < 0) ts_yes = (int8_t)(ts_yes < 0 ? ts_yes - 1 : -1);
+		if (ts_yes <= -3) { tonefind_dcs_swap ^= 1; tonefind_dcs_turn(); tonefind_restart(); }
+		if (ts_yes >= 3 || ts_yes <= -3 || (ts_ask_ms += ms) > 2000) { ts_known = 1; ts_code = tonefind.value; rf_dcs_probe(0); tone_draw(0); }
+	} else if (ts_known == 1 && tonefind.kind == 2 && tonefind.value != ts_code) ts_known = 0;	// another code: asked again
 	if ((ts_ms += ms) < 250) return;
 	ts_ms = 0;
+	// test7: what the radio chip itself reads (rf_sub_scan), the same answer three times: it is the result. The audio's
+	// reading stays as the second opinion (and the only one if the chip says nothing here)
+	static uint16_t ck_last; static uint8_t ck_n;
+	if (!ts_code) {
+		uint16_t v = 0, key = 0; int k = 0, idx = 0, inv = 0;
+		rf_sub_scan(1);
+		if (radio_tone_signal()) k = rf_sub_scan_read(&v);
+		if (k == 1) {
+			int bd = 11; idx = 0;
+			for (int i = 1; i <= 50; i++) { int e = (int)tonefind_ctcss[i] - (int)v; if (e < 0) e = -e; if (e < bd) { bd = e; idx = i; } }
+			if (!idx) k = 0;
+		} else if (k == 2) {
+			idx = -1;
+			for (int pass = 0; pass < 2 && idx < 0; pass++, v ^= 0xFFF)
+				if ((v >> 9) == 4) for (int i = 0; i < 104; i++) if (tonefind_dcs[i] == (v & 0x1FF)) { idx = i; inv = pass; break; }
+			if (idx < 0) k = 0;
+		}
+		key = (uint16_t)(k << 12 | inv << 8 | (idx & 0xFF));
+		if (k && key == ck_last) { if (ck_n < 9) ck_n++; } else { ck_last = key; ck_n = (uint8_t)(k ? 1 : 0); }
+		if (k && ck_n >= 3) {
+			tonefind.chip = 1; tonefind.kind = (uint8_t)k; tonefind.index = (uint8_t)idx; tonefind.inverted = (uint8_t)inv;
+			tonefind.value = k == 1 ? tonefind_ctcss[idx] : tonefind_dcs[idx];
+			if (k == 2) { ts_known = 1; ts_code = 0; }	// the chip read the word itself: its way up is known
+		}
+	}
 	int d = rf_level();
-	if (d != ts_dbm || tonefind.kind != shown || tonefind.windows != shown_w) { ts_dbm = d; shown = tonefind.kind; shown_w = tonefind.windows; tone_draw(0); }
+	if (d != ts_dbm || tonefind.kind != shown || tonefind.windows != shown_w || tonefind.value != shown_v || tonefind.inverted != shown_inv) { ts_dbm = d; shown = tonefind.kind; shown_w = tonefind.windows; shown_v = tonefind.value; shown_inv = tonefind.inverted; tone_draw(0); }
 }
 static void tone_set(int tx, int rx, uint8_t v) { settings[tx].v = settings[rx].v = v; *slot(tx) = *slot(rx) = v; }
 static void tone_leave(int keep)
 {
+	tone_active = 0;
 	int kind = tonefind.kind, index = tonefind.index, inv = tonefind.inverted;
 	radio_tone_find(0);
-	if (!keep || !kind) return;		// (the finder never touched the VFO's own tones)
+	if (!keep || !kind) { if (tone_from_mr) radio_select(tone_zone, tone_index); return; }	// 1.8: back to the channel (#241)
 	if (kind == 1) { tone_set(SET_DCS, SET_RDCS, 0); tone_set(SET_TONE, SET_RTONE, (uint8_t)index); radio_set_tone(ctcss[index]); radio_set_rtone(ctcss[index]); }
 	else { tone_set(SET_TONE, SET_RTONE, 0); tone_set(SET_DCS, SET_RDCS, (uint8_t)(index + 1 + (inv ? 104 : 0))); settings_apply(SET_DCS); settings_apply(SET_RDCS); }
 	settings_dirty();
 }
+void ui_tone_screen_off(void) { if (tone_active) tone_leave(0); }	// 1.8: the screen went dark: put the channel and squelch back
+void ui_tone_pc_write(void) { if (tone_active) tone_leave(0); }	// 1.8: a cable write: the finder lets go
+int ui_tone_swap(void) { return tonefind_dcs_swap; }	// tests: the DCS way up in use
 static void tone_key(int k)
 {
-	if (k == K_STAR) tonefind_reset();
-	else if (k == K_HASH) { saved.x[45] ^= 1; tonefind_dcs_swap = saved.x[45] & 1; settings_dirty(); tonefind_reset(); toast(saved.x[45] & 1 ? "DCS read upside down" : "DCS read as it comes"); }
+	if (k == K_STAR) { tonefind_reset(); ts_code = 0; ts_known = 0; }
+	else if (k == K_HASH) { saved.x[45] ^= 1; tonefind_dcs_swap ^= 1; settings_dirty(); tonefind_reset(); ts_known = 2; ts_code = 0; toast(saved.x[45] & 1 ? "DCS read upside down" : "DCS read as it comes"); }
 	else return;
 	tone_draw(0);
 }
