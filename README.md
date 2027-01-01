@@ -209,6 +209,23 @@ own field; on the VFO it sends the Settings > Digital one, as before. A receive 
 F7E or an NXDN RAN of 0) with the transmit field at Same sends the Settings value, so the wildcard
 never goes out by accident; an explicit transmit field of that same value does go out.
 
+### Reflectors and Quick settings
+
+Tools > Reflectors (DIGITAL) links D-STAR, M17, P25, NXDN, YSF and DMR. On DMR it also
+carries DMR+ (IPSC2 servers): a private call to 4001-4999 links that reflector, 5000
+asks the link, 4000 unlinks, and the reflector is heard and talked to on TG9 time slot 2.
+With DMRGateway and more than one network, the Gateway prefix row (None, 1-9) steers
+those private calls to the DMR+ one. The prefix shares the M17 settings byte, whose bit 0
+stays M17's "talk to".
+
+Quick settings (remko janse, PR #153) is a short Settings page for the field: SK2 held
+(the default on a new radio, Settings > Keys > SK2 hold) opens it. It shows what the
+channel in use has of its own first: on DMR the talk group, timeslot and colour code; on
+P25, NXDN and dPMR the talk group; on an FM channel with a split the repeater. A change
+counts for that channel until another is picked, as a talk group chosen in Contacts, and
+# puts back what the channel says. More settings holds GPS, cable, power, width,
+backlight, auto off and brightness. Back returns to the home screen.
+
 The Channel app's Edit screen shows the new rows where the mode has the field: TX NAC on P25,
 TX RAN on NXDN, DG-ID TX and WIRES-X room on YSF, and Voice (DN or VW) on YSF. Each is a picker
 of the same shape as the receive row beside it, so it never appears on a mode without that field.

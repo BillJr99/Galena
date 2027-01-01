@@ -52,6 +52,14 @@ The radio is powered on the bench with no antenna, no cable and nothing else.
   and zones to match the CPS. Telemetry: none, the radio under test is not attached.
 - **G05** Try a file of the wrong size and a file saved for another model. Expect a refusal and no
   crash. Telemetry: none.
+- **G26** Hold SK2 on a DMR channel (the default on a new radio; Settings > Keys > SK2 hold). Expect
+  Quick settings: Talk group, Timeslot, Color code, More settings. OK on Timeslot changes it on this
+  channel and Home shows the new slot. # puts back the channel's own. Pick another channel and back:
+  the channel's own again. Telemetry: none.
+- **G26** Hold SK2 on a P25 channel: expect Talk group (Group) and More settings. Type a talk group and
+  OK: Home shows it and it stays until another channel is picked. Hold SK2 on an FM channel with a
+  split: expect Repeater and More settings; OK toggles reverse and Home hears the input frequency.
+  Telemetry: none.
 
 ## Cable attached
 
@@ -118,6 +126,13 @@ so the telemetry before/after pair still works for every card in this phase.
   voice mode into the load on an allowed frequency: the call goes out. Choose Turn off until restart
   and key again: the refusal returns until the next restart. Telemetry: `batt` falls, `resets` and
   `crashes` stay put.
+- **G27** On a DMR channel or VFO open Tools > Reflectors, OK on DMR+ reflector, type 4370 and OK into
+  the load at the lowest power while a second receiver listens. Expect the private call to 4370 (or the
+  prefixed number with a Gateway prefix set) and the reflector row showing 4370. Telemetry: `crc_bad`
+  rises with the digital frames.
+- **G27** OK on Unlink (4000) and Link status (5000): expect the private call with the prefix, and the
+  row clearing on unlink. Step Gateway prefix: expect None, 1, 2 ... 9, None, and the M17 Talk to row
+  keeping its own bit. Telemetry: `crc_bad` may rise.
 
 ## Second radio
 

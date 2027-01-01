@@ -444,6 +444,10 @@ static uint8_t roam_keep, roam_k_ts, roam_k_grp; static uint32_t roam_k_tg;
 // until another channel or the VFO is chosen (it took the radio to the VFO before: GitHub bug 29, OE1PNN)
 static uint32_t ch_over_tg;
 static uint8_t ch_over_grp = 1, vfo_grp = 1;	// 1.6: the call type with it, and the DMR VFO's (GitHub bug 44: a private call)
+// Quick settings (remko janse, PR #153): the timeslot and colour code of the DMR channel in use, changed for now (not
+// saved) for that one channel (zone and place); its talk group goes through ch_over_tg, as Contacts' does
+static struct { uint8_t on, ts, cc; int z, i; } ov;
+static int ov_ok(void) { return ov.on && !vfo && ov.z == zone && ov.i == (int)idx; }
 // 1.6 (GitHub bug 44, OE1PNN): an ID called privately (the Call app's P2), a standard DMR private call on the channel
 // or DMR VFO in use, so another make hears it (the Call app's OK is WaveX's own ringing call on the call channel)
 void radio_chan_call(uint32_t id, int group)
@@ -455,7 +459,8 @@ void radio_chan_tg(uint32_t tg) { radio_chan_call(tg, 1); }
 int radio_chan_dmr(void) { return !vfo && zone_chan(zone, idx)->digital == 1; }
 int radio_dmr_in_use(void) { return vfo ? vfo_dmr == 1 : zone_chan(zone, idx)->digital == 1; }
 static uint32_t ch_tg(void) { if (vfo) return vfo_tg; return roam_keep ? roam_k_tg : ch_over_tg ? ch_over_tg : zone_chan(zone, idx)->tg; }
-static int ch_ts(void) { if (vfo) return vfo_ts; return roam_keep ? roam_k_ts : zone_chan(zone, idx)->ts; }
+static int ch_ts(void) { if (vfo) return vfo_ts; if (ov_ok()) return ov.ts; return roam_keep ? roam_k_ts : zone_chan(zone, idx)->ts; }
+static int ch_cc(void) { if (vfo) return vfo_cc; if (ov_ok()) return ov.cc; return zone_chan(zone, idx)->cc; }
 static int ch_group(void) { if (vfo) return vfo_grp; return roam_keep ? roam_k_grp : ch_over_tg ? ch_over_grp : zone_chan(zone, idx)->group; }
 // Contacts (contacts.inc): a contact picked for the channel in use goes through radio_chan_call; these read it back
 void radio_dst_set(uint32_t id, int group) { if (!vfo) roam_keep = 0; radio_chan_call(id, group); changed = 1; }
@@ -463,6 +468,16 @@ void radio_dst_clear(void) { ch_over_tg = 0; view(); changed = 1; }
 int radio_dst_active(void) { return !vfo && !roam_keep && ch_over_tg; }
 int radio_dst_group(void) { return ch_group(); }
 uint32_t radio_chan_own_tg(void) { if (vfo) return vfo_tg; return roam_keep ? roam_k_tg : zone_chan(zone, idx)->tg; }
+// Quick settings (PR #153): the timeslot and colour code for now on this DMR channel; back to what the channel says
+void radio_quick_tscc(int ts, int cc)
+{
+	if (vfo) return;
+	ov.on = 1; ov.z = zone; ov.i = (int)idx; ov.ts = (uint8_t)(ts == 2 ? 2 : 1); ov.cc = (uint8_t)(cc & 15);
+	tune(); changed = 1;
+}
+void radio_quick_clear(void) { if (!ov.on && !ch_over_tg) return; ov.on = 0; ch_over_tg = 0; tune(); changed = 1; }
+int radio_quick_active(void) { return ov_ok() || radio_dst_active(); }
+uint32_t radio_quick_tg(void) { return ch_tg(); }	// the talk group this channel (or the VFO) talks to now
 
 // ---- Dual watch with side B's whole state (GitHub bugs 25 and 31, OE1PNN; Copyright (C) 2026 Manuel - EA7JRS,
 // GPL-3.0-or-later). Before, dual watch looked at B as FM without its tone: a DMR B was never heard, and with DMR (or
@@ -547,7 +562,7 @@ static void view(void)		// the home card
 		int d = c->digital;
 		rv.hz = rx_now(); rv.ch = (uint16_t)(idx + 1); rv.mode = (uint8_t)(d == 2 ? 3 : d == 3 ? 2 : d >= 4 ? d : d ? 1 : 0);
 		if (!d && c->am == 2) rv.mode = 9;	// 1.1.3: an SSB channel
-		rv.ts = (uint8_t)ch_ts(); rv.cc = c->cc; rv.tg = ch_tg();
+		rv.ts = (uint8_t)ch_ts(); rv.cc = (uint8_t)ch_cc(); rv.tg = ch_tg();
 	}
 	if (rf_is_air(rv.hz)) rv.mode = 10;	// 1.4: the air band is AM in any mode: the card shows it so (not a digital mode's lines)
 	rv.tone = radio_tone();
@@ -576,7 +591,7 @@ int radio_digital(void) { return digital_now(); }	// 5 dPMR, 6 YSF, 7 M17, 8 D-S
 
 // ---- Gateways: hotspots and repeaters with Pi-Star / MMDVMHost and G4KLX's gateways (Copyright (C) 2026 Manuel -
 // EA7JRS). Settings x[28] D-STAR route (0 direct, 1 through a gateway), x[29] its module letter (0: B), x[30..37] the
-// gateway's callsign (0: yours), x[38] D-STAR "talk to" (0 CQCQCQ, 1 echo), x[39] M17 "talk to" (0 @ALL, 1 ECHO),
+// gateway's callsign (0: yours), x[38] D-STAR "talk to" (0 CQCQCQ, 1 echo), x[39] M17 "talk to" (bit 0: 0 @ALL, 1 ECHO; bits 4-7 the DMR+ gateway prefix, gw.inc),
 // x[40] YSF DG-ID sent (0 the one heard last, n + 1 DG-ID n). A command (link, unlink, info...) is a short
 // transmission with the gateway's command in place of the destination: gw_once, then back to normal ----
 static char gw_ur[9], gw_dst[10]; static uint32_t gw_tg; static int gw_once;
@@ -591,7 +606,7 @@ int radio_dstar_via(char rpt1[9], char rpt2[9])
 	return 1;
 }
 static const char *gw_dstar_ur(void) { return gw_once && gw_ur[0] ? gw_ur : saved.x[38] == 1 ? "       E" : "CQCQCQ"; }
-static const char *gw_m17_dst(void) { return gw_once && gw_dst[0] ? gw_dst : saved.x[39] == 1 ? "ECHO" : "@ALL"; }
+static const char *gw_m17_dst(void) { return gw_once && gw_dst[0] ? gw_dst : (saved.x[39] & 1) ? "ECHO" : "@ALL"; }	// (bit 0; bits 4-7: the DMR+ gateway prefix, gw.inc)
 // The DG-ID sent: one typed in Tools > Reflectors while on this channel; else the YSF channel's own (its talk group
 // field, 1-99, as a DMR channel's talk group); else the one set in Reflectors; else as heard. Another channel drops the
 // typed one (tune)
@@ -945,6 +960,7 @@ int radio_gate_why(void) { return gate_why; }
 static void tune(void)
 {
 	if (dg_over && dg_over_at != dg_here()) dg_over = 0;	// another channel: the typed DG-ID goes
+	if (ov.on && (vfo || ov.z != zone || ov.i != (int)idx)) ov.on = 0;	// Quick settings (PR #153): left that channel
 	if (txing) return;
 	if (hot_on) {
 		tap_stop();
@@ -1018,7 +1034,7 @@ static void tune(void)
 	tap_stop();
 	if (digital_now()) {			// DMR: the modem takes the receiver
 		uint32_t hz = rx_now();
-		int cc = vfo ? vfo_cc : zone_chan(zone, idx)->cc, ts = ch_ts();
+		int cc = ch_cc(), ts = ch_ts();
 		if (dmr_active()) dmr_stop();
 		dmr_start(hz, cc, ts);
 		{ uint32_t g[12]; int n = vfo ? 0 : zone_chan(zone, idx)->rxg ? chans_rxg(zone_chan(zone, idx)->rxg, 0, g) : 0; dmr_rx_groups(g, n); }	// 1.1.3
@@ -2215,7 +2231,7 @@ void radio_tick(uint32_t ms)
 			static uint32_t terms; uint32_t hz; int ts;
 			int ended = dmr_stats.terms != terms; terms = dmr_stats.terms;
 			if (t3_poll(ms, dmr_call.active, ended, &hz, &ts)) {
-				int cc = vfo ? vfo_cc : zone_chan(zone, idx)->cc;
+				int cc = ch_cc();
 				dmr_stop(); dmr_start(hz, cc, ts); dmr_set_repeater(0); rf.hz = hz; changed = 1;
 			}
 		} else if ((roam_on || roam_force) && !vfo && !hot_on) roam_tick(ms);

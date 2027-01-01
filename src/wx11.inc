@@ -5,6 +5,21 @@
 
 static int light_home; static void home_live(void); static void ched_draw(void);
 
+// Quick settings (remko janse, PR #153): a short Settings page for the field, by a key action (SK2 held on a new radio):
+// what the channel in use has of its own first (1.7: DMR talk group, timeslot and colour code; the talk group of a P25,
+// NXDN or dPMR channel; an FM channel with a split: the repeater), then "More settings" (GPS, cable, power, width,
+// backlight, auto off, brightness); with nothing of the channel's, that page at once. Back: the home screen
+static void quick_open(void)
+{
+	if (set_grp != QGRP && set_grp != QGRP2) { quick_g = set_grp; quick_i = set_i; quick_t = set_top; }
+	int v = radio_is_vfo(), d = radio_digital(); quick_n = 0;
+	if (rv.mode == 1) { quick_rows[quick_n++] = v ? SET_TG : QV_TG; quick_rows[quick_n++] = v ? SET_TS : QV_TS; quick_rows[quick_n++] = v ? SET_CC : QV_CC; }
+	else if (!v && chm_has_tg(d)) quick_rows[quick_n++] = QV_TG;
+	else if (rv.mode == 0 && (radio_repeater_mode_get() || radio_tx_hz() != rv.hz)) quick_rows[quick_n++] = QV_RPT;
+	if (quick_n) quick_rows[quick_n++] = QV_MORE;
+	screen = S_SETTINGS; set_grp = quick_n ? QGRP : QGRP2; set_par = -1; set_i = set_top = 0; settings_draw();
+}
+
 // ---- key actions (Settings > Keys): what SK1, and SK1 / SK2 / P1 / P2 held, do ----
 static void key_action(int a)
 {
@@ -29,6 +44,7 @@ static void key_action(int a)
 	case 13: open_app(A_GPS); return;
 	case 14: open_app(A_WEATHER); return;
 	case 15: open_app(A_FIND); return;
+	case 16: quick_open(); return;	// (PR #153)
 	}
 }
 static int pend_key, pend_fired, k11_bypass;
@@ -773,7 +789,7 @@ static void nument_draw(void)
 		gfx_text_c(&f_tiny, SAFE_W / 2, 136, "Type 144630 for 144.630 MHz", C_DIM, C_CARD);
 		gfx_text_c(&f_tiny, SAFE_W / 2, 154, "144.000 to 148.000 MHz", C_DIM, C_CARD);
 	}
-	else gfx_text_c(&f_tiny, SAFE_W / 2, 150, ne_kind == 1 ? "Type kHz: 7600 = 7.6 MHz" : "Any DMR talk group number", C_DIM, C_CARD);
+	else gfx_text_c(&f_tiny, SAFE_W / 2, 150, ne_kind == 1 ? "Type kHz: 7600 = 7.6 MHz" : ne_kind == 5 ? "On this channel until you change it" : "Any DMR talk group number", C_DIM, C_CARD);
 	gfx_text_c(&f_tiny, SAFE_W / 2, 262, ne_kind == 1 || ne_kind == 3 ? "#: + / -   OK: save   Back: delete" : "OK: save   Back: delete", C_DIM, C_BG);
 }
 static void nument_open(int kind)
@@ -782,6 +798,7 @@ static void nument_open(int kind)
 	if (kind == 1) { int32_t o = custom_offs(); ne_neg = o < 0; ne_val = (uint32_t)(o < 0 ? -o : o) / 1000; }
 	else if (kind == 3) { int m = tz_custom(); ne_neg = m < 0; if (m < 0) m = -m; ne_val = (uint32_t)(m / 60 * 100 + m % 60); }
 	else if (kind == 4) { uint32_t k = aprs_custom_khz(); ne_val = k ? k : radio_aprs_hz() / 1000; ne_nd = 6; ne_fresh = 1; }	// the one in use to start
+	else if (kind == 5) ne_val = ne_seed;	// Quick settings: a talk group on this channel, for now (PR #153)
 	else ne_val = custom_tg();
 	screen = S_APP; app_id = A_NUMENT; nument_draw();
 }
@@ -816,6 +833,11 @@ static void nument_key(int k)
 				int16_t m = (int16_t)((int)(ne_val / 100 * 60 + ne_val % 100) * (ne_neg ? -1 : 1)); memcpy(&saved.x[137], &m, 2); settings_dirty(); nument_want = 0; toast("Time zone saved");
 				if (gps.tod_ok) local_time();
 				region_update(); status_bar();	// 1.5: the new time at once
+			}
+			else if (ne_kind == 5) {	// Quick settings (PR #153): on this channel until you change channel, as Contacts
+				int d = radio_digital(); uint32_t top = d == 1 || d == 5 ? 16777215u : 65535u;
+				if (!ne_val || ne_val > top) { toast(top > 65535 ? "1-16777215" : "1-65535"); return; }
+				radio_dst_set(ne_val, 1); nument_want = 0; toast("Talk group on this channel\n(until you change channel)");
 			}
 			else if (ne_val) { memcpy(&saved.x[130], &ne_val, 4); settings_dirty(); settings_apply(SET_TG); nument_want = 0; toast("Talk group saved"); }
 		}
