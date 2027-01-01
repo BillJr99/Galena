@@ -6,6 +6,7 @@
 #define MAGIC 0x57580335u	// "WX" layout 5
 #define MAGIC4 0x57580334u	// layout 4 (0.6.x): carried over
 saved_t saved;
+int settings_pc_session;		// a PC settings session is open: settings_flush holds
 static int dirty;
 static uint32_t wait_ms;
 
@@ -81,6 +82,7 @@ void settings_load(void)
 void settings_dirty(void) { dirty = 1; wait_ms = 0; }
 void settings_flush(void)
 {
+	if (settings_pc_session) return;	// the session's commit or undo flushes
 	if (!dirty) return;
 	settings_seal();
 	rec.s = saved; rec.seq = seq + 1; rec.seq_check = ~rec.seq;

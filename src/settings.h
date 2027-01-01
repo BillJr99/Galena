@@ -29,6 +29,7 @@ typedef struct {
 } saved_t;
 
 extern saved_t saved;
+extern int settings_pc_session;		// a PC settings session is open: hold settings_flush
 void settings_load(void);		// from flash, or the defaults
 void settings_dirty(void);		// something changed: saved a few seconds later
 void settings_tick(uint32_t ms);

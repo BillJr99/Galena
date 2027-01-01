@@ -178,6 +178,18 @@ static void undo_apply(void)
 		pos += undo_len[e];
 	}
 }
+static uint32_t sess_t;			// board_ticks() of the last PC command
+// End the open session: put back the undo, or reload the committed block when the undo gave up
+// (a whole-settings restore is larger than the undo), then let a flush through.
+static void session_end(void)
+{
+	if (!staged) return;
+	if (undo_full) settings_load(); else undo_apply();
+	undo_clear();
+	staged = 0;
+	settings_pc_session = 0;
+	settings_flush();		// a UI edit during the session, if any
+}
 uint8_t port_sect[4096];	// also chans.c's write buffer
 #define sect port_sect
 static uint8_t fr[1100]; static int fr_n, fr_len;
@@ -220,6 +232,7 @@ static void reboot(void)
 }
 static void pc_frame(uint8_t cmd, const uint8_t *p, int n)
 {
+	sess_t = board_ticks();
 	uint8_t a[64];
 	switch (cmd) {
 	case 'I': {					// who we are
@@ -231,7 +244,7 @@ static void pc_frame(uint8_t cmd, const uint8_t *p, int n)
 		reply(cmd, a, 40);
 		return;
 	}
-	case 'O': if (staged && !undo_full) undo_apply(); undo_clear(); staged = 1; a[0] = 1; reply(cmd, a, 1); return;	// open: a session edits the live block
+	case 'O': session_end(); staged = 1; settings_pc_session = 1; a[0] = 1; reply(cmd, a, 1); return;	// open: a session edits the live block
 	case 'R': {					// read the settings block: offset, length
 		if (n < 4) break;
 		uint32_t off = (uint32_t)(p[0] | p[1] << 8), len = (uint32_t)(p[2] | p[3] << 8);
@@ -245,7 +258,7 @@ static void pc_frame(uint8_t cmd, const uint8_t *p, int n)
 		if (n < 2) break;
 		uint32_t off = (uint32_t)(p[0] | p[1] << 8), len = (uint32_t)(n - 2);
 		if (off < 4 || off + len > sizeof(saved_t) - 4) break;	// never the magic or the check word
-		if (!staged) { staged = 1; undo_clear(); }
+		if (!staged) { staged = 1; undo_clear(); settings_pc_session = 1; }
 		undo_add(off, (const uint8_t *)&saved + off, p + 2, len);
 		memcpy((uint8_t *)&saved + off, p + 2, len);
 		a[0] = 1; reply(cmd, a, 1);
@@ -254,7 +267,7 @@ static void pc_frame(uint8_t cmd, const uint8_t *p, int n)
 	}
 	case 'C': {					// commit: the edits become the settings, saved now
 		if (!staged) break;
-		staged = 0; undo_clear();
+		staged = 0; settings_pc_session = 0; undo_clear();
 		settings_dirty(); settings_flush();
 		ui_reapply();
 		uint32_t cnt; a[0] = (uint8_t)(settings_state(&cnt) == 1);
@@ -489,6 +502,7 @@ void port_poll(void)
 	uint32_t now = board_ticks();
 	if (reboot_ms >= 0) { uint32_t d = (now - last) / TICK_MS; if (d) { last = now; reboot_ms -= (int)d; if (reboot_ms <= 0) reboot(); } return; }
 	last = now;
+	if (staged && now - sess_t >= PORT_SESSION_TIMEOUT_MS * TICK_MS) session_end();
 	int m = port_mode();
 	if (m == PORT_HOTSPOT) { hotspot_poll(); return; }
 	if (m == PORT_NET) {
