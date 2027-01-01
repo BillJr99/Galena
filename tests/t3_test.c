@@ -234,6 +234,13 @@ int main(void)
 	CHECK(!t3_poll(30, 0, 0, &hz, &ts) && t3.cap_calls == 0, "CP status: a cut bank is dropped");
 	uint8_t zero[7] = { 0, 0, 0, 0, 0, 0, 0 };
 	uint8_t okp[7] = { 0x20, 0xC1, 0, 0, 0, 0, 0 };
+	// a lost first block: a middle and a last with nothing to join are dropped
+	t3_start_capplus(451000000u, 3112345, 0, 1);
+	uint8_t m1[12]; cblk(m1, 0, 1, okp);		// a middle, but no first
+	uint8_t l1[12]; cblk(l1, 1, 1, zero);		// its last
+	t3_rx(3, m1, 1, 0);
+	t3_rx(3, l1, 1, 0);
+	CHECK(!t3_poll(30, 0, 0, &hz, &ts) && t3.cap_calls == 0, "CP status: a lost first block drops it");
 	t3_start_capplus(451000000u, 3112345, 0, 1);
 	for (int i = 0; i < 7; i++) { uint8_t b[12]; cblk(b, i == 0 ? 2 : 0, 1, i == 0 ? okp : zero); t3_rx(3, b, 1, 0); }
 	uint8_t lb[12]; cblk(lb, 1, 1, zero); t3_rx(3, lb, 1, 0);
