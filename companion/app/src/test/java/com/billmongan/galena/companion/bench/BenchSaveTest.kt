@@ -9,11 +9,16 @@ import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.result.ActivityResultRegistry
 import androidx.activity.result.ActivityResultRegistryOwner
 import androidx.activity.result.contract.ActivityResultContract
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.performScrollTo
 import androidx.core.app.ActivityOptionsCompat
 import com.billmongan.galena.companion.SerialPort
 import androidx.test.core.app.ApplicationProvider
@@ -102,7 +107,9 @@ class BenchSaveTest {
         }
         rule.setContent {
             CompositionLocalProvider(LocalActivityResultRegistryOwner provides owner) {
-                if (show()) BenchSection(port = port)
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    if (show()) BenchSection(port = port)
+                }
             }
         }
         return saved
@@ -128,7 +135,7 @@ class BenchSaveTest {
         val uri = Uri.parse("content://galena.test/bench.json")
         val saved = composeBench(uri, port = { if (connected) radio else null })
         // Read while the cable is on, and let the report read the radio's own version.
-        rule.onAllNodesWithText("Read before")[0].performClick()
+        rule.onAllNodesWithText("Read before")[0].performScrollTo().performClick()
         waitFor("Telemetry before read.")
         rule.onNodeWithText("Report").performClick()
         waitFor("Report ready.")
