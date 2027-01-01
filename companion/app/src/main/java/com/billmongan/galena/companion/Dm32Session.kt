@@ -22,7 +22,12 @@ internal const val PC_MAX_REPLY = 1030
 internal const val SETTINGS_BYTES = 2120
 
 /** Sectors each `r` area has, keyed by the area id in `src/pcread.h`. */
-internal val PC_AREA_SECTORS = mapOf(0 to 40, 1 to 1912, 2 to 48, 3 to 1)
+internal val PC_AREA_SECTORS = mapOf(0 to 40, 1 to 1912, 2 to 48, 3 to 1, 4 to 176)
+
+/** N6: the map image cap (sectors 0..174) and the whole saved area (mark sector included). */
+internal const val MAP_MAX = 0xAF000
+internal const val MAP_SAVE_MAX = 0xB0000
+internal const val MAP_FLAG_SECTOR = (MAP_SAVE_MAX / 4096) - 1
 
 /** Sectors in the channel area, the only area `h` answers for (`src/flash.h`). */
 internal const val CH_SECTORS = 48
@@ -239,6 +244,55 @@ class Dm32Session(
             area.toByte(), (sector and 0xFF).toByte(), (sector shr 8 and 0xFF).toByte(), part.toByte(),
         )
         return pcAsk("Area readback", 'r', payload, PART_BYTES)
+    }
+
+    /**
+     * N6 street map (`src/port.c` n/m/p): the whole saved area, mark sector included. The caller saves
+     * it before a load and can put those exact bytes back.
+     */
+    fun mapArea(): ByteArray {
+        val out = ByteArray(MAP_SAVE_MAX)
+        for (sector in 0 until MAP_SAVE_MAX / 4096)
+            for (part in 0 until 4) {
+                val b = areaReadback(4, sector, part)
+                check(b.size == PART_BYTES) { "short map read at sector $sector part $part" }
+                b.copyInto(out, sector * 4096 + part * 1024)
+            }
+        return out
+    }
+
+    /** `n`: start one load or restore. The radio blanks its mark first. */
+    fun mapBegin(): Boolean = pcAsk("Start map load", 'n', expectLen = 1)[0] == 1.toByte()
+
+    private fun mapSector(cmd: Char, checked: Boolean, sector: Int, data: ByteArray) {
+        require(data.size == 4096) { "one map sector is 4096 bytes" }
+        for (part in 0 until 4) {
+            val payload = ByteArray(4 + 1024)
+            payload[0] = if (checked) 1 else 0
+            payload[1] = (sector and 0xFF).toByte(); payload[2] = (sector shr 8 and 0xFF).toByte()
+            payload[3] = part.toByte()
+            data.copyInto(payload, 4, part * 1024, part * 1024 + 1024)
+            val r = pcAsk("Map sector", cmd, payload, expectLen = 1)
+            check(r[0] == 1.toByte()) { "the radio refused ${cmd} sector $sector part $part" }
+        }
+    }
+
+    /** Write a map image, header last. [bytes] must be a whole number of sectors and no more than MAP_MAX. */
+    fun mapWrite(bytes: ByteArray, checked: Boolean = true) {
+        require(bytes.isNotEmpty() && bytes.size <= MAP_MAX && bytes.size % 4096 == 0) { "that is not a sector-sized map image" }
+        require(mapBegin()) { "the radio would not start a map load" }
+        for (sector in 1 until bytes.size / 4096) mapSector('m', checked, sector, bytes.copyOfRange(sector * 4096, sector * 4096 + 4096))
+        mapSector('m', checked, 0, bytes.copyOfRange(0, 4096))
+    }
+
+    /** Put the previously saved area back, byte for byte, mark sector last. */
+    fun mapPutBack(saved: ByteArray, checked: Boolean = true) {
+        require(saved.size == MAP_SAVE_MAX) { "saved area is ${saved.size} bytes, want $MAP_SAVE_MAX" }
+        require(mapBegin()) { "the radio would not start an area restore" }
+        val sectors = MAP_SAVE_MAX / 4096
+        for (sector in 1 until sectors - 1) mapSector('p', checked, sector, saved.copyOfRange(sector * 4096, sector * 4096 + 4096))
+        mapSector('p', checked, 0, saved.copyOfRange(0, 4096))
+        mapSector('p', checked, sectors - 1, saved.copyOfRange((sectors - 1) * 4096, sectors * 4096))
     }
 
     /** `h`: a CRC-32 per channel-area sector; only area 0 answers (`src/pcread.c`). */
