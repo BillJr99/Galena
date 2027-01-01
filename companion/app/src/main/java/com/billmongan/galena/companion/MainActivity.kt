@@ -412,7 +412,7 @@ fun CompanionScreen() {
                     hasSavedArea = hasSavedArea,
                     busy = busy && port != null,
                     canSaveBackupMap = canSaveBackupMap,
-                    canRestore = savedMap != null || hasSavedArea,
+                    canRestore = hasSavedArea,
                     onReadArea = { readAreaWork() },
                     onSaveBackupMap = { confirmSaveMap = true },
                     onLoadMap = { openMapFile.launch(arrayOf("*/*")) },
@@ -483,7 +483,7 @@ fun CompanionScreen() {
             text = { Text("Write the saved bytes back over the street-map area, mark sector included?") },
             confirmButton = {
                 Button(onClick = {
-                    val saved = savedMap ?: mapController.savedArea()
+                    val saved = mapController.savedArea()
                     if (saved != null) mapJob { p -> mapController.restoreArea(saved, p) }
                     confirmRestore = false
                 }) { Text("Write") }

@@ -359,7 +359,7 @@ class Dm32Session(
             for (sector in 1 until MAP_SAVE_MAX / 4096 - 1)
                 mapSector('p', sector, saved.copyOfRange(sector * 4096, sector * 4096 + 4096), shouldStop, { d -> onProgress(d, MAP_SAVE_MAX) }, done)
             mapSector('p', 0, saved.copyOfRange(0, 4096), shouldStop, { d -> onProgress(d, MAP_SAVE_MAX) }, done)
-            mapSector('p', MAP_SAVE_MAX / 4096 - 1, saved.copyOfRange(MAP_SAVE_MAX - 4096), shouldStop, { d -> onProgress(d, MAP_SAVE_MAX) }, done)
+            mapSector('p', MAP_SAVE_MAX / 4096 - 1, saved.copyOfRange(MAP_SAVE_MAX - 4096, MAP_SAVE_MAX), shouldStop, { d -> onProgress(d, MAP_SAVE_MAX) }, done)
         }
     }
 
