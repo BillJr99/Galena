@@ -171,7 +171,11 @@ United States the IARU band plan is a voluntary guideline, not a legal requireme
 |---|---|---|
 | The SCAN app. | Dual watch: side B shows while heard. | The band scope. |
 
-SCAN steps through channels or zones. Dual watch listens to side B
+SCAN steps through channels or zones, aiming at
+about 20 ms a channel, and Home
+names the channel it is on as it goes. Stopping a scan that is still
+searching (Back or #) returns to the channel it started on; a scan stopped
+on a signal stays there. Dual watch listens to side B
 without flashing the screen. When side B has an analog carrier, the radio
 allows up to 400 ms to detect a CTCSS tone or 600 ms to detect a DCS code.
 The scope shows the band around you. SIGNALS graphs RSSI over time.
@@ -217,6 +221,11 @@ goes out over DMR once a minute. The newer RF section (chip id 0x4829, set-up B)
 register (0x7D = 0xE92C), GPIO 5 as function 1, and clears 0x24 in FM transmit and sets it back at receive
 (N2UGS cp36, 43d6d9bd8), so its FM transmit audio is not muffled; the classic section is unchanged.
 
+WaveX 1.8's D-STAR audio work (queztor, #175, #248, #251, #252, #254): the M17 and D-STAR
+speaker shuts 200 ms after the last voice frame, a D-STAR text is taken only in order within a
+transmission and shown under the caller as CALL/SUFX, and Tools > Radio check, key 8, steps the
+transmit deviation (1000, 1100, 1200, 1300, 1400 Hz) for tests against a hotspot's BER.
+
 ### Reflectors and Quick settings
 
 Tools > Reflectors (DIGITAL) links D-STAR, M17, P25, NXDN, YSF and DMR. On DMR it also
@@ -249,7 +258,9 @@ the JSON names the format and version, carries the app version and the time, wri
 for a value it does not have, and holds no radio serial, contacts or channel names.
 
 CTCSS (51 tones) and DCS (104 codes) both ways,
-any repeater offset, 1750 Hz burst on SK1 while transmitting, roger beep.
+any repeater offset, a per-channel CTCSS tail at the end of a transmission
+(channel editor, CTCSS tail: Off, 180, 120 or 55 Hz; Off as before), 1750 Hz
+burst on SK1 while transmitting, roger beep.
 DMR talk groups come from the codeplug lists or typed in CALL. Your DMR
 ID and callsign go in Settings. The P25 app can follow calls or stay on one control channel
 with key 6. Trunking is receive only. P25 Phase 2 is not planned.
@@ -484,8 +495,9 @@ fails if a screenshot or relative link in this README is missing.
 Thanks to the WaveX authors (including the 1.7 chats in src/chats.inc, adapted here) and to **Manuel EA7JRS** (APRS, GPS, compass,
 S-meter, scan, distances, reflectors), **Jlecouffe** (SSTV, POCSAG),
 **W4PFI** (YSF through hotspots), **Lyra XE1POC** (DM32-nxdn-p25 voice
-framing, FM receive continuity tests), **The RadioFoundry Authors** (DMR talker alias and GPS Info
-decoding, and the FD6818 AFC-off fix in FM receive, #1958, MIT) and **compuvin** (the stock DM-32UV codeplug layout in WaffleCPS) for the work Galena builds on, and to everyone who tested and
+framing, FM receive continuity tests, and the P25 caller name in the low speed data, from
+`n2ugs-cps` firmware-source 9240b786c), **The RadioFoundry Authors** (DMR talker alias and GPS Info
+decoding, the P25 caller name in the low speed data, and the FD6818 AFC-off fix in FM receive, #1958; P25 patch layouts from `n2ugs-cps` 00375ec35; MIT) and **compuvin** (the stock DM-32UV codeplug layout in WaffleCPS) for the work Galena builds on, and to everyone who tested and
 reported upstream.
 
 ### Shared wide input for AIS and TETRA

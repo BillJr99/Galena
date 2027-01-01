@@ -12,6 +12,7 @@
 
 int voice_room(void) { return 1; }
 void voice_out(const int16_t *p) { (void)p; }
+void voice_idle_check(void) {}
 uint32_t board_ticks(void) { return 0; }
 void m17_test_data(int r, const uint8_t *d) { (void)r; (void)d; }	// (src/m17.c, -DM17_TEST: no air frames here)
 void m17_lsf_apply_t(const uint8_t *l);	// (src/m17.c, -DM17_TEST: the LSF read, without the demodulator)

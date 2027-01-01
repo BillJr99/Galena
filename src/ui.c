@@ -1187,7 +1187,7 @@ static void home_side_b(void)
 		else { p = put_s(t, "Private "); put_u(p, p25.dst, 1, ' '); }
 		SB_FIT(&f_med, 14, B_Y + 24, t, rv.rx && !mu ? C_CYAN : C_TEXT);
 		if (p25.es_ok && p25.alg != 0x80) { p = put_s(t, "Encrypted, algorithm "); *p++ = hx[p25.alg >> 4]; *p++ = hx[p25.alg & 15]; *p = 0; }
-		else if (p25.lc_ok && p25.src) { p = put_s(t, "From "); put_u(p, p25.src, 1, ' '); }
+		else if (p25.lc_ok && p25.src) { if (p25.name[0]) put_s(t, p25.name); else { p = put_s(t, "From "); put_u(p, p25.src, 1, ' '); } }
 		else put_s(t, "P25 app: calls and details");
 		SB_FIT(&f_small, 14, B_Y + 46, t, p25.es_ok && p25.alg != 0x80 ? C_ORANGE : rv.rx ? C_TEXT : C_DIM);
 	} else if (sm == 6) {			// YSF: callsigns from the header / DN data channel
@@ -1546,7 +1546,7 @@ static void p25_draw(int full)
 		*p = 0;
 		fit_item(&it[ni], bf[ni], &f_small, 14, 96, t, C_CYAN, 200); ni++;
 		if (p25.es_ok && p25.alg != 0x80) { p = put_s(t, "Encrypted (alg "); *p++ = hx[p25.alg >> 4]; *p++ = hx[p25.alg & 15]; put_s(p, ")"); }
-		else if (p25.lc_ok && p25.src) { p = put_s(t, "From "); put_u(p, p25.src, 1, ' '); }
+		else if (p25.lc_ok && p25.src) { if (p25.name[0]) put_s(t, p25.name); else { p = put_s(t, "From "); put_u(p, p25.src, 1, ' '); } }
 		else put_s(t, p25.ldus ? "Clear voice" : "No P25 heard yet");
 		P_ADD(&f_small, 14, 116, t, p25.es_ok && p25.alg != 0x80 ? C_ORANGE : C_TEXT);
 	}
@@ -3258,6 +3258,7 @@ static void radiochk_draw(int full)
 	}
 	RC_ADD(&f_small, 16, y, t, C_TEXT); y += 24;
 	p = put_s(t, "Freq "); p = put_freq(p, rf.hz, 4); p = put_s(p, "  no-lock "); put_u(p, rf.pll_fail, 1, ' ');
+	if (radio_dstar_dev(-1) != 1000) { p = put_s(p, "  DS "); put_u(p, (uint32_t)radio_dstar_dev(-1), 1, ' '); }	// (#175: a trimmed D-STAR deviation shows)
 	RC_ADD(&f_small, 16, y, t, C_TEXT); y += 24;
 	{ char ct[80]; p = put_s(ct, "Codec: "); strncpy(p, codec_status(), 50); p[50] = 0;
 	  RC_FIT(&f_tiny, 16, y + 2, ct, codec_ready() ? C_GREEN : C_ORANGE, 206); }
@@ -3746,6 +3747,7 @@ static void app_key(int k)
 	}
 	switch (app_id) {
 	case A_RADIOCHK:
+		if (k == K_8) { static char m[40]; char *p = put_s(m, "D-STAR TX dev "); p = put_u(p, (uint32_t)radio_dstar_dev(1), 1, ' '); put_s(p, " Hz"); toast(m); radiochk_draw(1); break; }	// 1.8 (#175)
 		if (k == K_OK && codec_ready()) { toast("Testing codec..."); codec_selftest(); toast_ms = 0; radiochk_draw(1); }
 		break;
 	case A_DMRCHK: dmrchk_key(k); break;
@@ -4743,7 +4745,7 @@ static void home_key(int k)
 		if (radio_sq_now() != rv.sq) toast("This channel has its own squelch");	// 1.1.3: per-channel squelch wins
 		return;
 	case K_HASH: radio_scan(!radio_scanning()); home_live(); return;	// # scans (the SCAN pill shows it), as on the UV-32
-	case K_BACK: if (rv.scan) { radio_scan(0); home_live(); } return;	// WaveX 1.7 #180: stop on the current channel
+	case K_BACK: if (rv.scan) { radio_scan(0); home_live(); } return;	// 1.7: stop a searching scan back on its start channel
 	case K_STAR:
 		if (rv.scan) {		// *: this one out until power-off; * again within 3 s: for good (1.3)
 			if (skip_ms < 3000) { skip_ms = 999999; toast(radio_scan_skip_last() ? "Left out of scans for good" : "Skipped until off only"); return; }

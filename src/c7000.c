@@ -47,6 +47,8 @@ static uint16_t mod_hi(uint8_t tc) { return (uint16_t)(tc + 384u); }
 #define FM_PTT		0x560
 
 #define MOD_CTCSS	(1u << 3)
+#define MOD_CTCSS_TAIL	(3u << 12)	// 1.7 (N2UGS): at FM_PTT off, CTCSS's phase shift: 1 = 240 (120 the other way), 2 = 180
+#define CTCSS_TAIL_HZ	550u		// 1.7 (N2UGS): the 55 Hz tail, written as a user tone (the chip has no such tail)
 #define MOD_DCS		(1u << 2)
 #define MOD_DTMF	(1u << 1)
 #define MOD_DCS_TXINV	(1u << 11)
@@ -58,6 +60,8 @@ static uint16_t mod_hi(uint8_t tc) { return (uint16_t)(tc + 384u); }
 #define SV_NARROW	0x32u		// CTCSS deviation at 12.5 kHz (about 375 Hz); twice that at 25 kHz
 
 static uint8_t mic_db = 10, tone_on;	// stock level 3 = 10 dB
+static uint8_t ctcss_tail;		// 1.7 (N2UGS): 0 Off, 1 180, 2 120, 3 55 Hz
+void c7_ctcss_tail(uint8_t t) { ctcss_tail = t <= 3 ? t : 0; }
 void c7_dmr_init(void);
 static uint32_t subvoice_saved;
 
@@ -124,6 +128,7 @@ void c7_tx_tone(int type, uint16_t value)	// TX sub-audio: 0 none, 1 CTCSS (0.1 
 		C7(CTCSS_ADDR) = (C7(CTCSS_ADDR) & ~0xFFu) | a;
 		C7(USER_CTC) = a ? 0 : (1u << 31) | (((uint32_t)value * 65536u + 5000u) / 10000u & 0x1FFFFFu);
 		mod |= MOD_CTCSS;
+		if (ctcss_tail == 1) mod |= 1u << 12; else if (ctcss_tail == 2) mod |= 2u << 12;	// 180 / 120 at FM_PTT off
 	} else if (type >= 2) {
 		C7(CDCSS_ADDR) = (C7(CDCSS_ADDR) & ~0x1FFu) | (value & 0x1FFu);
 		mod |= MOD_DCS | MOD_DCS_TURNOFF | (type == 3 ? MOD_DCS_TXINV : 0);
@@ -149,6 +154,23 @@ int c7_dcs_tail(void)		// DCS: the 134.4 Hz turn-off tail; the caller keeps the 
 {
 	if (!(C7(FM_MOD) & MOD_DCS)) return 0;
 	C7(FM_PTT) = 0;
+	return 1;
+}
+
+// 1.7 (N2UGS): the CTCSS tail at the end of a transmission. 180 / 120 unkey the modem and the chip turns the
+// tone's phase; 55 Hz has no chip tail, so another tone (55 Hz) is written with FM_PTT off, as the DCS code is.
+// 1: the caller keeps the carrier (about 180 ms); 0: no tail to send
+int c7_ctcss_tail_run(int on)
+{
+	if (!(C7(FM_MOD) & MOD_CTCSS) || !ctcss_tail) return 0;
+	if (ctcss_tail == 3) {
+		C7(FM_PTT) = 0;
+		C7(CTCSS_ADDR) = (C7(CTCSS_ADDR) & ~0xFFu);
+		C7(USER_CTC) = (1u << 31) | (((uint32_t)CTCSS_TAIL_HZ * 65536u + 5000u) / 10000u & 0x1FFFFFu);
+		C7(FM_PTT) = 1;
+		return 1;
+	}
+	C7(FM_PTT) = on ? 0 : 1;
 	return 1;
 }
 

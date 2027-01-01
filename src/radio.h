@@ -12,12 +12,14 @@ typedef struct {
 	uint8_t wide;
 	uint8_t cc, ts;		// DMR color code, timeslot 1/2
 	uint8_t group;		// DMR: 1 group call, 0 private
+	uint8_t ctcss_tail;	// 1.7 (N2UGS): FM CTCSS tail at the end of a transmission: 0 Off, 1 180, 2 120, 3 55 Hz (in the record's padding)
 	uint32_t tg;		// DMR: the talkgroup or ID called
 	uint8_t power;		// 1.1.3: 0 the radio's setting, 1 low, 2 mid, 3 high
 	uint8_t sq;		// 1.1.3: 0 the radio's setting, 1-10 = SQ 0-9
 	uint8_t am;		// 1.1.3: an FM channel received as 1 AM, 2 SSB
 	uint8_t rxg;		// 1.1.3: DMR receive talk group list (0 none)
-	uint8_t skip;		// 1.3: left out of scans
+	uint8_t skip : 1;		// 1.3: left out of scans
+	uint8_t alias : 1;		// our name in the P25 low speed data on this channel (record flags bit 7; off by default)
 	// WaveX 1.7 stores per-channel settings when x28 bit 2 is set. See chans.h.
 	uint8_t xt[4];		// record bytes 22-25 on a digital channel (an FM channel's tones are rx_tone / tx_tone)
 	uint8_t xb[5];		// record bytes 35-39
@@ -119,6 +121,7 @@ int radio_measure(uint32_t hz);		// one signal reading on hz (dBm), the receiver
 
 // Scan: the current zone's channels, or the VFO's band from the frequency up
 void radio_scan(int on);
+void radio_scan_stop(void);		// 1.7: stop without going back to the start (a send or a mode change)
 void radio_scan_mode(int m);		// 0 resume 3 s after the signal, 1 after 5 s anyway, 2 stop on a signal
 void radio_scan_skip(int dir);		// while scanning: on at once, this way (Up / Down)
 void radio_scan_lockout(void);		// while scanning: this one out until power-off
@@ -223,6 +226,7 @@ int radio_ysf_vw_default(void);
 void radio_set_ysf_vw_default(int on);
 int radio_ysf_vw(void);
 int radio_dstar_via(char rpt1[9], char rpt2[9]);	// D-STAR through a gateway: its RPT1 / RPT2 (0: direct)
+int radio_dstar_dev(int step);		// 1.8 (#175): the D-STAR transmit deviation, Hz; step >= 0 goes to the next (kept)
 int radio_gw_send(const char *s, uint32_t n);
 void radio_ssdv(int baud);		// the SSDV app: FSK images from the flat audio at 4800 / 2400 Bd, 0 off (EA7JRS)	// a gateway command: PTT with s (D-STAR UR, M17 destination) or n (TG / ID)
 int radio_repeaters_web(void);		// repeaters loaded from the website (count), 0: WaveX's own list

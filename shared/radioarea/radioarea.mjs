@@ -8,7 +8,8 @@
 // Record layout (src/chans.h, all little-endian):
 //   0 name (14, zero padded)   14 rx Hz (u32)   18 tx Hz (u32, 0 = receive only)
 //   22 rx tone (u16)   24 tx tone (u16)   (0 none; CTCSS 0.1 Hz; DCS 0x8000 | octal, 0x4000 inverted)
-//   26 flags: bit 0 wide, bit 1 group call, bits 2-3 AM/SSB on FM, bits 4-5 power, bit 6 left out of scans
+//   26 flags: bit 0 wide, bit 1 group call, bits 2-3 AM/SSB on FM, bits 4-5 power, bit 6 left out of scans,
+//      bit 7 our name in the P25 low speed data (the channel file's extra.galena.alias)
 //   27 digital: 0 FM, 1 DMR, 2 NXDN, 3 P25, 4 NXDN 9600, 5 dPMR, 6 YSF, 7 M17, 8 D-STAR
 //   28 DMR color code (low 4 bits), timeslot 2 (bit 4)   29 squelch   30 talk group or ID (u32)
 //   34 receive talk group list
@@ -56,7 +57,8 @@ export function encodeRecord(channel) {
   const wide = /NFM|NXDN/.test(channel.mode ?? "") ? 0 : 1;
   const receiveMode = channel.mode === "AM" ? 1 : (channel.mode === "USB" || channel.mode === "LSB") ? 2 : 0;
   const d = channel.digital || {};
-  r[26] = (wide & 1) | (d.group ? 2 : 0) | (receiveMode << 2) | ((POWER_BITS[channel.power] ?? 0) << 4) | (channel.scan === false ? 0x40 : 0);
+  const alias = channel.extra?.galena?.alias ?? channel.alias;
+  r[26] = (wide & 1) | (d.group ? 2 : 0) | (receiveMode << 2) | ((POWER_BITS[channel.power] ?? 0) << 4) | (channel.scan === false ? 0x40 : 0) | (alias ? 0x80 : 0);
   r[27] = DIGITAL[channel.mode] ?? 0;
   r[28] = ((d.colorCode ?? 1) & 15) | (d.slot === 2 ? 0x10 : 0);
   r[29] = Math.max(0, Math.min(10, channel.squelch ?? 0));

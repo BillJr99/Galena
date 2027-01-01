@@ -587,3 +587,78 @@ unchanged.
 Use a wired test source and a shielded receiver. Note the current channel and mode. Open Tools > TETRA receive. Feed a generated trunked signal, then press OK and feed a direct call. Check both RF sections at 25 kHz IF, the measured rate near 32 kHz, the change in mean at +1 kHz (about 1,200 counts), polarity with # and response through 9 kHz. Check the network and call IDs against the source. Watch Lost during redraws and after a gap. Check the stack low mark. Press Back and verify the original channel, mode and normal 8 kHz reception.
 
 Pass when both modes decode the test IDs without audio or transmission. Lost stays at zero during normal redraws. After a gap the receiver resynchronizes. The stack retains headroom and the old receiver works on exit.
+
+## galena-wavex-18-dstar-audio-0101: M17 and D-STAR audio, text and deviation
+
+Unverified on hardware. WaveX 1.8 (queztor, #175, #248, #251, #252, #254). The M17 and D-STAR
+speaker now shuts 200 ms after the last voice frame, so an open speaker is not left on when a call
+ends. D-STAR receive keeps the text blocks only in order within one transmission and shows the caller
+as CALL/SUFX ("N0CALL/D75"), and the transmit deviation is stepped in Tools > Radio check, key 8
+(1000, 1100, 1200, 1300, 1400 Hz), for tests against a hotspot's BER.
+
+### G32. M17 and D-STAR audio, text and deviation
+
+1. Receive an M17 call and let it end: expect the speaker to go quiet within a fraction of a second,
+   and the next call to play from its first frame. Do the same on D-STAR: the speaker stops at the
+   end pattern and a signal that just disappears is muted.
+2. Receive a D-STAR call that sends a text message: expect the whole text in the inbox under the
+   caller shown as CALL/SUFX. Catch a text started mid-transmission: expect the blocks that arrive
+   out of order dropped and the message taken only when block 0 starts it again.
+3. Open Tools > Radio check and press 8: expect the D-STAR TX deviation to step 1000, 1100, 1200,
+   1300, 1400 Hz and the screen to show the trimmed value. Key a D-STAR call into a dummy load at
+   the lowest power on an allowed frequency while a hotspot shows the BER: expect the cleanest link
+   at 1000 Hz.
+
+Pass: the speaker shuts when an M17 or D-STAR call ends, the D-STAR text and CALL/SUFX are whole,
+and the deviation steps and is kept, with nothing keyed on air by the agent.
+
+## galena-n2ugs-scan-tones-0101: faster scan and the CTCSS tail
+
+Unverified on hardware. The scan leaves a quiet channel after about 20 ms (the receiver is read once its
+synthesizer locks; a signal, or a reading before the lock, holds the stop). Home names the channel the scan
+is on, and stopping a scan that is still searching goes back to the channel it started on; a scan stopped
+on a signal stays there. The CTCSS tail is a per-channel FM setting (channel editor, CTCSS tail: Off, 180,
+120, 55 Hz; Off is what a channel had before). The only step that keys a transmitter is step 4, into a
+dummy load on an amateur band while a second receiver listens.
+
+1. Start a scan on a quiet zone (# on Home, or the SCAN app). Listen: the scan steps from channel to
+   channel about 50 times a second. Home shows the channel it is on as it goes.
+2. Stop it with Back while it is searching: expect the radio back on the channel the scan started on.
+   Start it again, let it stop on a signal, then Back: expect it to stay on that signal's channel.
+3. On an FM channel open the Channels app, # to edit it, step to CTCSS tail and set 180 (then 120, then
+   55 Hz, then Off): expect the row to show each. Back saves. A channel from before this change reads Off.
+4. With a CTCSS tail set, key the channel into a dummy load on an amateur band while a second receiver
+   listens: expect the other radio's squelch to close on the tail (a reverse burst for 180 or 120, a
+   55 Hz tone for 55 Hz), not on the carrier dropping. Set Off and key again: expect no tail, as before.
+5. Receive a strong station whose CTCSS tone stops while its carrier stays (a repeater's reverse burst or a
+   station that drops its tone): expect this radio's speaker to shut as soon as the tone goes, with no
+   burst of noise. A weak station keeps the speaker open about 300 ms, so a fluttering tone does not
+   chop it. A strong carrier that goes away still shuts at once (the 1.7 no-squelch-tail rule).
+
+Pass: the scan is about 20 ms a channel and names the channel on Home, stopping a searching scan returns
+to its start, the CTCSS tail is heard by a second receiver and Off is unchanged, and a strong
+station's tone going shuts the speaker at once.
+
+## galena-p25-names-0101: P25 caller names and patches
+
+Unverified on hardware. Receive only unless a step says it keys the transmitter, and then only into a dummy load
+at the lowest power on an amateur band. No agent keys the radio.
+
+1. Receive only. On a local amateur P25 Phase 1 conventional channel, listen to a call from a station whose radio
+   sends its name in the low speed data (a Motorola or Harris portable; most radios send nothing). Expect the
+   name in place of the numeric caller ID on Home and in the P25 app, filling in as the message repeats (about
+   every 1.1 s). A call with no name shows the ID as before.
+2. A call that starts while you are already listening (a late entry), and a call heard through a repeater whose
+   output starts after the header: expect the name all the same.
+3. A call from a radio with no name set (its message is eight spaces): expect the ID, not a blank name.
+4. Trunking, receive only. On a P25 Phase 1 control channel whose system announces a patch (a supergroup) that
+   includes the channel's talk group, with the P25 app's Trunking on and that talk group set: expect a call on
+   the supergroup to be followed and shown as the member talk group. A patch that does not hold the channel's
+   talk group is not followed. A grant to the member itself ends the patch.
+5. Into a dummy load at the lowest power on an amateur band, on a stored P25 channel whose editor row
+   **Send name** is On (off by default), key by hand and receive the call on a second radio of that make: expect
+   the name sent in the low speed data to show in place of the ID. On a channel with the row Off, expect no name.
+   Nothing here keys a transmitter by itself.
+
+Pass: a received caller's name replaces the ID, a patch holding the channel's talk group is followed, and the
+channel's **Send name** row sends our name into the load.
