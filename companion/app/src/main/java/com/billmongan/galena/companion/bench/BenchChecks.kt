@@ -241,8 +241,6 @@ val benchChecks: List<BenchCheck> = listOf(
         "galena-chtx-1231: the channel TX NAC and RAN on the air",
     ),
 )
-    ),
-)
 
 /** Every card on the bench, the three backup checks first. */
 val allChecks: List<BenchCheck> = backupChecks + benchChecks
