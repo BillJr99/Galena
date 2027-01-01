@@ -21,7 +21,7 @@ typedef struct {
 	// Capacity Plus / XPT (receive only): the rest channel as an LSN, the call followed, and counts.
 	uint8_t cap_rest, cap_call, cap_slot, cap_free;
 	uint16_t cap_calls, cap_unmapped, cap_hunts, cap_returns;
-	uint8_t rep_src, rep_n;			// repeater table: 0 none, 1 zone channels, 2 the PC plan; and its count
+	uint8_t rep_src:2, rep_n:4;		// repeater table: 0 none, 1 zone channels, 2 the PC plan; and its count
 } t3_view_t;
 enum { T3_OFF, T3_HUNT, T3_CAMPED, T3_FOLLOW };
 extern t3_view_t t3;

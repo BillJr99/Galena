@@ -128,8 +128,9 @@ typedef struct { uint8_t open, len, rest; uint32_t ms; uint8_t d[CAP_SEG_MAX]; }
 // The repeater table: the current zone's channels (place n = repeater n) are learned into the
 // existing learned[] table, so rep_hz(n) = lookup(n); the PC plan is the fallback. The default
 // colour code is the channel trunking started on, for a plan repeater beyond the zone.
-static uint8_t rep_cc_tab[CAP_REP_MAX]; static uint8_t rep_n_tab; static uint8_t rep_def_cc;
-static uint32_t cap_left_dst, cap_left_ms;
+static uint8_t rep_cc_tab[CAP_REP_MAX]; static uint8_t rep_def_cc;	// low nibble the code, high nibble the count
+static uint32_t cap_left_ms;
+#define REP_N_TAB (rep_def_cc >> 4)
 #define CAP_RETUNED (cap_flags & 1u)
 #define CAP_CALL_GROUP ((cap_flags >> 1) & 1u)
 #define CAP_LEFT_GROUP ((cap_flags >> 2) & 1u)
@@ -138,7 +139,7 @@ static uint8_t lsn_rep(uint8_t lsn) { return (uint8_t)((lsn + 1) / 2); }
 static uint8_t lsn_slot(uint8_t lsn) { return (uint8_t)((lsn & 1u) ? 1 : 2); }
 static uint8_t rest_lsn(uint8_t rep) { return (uint8_t)(2u * rep - 1u); }
 static uint32_t rep_hz(uint8_t rep) { return lookup(rep); }
-static uint8_t rep_cc(uint8_t rep) { return (rep >= 1 && rep <= rep_n_tab) ? rep_cc_tab[rep - 1] : rep_def_cc; }
+static uint8_t rep_cc(uint8_t rep) { return (rep >= 1 && rep <= REP_N_TAB) ? rep_cc_tab[rep - 1] : (uint8_t)(rep_def_cc & 0x0F); }
 static uint8_t rep_of_hz(uint32_t hz)
 {
 	for (int i = 0; i < nlearn; i++) if (learned[i].hz == hz) return (uint8_t)learned[i].ch;
@@ -148,14 +149,14 @@ static uint8_t rep_of_hz(uint32_t hz)
 void t3_reps(const uint32_t *hz, const uint8_t *cc, int n, uint8_t def_cc)
 {
 	nlearn = 0;					// the repeater table owns learned[] for this mode
-	rep_n_tab = 0;
-	if (hz && cc) for (int i = 0; i < n && rep_n_tab < CAP_REP_MAX; i++) {
+	uint8_t cnt = 0;
+	if (hz && cc) for (int i = 0; i < n && cnt < CAP_REP_MAX; i++) {
 		if (!hz[i]) continue;
-		learn((uint16_t)(rep_n_tab + 1), hz[i]);
-		rep_cc_tab[rep_n_tab] = cc[i]; rep_n_tab++;
+		learn((uint16_t)(cnt + 1), hz[i]);
+		rep_cc_tab[cnt] = cc[i]; cnt++;
 	}
-	rep_def_cc = def_cc;
-	t3.rep_n = rep_n_tab;
+	rep_def_cc = (uint8_t)((def_cc & 0x0F) | (cnt << 4));
+	t3.rep_n = cnt;
 }
 static int cap_wants(uint32_t dst, int group)
 {
@@ -201,13 +202,13 @@ static void cap_late_entry(const cap_activity_t *a)
 	for (uint8_t i = 0; i < CAP_LSN_MAX; i++) {
 		if (a->voice & (1u << i)) {
 			uint32_t dst = a->dst[i];
-			if ((uint8_t)(i + 1) == CAP_LEFT_LSN && dst == cap_left_dst && CAP_LEFT_GROUP == 1 &&
+			if ((uint8_t)(i + 1) == CAP_LEFT_LSN && dst == t3.tg && CAP_LEFT_GROUP == 1 &&
 			    cap_now - cap_left_ms < CAP_REGRANT_MS) continue;
 			if (cap_wants(dst, 1)) { cap_follow((uint8_t)(i + 1), dst, 0, 1); return; }
 		}
 		if (a->radio & (1u << i)) {
 			uint32_t dst = a->rid[i];
-			if ((uint8_t)(i + 1) == CAP_LEFT_LSN && dst == cap_left_dst && CAP_LEFT_GROUP == 0 &&
+			if ((uint8_t)(i + 1) == CAP_LEFT_LSN && dst == t3.tg && CAP_LEFT_GROUP == 0 &&
 			    cap_now - cap_left_ms < CAP_REGRANT_MS) continue;
 			if (cap_wants(dst, 0)) { cap_follow((uint8_t)(i + 1), dst, 0, 0); return; }
 		}
@@ -275,13 +276,13 @@ static void cap_begin(uint32_t hz)
 	t3.cap_rest = 0; t3.cap_call = 0; t3.cap_slot = 0; t3.cap_free = 0;
 	cap_tuned = rep_of_hz(hz); cap_hunt = cap_tuned; cap_now = 0; cap_end_ms = 0; cap_tuned_ms = 0;
 	pend = 0; cap_pend_call = 0; pend_hz = 0; pend_ts = 0;
-	cap_left_dst = 0; cap_left_ms = 0; cap_flags = 0;
+	cap_left_ms = 0; cap_flags = 0;
 	if (dvmem_owner != DV_CAPPLUS) dvmem_owner = DV_CAPPLUS;
 	cap_seg[0].open = cap_seg[1].open = 0;
 	nosig = 0;
 	t3.state = cap_tuned ? T3_CAMPED : T3_HUNT;
-	t3.rep_n = rep_n_tab;
-	t3.rep_src = rep_n_tab ? 1 : (p_base ? 2 : 0);
+	t3.rep_n = REP_N_TAB;
+	t3.rep_src = REP_N_TAB ? 1 : (p_base ? 2 : 0);
 }
 void t3_start_capplus(uint32_t hz, uint32_t my_id, uint32_t tg, int follow)
 {
@@ -312,7 +313,7 @@ static int cap_poll(uint32_t ms, int voice, int ended, uint32_t *hz, int *ts)
 		if (ended && cap_end_ms == 0) cap_end_ms = cap_now;
 		if ((cap_end_ms && cap_now - cap_end_ms > CAP_HANG_MS) ||
 		    (!cap_end_ms && heard_ms > CAP_GAP_MS) || follow_ms > CAP_CALL_MAX_MS) {
-			cap_left_dst = t3.tg; cap_left_ms = cap_now;
+			cap_left_ms = cap_now;
 			cap_flags = (uint8_t)((cap_flags & 3u) | (CAP_CALL_GROUP ? 4u : 0u) | ((t3.cap_call & 31u) << 3));
 			t3.cap_call = 0;
 			t3.state = T3_CAMPED; nosig = 0; mbc_wait = 0;
