@@ -90,3 +90,10 @@ Manuel - EA7JRS, Copyright (C) 2026 Manuel - EA7JRS, and stay GPL-3.0-or-later.
 The RTC keeps the local time while the radio is off and the GPS takes over when
 it has the time; a 6.25 kHz channel shows its 10 Hz digits (446.10625) small
 after the fourth decimal on Home.
+
+WaveX 1.8 fonts with digits of the same width (`src/fonts.h`) are taken from
+WaveX commit `170df846d7821878306d368defc707d68575cba4`, tag v1.8, by Eric
+(WaveX #205), and stay under the same licences: the code is GPL-3.0-or-later
+and the Inter font behind the bitmaps is the SIL Open Font License 1.1
+(LICENSES/OFL-Inter.txt). Every digit now takes one advance in each face, so
+numbers line up and the frequency and clock texts keep their place.

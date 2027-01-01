@@ -1799,7 +1799,7 @@ static void text_draw(int full)
 	int dmr = rv.mode == 1;
 	if (full) {
 		{ char tt[80], *tp = put_freq(tt, rv.hz, 3); put_s(tp, dmr ? " DMR" : " MHz"); app_title(tt); }	// the frequency texts go out on, not just "Text"
-		gfx_text_c(&f_tiny, SAFE_W / 2, 294, dmr ? "OK: send to the talk group   *: delete" : "OK send   * # delete   P1 P2 quick texts", C_DIM, C_BG);
+		gfx_text_c(&f_tiny, SAFE_W / 2, 294, dmr ? "OK: send to the talk group   *: delete" : "OK send  * # delete  P1 P2 quick texts", C_DIM, C_BG);
 	}
 	gfx_fill(0, 50, SAFE_W, 200, C_BG);
 	if (!dmr && wxt.syncs) {		// what the receiver made of what it heard (for checking with another radio)
