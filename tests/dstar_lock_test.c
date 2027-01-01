@@ -18,6 +18,7 @@ static int fails;
 int voice_room(void) { return 1; }
 static int loud;
 void voice_out(const int16_t *p) { for (int i = 0; i < 160; i++) loud += p[i] != 0; }
+void voice_idle_check(void) {}
 static uint32_t tk; uint32_t board_ticks(void) { return tk; }
 int main(void)
 {

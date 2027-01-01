@@ -10,6 +10,7 @@ int (*voice_gate)(void) = gate_block;
 static int vout;
 int voice_room(void) { return 1; }
 void voice_out(const int16_t *p) { (void)p; vout++; }
+void voice_idle_check(void) {}
 static uint32_t tk; uint32_t board_ticks(void) { return tk; }
 int main(void)
 {
