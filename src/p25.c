@@ -170,6 +170,7 @@ const uint16_t *p25_test_lc_pos(void) { return lc_pos; }
 #endif
 // (EA7JRS: the frame's bits, the header's and lc_init's marks in the shared digital voice RAM, dvmem.h: scratch, each
 // call fills what it reads)
+#define DVMEM_STORAGE
 #include "dvmem.h"
 _Static_assert(1728 + 720 <= DVMEM_N, "dvmem");
 static uint8_t *p25_scratch(void) { dvmem_owner = DV_P25; return dvmem; }

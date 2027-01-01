@@ -8,5 +8,12 @@
 #include <stdint.h>
 #define DVMEM_N 11648
 enum { DV_NONE, DV_M17, DV_DSTAR, DV_P25, DV_TETRA };
+// Keep the radio's aligned buffer in p25.o. A weak copy in an earlier
+// object changes the linker padding and takes space from the stack.
+#if defined(__csky__) && !defined(DVMEM_STORAGE)
+extern uint8_t dvmem[DVMEM_N] __attribute__((aligned(8)));
+extern uint8_t dvmem_owner;
+#else
 __attribute__((weak, aligned(8))) uint8_t dvmem[DVMEM_N];
 __attribute__((weak)) uint8_t dvmem_owner;
+#endif
