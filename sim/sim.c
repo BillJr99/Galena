@@ -15,6 +15,9 @@
 #include "../src/analog.h"
 #include "../src/same.h"
 #include "../src/radio.h"
+#include "../src/dvmem.h"
+#include "../src/aisrx.h"
+#include "../src/widetap.h"
 #include "../src/t3.h"
 #include "../src/rf.h"
 #include "../src/chans.h"
@@ -399,6 +402,28 @@ int main(int argc, char **argv)
 				int total = ax25_tx_bits(g, n, aprs_cfg.fec, lead, bits, (int)sizeof bits);
 				aprs_send_raw(f, n);
 				printf("%u/%d|", aprs_tx_bits_sent(), total);
+				continue;
+			}
+			if (!strcmp(t, "aisopen")) { extern void ui_demo_open(int); ui_demo_open(112); continue; }	// tests: Tools > Ships AIS
+			if (!strncmp(t, "aisfake:", 8)) { wide_fake_on(atoi(t + 8)); continue; }	// tests: the fake wide tap on/off
+			if (!strncmp(t, "aisfeed:", 8)) {	// tests: the samples the fake tap replays (int16 file)
+				static int16_t buf[1 << 16]; FILE *f = fopen(t + 8, "rb");
+				if (!f) { printf("-1|"); continue; }
+				size_t n = fread(buf, sizeof buf[0], sizeof buf / sizeof buf[0], f); fclose(f);
+				wide_fake_feed(buf, (int)n); continue;
+			}
+			if (!strncmp(t, "aisrun:", 7)) { for (int ms = atoi(t + 7); ms > 0; ms -= 10) { radio_tick(10); ui_tick(10); } continue; }	// tests: the AIS app's ticks
+			if (!strcmp(t, "aistap")) { extern int ais_running(void); extern unsigned ais_count(void); printf("%s|%d %d %u|", wide_fake_log(), ais_running(), ais_refuse(), ais_count()); continue; }	// tests: the tap order and the receiver
+			if (!strcmp(t, "aishz")) { printf("%u|", rv.hz); continue; }	// tests: the frequency in use
+			if (!strcmp(t, "aisdirty")) { extern uint8_t dvmem[], dvmem_owner; memset(dvmem, 0xFF, DVMEM_N); dvmem_owner = DV_P25; continue; }	// tests: another receiver's bytes left in the shared RAM
+			if (!strncmp(t, "txhz:", 5)) { int h = atoi(t + 5); printf("%s|", tx_policy_ok((uint32_t)h, 0) ? "OK" : rf_tx_why((uint32_t)h, 0)); continue; }
+			if (!strcmp(t, "aislist")) { for (unsigned i = 0; i < 16; i++) { const ais_ship_t *k = ais_ship(i); if (!k) break; printf("%u %s %u|", k->m.mmsi, k->m.name[0] ? k->m.name : "-", k->heard); } continue; }	// tests: the list
+			if (!strcmp(t, "aisblock")) {	// tests: every sender refused while the AIS screen is open
+				extern uint32_t sim_tx_on_n;
+				uint32_t before = sim_tx_on_n;
+				int ptt = radio_ptt(1); const char *bc = radio_beacon(); int raw = radio_aprs_raw((const uint8_t *)"x", 1);
+				int txt = radio_text_send("x"); int share = radio_share_position(); radio_ptt(0);
+				printf("%d|%s|%d|%d|%d|%u\n", ptt, bc, raw, txt, share, sim_tx_on_n - before);
 				continue;
 			}
 			if (!strcmp(t, "tetralock")) {

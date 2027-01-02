@@ -18,3 +18,8 @@ int c7_wide_read(int16_t out[256]);  // 256 samples from the normal tap ring or 
 int c7_wide_info(wide_info_t *info); // 0 if closed
 void c7_wide_close(void);
 void c7_wide_block(void);           // audio pump only, once per captured half
+#if defined(GALENA_SIM)
+void wide_fake_on(int on);		// host test: the fake tap on/off (off: open fails, as on a radio without it)
+void wide_fake_feed(const int16_t *s, int n);	// samples the next reads replay
+const char *wide_fake_log(void);		// "OOCC": the open/close order the code asked for
+#endif

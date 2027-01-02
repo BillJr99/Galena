@@ -465,6 +465,23 @@ and shows “Input unavailable.” The initial scale of 1,200 counts per kHz
 comes from N2UGS `dmr_glue.c`. Verify it on both RF sections before relying
 on reception.
 
+### Ships AIS (receive only)
+
+Open **Tools > Ships AIS** and the radio listens on the two marine AIS
+channels, 161.975 and 162.025 MHz, in turn. It decodes the 9600 bit/s GMSK
+transmissions of ships, base stations and aids to navigation (ITU-R
+M.1371-5) and lists them by MMSI, name and last heard. OK on a row shows a
+ship's position, speed and course, and its distance and direction when your
+own GPS fix is on.
+
+The 9600 bit/s signal needs the discriminator from near 0 Hz to about 5 kHz,
+so the app runs on the radio's wide tap (32 kHz); the 8 kHz voice tap cannot
+feed it. The app never transmits, and PTT while it is open is refused.
+
+Run `make ais` to check the message fields, the HDLC framing and the
+receiver against made-up frames on a PC. See
+[G29](docs/BENCH-TESTS.md#galena-ships-ais-0101-ships-ais) for the bench check.
+
 ## Development and tests
 
 Run `make tetra-host` to check TETRA reception on a PC. The tests generate
@@ -512,7 +529,7 @@ S-meter, scan, distances, reflectors), **Jlecouffe** (SSTV, POCSAG),
 **W4PFI** (YSF through hotspots), **Lyra XE1POC** (DM32-nxdn-p25 voice
 framing, FM receive continuity tests, and the P25 caller name in the low speed data, from
 `n2ugs-cps` firmware-source 9240b786c), **The RadioFoundry Authors** (DMR talker alias and GPS Info
-decoding, the P25 caller name in the low speed data, and the FD6818 AFC-off fix in FM receive, #1958; P25 patch layouts from `n2ugs-cps` 00375ec35; MIT) and **compuvin** (the stock DM-32UV codeplug layout in WaffleCPS) for the work Galena builds on, and to everyone who tested and
+decoding, the P25 caller name in the low speed data, the FD6818 AFC-off fix in FM receive, #1958; P25 patch layouts from `n2ugs-cps` 00375ec35; and the AIS message fields, HDLC framing and 9600 bit/s GMSK receiver from M17Forge `core/ais` and `core/data9600`; MIT) and **compuvin** (the stock DM-32UV codeplug layout in WaffleCPS) for the work Galena builds on, and to everyone who tested and
 reported upstream.
 
 ### Shared wide input for AIS and TETRA

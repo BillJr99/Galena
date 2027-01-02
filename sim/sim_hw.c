@@ -126,11 +126,14 @@ int tx_policy_ok(uint32_t hz, int digital);
 uint32_t sim_tx_on_n, sim_tx_off_n;	// tests: how many times the transmitter was keyed and released
 int rf_tx_on(uint32_t hz, int wide, int power, int tone, uint16_t value, uint8_t tail) { (void)tail; if (tx_policy_ok(hz, 0)) { sim_tx = 1; sim_tx_on_n++; return 1; } return 0; }
 int tx_policy(void) { return 0; }
+static int sim_ais_touch(uint32_t hz) { return (hz > 161975000u - 12500u && hz < 161975000u + 12500u) || (hz > 162025000u - 12500u && hz < 162025000u + 12500u); }
 int tx_policy_ok(uint32_t hz, int digital) {
+	if (sim_ais_touch(hz)) return 0;
 	if (dvmem_owner == DV_TETRA) return 0;
 	return (hz >= 144000000 && hz <= 148000000) || (hz >= 420000000 && hz <= 450000000); }	// as rf.c: the ham bands only
 const char *rf_tx_why(uint32_t hz, int digital)	// (as rf.c, for the sim)
 {
+	if (sim_ais_touch(hz)) return "AIS channel: never transmitted";
 	if (hz >= 406000000u && hz <= 406100000u) return "406.0-406.1 MHz: distress\nbeacons, never transmitted";
 	if (!((hz >= 136000000u && hz <= 174000000u) || (hz >= 400000000u && hz <= 470000000u))) return hz < 136000000u ? "No transmitter below 136 MHz\nTX: 136-174, 400-470 MHz" : "No transmitter on this frequency\nTX: 136-174, 400-470 MHz";
 	if (!tx_policy_ok(hz, digital)) {
@@ -193,6 +196,7 @@ int sim_mic_adc = 90;	// 1.5: the mic level on ADC channel 1 (tests: "vox:<level
 int adc_poll(int ch) { return ch == 1 ? sim_mic_adc : -1; }
 void c7_fm_rx(int w) {}
 void c7_play(int on) {}
+volatile uint32_t c7_tap_lost;
 int c7_audio_half(int16_t *o) { return 0; }
 uint32_t board_ticks(void) { return 0; }
 uint32_t millis(void) { return 0; }	// 1.3.1 (ui_pc_note: the PC notes are drawn on the radio only)

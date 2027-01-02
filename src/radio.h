@@ -231,6 +231,9 @@ int radio_dstar_via(char rpt1[9], char rpt2[9]);	// D-STAR through a gateway: it
 int radio_dstar_dev(int step);		// 1.8 (#175): the D-STAR transmit deviation, Hz; step >= 0 goes to the next (kept)
 int radio_gw_send(const char *s, uint32_t n);
 void radio_ssdv(int baud);		// the SSDV app: FSK images from the flat audio at 4800 / 2400 Bd, 0 off (EA7JRS)	// a gateway command: PTT with s (D-STAR UR, M17 destination) or n (TG / ID)
+int radio_ais(int on);			// Tools > Ships AIS: the wide tap and the 9600 bit/s receiver (0 off; 0 back when busy)
+void radio_ais_ui(int on);			// its screen is open (PTT and the senders refuse while it is)
+void radio_ais_tune(uint32_t hz);		// the other AIS channel: close, tune, rf_dmr, tap last
 int radio_repeaters_web(void);		// repeaters loaded from the website (count), 0: WaveX's own list
 void radio_repeaters_reload(void);	// WIRES-X on a YSF channel: 1 search, 2 connect, 3 disconnect		// DMR: our position to the TG / ID just called (1 if it went)
 void radio_call_target(uint32_t dst);

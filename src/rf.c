@@ -13,6 +13,7 @@
 #include "c7000.h"
 #include "widetap.h"
 #include "cal.h"
+#include "ais.h"
 
 #define PIN_FD_CLK	0x07
 #define PIN_FD_DATA	0x08
@@ -651,8 +652,16 @@ int tx_hw_ok(uint32_t hz) { return (hz >= 136000000u && hz <= 174000000u) || (hz
 // Galena: the personal radio channels (462.550-462.725 and 467.550-467.725 MHz) never transmit, in any install, the
 // radio's factory range included (owner decision, 2026-12-14)
 static int prs_hz(uint32_t hz) { return (hz >= 462550000u && hz <= 462725000u) || (hz >= 467550000u && hz <= 467725000u); }
+// The AIS channels: never keyed, by any policy, even when the channel's occupied width touches them
+static int ais_touch(uint32_t hz)
+{
+	return (hz > AIS_CH_A_HZ - 12500u && hz < AIS_CH_A_HZ + 12500u) ||
+	       (hz > AIS_CH_B_HZ - 12500u && hz < AIS_CH_B_HZ + 12500u);
+}
+
 int tx_policy_ok(uint32_t hz, int digital)
 {
+	if (ais_touch(hz)) return 0;
 	if (dvmem_owner == DV_TETRA) return 0;
 	if (settings_pc_write) return 0;	// a PC session is writing the live settings block
 	if (!tx_hw_ok(hz)) return 0;	// the hardware
@@ -669,6 +678,7 @@ int tx_policy_ok(uint32_t hz, int digital)
 // Copyright (C) 2026 Manuel - EA7JRS, GPL-3.0-or-later
 const char *rf_tx_why(uint32_t hz, int digital)
 {
+	if (ais_touch(hz)) return "AIS channel: never transmitted";
 	if (dvmem_owner == DV_TETRA) return "TETRA receive only";
 	if (settings_pc_write) return "Settings are being written\nWait for the PC session";
 	if (section == '-') return "Radio chip not locked";

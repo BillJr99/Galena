@@ -35,6 +35,7 @@
 #include "pocsag.h"
 #include "same.h"
 #include "ssdv.h"		// APRS+ (EA7JRS): SSDV images in FSK (tap 12)
+#include "aisrx.h"		// Tools > Ships AIS: the 9600 bit/s GMSK receiver on the wide tap (src/widetap.c)
 #include "sstv.h"
 #include "tonefind.h"
 #include "region.h"
@@ -659,6 +660,10 @@ static uint16_t trunk_lock[8]; static int trunk_nlock;
 uint8_t dsp_load;		// % of the time in the NXDN / P25 demodulator and vocoder (Radio check)
 uint8_t p25_load[3];		// EA7JRS: P25's share, demodulator / codes / vocoder (%)
 static int tap_mode;
+static int ais_on;			// the AIS app: the wide tap (src/widetap.c) is on, the 9600 bit/s receiver fed
+static int ais_app;			// the Tools > Ships AIS screen is open
+static int ais_busy(void) { return ais_on || ais_app; }
+void radio_ais_ui(int on) { ais_app = on != 0; }
 static int t3_on, nxt_on, roam_on, hot_on;
 static void tune(void);		// a software-demodulated mode is on (2 NXDN)
 static void tap_stop(void) { c7_wide_close(); trunk_on = 0; p25_trunked(0); trunk_voice = 0; nxt_on = 0; if (tap_mode) { c7_tap(0); rf_dmr(0, 0); voice_stop(); tap_mode = 0; dsp_load = 0; } }
@@ -844,7 +849,7 @@ void radio_text_listen(int on)		// the Text app: WaveX texts on this frequency (
 }
 int radio_text_send_to(const char *t, uint32_t dst, int group)	// a DMR text to one person or talk group (Chats)
 {
-	if (tetra_view()) return 0;
+	if (tetra_view() || ais_busy()) return 0;
 	if (txing) { why = "Still sending the last one"; return 0; }
 	if (!(digital_now() == 1 && dmr_active())) { why = "Be on a DMR channel"; return 0; }
 	if (!saved.dmr_id) { why = "Set your DMR ID (Contacts)"; return 0; }
@@ -861,7 +866,7 @@ static void text_sent(int ok)		// a DMR text went out (or not): its state in the
 }
 int radio_text_send(const char *t)
 {
-	if (tetra_view()) return 0;
+	if (tetra_view() || ais_busy()) return 0;
 	if (txing) return 0;
 	if (digital_now() == 1 && dmr_active()) {	// DMR: an ETSI IP text to the talk group (or the private ID)
 		uint32_t tg = ch_tg();
@@ -885,7 +890,7 @@ int radio_region(void) { return tx_region; }
 int radio_ham_tx(void) { uint32_t hz = radio_tx_hz(); return tx_region ? region_ham(tx_region, hz) : ham_hz(hz); }
 int radio_call_signal(uint32_t dst, char kind)
 {
-	if (tetra_view()) return 0;
+	if (tetra_view() || ais_busy()) return 0;
 	if (txing) { why = "Busy transmitting"; return 0; }
 	if (!saved.dmr_id) { why = "Set your DMR ID (Contacts)"; return 0; }
 	if (digital_now() != 1 || !dmr_active()) { why = "Calls need DMR"; return 0; }
@@ -1266,6 +1271,7 @@ static int tx_ready(int digital)
 int radio_ptt(int down)
 {
 	if (tetra_view()) { why = "TETRA receive only"; return 0; }
+	if (ais_busy()) { why = "Ships AIS receive only"; return 0; }	// the wide tap is the AIS app's while it is open
 	if (down) c7_wide_close();
 	if (down && !txing) { b_peek = 0; if (on_b) b_back(1); }	// dual watch: PTT talks on side A
 	if (down && !txing) { why = ""; c7_mic_gain(digital_now() && mic_dig_db != 0xFF ? mic_dig_db : mic_fm_db); }	// a new transmission: no leftover message (e.g. "Call update sent") when it ends
@@ -1859,7 +1865,7 @@ int radio_gw_send(const char *s, uint32_t n)
 // WIRES-X (YSF channel): a short Data FR transmission with the command; the node answers in kind (ysf.wx_*)
 int radio_ysf_wx(int cmd, uint32_t room)
 {
-	if (tetra_view()) return 0;
+	if (tetra_view() || ais_busy()) return 0;
 	static uint8_t serial;
 	if (txing) { why = "Busy transmitting"; return 0; }
 	if (digital_now() != 6) { why = "WIRES-X needs a YSF channel"; return 0; }
@@ -1878,7 +1884,7 @@ int radio_ysf_wx(int cmd, uint32_t room)
 void radio_set_c4fm_gps(int on) { c4fm_gps = on != 0; }
 int radio_share_position(void)
 {
-	if (tetra_view()) return 0;
+	if (tetra_view() || ais_busy()) return 0;
 	if (txing || !gps.fix || !saved.dmr_id || digital_now() != 1 || !dmr_active()) return 0;
 	uint32_t tg = call_dst ? call_dst : ch_tg();
 	if (!tg) return 0;
@@ -1903,7 +1909,7 @@ const char *radio_beacon(void)
 }
 static const char *beacon_go(void)
 {
-	if (tetra_view()) return "TETRA receive only";
+	if (tetra_view() || ais_busy()) return tetra_view() ? "TETRA receive only" : "Ships AIS receive only";
 	if (txing) return "Transmitting";
 	if (settings_pc_write) return "Settings are being written";
 	if (!saved.call[0]) return "Set your callsign first";
@@ -1997,7 +2003,7 @@ static void roam_tick(uint32_t ms)
 
 int radio_aprs_raw(const uint8_t *f, int n)	// a frame on the APRS frequency: KISS from the PC, and (APRS+) the APRS app's
 {
-	if (tetra_view()) return 0;
+	if (tetra_view() || ais_busy()) return 0;
 	if (txing || digital_now() || ((rf.open || aprs_rx_busy) && rf.hz == aprs_freq)) return 0;
 	if (!radio_duty_ok()) return 0;				// 1.5 (PR #86)
 	if (!rf_tx_on(aprs_freq, 1, power, 0, 0, 0)) return 0;
@@ -2085,6 +2091,7 @@ int radio_tetra(int mode, int polarity)
 		}
 		return 1;
 	}
+	if (ais_on) return 0;			// the wide tap is the AIS app's while it is open
 	if (!tetra_view()) {
 		if (txing || bursting || hot_on || scope_on || settings_pc_write) return 0;
 		radio_wake();
@@ -2102,6 +2109,37 @@ int radio_tetra(int mode, int polarity)
 	return 1;
 }
 
+// A move to the other AIS channel: close, tune, rf_dmr, then the wide tap last (tune() closes it)
+void radio_ais_tune(uint32_t hz)
+{
+	if (!ais_on) return;
+	c7_wide_close();
+	radio_vfo(hz);
+	ais_chan(hz);
+	rf_dmr(1, rx_now());
+	ais_restart();
+}
+
+// Tools > Ships AIS (src/aisrx.c): the wide tap and the 9600 bit/s receiver. The app owns them while it is open
+int radio_ais(int on)
+{
+	if (on == ais_on) return on != 0;
+	if (on && (tetra_view() || txing || bursting || hot_on || scope_on || settings_pc_write)) return 0;
+	ais_on = on != 0;
+	if (ais_on) {
+		radio_wake();
+		if (scanning) radio_scan(0);
+		radio_b_back();
+		tap_stop();
+		if (dmr_active()) dmr_stop();
+		rf_decode(0);
+		rf_dmr(1, rx_now());
+		if (!ais_open(1)) ais_on = 0;	// the wide tap would not open: the screen says so
+	}
+	else ais_open(0);
+	return on != 0;		// 1: the app may open (the screen shows the tap's refusal); 0 only when busy
+}
+
 static void tetra_poll(tetra_view_t *v)
 {
 	wide_info_t info;
@@ -2115,6 +2153,15 @@ void radio_tick(uint32_t ms)
 {
 	tetra_view_t *v = tetra_view();
 	if (v) { tetra_poll(v); return; }
+	if (ais_on) {		// the AIS app: the wide tap's samples (src/widetap.c)
+		int16_t *wbuf = ais_buffer();
+		int n;
+		if (wbuf) while ((n = c7_wide_read(wbuf)) != 0)
+			ais_samples(wbuf, n);
+		ais_tick(ms);
+		{ uint32_t hz = ais_retune_hz(); if (hz) radio_ais_tune(hz); }
+		return;
+	}
 	cat_tick(ms);
 	// 1.5 (PR #86): digital transmissions counted here (FM's by rf_tx_off). Not phy_busy(): with the physical layer
 	// off it turns the modem's interrupts off too (DMR's, VOX's): called every tick, DMR stopped working (test8, test9)
