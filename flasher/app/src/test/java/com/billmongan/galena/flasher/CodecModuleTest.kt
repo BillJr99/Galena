@@ -107,7 +107,9 @@ class CodecModuleTest {
     fun slotBytesAreTheModuleThenFF() {
         val b = build()
         val slot = CodecModule.slotBytes(b, modlen)
-        assertEquals(CodecModule.SLOT_SIZE, slot.size)
+        assertEquals(CodecModule.SLOT_BYTES, slot.size)
+        assertEquals(0x15000, CodecModule.SLOT_BYTES)
+        assertEquals(21, CodecModule.SLOT_SECTORS)
         assertArrayEquals(b, slot.copyOfRange(0, modlen))
         assertTrue(slot.copyOfRange(modlen, slot.size).all { it == 0xFF.toByte() })
     }

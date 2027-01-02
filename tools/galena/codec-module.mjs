@@ -8,7 +8,12 @@ export const CODEC_TARGET = 0x32334D44;		// "DM32" as the bytes 44 4D 33 32
 export const CODEC_VERSION = 1;
 export const CODEC_SLOT_ADDR = 0x030E8000;
 export const CODEC_SLOT_END = 0x03100000;
-export const CODEC_SLOT_SIZE = CODEC_SLOT_END - CODEC_SLOT_ADDR;		// 96 KB
+export const CODEC_SLOT_SIZE = CODEC_SLOT_END - CODEC_SLOT_ADDR;		// 96 KB, the whole slot span
+// The codec data is held to the first 21 sectors. The last three [0x030FD000, 0x03100000) hold
+// the optional voice container and must keep every byte.
+export const CODEC_SLOT_SECTORS = 21;
+export const CODEC_SLOT_LIMIT = 0x030FD000;
+export const CODEC_SLOT_BYTES = CODEC_SLOT_LIMIT - CODEC_SLOT_ADDR;		// 86,016
 export const CODEC_WINDOW_ADDR = 0x00043A00;
 export const CODEC_WINDOW_SIZE = 0x00058000 - CODEC_WINDOW_ADDR;		// 83,456
 export const CODEC_ENTRIES = 10;
@@ -68,7 +73,7 @@ export function validateCodecModule(bytes) {
   if (target !== CODEC_TARGET) return { ok: false, reason: "target" };
   if (!(flags & 1) || reserved !== 0) return { ok: false, reason: "flags" };
   if (loadAddr !== CODEC_WINDOW_ADDR || slotAddr !== CODEC_SLOT_ADDR) return { ok: false, reason: "addr" };
-  if (length < CODEC_HEADER_LEN || length > bytes.length || length > CODEC_SLOT_SIZE || length > CODEC_WINDOW_SIZE) return { ok: false, reason: "length" };
+  if (length < CODEC_HEADER_LEN || length > bytes.length || length > CODEC_SLOT_BYTES || length > CODEC_WINDOW_SIZE) return { ok: false, reason: "length" };
   if (memSize < length || memSize > CODEC_WINDOW_SIZE) return { ok: false, reason: "mem-size" };
   if (entryCount !== CODEC_ENTRIES) return { ok: false, reason: "entry-count" };
   if (entryTable < CODEC_HEADER_LEN || (entryTable & 3) !== 0) return { ok: false, reason: "table" };
@@ -100,9 +105,9 @@ export function codecRadioId(page) {
   return crc32(im);
 }
 
-/** The 96 KB slot image: the module's stored bytes, then 0xFF for the rest of the slot. */
+/** The 21-sector codec region: the module's stored bytes, then 0xFF to its end. */
 export function codecSlotBytes(bytes, length) {
-  const out = new Uint8Array(CODEC_SLOT_SIZE).fill(0xFF);
+  const out = new Uint8Array(CODEC_SLOT_BYTES).fill(0xFF);
   out.set(bytes.subarray(0, length), 0);
   return out;
 }

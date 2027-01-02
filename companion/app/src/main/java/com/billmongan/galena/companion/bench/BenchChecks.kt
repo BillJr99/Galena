@@ -353,6 +353,14 @@ val benchChecks: List<BenchCheck> = listOf(
         "galena-wavex-18-first-0101: WaveX 1.8 first pieces",
     ),
     BenchCheck(
+        "G41",
+        "Optional side-loaded voice tables",
+        false,
+        "Galena ships no voice tables and no source for them. To test only the loader, use a made-up 8,976-byte container: the web page or app accepts it, writes it to the three reserved sectors, reads it back and compares, and Settings > Voice codec shows Voice tables present; Remove restores the first backup and returns to none. A short, erased, wrong-version or bad-CRC file is refused with nothing written. Through all of it the 21 codec sectors keep every byte.",
+        "A made-up container installs, backs up, is read back and compared, shows present then none after Remove, a bad container is refused, and the codec sectors are unchanged.",
+        "galena-n2ugs-tetra-voice-0101: optional side-loaded voice tables",
+    ),
+    BenchCheck(
         "G33",
         "The digital microphone level",
         true,

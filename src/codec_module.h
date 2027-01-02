@@ -8,7 +8,12 @@
 #define CODEC_VERSION		1
 #define CODEC_SLOT_ADDR		0x030E8000u
 #define CODEC_SLOT_END		0x03100000u
-#define CODEC_SLOT_SIZE		(CODEC_SLOT_END - CODEC_SLOT_ADDR)		// 96 KB
+#define CODEC_SLOT_SIZE		(CODEC_SLOT_END - CODEC_SLOT_ADDR)		// 96 KB, the whole slot span
+// The codec data itself is held to the first 21 sectors. The last three [0x030FD000,
+// 0x03100000) hold the optional voice container and must keep every byte.
+#define CODEC_SLOT_SECTORS	21
+#define CODEC_SLOT_LIMIT	(CODEC_SLOT_ADDR + (uint32_t)CODEC_SLOT_SECTORS * 4096u)	// 0x030FD000
+#define CODEC_SLOT_BYTES	(CODEC_SLOT_LIMIT - CODEC_SLOT_ADDR)		// 86,016
 #define CODEC_WINDOW_ADDR	0x00043A00u
 #define CODEC_WINDOW_END	0x00058000u
 #define CODEC_WINDOW_SIZE	(CODEC_WINDOW_END - CODEC_WINDOW_ADDR)	// 83,456
@@ -36,3 +41,5 @@ const char *codec_module_name(void);		// its name, "" when none
 const char *codec_module_status(void);		// "loaded", "did not start", "bad module", "skipped", "none"
 void codec_module_remove(void);			// drop the loaded module (this session)
 int codec_slot_contains(uint32_t addr, uint32_t len);	// the loader's write guard
+const char *codec_voice_status(void);			// "present", "none" or "invalid": read-only at start
+const char *codec_voice_word(int check);			// the same words from a gtv1_check result

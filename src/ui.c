@@ -4416,6 +4416,10 @@ static void settings_key(int k)
 	if (set_grp >= 0 && (set_id(old) == SET_TZ || set_id(set_i) == SET_TZ || set_id(old) == SET_TRIM || set_id(set_i) == SET_TRIM || set_id(old) == SET_VOX || set_id(set_i) == SET_VOX)) set_hint();
 }
 
+#if defined(GALENA_SIM) || defined(WASM)
+const char *codec_voice_status(void) { return "none"; }	// the simulator and emulator have no voice container behind their address
+#endif
+
 static int codec_confirm;
 static void codec_draw(void)
 {
@@ -4431,6 +4435,10 @@ static void codec_draw(void)
 	p = put_s(p, codec_module_status());
 	*p = 0;
 	gfx_text_c(&f_small, SAFE_W / 2, 134, t, C_DIM, C_BG);
+	p = put_s(t, "Voice tables  ");
+	p = put_s(p, codec_voice_status());
+	*p = 0;
+	gfx_text_c(&f_small, SAFE_W / 2, 158, t, C_DIM, C_BG);
 	gfx_text_c(&f_small, SAFE_W / 2, 190, codec_confirm ? "OK again to turn it off" : "OK  Turn off until restart", C_TEXT, C_BG);
 	gfx_text_c(&f_tiny, SAFE_W / 2, 214, "Use this to side load a legally obtained", C_DIM, C_BG);
 	gfx_text_c(&f_tiny, SAFE_W / 2, 228, "or licensed codec.", C_DIM, C_BG);

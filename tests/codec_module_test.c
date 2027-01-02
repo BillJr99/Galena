@@ -7,6 +7,7 @@
 #include <string.h>
 #include <stdint.h>
 #include "codec_module.h"
+#include "tetra/speech/gtv1.h"
 
 int keys_scan(void) { return 0; }		// codec_module.c's only outside call
 int wd_active(void) { return 0; }		// the host test never runs the module's own calls
@@ -90,16 +91,36 @@ int main(void)
 	build_module(mod, CODEC_MAGIC, CODEC_VERSION, sizeof(codec_header_t) - 1, 1, 0, sizeof(codec_header_t), 0);
 	check("a header that says less than itself is refused", codec_module_check_buf(mod, sizeof mod), 0);
 
-	// the loader's write guard: every address of the slot is inside it, nothing outside is
+	// the loader's write guard: every usable sector is inside it, nothing outside is; the last
+	// three sectors are not the codec's and must keep every byte.
 	int outside = 0;
-	for (uint32_t a = CODEC_SLOT_ADDR; a < CODEC_SLOT_END; a += 4096)
+	for (uint32_t a = CODEC_SLOT_ADDR; a < CODEC_SLOT_LIMIT; a += 4096)
 		if (!codec_slot_contains(a, 1)) outside++;
-	check("no slot address is outside the slot", outside, 0);
-	check("the last slot byte is inside", codec_slot_contains(CODEC_SLOT_END - 1, 1), 1);
-	check("the whole slot is one write", codec_slot_contains(CODEC_SLOT_ADDR, CODEC_SLOT_SIZE), 1);
-	check("the address past the slot is refused", codec_slot_contains(CODEC_SLOT_END, 1), 0);
+	check("no usable slot address is outside the slot", outside, 0);
+	check("the last usable byte is inside", codec_slot_contains(CODEC_SLOT_LIMIT - 1, 1), 1);
+	check("the whole usable region is one write", codec_slot_contains(CODEC_SLOT_ADDR, CODEC_SLOT_BYTES), 1);
+	check("the first reserved byte is refused", codec_slot_contains(CODEC_SLOT_LIMIT, 1), 0);
+	check("an address past the slot is refused", codec_slot_contains(CODEC_SLOT_END, 1), 0);
+	check("the old last slot byte is now reserved and refused", codec_slot_contains(CODEC_SLOT_END - 1, 1), 0);
 	check("an address before the slot is refused", codec_slot_contains(CODEC_SLOT_ADDR - 1, 1), 0);
-	check("a write crossing the end is refused", codec_slot_contains(CODEC_SLOT_END - 100, 200), 0);
+	check("a write crossing into the reserved sectors is refused", codec_slot_contains(CODEC_SLOT_LIMIT - 100, 200), 0);
+	outside = 0;
+	for (uint32_t a = CODEC_SLOT_LIMIT; a < CODEC_SLOT_END; a++)
+		if (codec_slot_contains(a, 1)) outside++;
+	check("every byte of the last 3 sectors is outside the codec writes", outside, 0);
+
+	// the start-up voice-table word: a wrong magic (an older codec or stock bytes) means none, only
+	// a GTV1 header that then fails its own fields is invalid.
+	static const struct { int r; const char *word; } words[] = {
+		{ GTV1_OK, "present" }, { GTV1_MAGIC, "none" }, { GTV1_ERASED, "none" },
+		{ GTV1_VERSION, "invalid" }, { GTV1_TARGET, "invalid" },
+		{ GTV1_LENGTH, "invalid" }, { GTV1_CRC, "invalid" },
+	};
+	for (unsigned i = 0; i < sizeof words / sizeof *words; i++)
+		if (strcmp(codec_voice_word(words[i].r), words[i].word)) {
+			printf("FAIL voice word for %d: got %s want %s\n", words[i].r, codec_voice_word(words[i].r), words[i].word);
+			fails++;
+		} else checks++;
 
 	printf("%d checks, %d failed\n", checks, fails);
 	return fails != 0;

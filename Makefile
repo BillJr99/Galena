@@ -40,7 +40,7 @@ SIZE    = $(TC)size
 CFLAGS  = $(EXTRA) $(VOICEFLAGS) -mcpu=ck803s -Os -g -ffunction-sections -fdata-sections -Wall -Wextra -Wno-unused-parameter \
           -ffreestanding -fno-builtin -std=gnu11
 LDFLAGS = -nostdlib -nostartfiles -Wl,--gc-sections -Wl,-Map=$(@:.elf=.map) -T src/link.ld
-SRC = src/start.S src/irq.S src/mini.c src/main.c src/led.c src/boot.c src/board.c src/lcd.c src/keys.c src/gfx.c src/ui.c src/gps.c src/geo.c src/region.c src/bandplan.c src/tonefind.c src/rf.c src/bcast.c src/rds.c src/radio.c src/widetap.c src/tetra/monitor.c src/tetra/tetra_burst.c src/tetra/tetra_code.c src/tetra/tetra_dl.c src/tetra/tetra_dmo.c src/tetra/tetra_fm.c src/ssdv.c src/rs8.c src/chans.c src/chmode.c src/contacts.c src/track.c src/flash.c src/cal.c src/c7000.c src/settings.c src/digivoice.c src/codec_module.c src/repeaters.c src/aprs.c src/aprs_map.c src/afsk.c src/ax25.c src/fx25.c src/il2p.c src/aprs_fmt.c src/pocsag.c src/flex.c src/same.c src/sstv.c src/sstvtx.c src/sats.c src/sgp4.c src/fmath.c $(V_CODEC) src/dmr.c src/voice.c src/fsk4.c src/nxdn.c src/p25.c src/p25fec.c src/p25tx.c src/phy.c src/nxdnfec.c src/nxdntx.c src/analog.c src/dpmr.c src/ysf.c src/ysf_gps.c src/ysftx.c src/conceal.c src/wxtext.c src/iddb.c src/net.c src/port.c src/bench.c src/pcread.c src/hotspot.c src/rf/dmrFec.c src/rf/dmr_lc.c src/rf/dmrDataFrame.c src/t3.c src/conplus.c src/m17.c src/m17meta.c src/dstar.c src/c2/codec2_fixed_3200.c src/c2/codec2_hifi_3200_dec.c src/c2/pack.c $(V_TAB) src/mbe/mbe_dsp.c src/mbe/mbe_est.c src/mbe/mbe_q.c src/mbe/mbe_synth.c src/mbe/mbe_tab.c src/mbe/imbe_enc.c src/mbe/imbe_tab.c src/mbe/imbe_dec.c src/inbox.c src/msgkeep.c
+SRC = src/start.S src/irq.S src/mini.c src/main.c src/led.c src/boot.c src/board.c src/lcd.c src/keys.c src/gfx.c src/ui.c src/gps.c src/geo.c src/region.c src/bandplan.c src/tonefind.c src/rf.c src/bcast.c src/rds.c src/radio.c src/widetap.c src/tetra/monitor.c src/tetra/tetra_burst.c src/tetra/tetra_code.c src/tetra/tetra_dl.c src/tetra/tetra_dmo.c src/tetra/tetra_fm.c src/ssdv.c src/rs8.c src/chans.c src/chmode.c src/contacts.c src/track.c src/flash.c src/cal.c src/c7000.c src/settings.c src/digivoice.c src/codec_module.c src/repeaters.c src/aprs.c src/aprs_map.c src/afsk.c src/ax25.c src/fx25.c src/il2p.c src/aprs_fmt.c src/pocsag.c src/flex.c src/same.c src/sstv.c src/sstvtx.c src/sats.c src/sgp4.c src/fmath.c $(V_CODEC) src/dmr.c src/voice.c src/fsk4.c src/nxdn.c src/p25.c src/p25fec.c src/p25tx.c src/phy.c src/nxdnfec.c src/nxdntx.c src/analog.c src/dpmr.c src/ysf.c src/ysf_gps.c src/ysftx.c src/conceal.c src/wxtext.c src/iddb.c src/net.c src/port.c src/bench.c src/pcread.c src/hotspot.c src/rf/dmrFec.c src/rf/dmr_lc.c src/rf/dmrDataFrame.c src/t3.c src/conplus.c src/m17.c src/m17meta.c src/dstar.c src/c2/codec2_fixed_3200.c src/c2/codec2_hifi_3200_dec.c src/c2/pack.c $(V_TAB) src/mbe/mbe_dsp.c src/mbe/mbe_est.c src/mbe/mbe_q.c src/mbe/mbe_synth.c src/mbe/mbe_tab.c src/mbe/imbe_enc.c src/mbe/imbe_tab.c src/mbe/imbe_dec.c src/inbox.c src/msgkeep.c src/tetra/speech/gtv1.c
 IMBE    = $(wildcard src/imbe/*.c)
 # EA7JRS: the signal path built for speed (-O2) and the rest for size (-Os). The demodulators, the FEC and the
 # vocoders run all the time in the digital modes (Radio check's DSP %: half the CPU on P25), and the flash has room
@@ -150,17 +150,17 @@ gate_link: | build
 .PHONY: gate_drop
 gate_drop: | build
 	gcc -O2 -w -DP25_AIRTEST -DGATE_DROP -Isrc -o build/p25_gate_drop tests/p25_air_test.c src/p25.c src/fsk4.c src/p25fec.c src/conceal.c src/mini.c -lm
-	gcc -O1 -w $(VOICEFLAGS) -DGATE_DROP -Isrc -o build/nxdn_gate_drop tests/nxdn_loop.c src/nxdn.c src/nxdntx.c src/nxdnfec.c src/fsk4.c $(V_FEC) src/conceal.c src/mini.c src/digivoice.c src/codec_module.c -lm
+	gcc -O1 -w $(VOICEFLAGS) -DGATE_DROP -Isrc -o build/nxdn_gate_drop tests/nxdn_loop.c src/nxdn.c src/nxdntx.c src/nxdnfec.c src/fsk4.c $(V_FEC) src/conceal.c src/mini.c src/digivoice.c src/codec_module.c src/tetra/speech/gtv1.c -lm
 	gcc -O1 -w -DGATE_DROP -Isrc -o build/m17_gate_drop tests/m17_loop.c src/m17.c src/m17meta.c src/fsk4.c src/c2/codec2_fixed_3200.c src/c2/codec2_hifi_3200_dec.c src/c2/pack.c src/mini.c -lm
-	gcc -O2 -w -DGATE_DROP -Isrc -o build/dpmr_gate_drop tests/dpmr_span_test.c src/dpmr.c src/dpmrfec.c src/fsk4.c src/conceal.c src/digivoice.c src/codec_module.c -lm
-	gcc -O1 -w -Isrc -o build/gate_drop_ysf_weak tests/gate_drop_ysf.c src/ysf_gps.c src/conceal.c src/p25fec.c src/digivoice.c src/codec_module.c
-	gcc -O1 -w -DGATE_DROP -Isrc -o build/gate_drop_ysf_strong tests/gate_drop_ysf.c src/ysf_gps.c src/conceal.c src/p25fec.c src/digivoice.c src/codec_module.c
+	gcc -O2 -w -DGATE_DROP -Isrc -o build/dpmr_gate_drop tests/dpmr_span_test.c src/dpmr.c src/dpmrfec.c src/fsk4.c src/conceal.c src/digivoice.c src/codec_module.c src/tetra/speech/gtv1.c -lm
+	gcc -O1 -w -Isrc -o build/gate_drop_ysf_weak tests/gate_drop_ysf.c src/ysf_gps.c src/conceal.c src/p25fec.c src/digivoice.c src/codec_module.c src/tetra/speech/gtv1.c
+	gcc -O1 -w -DGATE_DROP -Isrc -o build/gate_drop_ysf_strong tests/gate_drop_ysf.c src/ysf_gps.c src/conceal.c src/p25fec.c src/digivoice.c src/codec_module.c src/tetra/speech/gtv1.c
 	sh tests/gate_drop_test.sh
 
 # The codec module's refusals with a made-up test module (tests/codec_module_test.c)
 .PHONY: codecmodule
 codecmodule: | build
-	gcc -O2 -Wall -Wextra -Wno-unused-parameter -Isrc -o build/codec_module_test tests/codec_module_test.c src/codec_module.c
+	gcc -O2 -Wall -Wextra -Wno-unused-parameter -Isrc -o build/codec_module_test tests/codec_module_test.c src/codec_module.c src/tetra/speech/gtv1.c
 	./build/codec_module_test
 
 msgkeeptest: | build
@@ -179,6 +179,9 @@ tetra-host: | build
 	./build/tetra_dmo
 	gcc -O2 -Wall -Wextra -Werror -Isrc/tetra/speech -o build/tetra_speech tests/tetra/speech_test.c src/tetra/speech/*.c
 	./build/tetra_speech
+	python3 tools/tetra/gen_gtv1_vectors.py tools/galena/tests/gtv1-vectors.json build/gtv1_vectors.h
+	gcc -O2 -Wall -Wextra -Werror -Isrc/tetra/speech -Ibuild -o build/gtv1_test tests/tetra/gtv1_test.c src/tetra/speech/gtv1.c
+	./build/gtv1_test
 
 # The tests that run on the PC (the ones that need other projects' reference code are not here)
 test: tetra-host sim ax25short p25trunk pcreadchans gate_link gate_drop codecmodule msgkeeptest
@@ -196,7 +199,7 @@ test: tetra-host sim ax25short p25trunk pcreadchans gate_link gate_drop codecmod
 	./build/aprs_core_test
 	gcc -O2 -Wall -Wextra -Wno-unused-parameter -Isrc -o build/ysf_gps_test tests/ysf_gps_test.c src/ysf_gps.c $(APRS_TEST) -lm
 	./build/ysf_gps_test
-	gcc -O2 -w -DYSFTX_TEST $(VOICEFLAGS) -Isrc -o build/ysf_gm_test tests/ysf_gm_test.c src/ysf_gps.c src/ysftx.c $(V_FEC) src/conceal.c src/p25fec.c src/digivoice.c src/codec_module.c -lm
+	gcc -O2 -w -DYSFTX_TEST $(VOICEFLAGS) -Isrc -o build/ysf_gm_test tests/ysf_gm_test.c src/ysf_gps.c src/ysftx.c $(V_FEC) src/conceal.c src/p25fec.c src/digivoice.c src/codec_module.c src/tetra/speech/gtv1.c -lm
 	./build/ysf_gm_test
 	gcc -O2 -w -Isrc -o build/ysf_wxlist_test tests/ysf_wxlist_test.c src/ysf_gps.c src/conceal.c src/p25fec.c src/digivoice.c src/codec_module.c -lm
 	./build/ysf_wxlist_test
@@ -289,9 +292,9 @@ endif
 	./build/chans_rollback_test
 	gcc -O2 -fno-tree-loop-distribute-patterns -fno-builtin -w -Isrc -o build/chans_rollback_o2 tests/chans_rollback_test.c src/chans.c src/mini.c
 	./build/chans_rollback_o2
-	gcc -O1 -w -fsanitize=address $(VOICEFLAGS) -Isrc -o build/dmr_host tests/dmr_host.c tests/dmr_host_c7.c src/rf/dmr_lc.c src/rf/dmrFec.c src/digivoice.c src/codec_module.c
+	gcc -O1 -w -fsanitize=address $(VOICEFLAGS) -Isrc -o build/dmr_host tests/dmr_host.c tests/dmr_host_c7.c src/rf/dmr_lc.c src/rf/dmrFec.c src/digivoice.c src/codec_module.c src/tetra/speech/gtv1.c
 	./build/dmr_host
-	gcc -O1 -w $(VOICEFLAGS) -Isrc -o build/conceal_test tests/conceal_test.c tests/conceal_stubs.c src/conceal.c src/p25.c src/p25fec.c $(V_FEC) src/mini.c src/digivoice.c src/codec_module.c
+	gcc -O1 -w $(VOICEFLAGS) -Isrc -o build/conceal_test tests/conceal_test.c tests/conceal_stubs.c src/conceal.c src/p25.c src/p25fec.c $(V_FEC) src/mini.c src/digivoice.c src/codec_module.c src/tetra/speech/gtv1.c
 	./build/conceal_test
 	gcc -O1 -w -Isrc -o build/mdc_test tests/mdc_test.c src/analog.c src/mini.c -lm
 	./build/mdc_test
@@ -301,7 +304,7 @@ endif
 	./build/chfields_test
 	gcc -O1 -w $(VOICEFLAGS) -Isrc -o build/txpace_test tests/txpace_test.c src/p25tx.c src/p25fec.c src/mbe/*.c src/mini.c -lm
 	./build/txpace_test
-	gcc -O1 -w $(VOICEFLAGS) -Isrc -o build/chtx_test tests/chtx_test.c src/chmode.c src/p25tx.c src/p25fec.c src/p25.c src/fsk4.c src/conceal.c src/nxdntx.c src/nxdnfec.c src/nxdn.c src/digivoice.c src/codec_module.c src/mbe/*.c src/mini.c -lm
+	gcc -O1 -w $(VOICEFLAGS) -Isrc -o build/chtx_test tests/chtx_test.c src/chmode.c src/p25tx.c src/p25fec.c src/p25.c src/fsk4.c src/conceal.c src/nxdntx.c src/nxdnfec.c src/nxdn.c src/digivoice.c src/codec_module.c src/tetra/speech/gtv1.c src/mbe/*.c src/mini.c -lm
 	./build/chtx_test
 	gcc -O2 -Wall -Wextra -Isrc -o build/cat_test tests/cat_test.c
 	./build/cat_test
@@ -316,9 +319,9 @@ endif
 	objcopy --weaken-symbol=wxtext_samples build/wxtext_hp.o
 	gcc -O2 -Wall -Wextra -Isrc -o build/wxtext_hp_test tests/wxtext_hp_test.c build/wxtext_hp.o -lm
 	./build/wxtext_hp_test
-	gcc -O2 -w -Isrc -o build/ysftx_pcm_test tests/ysftx_pcm_test.c src/ysf_gps.c src/p25fec.c src/conceal.c src/digivoice.c src/codec_module.c -lm
+	gcc -O2 -w -Isrc -o build/ysftx_pcm_test tests/ysftx_pcm_test.c src/ysf_gps.c src/p25fec.c src/conceal.c src/digivoice.c src/codec_module.c src/tetra/speech/gtv1.c -lm
 	./build/ysftx_pcm_test
-	gcc -O1 -w $(VOICEFLAGS) -Isrc -o build/nxdn_loop tests/nxdn_loop.c src/nxdn.c src/nxdntx.c src/nxdnfec.c src/fsk4.c $(V_FEC) src/conceal.c src/mini.c src/digivoice.c src/codec_module.c -lm
+	gcc -O1 -w $(VOICEFLAGS) -Isrc -o build/nxdn_loop tests/nxdn_loop.c src/nxdn.c src/nxdntx.c src/nxdnfec.c src/fsk4.c $(V_FEC) src/conceal.c src/mini.c src/digivoice.c src/codec_module.c src/tetra/speech/gtv1.c -lm
 	./build/nxdn_loop
 ifneq ($(VOICE_DIR),)
 	gcc -O1 -w -DM17_TEST $(VOICEFLAGS) -Isrc -o build/dig_air_test tests/dig_air_test.c src/m17.c src/m17meta.c src/nxdn.c src/nxdntx.c src/nxdnfec.c src/fsk4.c $(V_FEC) src/conceal.c src/c2/codec2_fixed_3200.c src/c2/codec2_hifi_3200_dec.c src/c2/pack.c src/mini.c -lm
@@ -377,11 +380,11 @@ endif
 	sh tests/dstar_refl_test.sh
 	gcc -O2 -w -Isrc -o build/sstv_test tests/sstv_test.c src/sstv.c -lm
 	./build/sstv_test
-	gcc -O2 -Wall -Wextra -Wno-unused-parameter $(VOICEFLAGS) -Isrc -o build/dpmr_test tests/dpmr_test.c src/dpmrfec.c src/digivoice.c src/codec_module.c
+	gcc -O2 -Wall -Wextra -Wno-unused-parameter $(VOICEFLAGS) -Isrc -o build/dpmr_test tests/dpmr_test.c src/dpmrfec.c src/digivoice.c src/codec_module.c src/tetra/speech/gtv1.c
 	./build/dpmr_test
-	gcc -O2 -Wall -Wextra -Wno-unused-parameter $(VOICEFLAGS) -Isrc -o build/dpmr_rx_test tests/dpmr_rx_test.c src/dpmrfec.c src/digivoice.c src/codec_module.c
+	gcc -O2 -Wall -Wextra -Wno-unused-parameter $(VOICEFLAGS) -Isrc -o build/dpmr_rx_test tests/dpmr_rx_test.c src/dpmrfec.c src/digivoice.c src/codec_module.c src/tetra/speech/gtv1.c
 	./build/dpmr_rx_test
-	gcc -O2 -Wall -Wextra -Wno-unused-parameter -Isrc -o build/dpmr_span_test tests/dpmr_span_test.c src/dpmr.c src/dpmrfec.c src/fsk4.c src/conceal.c src/digivoice.c src/codec_module.c -lm
+	gcc -O2 -Wall -Wextra -Wno-unused-parameter -Isrc -o build/dpmr_span_test tests/dpmr_span_test.c src/dpmr.c src/dpmrfec.c src/fsk4.c src/conceal.c src/digivoice.c src/codec_module.c src/tetra/speech/gtv1.c -lm
 	./build/dpmr_span_test
 	gcc -O2 -w -DP25_AIRTEST -Isrc -o build/p25_air_test tests/p25_air_test.c src/p25.c src/fsk4.c src/p25fec.c src/conceal.c src/mini.c -lm
 	./build/p25_air_test -c
