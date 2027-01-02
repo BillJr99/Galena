@@ -473,7 +473,11 @@ error correction, call tracking and loss of signal. The radio uses the
 same decoder. See [G38](docs/BENCH-TESTS.md#galena-n2ugs-tetra-fixed-channel-reception)
 for the wired bench check.
 
-The tests and receiver come from N2UGS (`einsteine77/n2ugs-cps`, revision
+The same command tests a separate host-only speech decoder with synthetic
+inputs. It checks that switching from a clear call to an encrypted or unknown
+call discards pending samples. The radio still receives signalling only.
+
+The signalling tests and receiver come from N2UGS (`einsteine77/n2ugs-cps`, revision
 `9240b786c26206e051104ac76715901c5fdbb3a7`). The work builds on
 pyopower's portapack-tetra and the M17Forge contributors' work, with
 changes by lyra XE1POC. EA1NK contributed the Reed-Muller decoder and
