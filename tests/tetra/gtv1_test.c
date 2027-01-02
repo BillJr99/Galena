@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Host tests for the GTV1 voice container check (src/tetra/speech/gtv1.c). Every vector comes from
-// tools/galena/tests/gtv1-vectors.json via build/gtv1_vectors.h: no real TETRA table or payload.
+// tools/galena/tests/gtv1-vectors.json via build/gtv1_vectors.h, the same file the page's reader
+// (tools/galena/gtv1.mjs) and the flasher's reader (Gtv1.kt) run: no real TETRA table or payload.
 #include "gtv1.h"
 #include "gtv1_vectors.h"
 #include <stdint.h>
@@ -14,7 +15,18 @@ static void ck(int ok, const char *what)
     if (!ok) { printf("FAIL %s\n", what); fails++; }
 }
 
-static uint8_t buf[GTV1_VEC_SIZE + 1];
+// One fixed block for every case: the largest any case can be (the container plus a whole pad block).
+static uint8_t buf[GTV1_VEC_SIZE + 4096];
+
+// The JSON's random bytes: the same LCG the generator writes into the header.
+static void lcg_fill(uint8_t *p, uint32_t n)
+{
+    uint32_t s = GTV1_LCG_SEED;
+    for (uint32_t i = 0; i < n; i++) {
+        s = s * 1664525u + 1013904223u;
+        p[i] = (uint8_t)(s >> 24);
+    }
+}
 
 static enum gtv1_result run(const gtv1_vec_t *v, uint32_t *len)
 {
@@ -45,6 +57,15 @@ static enum gtv1_result run(const gtv1_vec_t *v, uint32_t *len)
     case GTV1_OP_ERASE_FROM:
         memcpy(buf, GTV1_VALID, sizeof GTV1_VALID);
         memset(buf + v->a, 0xFF, sizeof GTV1_VALID - v->a);
+        *len = sizeof GTV1_VALID;
+        break;
+    case GTV1_OP_RANDOM:
+        lcg_fill(buf, sizeof GTV1_VALID);
+        *len = sizeof GTV1_VALID;
+        break;
+    case GTV1_OP_RANDOM_FROM:
+        memcpy(buf, GTV1_VALID, sizeof GTV1_VALID);
+        lcg_fill(buf + v->a, sizeof GTV1_VALID - v->a);
         *len = sizeof GTV1_VALID;
         break;
     default:	// GTV1_OP_OK
