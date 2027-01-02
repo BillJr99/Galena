@@ -2513,6 +2513,7 @@ static void list_set(int n, int sel, row_fn f)
 }
 
 static void app_leave(void);
+static void app_state_leave(void);		// the radio half of app_leave (defined beside it)
 #include "extras.inc"
 #include "cwb.inc"
 
@@ -2805,6 +2806,8 @@ static void fm_toggle(void)
 	else if (screen == S_HOME) { home_name(); if (!fm_on && fm_chip == 0) toast("FM chip didn't answer"); }
 	else toast(fm_on ? "FM radio on" : "FM radio off");
 }
+void ui_fm_pause(void) { if (fm_on) fm_toggle(); }		// a transmission that goes ahead pauses broadcast FM
+int ui_fm_on(void) { return fm_on; }
 
 // The FM button (SK2, below PTT): a full switch, not a toggle in the background. Off: open the FM radio screen and
 // play. On: stop and go back to the home screen.
@@ -2820,6 +2823,7 @@ static void fm_button(void)
 	} else {
 		fm_toggle();
 		fm_from_key = 0;
+		if (screen == S_APP) app_state_leave();	// the FM button leaves the app as well as stopping FM
 		screen = S_HOME; home_draw();
 	}
 }
@@ -3679,15 +3683,8 @@ static void open_app(int id)
 	if (id == A_TETRA && !radio_tetra(1, 1)) { toast("Receiver busy"); return; }
 	if (id != A_TETRA && tetra_view()) radio_tetra(0, 0);
 	if (id == A_AIS && !radio_ais(1)) { toast("Receiver busy"); return; }
-	if (id != A_AIS && screen == S_APP && app_id == A_AIS) radio_ais(0);
 	fm_from_key = 0; fm_list = 0; msg_from = 0;	// (EA7JRS: MESSAGES sets it again after)
-	if (screen == S_APP && app_id == A_GW && id != A_GW) gw_leave();
-	if (screen == S_APP && app_id == A_SSDV && id != A_SSDV) ssdv_leave();
-	if (screen == S_APP && app_id == A_AIS && id != A_AIS) ais_app_leave();
-	if (screen == S_APP && app_id == A_SSTV && id != A_SSTV) { radio_decoders(0); radio_force_fm(0); sstv_restore(); }	// (EA7JRS)
-	if (screen == S_APP && app_id == A_HUNT && id != A_HUNT) { rf_atten(0); scope_stop(); }	// 1.5: the sweep is Hunt's own (app_leave does this, open_app did not)
-	if (screen == S_APP && app_id == A_PAGER && id != A_PAGER) { radio_decoders(0); pager_restore(); }	// 1.2: the pager frequency and the flat audio are the Pager's own (app_leave does this, open_app did not)
-	if (screen == S_APP && app_id == A_TONE && id != A_TONE && tone_active) tone_leave(0);	// 1.8: leaving the finder by any app switch restores the channel
+	if (screen == S_APP && app_id != id) app_state_leave();	// the old app's receiver state, whatever way we leave it
 	screen = S_APP;
 	app_id = id;
 	if (id == A_CHANNELS) channels_open(radio_zone());
@@ -3731,27 +3728,35 @@ static void sk2_action(void)		// Settings > SK2 key
 	switch (settings[SET_SK2].v) {
 	case 1: light_home = screen == S_HOME; open_app(A_LIGHT); return;
 	case 2: radio_monitor(!radio_monitoring()); toast(radio_monitoring() ? "Monitor on" : "Monitor off"); if (screen == S_HOME) home_pills(); return;
-	case 3: if (screen != S_HOME) { screen = S_HOME; home_draw(); } radio_scan(!radio_scanning()); home_live(); return;
+	case 3: if (screen == S_APP) app_state_leave(); if (screen != S_HOME) { screen = S_HOME; home_draw(); } radio_scan(!radio_scanning()); home_live(); return;
 	case 4: open_app(A_CALL); return;
 	case 5: open_app(A_SMETER); return;
 	case 6: toast(radio_roam_now() ? "Looking for a repeater" : "Roaming: on a DMR repeater channel"); return;	// EA7JRS (#66)
 	default: fm_button(); return;
 	}
 }
-static void app_leave(void)
+static void app_state_leave(void)
 {
 	if (app_id == A_TETRA) radio_tetra(0, 0);
-	if (app_id == A_TONE) tone_leave(0);	// 1.8: the channel and squelch go back when the Tone app is left
+	if (app_id == A_TONE) tone_leave(0);	// the channel and squelch go back
 	if (app_id == A_AIS) ais_app_leave();	// the wide tap is the AIS app's alone
-	detect_stop();			// the user left Home: detection's result belongs to the screen it started on
+	if (app_id == A_GW) gw_leave();		// the gateway view and its parrot call target
+	detect_stop();			// detection's result belongs to the screen it started on
 	radio_decoders(0);
 	if (app_id == A_SSTV) { radio_force_fm(0); sstv_restore(); }	// (EA7JRS)
 	if (app_id == A_APRS) aprs_restore();	// 1.1.3
 	if (app_id == A_PAGER) pager_restore();	// 1.2
-	if (app_id == A_SSDV) ssdv_leave();	// APRS+ (EA7JRS)
-	if (app_id == A_HUNT) rf_atten(0);		// 1.5: the attenuator is Hunt's alone (before scope_stop retunes)
+	if (app_id == A_SSDV) ssdv_leave();		// APRS+ (EA7JRS)
+	if (app_id == A_HUNT) rf_atten(0);		// the attenuator is Hunt's alone (before scope_stop retunes)
 	if (app_id == A_SCOPE || app_id == A_HUNT) scope_stop();
+	if (app_id == A_VOR) vor_restore();		// the VOR frequency and its signal decoders
+	if (app_id == A_FCOUNT) rf_counter(0);	// the chip's counter register goes back
 	if (app_id == A_TEXT) radio_text_listen(0);
+}
+
+static void app_leave(void)
+{
+	app_state_leave();
 	screen = S_APPS; apps_draw();
 }
 #include "calls.inc"
@@ -4436,7 +4441,7 @@ static void settings_key(int k)
 	int old = set_i, n = set_n();
 	if (k == K_BACK) {
 		if (set_grp == QGRP2 && quick_n) { set_grp = QGRP; set_i = quick_mi; set_top = quick_mt; settings_draw(); return; }	// (PR #153)
-		if (set_grp == QGRP || set_grp == QGRP2) { set_grp = quick_g; set_i = quick_i; set_top = quick_t; screen = S_HOME; home_draw(); return; }
+		if (set_grp == QGRP || set_grp == QGRP2) { qs_leave(); return; }
 		if (set_par >= 0) { set_grp = set_par; set_i = set_par_i; set_top = set_par_top; set_par = -1; settings_draw(); return; }
 		if (set_grp >= 0) { set_i = set_grp; set_top = set_grp_i; set_grp = -1; settings_draw(); return; }
 		screen = S_APPS; apps_draw(); return;
@@ -4619,7 +4624,6 @@ void ui_ptt(int down)
 	if (screen == S_PIN && !pin_new) return;		// locked until the PIN
 	if (latch_on()) { if (!down) return; down = !rv.tx; }
 	if (down) {
-		if (fm_on) fm_toggle();		// broadcast FM pauses for a transmission
 		if (screen == S_APP && app_id == A_TONE) tone_leave(0);	// 1.8: PTT leaves the finder: the channel and squelch go back
 		scope_off_for_tx();
 		detect_stop();			// a transmission is the user's: detection no longer owns the mode
@@ -5092,6 +5096,21 @@ void ui_sim_recent(void)
 	}
 	printf("]|");
 }
+
+// tests: the app-leave exit paths and the receive state they must leave behind
+void ui_test_quick(void) { quick_open(); }
+void ui_test_qs_back(void) { qs_leave(); }
+void ui_test_sk2(int v) { settings[SET_SK2].v = (uint8_t)v; sk2_action(); }
+void ui_test_screen(int *s, int *a) { *s = screen; *a = app_id; }
+void ui_test_vor_tune(int i) { vor_tune(i); }
+void ui_test_gw_parrot(int on) { gw_parrot = (on != 0); radio_call_target(on ? 9990 : 0); }
+void ui_test_call_in(void)
+{
+	if (!saved.dmr_id) saved.dmr_id = 1234567;
+	dmr_set_my_id(saved.dmr_id);
+	dmr_sig.dst = saved.dmr_id; dmr_sig.src = 7654321; dmr_sig.kind = 'R'; dmr_sig.seq++;
+}
+void ui_test_key_lock(int on) { key_lock = on != 0; }	// tests: lock or unlock the keys
 #endif
 
 void ui_tick(uint32_t ms)

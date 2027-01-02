@@ -20,6 +20,9 @@ static int sim_range_hit(uint32_t a, uint32_t n, uint32_t base, uint32_t end)
 
 rf_status_t rf = { 'A', 0, 0, 0, 55, 0, -128, 0, 0, 0, 0 };
 static uint32_t at;
+uint32_t sim_quick_tune_keyed;	// tests: rf_quick_tune while keyed would retune away the carrier mid-transmission
+uint32_t sim_phy_while_tx;		// tests: phy_tx_begin while already keyed, a second transmitter on the air
+int sim_phy_fail;			// tests: the next phy_tx_begin fails, as when the TX synthesizer never locks
 static struct { uint32_t f; int d; } st[12] = { {146520000,-70},{162550000,-85},{162400000,-104},{446000000,-95},{146640000,-100} };
 static unsigned nst = 5;
 void sim_stations(int n) { nst = n < 0 ? 0 : n > 12 ? 12 : (unsigned)n; }		// the web emulator's "Signals on the air"
@@ -56,7 +59,7 @@ int rf_dcs_probe_read(void) { return 0; }
 void rf_sub_scan(int on) { (void)on; }
 int rf_sub_scan_read(uint16_t *v) { (void)v; return 0; }
 uint32_t sim_tuned_hz(void) { return at; }
-void rf_quick_tune(uint32_t hz) { at = hz; }
+void rf_quick_tune(uint32_t hz) { at = hz; if (rf_transmitting()) sim_quick_tune_keyed++; }
 uint16_t rf_reg(uint8_t r) { return 0; }
 int bcast_probe(void) { return 0x5804; }
 int bcast_on(uint32_t khz) { return 1; }
@@ -352,7 +355,7 @@ int rf_mic_level(void) {	// (EA7JRS: SIM_MIC, a made-up mic amplitude while tran
 int rf_quiet_dbm(void) { return 0; }
 void dmr_rx_groups(const uint32_t *tg, int n) { (void)tg; (void)n; }
 
-int phy_tx_begin(uint32_t hz, int p, uint16_t d, uint8_t i, phy_source_t s, phy_mic_t m) { if (!radio_tx_listen_only()) { sim_tx = 1; return 1; } return 0; }
+int phy_tx_begin(uint32_t hz, int p, uint16_t d, uint8_t i, phy_source_t s, phy_mic_t m) { if (sim_tx) sim_phy_while_tx++; if (sim_phy_fail) { sim_phy_fail = 0; return 0; } if (!radio_tx_listen_only()) { sim_tx = 1; return 1; } return 0; }
 int sim_phy_off_asks;	// 1.5: phy_busy() asked with the layer off (the firmware's turns the modem's interrupts off then)
 void phy_poll(void) {} int phy_busy(void) { if (!sim_tx) sim_phy_off_asks++; return sim_tx; } void phy_abort(void) { sim_tx = 0; }
 p25_trunk_t p25t;
@@ -444,7 +447,11 @@ void dmr_set_alias(const char *t) { (void)t; }
 uint8_t port_sect[4096];
 void board_cpuid(uint32_t w[4]) { w[0] = 0x0A240000u; w[1] = 0x10000000u; w[2] = 0x20000000u; w[3] = 0x30000000u; }	// (made up, for the picture)
 uint32_t board_stack_free(void) { return 0; } crash_t crash_log; void wd_start(void) {} void wd_stop(void) {} void wd_feed(void) {} void wd_up_10s(void) {}
-void rf_counter(int on) { (void)on; } int rf_counter_read(uint32_t *a, uint32_t *b) { *a = 0x8000; *b = 0; return 0; }
+static int sim_fc_on;
+void rf_counter(int on) { sim_fc_on = on != 0; } int rf_counter_read(uint32_t *a, uint32_t *b) { *a = 0x8000; *b = 0; return 0; }
+#ifdef GALENA_SIM
+int rf_counter_on(void) { return sim_fc_on; }	// tests: the counter register is still taken
+#endif
 int sim_nap; void rf_sleep(int on) { sim_nap = on; } int rf_napping(void) { return sim_nap; }
 // APRS+ (EA7JRS): the SSDV picture's sectors (FLASH_SSDV) kept in memory, so the app finds its packets again
 static unsigned char sim_ssdv[0x7000]; static int sim_ssdv_init;

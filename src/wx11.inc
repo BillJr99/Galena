@@ -12,6 +12,13 @@ static void wx_mt_reset(void);			// (wx11.inc) forget the multi-tap letter
 // what the channel in use has of its own first (1.7: DMR talk group, timeslot and colour code; the talk group of a P25,
 // NXDN or dPMR channel; an FM channel with a split: the repeater), then "More settings" (GPS, cable, power, width,
 // backlight, auto off, brightness); with nothing of the channel's, that page at once. Back: the home screen
+static uint8_t qs_prev_screen, qs_prev_app;	// Quick settings came from this screen/app (S_APP: back returns there, state open)
+static void qs_leave(void)
+{
+	set_grp = quick_g; set_i = quick_i; set_top = quick_t;
+	if (qs_prev_screen == S_APP) { open_app(qs_prev_app); return; }	// the same app, its state open again
+	screen = S_HOME; home_draw();
+}
 static void quick_open(void)
 {
 	if (set_grp != QGRP && set_grp != QGRP2) { quick_g = set_grp; quick_i = set_i; quick_t = set_top; }
@@ -20,6 +27,8 @@ static void quick_open(void)
 	else if (!v && chm_has_tg(d)) quick_rows[quick_n++] = QV_TG;
 	else if (rv.mode == 0 && (radio_repeater_mode_get() || radio_tx_hz() != rv.hz)) quick_rows[quick_n++] = QV_RPT;
 	if (quick_n) quick_rows[quick_n++] = QV_MORE;
+	if (screen != S_SETTINGS) { qs_prev_screen = (uint8_t)screen; qs_prev_app = (uint8_t)app_id; }	// a second Quick settings keeps the first return target
+	if (screen == S_APP) app_state_leave();	// close the app's receiver state while Settings is up
 	screen = S_SETTINGS; set_grp = quick_n ? QGRP : QGRP2; set_par = -1; set_i = set_top = 0; settings_draw();
 }
 
@@ -30,7 +39,7 @@ static void key_action(int a)
 	case 1: fm_button(); return;
 	case 2: light_home = screen == S_HOME; open_app(A_LIGHT); return;
 	case 3: radio_monitor(!radio_monitoring()); toast(radio_monitoring() ? "Monitor on" : "Monitor off"); if (screen == S_HOME) home_pills(); return;
-	case 4: if (screen != S_HOME) { screen = S_HOME; home_draw(); } radio_scan(!radio_scanning()); home_live(); return;
+	case 4: if (screen == S_APP) app_state_leave(); if (screen != S_HOME) { screen = S_HOME; home_draw(); } radio_scan(!radio_scanning()); home_live(); return;
 	case 5: open_app(A_CALL); return;
 	case 6: open_app(A_SMETER); return;
 	case 7: { int was = radio_is_vfo() ? 0 : vfo_clean(); radio_toggle_vfo(); if (screen == S_HOME) home_draw(); vfo_clean_note(was); return; }	// (1.3: the VFO comes up clean)

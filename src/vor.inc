@@ -13,6 +13,7 @@ static uint8_t vor_nn, vor_page;	// how many; 0 the list, 1 a VOR's page
 static int vor_sel = -1;		// the VOR on its page (an index into vor_db), -1: none known
 static int32_t vor_at_la = 0x7FFFFFFF, vor_at_lo;	// where the list was made
 static uint32_t vor_seq;
+static int8_t vc_moved, vc_pv; static uint8_t vc_pz, vc_pi; static uint32_t vc_ph, vc_hz;	// the channel before Tools > VOR, and what it tuned
 static int vor_pos(int32_t *la, int32_t *lo)
 {
 	if (gps.fix) { *la = gps.lat_e5; *lo = gps.lon_e5; return 1; }
@@ -131,15 +132,23 @@ static void vor_tune(int i)
 	vor_t v; vor_get(i, &v);
 	vor_sel = i; vor_page = 1;
 	if (rv.hz != v.hz) { int was = vfo_clean(); radio_vfo(v.hz); vfo_clean_note(was); }
-	an_clear();
+	vc_hz = v.hz;	an_clear();
 	vor_page_draw(1);
 }
 static void vor_open(void)		// the list; straight to a VOR's page when the radio is already on one near you
 {
+	if (!vc_moved) { vc_moved = 1; vc_pv = (int8_t)radio_is_vfo(); vc_pz = (uint8_t)radio_zone(); vc_pi = (uint8_t)radio_index(); vc_ph = rv.hz; vc_hz = rv.hz; }
 	an_clear(); radio_decoders(DEC_SIG);
 	vor_find(); vor_page = 0; vor_sel = -1;
 	if (!vor_nn) { vor_page = 1; return; }
 	for (int k = 0; k < vor_nn; k++) { vor_t v; vor_get(vor_near[k], &v); if (v.hz == rv.hz) { vor_sel = vor_near[k]; vor_page = 1; return; } }
+}
+static void vor_restore(void)		// leaving: the channel or VFO it was opened on
+{
+	if (!vc_moved) return;
+	vc_moved = 0;
+	if (rf.hz != vc_hz) return;			// tuned elsewhere meanwhile: leave it there
+	if (vc_pv) radio_vfo(vc_ph); else radio_select(vc_pz, vc_pi);
 }
 static int vor_back(void)		// Back on a VOR's page: the list (1); on the list: leave (0)
 {

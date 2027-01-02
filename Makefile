@@ -210,6 +210,11 @@ hotspottest: | build
 	gcc -O2 -w -Isrc -o build/hotspot_test tests/hotspot_test.c src/hotspot.c src/rf/dmr_lc.c src/rf/dmrDataFrame.c src/rf/dmrFec.c -lm
 	./build/hotspot_test
 
+# Apps' receiver state through Quick settings, SK2 = Scan, the FM button's home and an incoming call
+.PHONY: appleavetest
+appleavetest: sim
+	sh tests/app_leave_test.sh
+
 # Generated TETRA signals only. Keep this target out of the radio and simulator.
 .PHONY: tetra-host
 tetra-host: | build
@@ -227,9 +232,11 @@ tetra-host: | build
 	./build/gtv1_test
 
 # The tests that run on the PC (the ones that need other projects' reference code are not here)
-test: tetra-host tetra-radio-test codec-voice-remove-test sim ax25short p25trunk ais aisrx pcreadchans gate_link gate_drop codecmodule hdlctest msgkeeptest hotspottest
+test: tetra-host tetra-radio-test codec-voice-remove-test sim ax25short p25trunk ais aisrx pcreadchans gate_link gate_drop codecmodule hdlctest msgkeeptest hotspottest appleavetest
 	python3 tools/tetra/gen_gtv1_vectors.py --check
 	sh tests/sim_tx_key_test.sh
+	sh tests/scope_test.sh
+	sh tests/tx_exclusive_test.sh
 	sh tests/app_fm_only_test.sh
 	sh tests/tetra_tool_test.sh
 	sh tests/mdc_home_test.sh
