@@ -13,8 +13,11 @@ check "M17 owner before open: the list opens" "$(run "$YSF dvo:m17@0 open:106 dv
 check "P25 owner before open: the list opens" "$(run "$YSF dvo:p25@0 open:106 dvr")" "5 0|"
 check "DSTAR owner before open: the list opens" "$(run "$YSF dvo:dstar@0 open:106 dvr")" "5 0|"
 # the owner is taken while the list is on screen: the bytes must be the same 20 ticks later
-REF=$(SIM_FLASH=/nonexistent $sim "$YSF open:106 tap:p1 t:500 dvo:m17@5 dvr" build/w.rgb565 2>/dev/null | tr -d '\n')
-NOW=$(SIM_FLASH=/nonexistent $sim "$YSF open:106 tap:p1 t:500 dvo:m17@5 ticks:20 dvr" build/w.rgb565 2>/dev/null | tr -d '\n')
+REF=$(SIM_FLASH=/nonexistent $sim "$YSF open:106 tap:p1 t:5000 dvo:m17@5 dvr" build/w.rgb565 2>/dev/null | tr -d '\n')
+NOW=$(SIM_FLASH=/nonexistent $sim "$YSF open:106 tap:p1 t:5000 dvo:m17@5 ticks:20 dvr" build/w.rgb565 2>/dev/null | tr -d '\n')
 check "owner taken: no byte written after the switch" "$NOW" "$REF"
+# loss, then one P2 (leaves the list), then P1 from the node page retakes it
+check "P2 leaves the list, the next P1 retakes from room 1" \
+  "$(run "$YSF open:106 tap:p1 t:5000 dvo:m17@0 tap:p2 t:300 dvr tap:p1 t:5000 dvr")" "1 1|5 1|"
 echo "$n checks, $fails failed"
 exit $fails
