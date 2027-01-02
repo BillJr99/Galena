@@ -33,6 +33,7 @@
 #include "../src/aprs.h"
 #include "../src/version.h"
 #include "../src/ax25.h"
+#include "../src/phy.h"
 #include "../src/wxtext.h"
 extern const uint16_t aprs_txd_ms[];
 void gps_power(int on) { (void)on; }
