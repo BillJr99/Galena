@@ -706,7 +706,7 @@ static void beacon_timers(uint32_t ms)
 	if (!first_fix_done) { first_fix_done = 1; due = 0; }	// the first fix after power on: a beacon at once
 	if (since_beacon >= due) {
 		const char *w = radio_beacon();
-		if (!strcmp(w, "Channel busy") || !strcmp(w, "Transmitting")) since_beacon = due > 5000 ? due - 5000 : 0;	// again in 5 s
+		if (radio_rx_busy() || !strcmp(w, "Channel busy") || !strcmp(w, "Transmitting")) since_beacon = due > 5000 ? due - 5000 : 0;	// again in 5 s
 		else since_beacon = 0;
 	}
 }

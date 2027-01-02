@@ -2741,6 +2741,8 @@ static void fm_toggle(void)
 	else if (screen == S_HOME) { home_name(); if (!fm_on && fm_chip == 0) toast("FM chip didn't answer"); }
 	else toast(fm_on ? "FM radio on" : "FM radio off");
 }
+void ui_fm_pause(void) { if (fm_on) fm_toggle(); }		// 1.8: a transmission pauses broadcast FM
+int ui_fm_on(void) { return fm_on; }
 
 // The FM button (SK2, below PTT): a full switch, not a toggle in the background. Off: open the FM radio screen and
 // play. On: stop and go back to the home screen.
@@ -3615,6 +3617,9 @@ static void open_app(int id)
 	if (screen == S_APP && app_id == A_SSTV && id != A_SSTV) { radio_decoders(0); radio_force_fm(0); sstv_restore(); }	// (EA7JRS)
 	if (screen == S_APP && app_id == A_HUNT && id != A_HUNT) { rf_atten(0); scope_stop(); }	// 1.5: the sweep is Hunt's own (app_leave does this, open_app did not)
 	if (screen == S_APP && app_id == A_PAGER && id != A_PAGER) { radio_decoders(0); pager_restore(); }	// 1.2: the pager frequency and the flat audio are the Pager's own (app_leave does this, open_app did not)
+	if (screen == S_APP && app_id == A_APRS && id != A_APRS) { radio_decoders(0); aprs_restore(); }	// 1.8: the APRS frequency and decoder are the app's own
+	if (screen == S_APP && app_id == A_SCOPE && id != A_SCOPE) scope_stop();	// 1.8: the sweep is the Scope's own
+	if (screen == S_APP && app_id == A_TEXT && id != A_TEXT) radio_text_listen(0);	// 1.8: the Text tap is the app's own
 	screen = S_APP;
 	app_id = id;
 	if (id == A_CHANNELS) channels_open(radio_zone());

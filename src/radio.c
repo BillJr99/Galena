@@ -886,6 +886,7 @@ int radio_ham_tx(void) { uint32_t hz = radio_tx_hz(); return tx_region ? region_
 int radio_call_signal(uint32_t dst, char kind)
 {
 	if (tetra_view()) return 0;
+	radio_tx_scope_off();
 	if (txing) { why = "Busy transmitting"; return 0; }
 	if (!saved.dmr_id) { why = "Set your DMR ID (Contacts)"; return 0; }
 	if (digital_now() != 1 || !dmr_active()) { why = "Calls need DMR"; return 0; }
@@ -905,6 +906,8 @@ int radio_call_signal(uint32_t dst, char kind)
 static int hot_cc; static uint32_t hot_hz;
 void radio_hotspot(int on, uint32_t hz, int cc)	// the MMDVM hotspot owns the receiver: DMR on hz, either slot
 {
+	if (on && (tetra_view() || radio_trunking())) return;	// 1.8: TETRA and a trunked system own the receiver
+	if (on) { radio_tx_scope_off(); ui_fm_pause(); }
 	hot_on = on; hot_hz = hz; hot_cc = cc;
 	tune();
 }
@@ -1250,6 +1253,7 @@ void radio_mic(uint8_t fm_db, uint8_t dig_db) { mic_fm_db = fm_db; mic_dig_db = 
 // refusal. digital: 1 for a digital transmission (a DMR text), 0 for voice.
 static int tx_ready(int digital)
 {
+	radio_tx_scope_off();				// 1.8: a key-up stops the scope first
 	if (settings_pc_write) { why = "Settings are being written"; return 0; }
 	if (scanning) radio_scan_stop();		// stop the scan first: the send goes on the channel shown
 	if (on_b) { b_peek = 0; b_back(1); }	// dual watch: transmit on side A
@@ -1266,7 +1270,7 @@ static int tx_ready(int digital)
 int radio_ptt(int down)
 {
 	if (tetra_view()) { why = "TETRA receive only"; return 0; }
-	if (down) c7_wide_close();
+	if (down) { c7_wide_close(); ui_fm_pause(); }	// 1.8: CAT/net PTT pauses broadcast FM too
 	if (down && !txing) { b_peek = 0; if (on_b) b_back(1); }	// dual watch: PTT talks on side A
 	if (down && !txing) { why = ""; c7_mic_gain(digital_now() && mic_dig_db != 0xFF ? mic_dig_db : mic_fm_db); }	// a new transmission: no leftover message (e.g. "Call update sent") when it ends
 	if (!down) {
@@ -1632,7 +1636,11 @@ void scope_start(uint32_t center, uint32_t step)
 	rf_mute(1);
 	rf_quick_tune(scope_hz(0));
 }
-void scope_stop(void) { if (scope_on) { scope_on = 0; rf_mute(hold); tune(); } }
+void radio_tx_scope_off(void) { if (scope_on) { scope_on = 0; rf_mute(hold); } }
+void scope_stop(void) { if (scope_on) { radio_tx_scope_off(); tune(); } }
+int radio_tx_active(void) { return txing || dmr_transmitting() || text_tx || hot_on; }
+int radio_rx_busy(void) { return radio_trunking() || scanning || scope_on; }
+int radio_hot_on(void) { return hot_on; }
 void radio_retune(void) { if (!txing && !scope_on) tune(); }	// 1.5: the receiver set up again (Hunt's attenuator off)
 
 // ---- decoders: the receive audio to APRS and POCSAG while their apps are open (APRS also on 144.390) ----
@@ -1653,6 +1661,8 @@ void radio_decoders(int mask)
 }
 static void text_send_now(void)		// the queued text packet(s) on the physical layer
 {
+	if (txing) return;					// 1.8: a keyed radio waits
+	radio_tx_scope_off();
 	uint32_t hz = radio_tx_hz();
 	phy_data_burst();	// a text burst: allowed where FM is
 	if (phy_tx_begin(hz, power_now(), wxtext_dev(), 0x5F, wxtext_chunk, 0)) { text_tx = 1; txing = 1; rv.tx = 1; changed = 1; }
@@ -1823,7 +1833,7 @@ static void pump(uint32_t ms)
 		int ht = (want & DEC_TEXT) && wxtext_hush(), h = ht || (aprs_rx_busy && aprs_cfg.quiet);
 		if (h != hushed || h) { hushed = h; rf_mute(h); }
 		// texts in the background: replies and our messages go out from here
-		if ((want & DEC_TEXT) && wxtext_poll(ms, rf.open && !ht)) { text_send_now(); return; }
+		if (!txing && (want & DEC_TEXT) && wxtext_poll(ms, rf.open && !ht)) { text_send_now(); return; }
 	}
 	if (!dmr) rf_decode(dec_on);
 	if (!want) return;
@@ -1860,6 +1870,7 @@ int radio_gw_send(const char *s, uint32_t n)
 int radio_ysf_wx(int cmd, uint32_t room)
 {
 	if (tetra_view()) return 0;
+	radio_tx_scope_off();
 	static uint8_t serial;
 	if (txing) { why = "Busy transmitting"; return 0; }
 	if (digital_now() != 6) { why = "WIRES-X needs a YSF channel"; return 0; }
@@ -1879,6 +1890,7 @@ void radio_set_c4fm_gps(int on) { c4fm_gps = on != 0; }
 int radio_share_position(void)
 {
 	if (tetra_view()) return 0;
+	radio_tx_scope_off();
 	if (txing || !gps.fix || !saved.dmr_id || digital_now() != 1 || !dmr_active()) return 0;
 	uint32_t tg = call_dst ? call_dst : ch_tg();
 	if (!tg) return 0;
@@ -1906,6 +1918,7 @@ static const char *beacon_go(void)
 	if (tetra_view()) return "TETRA receive only";
 	if (txing) return "Transmitting";
 	if (settings_pc_write) return "Settings are being written";
+	if (radio_rx_busy()) return radio_trunking() ? "Trunking: listen only" : scanning ? "Scanning" : "Scope on";
 	if (!saved.call[0]) return "Set your callsign first";
 	if (!gps.fix) return "No GPS fix yet";
 	if (digital_now() == 1 && dmr_active()) {	// on DMR: an LRRP report to BrandMeister's APRS gateway (310999)
@@ -2000,6 +2013,7 @@ int radio_aprs_raw(const uint8_t *f, int n)	// a frame on the APRS frequency: KI
 	if (tetra_view()) return 0;
 	if (txing || digital_now() || ((rf.open || aprs_rx_busy) && rf.hz == aprs_freq)) return 0;
 	if (!radio_duty_ok()) return 0;				// 1.5 (PR #86)
+	radio_tx_scope_off();
 	if (!rf_tx_on(aprs_freq, 1, power, 0, 0, 0)) return 0;
 	delay_ms(150);
 	int ok = aprs_send_raw(f, n);
@@ -2168,7 +2182,7 @@ void radio_tick(uint32_t ms)
 		}
 	}
 	static uint32_t acc;
-	if (scope_on) {			// read the point tuned last tick, tune the next
+	if (scope_on && !radio_tx_active()) {		// read the point tuned last tick, tune the next; never while keyed
 		scope_dbm[scope_i] = (int16_t)rf_level();
 		if (++scope_i >= SCOPE_N) { scope_i = 0; scope_passes++; }
 		rf_quick_tune(scope_hz(scope_i));
@@ -2283,7 +2297,7 @@ void radio_tick(uint32_t ms)
 			if (n) wxtext_samples(buf, n);
 			{ static int hushed; int h = wxtext_hush(); if (h != hushed) { hushed = h; rf_mute(h); } }	// no warble on the speaker
 			on = 0;
-			if (wxtext_poll(ms, 0)) text_send_now();	// a message (or our reply) to send now
+			if (!txing && wxtext_poll(ms, 0)) text_send_now();	// a message (or our reply) to send now; never over a keyed radio
 		}
 		else {
 			if (n) nxdn_samples(buf, n);

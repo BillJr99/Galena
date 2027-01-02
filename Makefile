@@ -186,6 +186,8 @@ tetra-host: | build
 # The tests that run on the PC (the ones that need other projects' reference code are not here)
 test: tetra-host sim ax25short p25trunk pcreadchans gate_link gate_drop codecmodule msgkeeptest
 	sh tests/sim_tx_key_test.sh
+	sh tests/scope_test.sh
+	sh tests/tx_exclusive_test.sh
 	sh tests/app_fm_only_test.sh
 	sh tests/tetra_tool_test.sh
 	sh tests/mdc_home_test.sh
