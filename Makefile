@@ -347,6 +347,7 @@ endif
 	sh tests/sim_stdout_test.sh
 	sh tests/dual_test.sh
 	sh tests/pttb_test.sh
+	sh tests/wxlist_owner_test.sh
 	sh tests/side_ab_test.sh
 	sh tests/flex_test.sh
 	sh tests/flicker_test.sh

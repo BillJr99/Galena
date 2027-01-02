@@ -383,7 +383,13 @@ int main(int argc, char **argv)
 				p25.prot = 1; p25.es_ok = 0; p25_rx_reset(); printf("%d %d|", p25.prot, p25_encrypted()); continue;
 			}
 			if (!strcmp(t, "why")) { printf("%s|", radio_tx_why()); continue; }	// tests: why the last PTT was refused
-			if (!strcmp(t, "txst")) { printf("%d|", rv.tx); continue; }	// 1.5: tests: transmitting (1) or not
+			if (!strncmp(t, "dvo:", 4)) { char nm[16]; int at = 0; const char *atp = strchr(t + 4, '@');
+			if (atp) { size_t k = (size_t)(atp - (t + 4)); if (k > 15) k = 15; memcpy(nm, t + 4, k); nm[k] = 0; at = atoi(atp + 1); }
+			else { strncpy(nm, t + 4, 15); nm[15] = 0; }
+			int o = !strcmp(nm, "none") ? DV_NONE : !strcmp(nm, "m17") ? DV_M17 : !strcmp(nm, "dstar") ? DV_DSTAR : !strcmp(nm, "p25") ? DV_P25 : !strcmp(nm, "tetra") ? DV_TETRA : !strcmp(nm, "ysflist") ? DV_YSFLIST : -1;
+			if (o >= 0) { while (at-- > 0) ui_tick(1); dvmem_owner = (uint8_t)o; } continue; }
+		if (!strcmp(t, "dvr")) { unsigned sum = 0; for (unsigned i = 0; i < sizeof(ysf_wx_list_t); i++) sum += ((volatile uint8_t *)dvmem)[i]; printf("%u %u|", (unsigned)dvmem_owner, sum); continue; }
+		if (!strcmp(t, "txst")) { printf("%d|", rv.tx); continue; }	// 1.5: tests: transmitting (1) or not
 			if (!strcmp(t, "pttb")) { extern int pttb_hold; printf("%d %d|", pttb_hold, radio_on_b()); continue; }	// tests: the side-B hold flag and the receiver side (B in use)
 			if (!strcmp(t, "txcount")) { extern uint32_t sim_tx_on_n, sim_tx_off_n; printf("%u/%u|", sim_tx_on_n, sim_tx_off_n); sim_tx_on_n = sim_tx_off_n = 0; continue; }	// 1.8: tests: key-ups since the last read, then reset
 			if (!strncmp(t, "vox:", 4)) {	// 1.5: tests: the mic level VOX reads (ADC channel 1), vox:<level>:<ms>, 10 ms ticks
