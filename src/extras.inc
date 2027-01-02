@@ -247,7 +247,7 @@ static void waypt_draw(int full)
 			gfx_text_c(&f_tiny, 46 + i * 64, 63, n, i == wp_i ? C_WHITE : C_TEXT, c);
 		}
 		if (have) { p = put_coord(t, la, 0); p = put_s(p, "  "); put_coord(p, lo, 1); } else put_s(t, "Empty: OK saves where you are");
-		gfx_text_box(&f_tiny, CARD_X + 4, 85, CARD_W - 8, 14, (CARD_W - 8 - gfx_text_w(&f_tiny, t)) / 2, 1, t, C_DIM, C_CARD);
+		gfx_text_box(&f_tiny, CARD_X + 4, 85, CARD_W - 8, f_tiny.h + 2, (CARD_W - 8 - gfx_text_w(&f_tiny, t)) / 2, 1, t, C_DIM, C_CARD);
 	}
 	if (key != wp_key) {					// the rose: north up, the arrow points at the waypoint
 		circle(cx, cy, 2 * r + 8, C_CARD, C_CARD);
@@ -271,7 +271,7 @@ static void waypt_draw(int full)
 	if (there) { put_s(t, ui_units() == 2 ? "You are there (within 100 ft)" : "You are there (within 30 m)"); c2 = C_GREEN; }
 	else if (fix) { p = put_s(t, "You "); p = put_coord(p, gps.lat_e5, 0); p = put_s(p, " "); put_coord(p, gps.lon_e5, 1); }
 	else put_s(t, "Outside, with a view of the sky");
-	gfx_text_box(&f_tiny, CARD_X + 4, 242, CARD_W - 8, 16, (CARD_W - 8 - gfx_text_w(&f_tiny, t)) / 2, 2, t, c2, C_CARD);
+	gfx_text_box(&f_tiny, CARD_X + 4, 242, CARD_W - 8, f_tiny.h + 2, (CARD_W - 8 - gfx_text_w(&f_tiny, t)) / 2, 2, t, c2, C_CARD);
 	if (there && !wp_there) toast("You have arrived");
 	wp_there = (uint8_t)(have && fix && m < 60 ? (there || wp_there) : 0);	// (again only after 60 m away)
 }
@@ -506,9 +506,9 @@ static void net_key(int k)
 static void light_draw(void) { gfx_clear(RGB(255, 255, 255)); backlight_full(); }
 
 // ---- Signal graph: dBm on this frequency over the last 20 s, even with the squelch shut (antenna pointing) ----
-#define GR_X 30
+#define GR_X 36
 #define GR_Y 96
-#define GR_W 186
+#define GR_W 180
 #define GR_H 150
 static int gr_x, gr_scale_auto, gr_lo = -130, gr_hi = -40, gr_win = 3;	// window: 2, 5, 10, 20, 30 s
 static const uint8_t gr_secs[5] = { 2, 5, 10, 20, 30 };
@@ -519,7 +519,7 @@ static void graph_labels(void)
 	char t[80];
 	for (int d = -120; d <= -40; d += 20) if (d > gr_lo && d < gr_hi) {
 		int y = gr_y(d);
-		t[0] = '-'; put_u(t + 1, (uint32_t)-d, 1, ' '); gfx_text(&f_tiny, 2, y - 14, t, C_DIM, C_CARD);
+		t[0] = '-'; put_u(t + 1, (uint32_t)-d, 1, ' '); gfx_text(&f_tiny, 2, y - 14, t, C_DIM, C_BG);
 	}
 }
 static void graph_grid_col(int x)		// one column of the card with its grid lines (the sweep clears as it goes)

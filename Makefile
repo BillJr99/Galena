@@ -115,6 +115,9 @@ codec-voice-remove-test: | build
 	python3 tools/tetra/gen_gtv1_vectors.py --header build/gtv1_vectors.h
 	gcc -O1 -g -Wall -Wextra -Werror -Isrc -Isrc/tetra/speech -Ibuild -o build/codec_voice_remove_test tests/tetra/codecVoiceRemoveTest.c src/codec_module.c src/tetra/speech/gtv1.c
 	./build/codec_voice_remove_test
+text-pixels-test: sim | build
+	gcc -O1 -w -Isrc -o build/text_render tools/galena/tests/text_render.c src/gfx.c
+	sh tests/text_pixels_test.sh
 
 APRS_TEST = src/ax25.c src/fx25.c src/il2p.c src/afsk.c src/aprs_fmt.c
 # EA7JRS: the WA8LMF TNC Test CD through the APRS receiver (tests/tnc_cd_test.c says how to make its tracks)
@@ -232,7 +235,7 @@ tetra-host: | build
 	./build/gtv1_test
 
 # The tests that run on the PC (the ones that need other projects' reference code are not here)
-test: tetra-host tetra-radio-test codec-voice-remove-test sim ax25short p25trunk ais aisrx pcreadchans gate_link gate_drop codecmodule hdlctest msgkeeptest hotspottest appleavetest
+test: tetra-host tetra-radio-test codec-voice-remove-test text-pixels-test sim ax25short p25trunk ais aisrx pcreadchans gate_link gate_drop codecmodule hdlctest msgkeeptest hotspottest appleavetest
 	python3 tools/tetra/gen_gtv1_vectors.py --check
 	sh tests/sim_tx_key_test.sh
 	sh tests/scope_test.sh
