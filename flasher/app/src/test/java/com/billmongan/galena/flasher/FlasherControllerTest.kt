@@ -114,12 +114,12 @@ class FlasherControllerTest {
         var starts = 0
         override fun start(): Boolean { starts++; return true }
         override fun readSectors(addr: Int, count: Int): ByteArray {
-            val at = (addr - CodecModule.SLOT_ADDR).coerceAtLeast(0)
+            val at = (addr - 0xE8000).coerceAtLeast(0)
             return current.copyOfRange(at, (at + count * CodecPort.SECTOR).coerceAtMost(current.size))
         }
         override fun writeProgram(data: ByteArray, start: Int): Int {
             if (failWrite) throw IllegalStateException("the cable was pulled")
-            val at = (start - CodecModule.SLOT_ADDR).coerceAtLeast(0)
+            val at = (start - 0xE8000).coerceAtLeast(0)
             data.copyInto(current, at)
             writes += data.copyOf()
             return data.size / CodecPort.SECTOR
