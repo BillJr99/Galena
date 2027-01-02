@@ -17,7 +17,7 @@ static uint32_t aprs_hz = 144800000;
 uint32_t radio_aprs_hz(void) { return aprs_hz; }
 int radio_digital(void) { return 0; }
 int radio_aprs_rx_busy(void) { return 0; }
-int radio_rx_busy(void) { return 0; }					// 1.8: the beacon's retry asks the radio
+int radio_rx_busy(void) { return 0; }					// the beacon's retry asks the radio
 int radio_aprs_raw(const uint8_t *f, int n)
 {
 	if (busy) return 0;

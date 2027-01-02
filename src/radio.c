@@ -956,7 +956,7 @@ int radio_call_signal(uint32_t dst, char kind)
 {
 	if (tetra_view() || ais_busy()) return 0;	// an AIS app on the wide tap owns the radio
 	if (tx_listen_only()) { why = tx_listen_reason(); return 0; }	// a trunked mode is listen only
-	radio_tx_scope_off();
+	scope_stop();
 	if (txing) { why = "Busy transmitting"; return 0; }
 	if (!saved.dmr_id) { why = "Set your DMR ID (Contacts)"; return 0; }
 	if (digital_now() != 1 || !dmr_active()) { why = "Calls need DMR"; return 0; }
@@ -977,7 +977,7 @@ static int hot_cc; static uint32_t hot_hz;
 int radio_hotspot(int on, uint32_t hz, int cc)	// the MMDVM hotspot owns the receiver: DMR on hz, either slot
 {
 	if (on && (ais_busy() || tx_listen_only())) return 0;	// the wide tap or a trunked mode owns the receiver
-	if (on) { radio_tx_scope_off(); ui_fm_pause(); }
+	if (on) { scope_stop(); ui_fm_pause(); }
 	hot_on = on; hot_hz = hz; hot_cc = cc;
 	tune();
 	return 1;
@@ -1335,7 +1335,7 @@ static int tx_ready(int digital)
 	// Listen-only trunking (Tier III, Con+, Capacity Plus, XPT, NXDN Type-C and P25): every road to the
 	// transmitter refuses, PTT, text, a beacon or a position alike, and the radio stays a receiver.
 	if (tx_listen_only()) { why = tx_listen_reason(); return 0; }
-	radio_tx_scope_off();				// 1.8: a key-up stops the scope first
+	scope_stop();					// a key-up stops the sweep and tunes back to the channel
 	if (settings_pc_write) { why = "Settings are being written"; return 0; }
 	if (scanning) radio_scan_stop();		// stop the scan first: the send goes on the channel shown
 	if (on_b && !ptt_keep_b) { b_peek = 0; b_back(1); }	// dual watch: transmit on side A (not a PTT-B transmission)
@@ -1353,7 +1353,7 @@ int radio_ptt(int down)
 {
 	if (tetra_view()) { why = "TETRA receive only"; return 0; }
 	if (ais_busy()) { why = "Ships AIS receive only"; return 0; }	// the wide tap is the AIS app's while it is open
-	if (down) { c7_wide_close(); ui_fm_pause(); }	// 1.8: CAT/net PTT pauses broadcast FM too
+	if (down) c7_wide_close();
 	if (down && !txing && !ptt_keep_b) { b_peek = 0; if (on_b) b_back(1); }	// dual watch: PTT talks on side A (not while a PTT-B transmission owns the receiver)
 	if (down && !txing) { why = ""; c7_mic_gain(digital_now() && mic_dig_db != 0xFF ? mic_dig_db : mic_fm_db); }	// a new transmission: no leftover message (e.g. "Call update sent") when it ends
 	if (!down) {
@@ -1399,6 +1399,7 @@ int radio_ptt(int down)
 	if (txing && (p25_tx == 2 || nx_tx == 2 || nx_tx == 4 || nx_tx == 6 || nx_tx == 8)) { ptt_again = 1; return 1; }
 	if (txing) { if (vox_tx) { vox_tx = 0; rv.vox = 0; vox_hold = 1; changed = 1; } return 1; }	// 1.1.3: PTT takes over a VOX transmission
 	if (!tx_ready(0)) return 0;
+	ui_fm_pause();		// a key-up that goes ahead pauses broadcast FM; a refused one leaves it playing
 	uint32_t hz = radio_tx_hz();
 	uint16_t t = radio_tx_tone();
 	int type = t & 0x8000 ? (t & 0x4000 ? 3 : 2) : t ? 1 : 0;
@@ -1503,7 +1504,7 @@ int radio_ptt(int down)
 int radio_ptt_other(int down)	// the other side (what dual watch listens to) on the air while down
 {
 	if (down && (radio_tx_listen_only() || ais_busy())) { why = radio_tx_listen_only() ? radio_tx_listen_reason() : "Ships AIS receive only"; return 0; }
-	if (down) radio_tx_scope_off();				// 1.8: a PTT-B key-up stops the scope first
+	if (down) scope_stop();					// a PTT-B key-up stops the sweep and tunes back
 	if (!down) {
 		int r = radio_ptt(0);
 		if (!txing) ptt_b_done();
@@ -1751,10 +1752,10 @@ void scope_start(uint32_t center, uint32_t step)
 	rf_mute(1);
 	rf_quick_tune(scope_hz(0));
 }
-void radio_tx_scope_off(void) { if (scope_on) { scope_on = 0; rf_mute(hold); } }
-void scope_stop(void) { sc_settle = 0; if (scope_on) { radio_tx_scope_off(); tune(); } }
+void scope_stop(void) { sc_settle = 0; if (scope_on) { scope_on = 0; rf_mute(hold); tune(); } }
 int radio_tx_active(void) { return txing || dmr_transmitting() || text_tx || hot_on; }
 int radio_rx_busy(void) { return tx_listen_only() || scanning || scope_on; }
+int radio_scope_on(void) { return scope_on; }
 int radio_hot_on(void) { return hot_on; }
 void radio_retune(void) { if (!txing && !scope_on) tune(); }	// 1.5: the receiver set up again (Hunt's attenuator off)
 
@@ -1780,8 +1781,8 @@ void radio_decoders(int mask)
 static void text_send_now(void)		// the queued text packet(s) on the physical layer
 {
 	if (tx_listen_only()) { wxtext_refused(); why = tx_listen_reason(); changed = 1; return; }
-	if (txing) return;					// 1.8: a keyed radio waits
-	radio_tx_scope_off();
+	if (txing) return;					// a keyed radio waits
+	scope_stop();
 	uint32_t hz = radio_tx_hz();
 	phy_data_burst();	// a text burst: allowed where FM is
 	if (phy_tx_begin(hz, power_now(), wxtext_dev(), 0x5F, wxtext_chunk, 0)) { text_tx = 1; txing = 1; rv.tx = 1; changed = 1; }
@@ -1991,7 +1992,7 @@ int radio_gw_send(const char *s, uint32_t n)
 int radio_ysf_wx(int cmd, uint32_t room, const char *name)	// (EA7JRS: 4 the node's rooms, 5 a search by name; room: the first)
 {
 	if (radio_tx_listen_only() || ais_busy()) { why = radio_tx_listen_only() ? radio_tx_listen_reason() : "Ships AIS receive only"; return 0; }
-	radio_tx_scope_off();
+	scope_stop();
 	static uint8_t serial;
 	if (txing) { why = "Busy transmitting"; return 0; }
 	if (tx_listen_only()) { why = tx_listen_reason(); return 0; }
@@ -2011,6 +2012,7 @@ int radio_ysf_wx(int cmd, uint32_t room, const char *name)	// (EA7JRS: 4 the nod
 int radio_ysf_wx_id(const char *id)	// connect to a browsed room by its exact ID (numeric or a node code like "***P0")
 {
 	if (radio_tx_listen_only() || ais_busy()) { why = radio_tx_listen_only() ? radio_tx_listen_reason() : "Ships AIS receive only"; return 0; }
+	scope_stop();
 	static uint8_t serial;
 	if (txing) { why = "Busy transmitting"; return 0; }
 	if (digital_now() != 6) { why = "WIRES-X needs a YSF channel"; return 0; }
@@ -2030,7 +2032,7 @@ int radio_share_position(void)
 {
 	if (tetra_view() || ais_busy()) return 0;	// an AIS app on the wide tap owns the radio
 	if (tx_listen_only()) { why = tx_listen_reason(); return 0; }	// a trunked mode is listen only
-	radio_tx_scope_off();
+	scope_stop();
 	if (txing || !gps.fix || !saved.dmr_id || digital_now() != 1 || !dmr_active()) return 0;
 	uint32_t tg = call_dst ? call_dst : ch_tg();
 	if (!tg) return 0;
@@ -2155,7 +2157,7 @@ int radio_aprs_raw(const uint8_t *f, int n)	// a frame on the APRS frequency: KI
 	if (tx_listen_only()) { why = tx_listen_reason(); return 0; }	// a trunked mode is listen only
 	if (txing || digital_now() || ((rf.open || aprs_rx_busy) && rf.hz == aprs_freq)) return 0;
 	if (!radio_duty_ok()) return 0;				// 1.5 (PR #86)
-	radio_tx_scope_off();
+	scope_stop();
 	if (!rf_tx_on(aprs_freq, 1, power, 0, 0, 0)) return 0;
 	delay_ms(150);
 	int ok = aprs_send_raw(f, n);

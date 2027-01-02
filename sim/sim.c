@@ -639,14 +639,17 @@ int main(int argc, char **argv)
 				continue;
 			}
 			if (!strcmp(t, "PTTUP")) { ui_ptt(0); continue; }
-			if (!strcmp(t, "pttdirect")) { radio_ptt(1); continue; }			// 1.8 tests: key without ui_ptt (the CAT/net path)
+			if (!strcmp(t, "pttdirect")) { radio_ptt(1); continue; }			// tests: key without ui_ptt (the CAT/net path)
 			if (!strcmp(t, "pttupdirect")) { radio_ptt(0); continue; }
-			if (!strcmp(t, "pttother")) { radio_ptt_other(1); continue; }			// 1.8 tests: the other side (PTT-B) key-up
+			if (!strcmp(t, "pttother")) { radio_ptt_other(1); continue; }			// tests: the other side (PTT-B) key-up
 			if (!strcmp(t, "pttotherup")) { radio_ptt_other(0); continue; }
 			if (!strcmp(t, "qcount")) { extern uint32_t sim_quick_tune_keyed; printf("%u|", sim_quick_tune_keyed); sim_quick_tune_keyed = 0; continue; }
 			if (!strcmp(t, "phykeyed")) { extern uint32_t sim_phy_while_tx; printf("%u|", sim_phy_while_tx); sim_phy_while_tx = 0; continue; }
 			if (!strcmp(t, "scopeon")) { scope_start(rv.hz, 25000); continue; }
 			if (!strcmp(t, "scopeoff")) { scope_stop(); continue; }
+			if (!strcmp(t, "scopelive")) { printf("%d|", radio_scope_on()); continue; }
+			if (!strcmp(t, "scopepass")) { printf("%d|", scope_pass()); continue; }
+			if (!strcmp(t, "phyfail")) { extern int sim_phy_fail; sim_phy_fail = 1; continue; }
 			if (!strncmp(t, "wxt:", 4)) { printf("%d|", wxtext_send(t + 4)); continue; }
 			if (!strcmp(t, "beacon")) { printf("%s|", radio_beacon()); continue; }
 			if (!strcmp(t, "fmon")) { printf("%d|", ui_fm_on()); continue; }

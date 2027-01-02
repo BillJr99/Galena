@@ -20,8 +20,9 @@ static int sim_range_hit(uint32_t a, uint32_t n, uint32_t base, uint32_t end)
 
 rf_status_t rf = { 'A', 0, 0, 0, 55, 0, -128, 0, 0, 0, 0 };
 static uint32_t at;
-uint32_t sim_quick_tune_keyed;	// 1.8 tests: rf_quick_tune calls while the transmitter is keyed
-uint32_t sim_phy_while_tx;		// 1.8 tests: phy_tx_begin calls while already keyed
+uint32_t sim_quick_tune_keyed;	// tests: rf_quick_tune while keyed would retune away the carrier mid-transmission
+uint32_t sim_phy_while_tx;		// tests: phy_tx_begin while already keyed, a second transmitter on the air
+int sim_phy_fail;			// tests: the next phy_tx_begin fails, as when the TX synthesizer never locks
 static struct { uint32_t f; int d; } st[12] = { {146520000,-70},{162550000,-85},{162400000,-104},{446000000,-95},{146640000,-100} };
 static unsigned nst = 5;
 void sim_stations(int n) { nst = n < 0 ? 0 : n > 12 ? 12 : (unsigned)n; }		// the web emulator's "Signals on the air"
@@ -354,7 +355,7 @@ int rf_mic_level(void) {	// (EA7JRS: SIM_MIC, a made-up mic amplitude while tran
 int rf_quiet_dbm(void) { return 0; }
 void dmr_rx_groups(const uint32_t *tg, int n) { (void)tg; (void)n; }
 
-int phy_tx_begin(uint32_t hz, int p, uint16_t d, uint8_t i, phy_source_t s, phy_mic_t m) { if (sim_tx) sim_phy_while_tx++; if (!radio_tx_listen_only()) { sim_tx = 1; return 1; } return 0; }
+int phy_tx_begin(uint32_t hz, int p, uint16_t d, uint8_t i, phy_source_t s, phy_mic_t m) { if (sim_tx) sim_phy_while_tx++; if (sim_phy_fail) { sim_phy_fail = 0; return 0; } if (!radio_tx_listen_only()) { sim_tx = 1; return 1; } return 0; }
 int sim_phy_off_asks;	// 1.5: phy_busy() asked with the layer off (the firmware's turns the modem's interrupts off then)
 void phy_poll(void) {} int phy_busy(void) { if (!sim_tx) sim_phy_off_asks++; return sim_tx; } void phy_abort(void) { sim_tx = 0; }
 p25_trunk_t p25t;

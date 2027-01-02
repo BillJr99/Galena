@@ -100,10 +100,10 @@ int radio_has_split(void);		// receive and transmit differ (a repeater channel)
 // Transmit
 int radio_tetra(int mode, int polarity); // 0 off, 1 trunked, 2 direct
 int radio_ptt(int down);
-int radio_tx_active(void);		// 1.8: something is keyed (the scope must not retune)
-void radio_tx_scope_off(void);		// 1.8: stop the scope before a key-up
-int radio_rx_busy(void);		// 1.8: trunking, a scan or the scope owns the receiver
-int radio_hot_on(void);		// 1.8: the hotspot owns the receiver (tests)
+int radio_tx_active(void);		// something is keyed (the scope must not retune)
+int radio_rx_busy(void);		// trunking, a scan or the scope owns the receiver
+int radio_scope_on(void);		// the band scope is sweeping (tests, and the Scope app's stopped line)
+int radio_hot_on(void);		// the hotspot owns the receiver (tests)
 int radio_ptt_other(int down);	// (PR #204) talk on the other side while down, without leaving this one
 void radio_mic(uint8_t fm_db, uint8_t dig_db);	// EA7JRS (#76): mic gain for FM, and for the digital modes (0xFF: as FM)		// 1 transmitting; 0 refused (see radio_tx_why)
 const char *radio_tx_why(void);
