@@ -46,6 +46,8 @@ What changes from WaveX:
   yourself.
 - **Galena names, same credits.** WaveX branding and web links are
   replaced; every author's copyright and credit stays (see NOTICE).
+- **Backup retries.** The backup page's lost-answer retry and the installer's hello retry follow
+  WaveX 1.8 (wavex-uv32 #196, #185), credit EA7JRS.
 - **No AMBE voice.** DMR, NXDN, YSF DN, dPMR and D-STAR voice is coded with
   AMBE, and a US patent on it (US 8,359,197) is listed as running until May
   2028. This repository therefore leaves out the AMBE voice code that WaveX
