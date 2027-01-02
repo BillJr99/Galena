@@ -105,6 +105,7 @@ static void clear(void)
 void codec_module_remove(void)
 {
 	clear();
+	voice_status = "none";	// Remove erases the container; nothing may decode or play after it
 	status = "off";
 }
 

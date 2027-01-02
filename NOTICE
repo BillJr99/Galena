@@ -46,6 +46,14 @@ WaveX 1.7 the VFO-A / VFO-B name line (`src/ui.c`) and M17 GNSS on the APRS list
 `e57b8ac9239e10d9f5f6cba9d8aaf2173eaf379c`, tag v1.7, by Manuel - EA7JRS,
 Copyright (C) 2026 Manuel - EA7JRS, and stay GPL-3.0-or-later.
 
+The TETRA traffic-slot channel decoder (`src/tetra/speech/tetra_air.c`) is adapted
+from arancormonk's dsd-neo: `src/protocol/tetra/tetra_fec.c` commit
+`bb75dedb0e95ce278b06d67c029476b20216ee9a` (deinterleaver, RCPC depuncturing,
+generator polynomials, Viterbi, CRC) and `src/protocol/tetra/tetra_voice.c` commit
+`cd217bd7ba6a2ac0b59004364f808de2be160057` (sensitivity-class bit order), both
+GPL-3.0. The class bit lists state EN 300 395-2 tables 4 to 6; no ETSI source or
+arrays.tab file was opened or copied.
+
 Third-party parts keep their own licences (see THIRD-PARTY-LICENSES.md):
 WaveX code (GPL-3.0-or-later), Codec 2 (LGPL-2.1), the MBE voice pieces
 (RadioFoundry, MIT; mbelib parts, ISC, LICENSES/ISC.txt; IMBE decoder Pavel Yazev,

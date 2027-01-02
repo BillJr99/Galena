@@ -821,4 +821,6 @@ static void tetra_draw(int full)
 	p = put_s(t, v->polarity < 0 ? "- " : "+ "); p = put_s(p, "CRC "); p = put_u(p, v->good, 1, ' ');
 	*p++ = '/'; put_u(p, v->bad, 1, ' ');
 	gfx_text_c(&f_tiny, x, 176, t, C_DIM, C_CARD);
+	p = put_s(t, "Overruns "); put_u(p, v->overruns, 1, ' '); p = put_s(p, " Drops "); put_u(p, v->dropped, 1, ' ');
+	gfx_text_c(&f_tiny, x, 201, t, C_DIM, C_CARD);
 }
