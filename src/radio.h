@@ -104,6 +104,7 @@ int radio_tx_active(void);		// 1.8: something is keyed (the scope must not retun
 void radio_tx_scope_off(void);		// 1.8: stop the scope before a key-up
 int radio_rx_busy(void);		// 1.8: trunking, a scan or the scope owns the receiver
 int radio_hot_on(void);		// 1.8: the hotspot owns the receiver (tests)
+int radio_ptt_other(int down);	// (PR #204) talk on the other side while down, without leaving this one
 void radio_mic(uint8_t fm_db, uint8_t dig_db);	// EA7JRS (#76): mic gain for FM, and for the digital modes (0xFF: as FM)		// 1 transmitting; 0 refused (see radio_tx_why)
 const char *radio_tx_why(void);
 void radio_set_power(int p);		// 0 low (1 W), 1 mid (5 W), 2 high (8-9 W)
@@ -230,7 +231,8 @@ int radio_transmitting(void);		// a voice or data transmission is on the air
 int radio_mem_add(const char *name, uint32_t rx, uint32_t tx, uint16_t rxt, uint16_t txt, int wide);
 int radio_share_position(void);
 void radio_set_c4fm_gps(int on);	// EA7JRS: Share GPS: our position in C4FM transmissions too, as a Yaesu sends it
-int radio_ysf_wx(int cmd, uint32_t room);
+int radio_ysf_wx(int cmd, uint32_t room, const char *name);
+int radio_ysf_wx_id(const char *id);			// connect to a browsed room by its exact text ID
 int radio_digital(void);			// the channel's digital mode: 0 FM, 1 DMR, 2 NXDN, 3 P25, 4 NXDN 9600, 5 dPMR, 6 YSF, 7 M17, 8 D-STAR
 int radio_dgid_sent(int *from);	// the YSF DG-ID sent now; from 0 as heard, 1 Reflectors, 2 the channel's, 3 typed on this channel
 void radio_dgid_typed(int d);		// a DG-ID typed in Reflectors (-1: as heard); it beats the channel's until another channel

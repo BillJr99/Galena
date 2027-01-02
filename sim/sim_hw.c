@@ -378,6 +378,8 @@ void backlight(int on) {}
 dpmr_state_t dpmr; void dpmr_start(void) {} void dpmr_samples(const int16_t *x, int n) {} void dpmr_poll(void) {}
 #include "../src/ysf.h"
 ysf_state_t ysf; void ysf_start(void) {} void ysf_samples(const int16_t *x, int n) {} void ysf_poll(void) {}
+ysf_wx_list_t *ysf_wx_list = 0;
+ysf_wx_list_t *ysf_wx_list_ok(void) { if (dvmem_owner != DV_YSFLIST || !ysf_wx_list) { ysf_wx_list = 0; return 0; } return ysf_wx_list; }
 #include "../src/ysftx.h"
 ysftx_stats_t ysftx_stats; void ysftx_start(const ysftx_cfg_t *c) {} void ysftx_pcm(const int16_t *x, int n) {} void ysftx_poll(void) {} void ysftx_stop(void) { sim_tx = 0; } int ysftx_chunk(uint8_t o[36]) { return 0; }
 void dmr_set_repeater(int on) {}
@@ -434,7 +436,9 @@ char dmr_offer[64]; uint32_t dmr_offer_from, dmr_offer_seq;
 void backlight_set(int a, int b, int c) {} void backlight_full(void) {} void backlight_hard_off(void) {}
 void ui_refresh_sim(void) {}
 void port_nmea(char c) { (void)c; }
-void ysftx_wx(const ysftx_cfg_t *c, const uint8_t u[20]) { (void)c; (void)u; } int ysftx_wx_unit(int cmd, uint32_t r, uint8_t s, uint8_t o[20]) { (void)r; (void)s; (void)o; return cmd >= 1 && cmd <= 3; }
+void ysftx_wx(const ysftx_cfg_t *c, const uint8_t *u, int len) { (void)c; (void)u; (void)len; } int ysftx_wx_unit(int cmd, uint32_t r, uint8_t s, uint8_t o[20]) { (void)r; (void)s; (void)o; return cmd >= 1 && cmd <= 3; }
+int ysftx_wx_req(int cmd, uint32_t a, const char *n, uint8_t s, uint8_t o[60]) { (void)a; (void)n; (void)s; (void)o; return cmd >= 1 && cmd <= 5 ? 20 : 0; }
+int ysftx_wx_connect_id(const char *id, uint8_t s, uint8_t o[20]) { (void)id; (void)s; (void)o; return 1; }
 int net_up(void) { return 0; } uint32_t net_hits(void) { return 0; }
 void net_sstv_row(const uint16_t *px, int y0, int y1) { (void)px; (void)y0; (void)y1; }
 int net_audio_on(void) { return 0; } void net_audio(const int16_t *s, int n) { (void)s; (void)n; }

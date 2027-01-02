@@ -12,6 +12,9 @@ last() { printf '%s' "$1" | awk -F'|' '{ print $(NF-1) }'; }
 # the scope_start retune, the second counts radio_tick's retunes.
 check "H2: no rf_quick_tune while keyed" "$(last "$(run "vfo:146520000 pttdirect scopeon qcount t:200 qcount")")" "0"
 
+# H2b: the PTT-B key-up stops the scope too
+check "H2b: PTT-B stops the scope" "$(last "$(run "vfo:146520000 scopeon pttother qcount t:200 qcount")")" "0"
+
 # H3: a queued WaveX text must wait for a keyed radio, not key a second transmitter
 check "H3: the text send waits while keyed" "$(last "$(run "vfo:146520000 open:216 wxt:hi pttdirect t:200 phykeyed")")" "0"
 

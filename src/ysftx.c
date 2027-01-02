@@ -34,9 +34,10 @@ static void place(const uint8_t *cv, int pairs, int rows, uint8_t *out)
 	for (int i = 0; i < pairs; i++) { int n = 40 * (i % rows) + 2 * (i / rows); pb(out, (unsigned)n, gb(cv, (unsigned)(2 * i))); pb(out, (unsigned)n + 1, gb(cv, (unsigned)(2 * i + 1))); }
 }
 static int ft_now = 7;			// frames in the cycle less one: 7 for voice, 1 for a WIRES-X request
+static int bn_now, bt_now;		// EA7JRS: block number and blocks less one (tests: a node's long reply)
 static void fich(int fi, int fn, int dt, uint8_t out[25])
 {
-	uint8_t f[6] = { (uint8_t)(fi << 6 | 2 << 4), (uint8_t)(fn << 3 | ft_now), (uint8_t)(dt), (uint8_t)(c.dgid & 0x7F), 0, 0 };	// CS 2, CM group; FT 7; DEV 0 (wide)
+	uint8_t f[6] = { (uint8_t)(fi << 6 | 2 << 4 | bn_now), (uint8_t)(bt_now << 6 | fn << 3 | ft_now), (uint8_t)(dt), (uint8_t)(c.dgid & 0x7F), 0, 0 };	// CS 2, CM group; FT 7; DEV 0 (wide)
 	uint16_t r = crc16(f, 4); f[4] = (uint8_t)(r >> 8); f[5] = (uint8_t)r;
 	uint32_t b[4] = { (uint32_t)(f[0] << 4 | f[1] >> 4), (uint32_t)((f[1] & 15) << 8 | f[2]), (uint32_t)(f[3] << 4 | f[4] >> 4), (uint32_t)((f[4] & 15) << 8 | f[5]) };
 	uint8_t in[13] = { 0 };
@@ -188,35 +189,64 @@ static void data_frame(int fi, int fn, const uint8_t *a, const uint8_t *b)
 	for (int i = 0; i < 5; i++) { memcpy(fr + 30 + 18 * i, d1 + 9 * i, 9); memcpy(fr + 30 + 18 * i + 9, d2 + 9 * i, 9); }
 	push(fr);
 }
-void ysftx_wx(const ysftx_cfg_t *cfg, const uint8_t unit[20])
+void ysftx_wx(const ysftx_cfg_t *cfg, const uint8_t *unit, int len)
 {
-	c = *cfg; ft_now = 1;
+	c = *cfg; ft_now = len > 20 ? 2 : 1; bn_now = bt_now = 0;
 	q_head = q_tail = q_last = 0; f_head = f_tail = 0; p_head = p_tail = 0;
 	memset(&ysftx_stats, 0, sizeof ysftx_stats);
 	uint8_t csd1[20], csd2[20], csd3[20];
 	memset(csd1, '*', 10); csd((char *)csd1 + 10, c.call);		// to every station, from you
 	csd((char *)csd2, c.call); memset(csd2 + 10, ' ', 10);		// downlink: you; uplink: blank
 	memset(csd3, ' ', 20);
+	preamble();			// 1.7 (GitHub #159): the lead-in, as for voice
 	data_frame(0, 0, csd1, csd2);
 	data_frame(1, 0, csd1, csd2);
 	data_frame(1, 1, csd3, unit);
+	if (len > 20) data_frame(1, 2, unit + 20, unit + 40);
 	data_frame(2, 0, csd1, csd2);
 	while (q_head % 144) { q[q_head % QN] = (uint8_t)((q_head & 2) ? 3 : 1); WX_SYNC(); q_head++; }
 	q_last = q_head;
 	state = 1;
 }
-// the command: serial, 5D <code> 5F, (connect: the room ID as 5 digits at 5-9), ETX, a checksum; spaces after
-int ysftx_wx_unit(int cmd, uint32_t room, uint8_t serial, uint8_t out[20])	// cmd 1 search, 2 connect, 3 disconnect
+// the command: serial, 5D <code> 5F, (connect: the room ID as 5 digits at 5-9), ETX, a checksum; spaces after.
+// EA7JRS: 4 the node's rooms ("01" and the first wanted, 3 digits), 5 rooms whose name has this in it ("11", the first
+// wanted, the name in 16), as YSFGateway's WiresX.cpp reads them. The length to send (20, or 60 for a search)
+static void digits(uint8_t *o, int n, uint32_t v) { for (int i = n; i > 0; v /= 10) o[--i] = (uint8_t)('0' + v % 10); }
+int ysftx_wx_req(int cmd, uint32_t arg, const char *name, uint8_t serial, uint8_t out[60])
 {
-	static const uint8_t code[4] = { 0, 0x71, 0x23, 0x2A };
-	if (cmd < 1 || cmd > 3 || (cmd == 2 && room > 99999)) return 0;
-	memset(out, ' ', 20);
+	static const uint8_t code[6] = { 0, 0x71, 0x23, 0x2A, 0x66, 0x66 };
+	if (cmd < 1 || cmd > 5 || (cmd == 2 && arg > 99999) || (cmd >= 4 && (arg < 1 || arg > 999))) return 0;
+	memset(out, ' ', 60);
 	out[0] = serial; out[1] = 0x5D; out[2] = code[cmd]; out[3] = 0x5F;
 	int end = 4;
-	if (cmd == 2) { for (int i = 10; i > 5; room /= 10) out[--i] = (uint8_t)('0' + room % 10); end = 10; }
+	if (cmd == 2) { digits(out + 5, 5, arg); end = 10; }
+	else if (cmd == 4) { out[5] = '0'; out[6] = '1'; digits(out + 7, 3, arg); end = 10; }
+	else if (cmd == 5) {
+		out[5] = '1'; out[6] = '1'; digits(out + 7, 3, arg);
+		for (int i = 0; i < 16 && name && name[i]; i++) out[10 + i] = (uint8_t)(name[i] >= 'a' && name[i] <= 'z' ? name[i] - 32 : name[i]);
+		end = 26;
+	}
 	out[end] = 3;
 	uint8_t s = 0; for (int i = 0; i <= end; i++) s += out[i];
 	out[end + 1] = s;
+	return end + 2 > 20 ? 60 : 20;
+}
+int ysftx_wx_unit(int cmd, uint32_t room, uint8_t serial, uint8_t out[20])	// cmd 1 search, 2 connect, 3 disconnect
+{
+	uint8_t u[60];
+	if (cmd < 1 || cmd > 3 || ysftx_wx_req(cmd, room, 0, serial, u) != 20) return 0;
+	memcpy(out, u, 20); return 1;
+}
+// Connect to a browsed room by its exact ID string, echoed back at byte 5 (so a non-numeric node code like "***P0" works,
+// not just a 5-digit room number): the CONN_REQ command "5D 23 5F", the 5-char ID, ETX and an 8-bit checksum through it.
+int ysftx_wx_connect_id(const char *id, uint8_t serial, uint8_t out[20])
+{
+	memset(out, ' ', 20);
+	out[0] = serial; out[1] = 0x5D; out[2] = 0x23; out[3] = 0x5F;		// connect (CONN_REQ); the ID at byte 5
+	for (int i = 0; i < 5 && id[i]; i++) out[5 + i] = (uint8_t)id[i];	// 5 bytes, space-padded if the stored ID is short
+	out[10] = 3;
+	uint8_t s = 0; for (int i = 0; i <= 10; i++) s += out[i];
+	out[11] = s;
 	return 1;
 }
 int ysftx_chunk(uint8_t out[36])

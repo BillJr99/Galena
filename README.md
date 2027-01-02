@@ -250,6 +250,12 @@ and position from the GPS), a station card's type takes the full card width, and
 times run from 2 to 60 minutes. Setup and My beacon's # walk one order list that skips EMERGENCY;
 7, 8 and 9 all show 2 min, and a stored beacon index the radio does not know counts as Off.
 
+WaveX 1.8's WIRES-X work (#207, #243, #204): Tools > WIRES-X lists the node's rooms (P1 all, P2 the FCS
+ones, 20 at a time), searches them by name, and connects to one by its exact ID (a numeric room or an
+openSPOT code). SK1 or SK2 hold, set to "PTT side B" in Settings > Keys and with * having set a side B, talks
+on side B while it is held; it goes back to side A only when side A was in use, otherwise it stays on
+the side it was on.
+
 ### Reflectors and Quick settings
 
 Tools > Reflectors (DIGITAL) links D-STAR, M17, P25, NXDN, YSF and DMR. On DMR it also

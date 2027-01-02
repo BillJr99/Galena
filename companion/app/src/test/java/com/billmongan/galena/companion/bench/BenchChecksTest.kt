@@ -52,7 +52,7 @@ class BenchChecksTest {
 
     @Test
     fun onlyTheTransmitSectionsAreMarkedAsTransmit() {
-        assertEquals(listOf("G01", "G10", "G11", "G15", "G16", "G17", "G20", "G23", "G25", "G27", "G30", "G31", "G32", "G34", "G35", "G33", "G44", "G47"), benchChecks.filter { it.needsTx }.map { it.id })
+        assertEquals(listOf("G01", "G10", "G11", "G15", "G16", "G17", "G20", "G23", "G25", "G27", "G30", "G31", "G32", "G39", "G34", "G35", "G33", "G44", "G47"), benchChecks.filter { it.needsTx }.map { it.id })
         val titles = benchChecks.filter { it.needsTx }.joinToString("\n") { it.title }
         for (topic in listOf("Louder digital voice", "transmission that is refused", "Beacon retry", "band plan note", "channel editor rows", "Per-mode transmit fields", "voice codec module", "TX NAC and RAN on the air")) {
             assertTrue("a transmit check is missing: $topic", titles.contains(topic))

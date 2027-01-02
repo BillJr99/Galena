@@ -13,9 +13,12 @@
 #include "../src/tetra/monitor.h"
 #include "../src/fmath.h"
 #include "../src/analog.h"
+#include "../src/dvmem.h"
+#include "../src/phy.h"
 #include "../src/same.h"
 #include "../src/radio.h"
 #include "../src/dvmem.h"
+#include "../src/phy.h"
 #include "../src/aisrx.h"
 #include "../src/widetap.h"
 #include "../src/t3.h"
@@ -142,6 +145,7 @@ int main(int argc, char **argv)
 #ifndef WASM
 	sim_no_roads = getenv("SIM_NO_ROADS") && atoi(getenv("SIM_NO_ROADS"));
 	fl_on = getenv("SIM_FLICKER") ? atoi(getenv("SIM_FLICKER")) : 0;
+	if (getenv("SIM_DV_OWNER")) dvmem_owner = (uint8_t)atoi(getenv("SIM_DV_OWNER"));	// tests: another owner has the shared RAM
 	if (getenv("SIM_POKE")) {	// tests: saved bytes before the first screen, "v0=0,x254=1,x230=3,f=1"
 		char pk[512]; strncpy(pk, getenv("SIM_POKE"), sizeof pk - 1); pk[sizeof pk - 1] = 0;
 		for (char *t = strtok(pk, ","); t; t = strtok(0, ",")) {
@@ -363,6 +367,8 @@ int main(int argc, char **argv)
 				for (int ms = 0; ms < 100; ms += 10) { radio_tick(10); ui_tick(10); }
 				continue;
 			}
+			if (!strncmp(t, "down:", 5)) { int hk = key_of(t + 5); ui_key_raw(hk); ui_key(hk); continue; }	// tests: press and hold (no release)
+			if (!strcmp(t, "rel")) { ui_key_raw(0); continue; }	// tests: let go
 			if (!strncmp(t, "tap:", 4)) {	// a short press and release (the keys that act on release): tap:*
 				int tk = key_of(t + 4);
 				ui_key_raw(tk); ui_key(tk);
@@ -393,6 +399,19 @@ int main(int argc, char **argv)
 				p25.prot = 1; p25.es_ok = 0; p25_rx_reset(); printf("%d %d|", p25.prot, p25_encrypted()); continue;
 			}
 			if (!strcmp(t, "why")) { printf("%s|", radio_tx_why()); continue; }	// tests: why the last PTT was refused
+			if (!strncmp(t, "dvo:", 4)) { char nm[16]; int at = 0; const char *atp = strchr(t + 4, '@');
+			if (atp) { size_t k = (size_t)(atp - (t + 4)); if (k > 15) k = 15; memcpy(nm, t + 4, k); nm[k] = 0; at = atoi(atp + 1); }
+			else { strncpy(nm, t + 4, 15); nm[15] = 0; }
+			int o = !strcmp(nm, "none") ? DV_NONE : !strcmp(nm, "m17") ? DV_M17 : !strcmp(nm, "dstar") ? DV_DSTAR : !strcmp(nm, "p25") ? DV_P25 : !strcmp(nm, "tetra") ? DV_TETRA : !strcmp(nm, "ysflist") ? DV_YSFLIST : -1;
+			if (o >= 0) { while (at-- > 0) ui_tick(1); dvmem_owner = (uint8_t)o; } continue; }
+		if (!strncmp(t, "wopen:", 6)) { char nm[16]; strncpy(nm, t + 6, 15); nm[15] = 0;
+			int o = !strcmp(nm, "none") ? DV_NONE : !strcmp(nm, "m17") ? DV_M17 : !strcmp(nm, "dstar") ? DV_DSTAR : !strcmp(nm, "p25") ? DV_P25 : !strcmp(nm, "tetra") ? DV_TETRA : !strcmp(nm, "ysflist") ? DV_YSFLIST : -1;
+			if (o >= 0) dvmem_owner = (uint8_t)o;
+			extern void wiresx_open(void); wiresx_open(); printf("%u|", (unsigned)dvmem_owner); continue; }
+		if (!strcmp(t, "wxd")) { extern int wx_list_draws; printf("%d|", wx_list_draws); continue; }
+		if (!strcmp(t, "dvr")) { unsigned sum = 0; for (unsigned i = 0; i < sizeof(ysf_wx_list_t); i++) sum += ((volatile uint8_t *)dvmem)[i]; printf("%u %u|", (unsigned)dvmem_owner, sum); continue; }
+		if (!strcmp(t, "txst")) { printf("%d|", rv.tx); continue; }	// 1.5: tests: transmitting (1) or not
+			if (!strcmp(t, "pttb")) { extern int pttb_hold; printf("%d %d|", pttb_hold, radio_on_b()); continue; }	// tests: the side-B hold flag and the receiver side (B in use)
 			if (!strcmp(t, "trunkptt")) { int ok = radio_ptt(1); printf("%d|%s|", ok, radio_tx_why()); radio_ptt(0); continue; }	// tests: a transmit road with trunking on
 			if (!strcmp(t, "trunktext")) { int ok = radio_text_send("test"); printf("%d|%s|", ok, radio_tx_why()); continue; } // tests: a text road
 			if (!strcmp(t, "trunkcall")) { int ok = radio_call_signal(saved.dmr_id, 'L'); printf("%d|%s|", ok, radio_tx_why()); continue; }	// tests: a call alert road
@@ -622,6 +641,8 @@ int main(int argc, char **argv)
 			if (!strcmp(t, "PTTUP")) { ui_ptt(0); continue; }
 			if (!strcmp(t, "pttdirect")) { radio_ptt(1); continue; }			// 1.8 tests: key without ui_ptt (the CAT/net path)
 			if (!strcmp(t, "pttupdirect")) { radio_ptt(0); continue; }
+			if (!strcmp(t, "pttother")) { radio_ptt_other(1); continue; }			// 1.8 tests: the other side (PTT-B) key-up
+			if (!strcmp(t, "pttotherup")) { radio_ptt_other(0); continue; }
 			if (!strcmp(t, "qcount")) { extern uint32_t sim_quick_tune_keyed; printf("%u|", sim_quick_tune_keyed); sim_quick_tune_keyed = 0; continue; }
 			if (!strcmp(t, "phykeyed")) { extern uint32_t sim_phy_while_tx; printf("%u|", sim_phy_while_tx); sim_phy_while_tx = 0; continue; }
 			if (!strcmp(t, "scopeon")) { scope_start(rv.hz, 25000); continue; }

@@ -321,6 +321,10 @@ Take the second radio away and put the antenna on. Nothing in this phase keys th
 - **G32** Receive a D-STAR call that sends a text message: expect the whole text in the inbox under the
   caller shown as CALL/SUFX. A text started mid-call: the blocks out of order are dropped and the
   message is taken only when block 0 starts it again. Telemetry: none.
+- **G39** On a YSF channel open Tools > WIRES-X: P1 lists the node's rooms, P2 the FCS ones, Up types a
+  name to search, OK connects, * disconnects; the room's ID is echoed and the status goes to Linked.
+  Then hold SK1 or SK2 (Settings > SK1/SK2 hold = PTT side B): expect side B keyed while held and side
+  A back on release. Telemetry: none.
 - **G34** Start a scan on a quiet zone: expect about 20 ms a channel and Home naming the channel
   as it goes. Back while searching: expect the channel the scan started on; start again, stop on a
   signal, Back: expect it to stay. On an FM channel open Channels, # to edit, step CTCSS tail through
