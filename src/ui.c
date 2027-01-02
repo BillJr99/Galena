@@ -72,6 +72,8 @@ enum { QV_TG = 200, QV_TS, QV_CC, QV_RPT, QV_MORE };	// rows that are not Settin
 static int quick_g, quick_i, quick_t, quick_mi, quick_mt, quick_rows[8], quick_n;
 static int set_par = -1, set_par_i, set_par_top;	// 1.2.1: a page opened from a row of a group (CTCSS, DCS): where to go back to
 static int screen, app_i, set_i, set_top, app_id = A_NONE, tool_i, page_last = -1;
+// Tools > Key test: while its screen is open, no key starts a transmission and no side key acts.
+static int keytest_open(void) { return screen == S_APP && app_id == A_KEYTEST; }
 static uint32_t toast_ms, sw_ms, sw_run, idle_key_ms;
 static int theme_redraw;
 // APRS+ themes (Copyright (C) 2026 Manuel - EA7JRS): auto, light,
@@ -3884,6 +3886,7 @@ static void app_key(int k)
 		case T_TONE: open_app(A_TONE); return;
 		case T_MORSE: open_app(A_MORSE); return;
 		case T_CHECK: open_app(A_RADIOCHK); return;
+		case T_KEYTEST: open_app(A_KEYTEST); return;
 		case T_REF: open_app(A_REF); return;
 		case T_LIGHT: open_app(A_LIGHT); return;
 		case T_CLONE: open_app(A_CLONE); return;
@@ -4240,7 +4243,7 @@ static const int8_t grp_rows[][19] = {
 	{ SET_CTCSSM, SET_DCSM, SET_ROGER, SET_ROGLVL, SET_MIC, SET_FMRXG, SET_MDC, SET_DTMFLEAD, -1 },
 #endif
 	{ SET_CC, SET_TS, SET_TG, SET_TRUNK, SET_ROAM, SET_ROAMLVL, SET_ROAMT, SET_PERMIT, SET_MICD, SET_DLEVEL, SET_DRXG, SET_DECODE, SET_CALLCH, SET_SHAREPOS, SET_TALIAS, SET_DREPLY, SET_TXTFMT, SET_CODEC, -1 },
-	{ SET_THEME, SET_BRIGHT, SET_LIGHT, SET_DIM, SET_LED, SET_HOURS, SET_TZ, SET_BOOTSND, SET_ENDBEEP, SET_BEEPLVL, SET_PAGERMODE, SET_PAGEALERT, -1 },
+	{ SET_THEME, SET_BRIGHT, SET_LIGHT, SET_DIM, SET_LED, SET_HOURS, SET_TZ, SET_BOOTSND, SET_ENDBEEP, SET_BEEPLVL, SET_PAGERMODE, SET_PAGEALERT, SET_ZCARD, -1 },
 	{ SET_AUTOLOCK, SET_PIN, SET_APO, SET_SLEEP, SET_SAVER, SET_WDOG, SET_LATCH, SET_BTRIM, -1 },
 	{ SET_SCANRES, SET_SCANALL, SET_PRIOW, SET_SCANBOOT, SET_WXALERT, SET_TRACK, SET_SATALARM, SET_WIDERX, SET_TRIM, SET_GPS, SET_TEXTBG, SET_PORT, -1 },
 	{ SET_SK1K, SET_SK2, SET_SK1L, SET_SK2L, SET_P1L, SET_P2L, -1 },
@@ -4620,6 +4623,7 @@ static int latch_on(void) { return settings[SET_LATCH].v && settings[SET_TOT].v;
 void ui_ptt(int down)
 {
 	if (pttb_hold) { if (!down) pttb_end(); return; }	// (PR #204) side B's key owns this transmission; main PTT ends it
+	if (keytest_open()) { if (!down && rv.tx) radio_ptt(0); return; }	// the key test's PTT tile only; a release still ends a running transmission
 	if (down) radio_wake();
 	if (screen == S_PIN && !pin_new) return;		// locked until the PIN
 	if (latch_on()) { if (!down) return; down = !rv.tx; }
@@ -4957,7 +4961,7 @@ void ui_key(int k)
 	radio_wake();
 	if (screen == S_PIN) { pin_key(k); return; }
 	if (screen == S_PC) { if (pc_fin) pc_leave(); return; }	// 1.3.1: a key while the PC works does nothing; after, back
-	if (k != K_PTT && !rv.tx && radio_on_b()) radio_b_back();	// dual watch had side B on the receiver: a key is for side A
+	if (k != K_PTT && !rv.tx && radio_on_b() && !keytest_open()) radio_b_back();	// dual watch had side B on the receiver: a key is for side A
 	ui_key2(k);
 	if (theme_redraw) { theme_redraw = 0; ui_redraw(); }
 }

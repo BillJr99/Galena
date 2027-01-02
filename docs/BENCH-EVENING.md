@@ -367,7 +367,9 @@ Keep the file, or send it to whoever works on the firmware.
 - **G43** Turn on Settings > Display & sound > Zone name: expect the zone above a channel name on
   Home, not on the VFO, while typing or on FM radio. On an FM signal the S-meter peak holds 2 s; in a
   digital call the level moves ten times a second. Hunt a 446.00625 MHz transmitter: expect the coarse
-  50 kHz sweep and the fine passes, landing within 1250 Hz; 145.500 MHz lands exactly.
+  50 kHz sweep and the fine passes, landing within 1250 Hz; 145.500 MHz lands exactly. On Home the
+  frequency and clock digits line up in columns and no text is cut at a card edge. With a dummy load
+  on, open Tools > Key test and press every key: each tile turns blue and no carrier goes out.
   Telemetry: none.
 - **G44** Step APRS > Setup > Beacon and # in My beacon: one order both ways, never EMERGENCY, 7 and
   8 show 2 min, an unknown saved index is Off. Key a beacon time into a dummy load: expect the

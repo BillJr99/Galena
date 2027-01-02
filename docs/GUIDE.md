@@ -538,6 +538,7 @@ A few small games.
 - **Find channel**, **Reference** (phonetic alphabet, Q codes, band plans, tones), **Flashlight** (any key ends it).
 - **Save VFO**: the VFO frequency into Memories ("In Memories as ch N").
 - **Clone to radio**: this radio's settings and channels to another WaveX DM-32 over a radio-to-radio cable.
+- **Key test**: every key drawn as a tile; press one and it turns green, then blue once it has worked. No key transmits, and the side keys and their holds do nothing. Back three times leaves.
 - **Radio check**: what the radio's chips report, for a bug report. WIRES-X, Reflectors and DMR check are in DIGITAL. **DMR check**: what the DMR modem received and sent, for a DMR bug report (a photo of it tells a lot). **About WaveX**.
 
 <table>

@@ -66,6 +66,7 @@ int pttb_hold; static int pttb_key;
 static void pttb_begin(void)
 {
 	int ok;
+	if (keytest_open()) return;	// the key test: no key starts a transmission
 	if ((screen == S_PIN && !pin_new) || rv.tx || pttb_hold) return;
 	radio_wake();
 	if (side_b_now()) {
@@ -106,6 +107,7 @@ static void ui_key2(int k);
 static int keys11_key(int k)		// 1: this key is handled (or waits to see whether it is held)
 {
 	if (k11_bypass) return 0;
+	if (keytest_open()) return 0;	// the key test: the side keys and their holds do nothing
 	if (pend_key) return k == pend_key;	// its auto-repeat while held
 	int ls = long_setting(k);
 	if (ls >= 0 && settings[ls].v) { pend_key = k; pend_fired = 0; pend_ms = 0; return 1; }
@@ -118,6 +120,7 @@ static int keys11_key(int k)		// 1: this key is handled (or waits to see whether
 }
 static void keys11_tick(uint32_t ms)
 {
+	if (keytest_open()) { pend_key = 0; return; }	// the key test: no hold action
 	if (!pend_key) return;
 	if (raw_key == pend_key) {
 		pend_ms += ms;
