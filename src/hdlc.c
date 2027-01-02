@@ -21,7 +21,9 @@ void hdlc_dec_init(hdlc_dec_t *d)
 
 static void append(hdlc_dec_t *d, bool bit)
 {
-	if (d->nbits >= HDLC_BUF_MAX * 8u) {
+	// Headroom for the closing flag's own six 1s, which go into buf before the flag is recognised:
+	// a full HDLC_BUF_MAX frame (payload + FCS) plus them must still fit.
+	if (d->nbits >= HDLC_BUF_MAX * 8u + 8u) {
 		d->in_frame = false;	// too long: wait for the next flag
 		d->nbits = 0;
 		return;
