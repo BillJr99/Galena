@@ -140,6 +140,7 @@ pcreadchans: | build
 .PHONY: trunk-fuzz
 trunk-fuzz: | build
 	gcc -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc \
+	     -Wl,--defsym=dvmem=window+64 \
 	     -o build/trunk_fuzz_test tests/trunk_fuzz_test.c src/t3.c src/conplus.c src/capplus.c
 	./build/trunk_fuzz_test
 
