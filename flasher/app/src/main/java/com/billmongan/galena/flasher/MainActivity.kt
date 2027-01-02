@@ -98,6 +98,17 @@ fun FlasherScreen() {
         codecCanWrite = controller.canWriteCodec
         codecCanRemove = controller.canRemoveCodec
     }
+    var voiceStatus by remember { mutableStateOf("") }
+    var voiceCanWrite by remember { mutableStateOf(false) }
+    var voiceCanRemove by remember { mutableStateOf(false) }
+    var voiceBusy by remember { mutableStateOf(false) }
+    val voicePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val bytes = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return@rememberLauncherForActivityResult
+        voiceStatus = controller.loadVoiceContainer(bytes)
+        voiceCanWrite = controller.canWriteVoice
+        voiceCanRemove = controller.canRemoveVoice
+    }
 
     fun work(action: () -> String) {
         if (busy) return
@@ -116,6 +127,18 @@ fun FlasherScreen() {
             android.os.Handler(ctx.mainLooper).post {
                 codecStatus = r; codecCanWrite = controller.canWriteCodec; codecCanRemove = controller.canRemoveCodec
                 codecBusy = false; connector.end()
+            }
+        }
+    }
+
+    fun voiceWork(action: () -> String) {
+        if (voiceBusy) return
+        voiceBusy = true; connector.begin(); voiceStatus = "Working. Do not unplug the cable."
+        thread {
+            val r = try { action() } catch (_: Exception) { "Operation failed. Check the cable." }
+            android.os.Handler(ctx.mainLooper).post {
+                voiceStatus = r; voiceCanWrite = controller.canWriteVoice; voiceCanRemove = controller.canRemoveVoice
+                voiceBusy = false; connector.end()
             }
         }
     }
@@ -238,6 +261,33 @@ fun FlasherScreen() {
             OutlinedButton(
                 onClick = { codecWork { controller.removeCodec() } },
                 enabled = !busy && !codecBusy && codecCanRemove && port != null,
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("Remove (restore the backup)") }
+
+            Text("Side-load voice tables (optional)", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "You can use this to side-load voice tables you obtained legally. Galena does not include them or say where to get them.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            OutlinedButton(
+                onClick = { voicePicker.launch(arrayOf("*/*")) },
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("Pick a voice container file") }
+            Text(voiceStatus)
+            OutlinedButton(
+                onClick = { voiceWork { controller.readVoiceSlot() } },
+                enabled = !busy && !voiceBusy && port != null,
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("Read the container and back it up") }
+            Button(
+                onClick = { voiceWork { controller.writeVoiceContainer() } },
+                enabled = !busy && !voiceBusy && voiceCanWrite && port != null,
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("Write the container") }
+            OutlinedButton(
+                onClick = { voiceWork { controller.removeVoiceContainer() } },
+                enabled = !busy && !voiceBusy && voiceCanRemove && port != null,
                 modifier = Modifier.fillMaxWidth(),
             ) { Text("Remove (restore the backup)") }
 

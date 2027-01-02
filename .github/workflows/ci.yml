@@ -171,6 +171,7 @@ jobs:
           node --test tools/galena/dm32-backup.test.mjs
           node --test tools/galena/wavex-18-w6.test.mjs
           node --test tools/galena/codec-module.test.mjs
+          node --test tools/galena/gtv1.test.mjs
           node --test tools/galena/aprs-map.test.mjs
           node --test tools/galena/aprs-map-host.test.mjs
           node --test tools/galena/channels-radio.test.mjs

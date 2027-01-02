@@ -5,6 +5,7 @@
 #include "digivoice.h"
 #include "ui.h"
 #include "mini.h"
+#include "tetra/speech/gtv1.h"
 
 extern int keys_scan(void) __attribute__((weak));	// the key held now; a host test need not provide it
 extern int wd_active(void) __attribute__((weak));	// the watchdog, armed around the module's own calls
@@ -24,6 +25,9 @@ static const char *status = "none";
 static uint32_t mark_magic __attribute__((section(".noinit"))), mark_crc __attribute__((section(".noinit")));
 #define MARK_MAGIC 0x434F4445u		// "CODE": the module with this crc32 crashed in its own call
 
+// The optional voice container is read only, once at start; no table is used yet.
+static const char *voice_status;
+
 void *codec_module_entry(int i)
 {
 	if (!entries || i < 0 || i >= CODEC_ENTRIES) return 0;
@@ -32,6 +36,10 @@ void *codec_module_entry(int i)
 
 const char *codec_module_name(void) { return mod_name; }
 const char *codec_module_status(void) { return status; }
+const char *codec_voice_status(void)
+{
+	return voice_status ? voice_status : "none";
+}
 
 int codec_slot_contains(uint32_t addr, uint32_t len)
 {
@@ -92,6 +100,13 @@ int codec_module_load(void)
 {
 	clear();
 	mod_name[0] = 0;
+	// The optional voice container, read once here; nothing is decoded or played yet.
+	voice_status = "none";
+	switch (gtv1_check((const uint8_t *)(uintptr_t)CODEC_SLOT_LIMIT, GTV1_SIZE)) {
+	case GTV1_OK: voice_status = "present"; break;
+	case GTV1_ERASED: break;
+	default: voice_status = "invalid"; break;
+	}
 	if (keys_scan() == K_SK2) { status = "skipped"; return 0; }	// held at power on: no module this start
 	const uint8_t *slot = (const uint8_t *)(uintptr_t)CODEC_SLOT_ADDR;
 	uint32_t slot_crc = ((const codec_header_t *)slot)->crc32;

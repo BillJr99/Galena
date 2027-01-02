@@ -698,6 +698,21 @@ DMR positions are a minute apart, no speaker clicks, an encrypted trunked call s
 link control speaks, a hand-set time survives power-off, a dark screen wakes, and the received texts
 come back.
 
+## galena-n2ugs-tetra-voice-0101: optional side-loaded voice tables
+
+Unverified on hardware. Galena ships no voice tables and says nothing about where to get them; this step only
+tests the loader with a made-up container built for it.
+
+1. Connect in update mode and pick a made-up 8,976-byte container: expect the page or app to accept it
+   and read the three reserved sectors into the first backup.
+2. Write it: expect a read-back compare, then Settings > Voice codec to show **Voice tables** present.
+3. Pick a short, all-erased, wrong-version or bad-CRC file: expect refusal with nothing written.
+4. Remove: expect the first backup restored and the screen back to none.
+5. Through write and remove, read the 21 codec sectors: expect every byte unchanged.
+
+Pass: a made-up container installs, backs up, is read back and compared, shows present then none after Remove,
+a bad container is refused, and the codec sectors are unchanged.
+
 ## galena-wavex-18-mic-0101: the digital microphone level
 
 Unverified on hardware. WaveX 1.8 lowers the digital voice microphone gain by 6 dB: DMR, YSF and NXDN

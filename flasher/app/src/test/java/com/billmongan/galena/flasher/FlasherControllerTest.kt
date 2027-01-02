@@ -1,10 +1,13 @@
 package com.billmongan.galena.flasher
 
+import org.json.JSONObject
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
+import java.util.Base64
 
 class FlasherControllerTest {
     private fun imageFile(): ByteArray {
@@ -127,6 +130,17 @@ class FlasherControllerTest {
     private fun codecController(port: CodecPort): FlasherController =
         FlasherController(FlashWorkflowState(), { error("no programming session") }, { }, { port })
 
+    private fun voiceVectors(): JSONObject {
+        var dir = File(System.getProperty("user.dir")).absoluteFile
+        while (true) {
+            val f = File(dir, "tools/galena/tests/gtv1-vectors.json")
+            if (f.isFile) return JSONObject(f.readText())
+            dir = dir.parentFile ?: error("gtv1-vectors.json not found")
+        }
+    }
+
+    private fun voiceValid(): ByteArray = Base64.getDecoder().decode(voiceVectors().getString("valid"))
+
     @Test fun theFirstSlotBackupSurvivesTheWriteAndTwoRemoves() {
         val original = ByteArray(CodecModule.SLOT_SIZE) { (it % 251).toByte() }
         val port = FakeCodecPort(1L, original)
@@ -159,6 +173,37 @@ class FlasherControllerTest {
         c.removeCodec()
         assertArrayEquals(tail, port.current.copyOfRange(CodecModule.SLOT_BYTES, CodecModule.SLOT_SIZE))
         assertTrue(port.writes.all { it.size == CodecModule.SLOT_BYTES })
+    }
+
+    @Test fun theVoiceContainerInstallsBacksUpAndRemovesWithoutTouchingTheCodecSectors() {
+        val original = ByteArray(CodecModule.SLOT_SIZE) { (it * 7 % 249).toByte() }
+        val codecRegion = original.copyOfRange(0, CodecModule.SLOT_BYTES)
+        val port = FakeCodecPort(1L, original)
+        val c = codecController(port)
+        assertEquals("That file is not a voice container this radio accepts (short).", c.loadVoiceContainer(byteArrayOf(1, 2, 3)))
+        assertFalse(c.canWriteVoice)
+        assertEquals("Container verified.", c.loadVoiceContainer(voiceValid()))
+        assertTrue(c.canWriteVoice)
+        assertEquals("Voice container backed up (12,288 bytes).", c.readVoiceSlot())
+        assertEquals("Voice container loaded. The radio restarts.", c.writeVoiceContainer())
+        assertArrayEquals(codecRegion, port.current.copyOfRange(0, CodecModule.SLOT_BYTES),
+            "the 21 codec sectors keep every byte")
+        val image = Gtv1.image(voiceValid())
+        assertArrayEquals(image, port.current.copyOfRange(CodecModule.SLOT_BYTES, CodecModule.SLOT_SIZE))
+        assertEquals("Voice container removed. The radio restarts.", c.removeVoiceContainer())
+        assertArrayEquals(original, port.current)
+    }
+
+    @Test fun aDifferentRadioIsRefusedForTheVoiceContainer() {
+        val original = ByteArray(CodecModule.SLOT_SIZE)
+        val port = FakeCodecPort(1L, original)
+        val c = codecController(port)
+        c.loadVoiceContainer(voiceValid())
+        c.readVoiceSlot()
+        port.radioId = 2L
+        assertEquals("this slot backup is from a different radio", c.writeVoiceContainer())
+        assertEquals("this slot backup is from a different radio", c.removeVoiceContainer())
+        assertTrue(port.writes.isEmpty())
     }
 
     @Test fun readingTheSlotAgainKeepsTheFirstBackup() {
