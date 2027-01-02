@@ -136,6 +136,8 @@ widetap-test: | build
 ais: | build
 	gcc -O1 -w -Isrc -o build/ais_test tests/ais_test.c src/ais.c src/hdlc.c src/fsk9600.c -lm
 	./build/ais_test
+	gcc -O1 -w -Isrc -o build/aisrx_test tests/aisrx_test.c src/aisrx.c src/ais.c src/hdlc.c src/fsk9600.c src/geo.c -lm
+	./build/aisrx_test
 
 # The app's glue through the simulator's fake wide tap (tests/ais_glue_test.sh)
 aisgen: | build
