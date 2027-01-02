@@ -1,13 +1,26 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "monitor.h"
 #include "tetra_dmo.h"
+#include "speech/speech.h"
+#include "speech/tetra_air.h"
+#include "speech/gtv1.h"
 #include "../dvmem.h"
+#include "../codec_module.h"
+#include "../voice.h"
 #include "../mini.h"
 
 typedef struct {
 	tetra_view_t view;
 	uint32_t decoder_rate;
 	int16_t samples[256];
+	// Optional voice tables (container at CODEC_SLOT_LIMIT): decoded after the receive callback.
+	const tetra_tables *tables;
+	tetra_speech speech;
+	tetra_air_work air;
+	int16_t pend[160];
+	uint16_t pend_n;
+	uint8_t slot_bits[54];
+	uint8_t voice_ok, speaking, slot_pending, slot_stolen;
 	union {
 		struct { tetra_fm_t fm; tetra_dl_t dl; uint8_t dibits[256]; } trunk;
 		struct { tetra_burst_rx_t rx; tetra_dmo_t call; uint32_t last; } direct;
@@ -26,6 +39,10 @@ void tetra_begin(int direct, int sign, uint16_t gain)
 	rxstate.view.direct = direct;
 	rxstate.view.polarity = sign;
 	rxstate.view.gain = gain;
+	// The optional container is validated once at power-on (codec_module_load); its payload is
+	// read in place and nothing is decoded or played without it.
+	rxstate.voice_ok = !strcmp(codec_voice_status(), "present");
+	rxstate.tables = rxstate.voice_ok ? (const tetra_tables *)(uintptr_t)(CODEC_SLOT_LIMIT + GTV1_HEADER) : 0;
 }
 
 void tetra_end(void)
@@ -49,6 +66,53 @@ static void resource(void *ctx, const tetra_res_t *r)
 	v->destination = r->ssi;
 }
 
+// A clear traffic timeslot: keep it for the decode after this callback returns.
+static void slot(void *ctx, uint8_t um, const uint8_t bits[54], bool stolen)
+{
+	receiver_t *s = ctx;
+	(void)um;
+	if (!s->voice_ok || s->slot_pending) return;
+	memcpy(s->slot_bits, bits, sizeof s->slot_bits);
+	s->slot_stolen = (uint8_t)stolen;
+	s->slot_pending = 1;
+}
+
+static void push(receiver_t *s, const int16_t *pcm)
+{
+	for (int i = 0; i < TETRA_FRAME; i++) {
+		s->pend[s->pend_n++] = pcm[i];
+		while (s->pend_n >= 160) {
+			voice_out(s->pend);
+			memmove(s->pend, s->pend + 160, (size_t)(s->pend_n - 160) * sizeof s->pend[0]);
+			s->pend_n -= 160;
+		}
+	}
+}
+
+static void decode_slot(receiver_t *s)
+{
+	uint8_t out[274], bfi[2];
+	s->speaking = 1;
+	tetra_air_slot(s->slot_bits, s->slot_stolen, out, bfi, &s->air);
+	for (int f = 0; f < 2; f++) {
+		if (bfi[f]) tetra_speech_frame(&s->speech, SPEECH_BAD, s->tables, NULL);
+		else tetra_speech_frame(&s->speech, SPEECH_CLEAR, s->tables, out + f * 137);
+		push(s, s->speech.pcm);
+	}
+}
+
+static void voice_flush(receiver_t *s)
+{
+	if (s->speaking) {
+		voice_stop();
+		if (s->voice_ok && s->tables)
+			tetra_speech_frame(&s->speech, SPEECH_UNKNOWN, s->tables, NULL);
+	}
+	s->speaking = 0;
+	s->pend_n = 0;
+	s->slot_pending = 0;
+}
+
 void tetra_samples(int16_t *samples, unsigned n, uint32_t rate, uint32_t drops)
 {
 	tetra_view_t *v = tetra_view();
@@ -64,9 +128,13 @@ void tetra_samples(int16_t *samples, unsigned n, uint32_t rate, uint32_t drops)
 		if (rate < 24000 || rate > 36000) return;
 		if (v->direct) {
 			tetra_dmo_init(&rxstate.direct.call, NULL, NULL);
+			rxstate.direct.call.on_slot = slot;
+			rxstate.direct.call.ctx = &rxstate;
 			tetra_burst_open(&rxstate.direct.rx, rate, v->gain, NULL, 0, burst, &rxstate);
 		} else {
 			tetra_dl_init(&rxstate.trunk.dl, resource, v);
+			rxstate.trunk.dl.on_slot = slot;
+			rxstate.trunk.dl.res_ctx = v;
 			tetra_fm_open(&rxstate.trunk.fm, rate, v->gain, NULL, 0);
 		}
 	}
@@ -89,5 +157,12 @@ void tetra_samples(int16_t *samples, unsigned n, uint32_t rate, uint32_t drops)
 		v->locked = m->synced;
 		v->mcc = m->mcc; v->mnc = m->mnc;
 		v->good = m->crc_good; v->bad = m->crc_bad;
+	}
+	// Encrypted or lost sync: flush queued audio and leave the decoder silent.
+	if (v->encrypted || !v->locked || (v->direct && !rxstate.direct.call.in_call)) {
+		if (rxstate.speaking) voice_flush(&rxstate);
+	} else if (rxstate.slot_pending) {
+		rxstate.slot_pending = 0;
+		if (rxstate.voice_ok && rxstate.tables) decode_slot(&rxstate);
 	}
 }
