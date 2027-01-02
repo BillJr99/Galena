@@ -877,9 +877,12 @@ Hunt uses 50 kHz coarse steps on round frequencies, then a settled 10 kHz pass a
    on a transmitter at 145.500 MHz: expect it found exactly there.
 4. On Home, check the frequency and clock: the digits line up in columns, and no text is cut at a card
    edge (the WaveX 1.8 font).
+5. With a dummy load on, open Tools > Key test and press every key, PTT included: expect each tile to
+   turn blue and no carrier into the load.
 
 Pass: the zone name shows only on a channel when the row is on, the peak holds 2 s and the digital call
-level moves, the digits line up and no text is cut, and Hunt finds a transmitter within 1250 Hz.
+level moves, the digits line up and no text is cut, every key on the key test lights its tile and no
+carrier goes out, and Hunt finds a transmitter within 1250 Hz.
 
 ## galena-wavex-18-join-0101: beacon times, quick texts and MY POSITION
 
