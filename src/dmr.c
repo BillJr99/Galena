@@ -13,6 +13,7 @@
 #include "board.h"
 #include "rf.h"
 #include "c7000.h"
+extern int radio_tx_listen_only(void);
 #include "cal.h"
 #include "digivoice.h"
 #include "voice.h"

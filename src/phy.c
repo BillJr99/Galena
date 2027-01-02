@@ -10,6 +10,7 @@
 //    first chunk, while the RF chain comes up.
 //  - After the last chunk one idle slot, then at the next boundary: PA off, the chip back to FM.
 #include "phy.h"
+extern int radio_tx_listen_only(void);
 #include "hw.h"
 #include "board.h"
 #include "rf.h"

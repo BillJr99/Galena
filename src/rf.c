@@ -13,6 +13,7 @@
 #include "c7000.h"
 #include "widetap.h"
 #include "cal.h"
+extern int radio_tx_listen_only(void);
 
 #define PIN_FD_CLK	0x07
 #define PIN_FD_DATA	0x08
