@@ -2856,4 +2856,5 @@ int radio_test_force_fm(void) { return force_fm; }
 int radio_test_dec_mask(void) { return dec_mask; }
 uint32_t radio_test_call_target(void) { return call_dst; }
 int radio_test_ssdv_baud(void) { return ssdv_baud; }
+int radio_test_scope_on(void) { return scope_on; }
 #endif

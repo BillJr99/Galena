@@ -30,6 +30,7 @@ while read -r name id setup; do
 	check "$name incoming call leaves no trace" "$(st "$P $setup callin run:1")" "$(st "$P callin run:1")"
 done <<'APPS'
 SSTV 43 open:243
+SCOPE 1 open:201
 PAGER 12 open:212
 APRS 7 open:207
 VOR 38 open:238 vortune:0
