@@ -134,7 +134,6 @@ p25trunk: | build
 	gcc -O1 -w -Isrc -o build/p25_trunk_test tests/p25_trunk_test.c src/p25fec.c src/fsk4.c src/conceal.c src/mini.c
 	./build/p25_trunk_test
 
-# Check the channel records returned by the cable read command.
 # Tools > Key test: no key starts a transmission while its screen is open.
 .PHONY: keytest-ptt
 keytest-ptt: | sim
@@ -166,6 +165,7 @@ aisrx: sim aisgen
 	./build/ais_gen build/ais_capture.bin build/ais_wide.bin > /dev/null
 	sh tests/ais_glue_test.sh
 
+# Check the channel records returned by the cable read command.
 .PHONY: pcreadchans
 pcreadchans: | build
 	gcc -O1 -Wall -Wextra -Isrc -o build/pcread_chans_test tests/pcread_chans_test.c src/chans.c src/pcread.c
