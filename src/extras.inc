@@ -247,7 +247,7 @@ static void waypt_draw(int full)
 			gfx_text_c(&f_tiny, 46 + i * 64, 63, n, i == wp_i ? C_WHITE : C_TEXT, c);
 		}
 		if (have) { p = put_coord(t, la, 0); p = put_s(p, "  "); put_coord(p, lo, 1); } else put_s(t, "Empty: OK saves where you are");
-		gfx_text_box(&f_tiny, CARD_X + 4, 88, CARD_W - 8, 14, (CARD_W - 8 - gfx_text_w(&f_tiny, t)) / 2, 1, t, C_DIM, C_CARD);
+		gfx_text_box(&f_tiny, CARD_X + 4, 85, CARD_W - 8, 14, (CARD_W - 8 - gfx_text_w(&f_tiny, t)) / 2, 1, t, C_DIM, C_CARD);
 	}
 	if (key != wp_key) {					// the rose: north up, the arrow points at the waypoint
 		circle(cx, cy, 2 * r + 8, C_CARD, C_CARD);
@@ -483,7 +483,7 @@ static void net_draw(int full)
 		gfx_text(&f_tiny, 14, 166, "ON THE COMPUTER", C_DIM, C_CARD);
 		gfx_text(&f_tiny, 14, 184, "pppd <port> 115200 noauth local", C_TEXT, C_CARD);
 		gfx_text(&f_tiny, 14, 200, "Browser: http://10.73.0.1", C_TEXT, C_CARD);
-		gfx_text(&f_tiny, 14, 216, "Hamlib: NET rigctl 10.73.0.1:4532", C_TEXT, C_CARD);
+		gfx_text(&f_tiny, 14, 216, "Hamlib: rigctl 10.73.0.1:4532", C_TEXT, C_CARD);
 		gfx_text(&f_tiny, 14, 232, "Full guide: the WaveX install page", C_DIM, C_CARD);
 		gfx_text_c(&f_tiny, SAFE_W / 2, 268, "OK: Cable port to Network", C_DIM, C_BG);
 	}
@@ -556,8 +556,7 @@ static void graph_draw(int full)
 	p = put_s(t, d < 0 ? "-" : ""); p = put_u(p, (uint32_t)(d < 0 ? -d : d), 1, ' '); put_s(p, " dBm");
 	gfx_text_box(&f_med, 0, 70, SAFE_W, 24, (SAFE_W - gfx_text_w(&f_med, t)) / 2, 0, t, d > -80 ? C_GREEN : d > -105 ? C_ORANGE : C_TEXT, C_BG);
 	if (full) return;
-	// a sweep: this column drawn, the next few cleared (no full redraw, no flicker). The scale goes on first.
-	graph_labels();
+	// a sweep: this column drawn, the next few cleared (no full redraw, no flicker).
 	gr_v[gr_x] = (int16_t)d;
 	graph_grid_col((gr_x + 3) % GR_W);	// (1.5: the two before it were cleared already, the last times)
 	int prev = gr_v[(gr_x + GR_W - 1) % GR_W], y = gr_y(d), y0 = prev > -200 ? gr_y(prev) : y;
@@ -579,6 +578,7 @@ static void graph_draw(int full)
 		for (int i = 0; i < GR_W; i++) if (gr_v[i] > -200) { if (gr_v[i] < lo) lo = gr_v[i]; if (gr_v[i] > hi) hi = gr_v[i]; }
 		if (hi > lo) { gr_lo = lo - 5; gr_hi = hi + 5 > gr_lo + 20 ? hi + 5 : gr_lo + 20; graph_frame(); }
 	}
+	graph_labels();			// last, so the trace column cannot cut the scale numbers
 }
 
 // ---- Tone: which CTCSS tone or DCS code the other station sends; OK keeps it ----

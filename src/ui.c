@@ -3480,8 +3480,8 @@ static void dmrchk_draw(int full)
 	p = put_s(t, "ints "); p = put_u(p, dmr_diag.sys_ints, 1, ' '); p = put_s(p, " slots "); p = put_u(p, dmr_diag.ticks, 1, ' '); p = put_s(p, " m "); put_hex(p, c7_rf_mode(), 8);
 	dck_line(&y, t, C_TEXT, 1);
 	if (full) {
-		gfx_text_c(&f_tiny, SAFE_W / 2, 287, "5 CC 1/3 gain 7 pol 9 set", C_DIM, C_CARD);
-		gfx_text_c(&f_tiny, SAFE_W / 2, 297, "OK clear   0 raw page", C_DIM, C_CARD);
+		gfx_text_c(&f_tiny, SAFE_W / 2, 278, "5 CC 1/3 gain 7 pol 9 set", C_DIM, C_CARD);
+		gfx_text_c(&f_tiny, SAFE_W / 2, 295, "OK clear   0 raw page", C_DIM, C_CARD);
 	}
 }
 static void dmrchk_key(int k)
