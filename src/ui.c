@@ -64,7 +64,7 @@ radio_view_t rv;
 enum { S_HOME, S_APPS, S_SETTINGS, S_ABOUT, S_APP, S_PIN, S_PC, S_CODEC };	// S_PC (1.3.1): the PC at work over the cable; S_CODEC: the voice codec page
 enum { A_P25, A_SCOPE, A_SCAN, A_CONTACTS, A_ZONES, A_CHANNELS, A_RECENT, A_APRS, A_SAT, A_WEATHER, A_REPEAT,
        A_FM, A_PAGER, A_DUAL, A_CLOCK, A_TOOLS, A_TEXT, A_GPS, A_KEYTEST, A_RADIOCHK, A_SIGNALS, A_HUNT, A_GAME, A_RSSI, A_TONE, A_MORSE, A_CALL, A_REF, A_LIGHT, A_CB, A_CLONE, A_SMETER, A_WAYPT, A_DTMF, A_WIRESX, A_NET,
-       A_CHEDIT, A_FIND, A_VOR, A_FCOUNT, A_TRACKAPP, A_WXALERT, A_NUMENT, A_SSTV, A_DMRCHK, A_GW, A_SSDV, A_MSGS, A_INBOX, A_DV, A_CHATS, A_TETRA, A_NONE };	// A_GW: Reflectors (gw.inc, EA7JRS); A_SSDV: SSDV images (ssdv.inc, EA7JRS); A_CHATS: DMR chats (chats.inc)
+       A_CHEDIT, A_FIND, A_VOR, A_FCOUNT, A_TRACKAPP, A_WXALERT, A_NUMENT, A_SSTV, A_DMRCHK, A_GW, A_SSDV, A_MSGS, A_INBOX, A_DV, A_CHATS, A_TETRA, A_AIS, A_NONE };	// A_GW: Reflectors (gw.inc, EA7JRS); A_SSDV: SSDV images (ssdv.inc, EA7JRS); A_CHATS: DMR chats (chats.inc)
 static int set_grp = -1, set_grp_i;
 #define QGRP 11		// Quick settings (remko janse, PR #153; a key action, SK2 held on a new radio): the channel's own rows first
 #define QGRP2 12	// its "More settings": GPS, cable, power ... (the same for every mode)
@@ -1410,7 +1410,7 @@ void ui_demo_open(int i)
 	if (i == 998) { screen = S_SETTINGS; set_grp = set_par = -1; set_i = set_top = 0; settings_draw(); return; }	// tests: Settings
 	if (i >= 200 && i < 200 + A_NONE) { open_app(i - 200); return; }	// any app by its number (tests)
 	if (i >= 100) {			// a tool: 100 graph, 101 tone scan, 102 Morse, 103 S-meter, 104 waypoints, 105 DTMF, 106 WIRES-X, 107 network, 108 reference, 109 radio check, 110 DMR check, 111 TETRA
-		static const uint8_t t[] = { A_RSSI, A_TONE, A_MORSE, A_SMETER, A_WAYPT, A_DTMF, A_WIRESX, A_NET, A_REF, A_RADIOCHK, A_DMRCHK, A_TETRA };
+		static const uint8_t t[] = { A_RSSI, A_TONE, A_MORSE, A_SMETER, A_WAYPT, A_DTMF, A_WIRESX, A_NET, A_REF, A_RADIOCHK, A_DMRCHK, A_TETRA, A_AIS };
 		if (i - 100 < (int)sizeof t) open_app(t[i - 100]);
 		return;
 	}
@@ -3444,6 +3444,8 @@ static uint8_t chat_from_ct; static void chats_with(uint32_t peer, int group);	/
 #include "chats.inc"		// 1.7: DMR chats, by person or talk group (adapted from WaveX chats.inc)
 #include "ssdv.h"
 #include "ssdv.inc"		// APRS+: SSDV pictures in FSK (Copyright (C) 2026 Manuel - EA7JRS)
+#include "aisrx.h"
+#include "ais.inc"		// Tools > Ships AIS: the ships around on 161.975 / 162.025 MHz (wide tap, receive only)
 
 // ---- SSTV. The picture (sstv.c) is drawn line by line as it comes, 220 x 176 below the title; it isn't kept
 // in RAM (there is no room), so it stays only while this app is open. Its frequency is kept in saved.x[60..63]
@@ -3566,6 +3568,7 @@ static void app_draw(void)
 	case A_WIRESX: wiresx_draw(1); return;
 	case A_GW: gw_open(); return;
 	case A_SSDV: ssdv_open(); return;
+	case A_AIS: ais_app_open(); return;
 	case A_MSGS: msgs_draw(); return;	// EA7JRS
 	case A_INBOX: inbox_draw(1); return;
 	case A_DV: dvapps_draw(); return;	// EA7JRS
@@ -3609,9 +3612,12 @@ static void open_app(int id)
 {
 	if (id == A_TETRA && !radio_tetra(1, 1)) { toast("Receiver busy"); return; }
 	if (id != A_TETRA && tetra_view()) radio_tetra(0, 0);
+	if (id == A_AIS && !radio_ais(1)) { toast("Receiver busy"); return; }
+	if (id != A_AIS && screen == S_APP && app_id == A_AIS) radio_ais(0);
 	fm_from_key = 0; fm_list = 0; msg_from = 0;	// (EA7JRS: MESSAGES sets it again after)
 	if (screen == S_APP && app_id == A_GW && id != A_GW) gw_leave();
 	if (screen == S_APP && app_id == A_SSDV && id != A_SSDV) ssdv_leave();
+	if (screen == S_APP && app_id == A_AIS && id != A_AIS) ais_app_leave();
 	if (screen == S_APP && app_id == A_SSTV && id != A_SSTV) { radio_decoders(0); radio_force_fm(0); sstv_restore(); }	// (EA7JRS)
 	if (screen == S_APP && app_id == A_HUNT && id != A_HUNT) { rf_atten(0); scope_stop(); }	// 1.5: the sweep is Hunt's own (app_leave does this, open_app did not)
 	if (screen == S_APP && app_id == A_PAGER && id != A_PAGER) { radio_decoders(0); pager_restore(); }	// 1.2: the pager frequency and the flat audio are the Pager's own (app_leave does this, open_app did not)
@@ -3668,6 +3674,7 @@ static void sk2_action(void)		// Settings > SK2 key
 static void app_leave(void)
 {
 	if (app_id == A_TETRA) radio_tetra(0, 0);
+	if (app_id == A_AIS) ais_app_leave();	// the wide tap is the AIS app's alone
 	detect_stop();			// the user left Home: detection's result belongs to the screen it started on
 	radio_decoders(0);
 	if (app_id == A_SSTV) { radio_force_fm(0); sstv_restore(); }	// (EA7JRS)
@@ -3748,7 +3755,7 @@ static void app_key(int k)
 		if (app_id == A_WIRESX) { if (!wiresx_back()) dvapps_back(A_WIRESX); return; }
 		if (app_id == A_INBOX || (msg_from && (app_id == A_APRS || app_id == A_PAGER || app_id == A_TEXT))) { msgs_back(app_id); return; }	// EA7JRS: back to MESSAGES
 		if (app_id == A_GW) { if (!gw_back()) dvapps_back(A_GW); return; }
-		if (app_id == A_TETRA || app_id == A_SSDV) { open_app(A_TOOLS); return; }
+		if (app_id == A_TETRA || app_id == A_SSDV || app_id == A_AIS) { open_app(A_TOOLS); return; }
 		if (app_id == A_NET) { open_app(A_TOOLS); return; }
 		if (app_id == A_CHANNELS && zone_count() > 1) { open_app(A_ZONES); return; }
 		app_leave(); return;
@@ -3800,6 +3807,7 @@ static void app_key(int k)
 		switch (tool_i) {
 		case T_GRAPH: open_app(A_RSSI); return;
 		case T_TETRA: open_app(A_TETRA); return;
+		case T_AIS: open_app(A_AIS); return;
 		case T_TONE: open_app(A_TONE); return;
 		case T_MORSE: open_app(A_MORSE); return;
 		case T_CHECK: open_app(A_RADIOCHK); return;
@@ -3860,6 +3868,7 @@ static void app_key(int k)
 	case A_WIRESX: wiresx_key(k); return;
 	case A_GW: gw_key(k); return;
 	case A_SSDV: ssdv_key(k); return;
+	case A_AIS: ais_key(k); return;
 	case A_NET: net_key(k); return;
 	case A_FIND: find_key(k); return;
 	case A_TRACKAPP: trackapp_key(k); return;
@@ -5037,6 +5046,7 @@ void ui_tick(uint32_t ms)
 		if (screen != S_APP || app_id != A_TETRA) radio_tetra(0, 0);
 		else if ((tv->redraw_ms += ms) >= 500) { tv->redraw_ms = 0; tetra_draw(0); }
 	}
+	ais_tick_ui();
 	if (screen == S_APP && app_id == A_TONE) tone_tick(ms); else radio_tone_find(0);	// (the finder only while its app is up)
 	{ static uint32_t sm_t, wp_t; if (screen == S_APP && app_id == A_SMETER && (sm_t += ms) >= 100) { sm_t = 0; smeter_draw(0); }
 	  if (screen == S_APP && app_id == A_WAYPT && (wp_t += ms) >= 2000 && !toast_ms) { wp_t = 0; waypt_draw(0); }
