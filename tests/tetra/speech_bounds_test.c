@@ -300,6 +300,32 @@ static void access_silence(const tetra_tables *t)
     check_silence(&s, "NULL bits leave silence");
 }
 
+// A lost frame passes fp NULL to the decoder: it conceals from its own state when there is one,
+// and stays silent from reset.
+static void bad_frame_access(const tetra_tables *t)
+{
+    static tetra_speech s;
+    uint8_t bits[TETRA_BITS];
+    int pitch[TETRA_SUBFRAMES] = {100, 5, 9, 12};
+    int gain[TETRA_SUBFRAMES] = {10, 10, 10, 10};
+
+    memset(&s, 0, sizeof s);
+    frame_bits(bits, 0, 0, 0, pitch, gain, 1);
+    tetra_speech_frame(&s, SPEECH_BAD, t, bits);
+    check_zero(s.pcm, TETRA_FRAME, "BAD as the first frame stays silent");
+    ck(s.queued == TETRA_FRAME, "BAD first frame queues concealment");
+
+    tetra_speech_frame(&s, SPEECH_CLEAR, t, bits);
+    ck(s.queued == TETRA_FRAME, "good frame before BAD queued");
+    tetra_speech_frame(&s, SPEECH_BAD, t, bits);
+    ck(s.queued == TETRA_FRAME, "BAD after a good frame is queued");
+
+    tetra_speech_frame(&s, SPEECH_UNKNOWN, t, bits);
+    check_silence(&s, "UNKNOWN resets before a BAD frame");
+    tetra_speech_frame(&s, SPEECH_BAD, t, bits);
+    check_zero(s.pcm, TETRA_FRAME, "BAD after UNKNOWN stays silent");
+}
+
 static tetra_tables t_gentle, t_extreme, t_random;
 
 int main(void)
@@ -317,6 +343,7 @@ int main(void)
     bad_frame_sequences(&t_gentle);
     table_pointer_changes(&t_gentle, &t_extreme, &t_random);
     access_silence(&t_gentle);
+    bad_frame_access(&t_gentle);
 
     if (fails) {
         printf("TETRA speech bounds: %d of %d checks failed\n", fails, checks);

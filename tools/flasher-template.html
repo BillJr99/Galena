@@ -231,7 +231,7 @@
 </main>
 <script type="module">
 import { parseManifest, verifyManifest } from "./galena/backup-manifest.mjs";
-import { validateCodecModule, codecSlotBytes, moduleSha256, codecRadioId, CODEC_CAL_PAGE, CODEC_SLOT_SIZE, CODEC_SLOT_ADDR } from "./galena/codec-module.mjs";
+import { validateCodecModule, codecSlotBytes, moduleSha256, codecRadioId, CODEC_CAL_PAGE, CODEC_SLOT_SIZE, CODEC_SLOT_ADDR, CODEC_SLOT_BYTES } from "./galena/codec-module.mjs";
 "use strict";
 // WaveX DM-32 Installer. Speaks the Baofeng update loader's protocol (PTT + SK1 at power-on, 115200 8N1):
 //   52 -> 06; 4D 00 00 00 01 -> 4D 01 09; 06 -> "BFUV32-V2"; 45 00 00 00 00 -> 06; 31 -> 43;
@@ -849,11 +849,11 @@ const NoKeys = (() => {
   async function readCodecSlot(stream, on = {}) {
     return withStub(stream, on, async stub => {
       const radioId = await readRadioId(stub);
-      const slot = await readSectors(stub, CODEC_SLOT, CODEC_SLOT_SIZE / SECTOR);
+      const slot = await readSectors(stub, CODEC_SLOT, CODEC_SLOT_BYTES / SECTOR);
       return { slot, radioId };
     });
   }
-  // slotData: the whole 96 KB slot to write (codecSlotBytes for a module, the saved backup for Remove).
+  // slotData: the whole codec region (21 sectors) to write (codecSlotBytes for a module, the saved backup for Remove).
   // expectedRadioId: the backup's radio. The ID is checked before the first byte, so a different
   // radio is refused without a write. Returns this radio's ID and the sectors written.
   async function codecSlot(stream, slotData, expectedRadioId, on = {}) {
@@ -864,7 +864,7 @@ const NoKeys = (() => {
       if (radioId !== expectedRadioId) throw new NkError("this slot backup is from a different radio", "other-radio");
       status("Writing the codec slot. Don't switch the radio off.", "ask");
       const res = await stub.writeProgram(slotData, CODEC_SLOT, progress);
-      const back = await readSectors(stub, CODEC_SLOT, CODEC_SLOT_SIZE / SECTOR);
+      const back = await readSectors(stub, CODEC_SLOT, CODEC_SLOT_BYTES / SECTOR);
       if (back.length !== slotData.length || back.some((b, i) => b !== slotData[i])) throw new NkError("the codec slot read back differently", "slot-readback");
       return { radioId, written: res.written };
     });

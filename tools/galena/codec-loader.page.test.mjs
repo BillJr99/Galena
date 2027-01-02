@@ -71,13 +71,13 @@ async function loadPage({ radioId = 1, slot, failWrite = false } = {}) {
     sha256: async () => "ab".repeat(32),
     NoKeys: {
       NkError: class extends Error {},
-      async readCodecSlot() { state.reads++; return { slot: state.slot.slice(), radioId: state.radioId }; },
+      async readCodecSlot() { state.reads++; return { slot: state.slot.slice(0, mod.CODEC_SLOT_BYTES), radioId: state.radioId }; },
       async codecSlot(stream, slotData, expectedRadioId) {
         if (state.radioId !== expectedRadioId) throw new Error("this slot backup is from a different radio");
         if (state.failWrite) throw new Error("the cable was pulled");
         state.writes.push(slotData.slice());
-        state.slot = slotData.slice();
-        return { radioId: state.radioId, written: 6 };
+        state.slot.set(slotData, 0);
+        return { radioId: state.radioId, written: slotData.length / 4096 };
       },
     },
   };
@@ -107,13 +107,15 @@ test("the first slot backup survives the write and two removes", async () => {
   assert.equal(p.els.codecWrite.disabled, false, "a picked module and a backup open the write");
   await p.write();
   assert.equal(p.state.writes.length, 1);
-  assert.deepEqual(p.state.writes[0], mod.codecSlotBytes(moduleBytes(), 136), "the write is the module slot image");
+  assert.deepEqual(p.state.writes[0], mod.codecSlotBytes(moduleBytes(), 136), "the write is the module region image");
+  assert.deepEqual(p.state.slot.subarray(mod.CODEC_SLOT_BYTES), original.subarray(mod.CODEC_SLOT_BYTES), "the last three sectors keep every byte");
   await p.remove();
   assert.equal(p.state.writes.length, 2);
-  assert.deepEqual(p.state.writes[1], original, "Remove writes the original slot, not the module");
+  assert.deepEqual(p.state.writes[1], original.slice(0, mod.CODEC_SLOT_BYTES), "Remove writes the original codec region, not the module");
   await p.remove();
   assert.equal(p.state.writes.length, 3);
-  assert.deepEqual(p.state.writes[2], original, "a second Remove writes the same original bytes again");
+  assert.deepEqual(p.state.writes[2], original.slice(0, mod.CODEC_SLOT_BYTES), "a second Remove writes the same original bytes again");
+  assert.deepEqual(p.state.slot.subarray(mod.CODEC_SLOT_BYTES), original.subarray(mod.CODEC_SLOT_BYTES), "Remove never touches the last three sectors");
   assert.equal(p.els.codecRemove.disabled, false, "Remove stays available");
 });
 
@@ -127,7 +129,7 @@ test("reading the slot again keeps the first backup", async () => {
   await p.read();
   assert.equal(p.els.codecSt.textContent, "Slot already backed up.");
   await p.remove();
-  assert.deepEqual(p.state.writes[p.state.writes.length - 1], original, "the original backup is still the one Remove writes");
+  assert.deepEqual(p.state.writes[p.state.writes.length - 1], original.slice(0, mod.CODEC_SLOT_BYTES), "the original backup is still the one Remove writes");
 });
 
 test("a failed write keeps the original backup", async () => {
@@ -141,7 +143,7 @@ test("a failed write keeps the original backup", async () => {
   assert.equal(p.state.writes.length, 0, "the failed write wrote nothing");
   p.state.failWrite = false;
   await p.remove();
-  assert.deepEqual(p.state.writes[p.state.writes.length - 1], original, "Remove still writes the original backup");
+  assert.deepEqual(p.state.writes[p.state.writes.length - 1], original.slice(0, mod.CODEC_SLOT_BYTES), "Remove still writes the original backup");
 });
 
 test("a different radio is refused", async () => {

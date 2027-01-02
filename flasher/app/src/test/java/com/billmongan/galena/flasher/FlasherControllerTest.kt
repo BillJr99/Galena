@@ -110,10 +110,14 @@ class FlasherControllerTest {
         var current = initialSlot.copyOf()
         var starts = 0
         override fun start(): Boolean { starts++; return true }
-        override fun readSectors(addr: Int, count: Int): ByteArray = current.copyOf()
+        override fun readSectors(addr: Int, count: Int): ByteArray {
+            val at = (addr - CodecModule.SLOT_ADDR).coerceAtLeast(0)
+            return current.copyOfRange(at, (at + count * CodecPort.SECTOR).coerceAtMost(current.size))
+        }
         override fun writeProgram(data: ByteArray, start: Int): Int {
             if (failWrite) throw IllegalStateException("the cable was pulled")
-            data.copyInto(current)
+            val at = (start - CodecModule.SLOT_ADDR).coerceAtLeast(0)
+            data.copyInto(current, at)
             writes += data.copyOf()
             return data.size / CodecPort.SECTOR
         }
@@ -129,16 +133,32 @@ class FlasherControllerTest {
         val c = codecController(port)
         val module = codecModule()
         c.loadCodecModule(module)
-        assertEquals("Codec slot backed up (96 KB).", c.readCodecSlot())
+        assertEquals("Codec slot backed up (86,016 bytes).", c.readCodecSlot())
         assertEquals("Codec loaded. The radio restarts.", c.writeCodecModule())
         assertArrayEquals(module, port.current.copyOfRange(0, module.size))
+        assertArrayEquals(original.copyOfRange(CodecModule.SLOT_BYTES, CodecModule.SLOT_SIZE),
+            port.current.copyOfRange(CodecModule.SLOT_BYTES, CodecModule.SLOT_SIZE))
         assertEquals("Codec removed. The radio restarts.", c.removeCodec())
         assertArrayEquals(original, port.current)
         // A second Remove writes the same original bytes again: it cannot reinstall the module.
         assertEquals("Codec removed. The radio restarts.", c.removeCodec())
         assertArrayEquals(original, port.current)
-        assertArrayEquals(original, port.writes.last())
+        assertArrayEquals(original.copyOfRange(0, CodecModule.SLOT_BYTES), port.writes.last())
         assertTrue(c.canRemoveCodec)
+    }
+
+    @Test fun theLastThreeSectorsAreNeverWritten() {
+        val original = ByteArray(CodecModule.SLOT_SIZE) { (it % 251).toByte() }
+        val tail = original.copyOfRange(CodecModule.SLOT_BYTES, CodecModule.SLOT_SIZE)
+        val port = FakeCodecPort(1L, original)
+        val c = codecController(port)
+        c.loadCodecModule(codecModule())
+        c.readCodecSlot()
+        c.writeCodecModule()
+        assertArrayEquals(tail, port.current.copyOfRange(CodecModule.SLOT_BYTES, CodecModule.SLOT_SIZE))
+        c.removeCodec()
+        assertArrayEquals(tail, port.current.copyOfRange(CodecModule.SLOT_BYTES, CodecModule.SLOT_SIZE))
+        assertTrue(port.writes.all { it.size == CodecModule.SLOT_BYTES })
     }
 
     @Test fun readingTheSlotAgainKeepsTheFirstBackup() {
@@ -150,7 +170,7 @@ class FlasherControllerTest {
         c.writeCodecModule()
         assertEquals("Codec slot backup already saved.", c.readCodecSlot())
         c.removeCodec()
-        assertArrayEquals(original, port.writes.last())
+        assertArrayEquals(original.copyOfRange(0, CodecModule.SLOT_BYTES), port.writes.last())
     }
 
     @Test fun aFailedWriteKeepsTheOriginalBackup() {
@@ -163,7 +183,7 @@ class FlasherControllerTest {
         assertTrue(port.writes.isEmpty())
         port.failWrite = false
         c.removeCodec()
-        assertArrayEquals(original, port.writes.last())
+        assertArrayEquals(original.copyOfRange(0, CodecModule.SLOT_BYTES), port.writes.last())
     }
 
     @Test fun aDifferentRadioIsRefused() {

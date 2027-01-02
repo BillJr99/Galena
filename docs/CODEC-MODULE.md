@@ -10,7 +10,7 @@ thing that provides them at run time.
 
 | Area | Address | Size | Notes |
 |---|---|---|---|
-| Codec slot | `0x030E8000` .. `0x03100000` | 96 KB (24 sectors of 4 KB) | Program flash, executed in place. The firmware ends at `0x030E8000` (`src/link.ld`: origin `0x0300C000` + `0xDC000` = 901,120 bytes), so there is no gap between the firmware and the slot. The Galena flasher blanks the whole application area (`0x0300C000` .. `0x03100000`) before it writes, so a Galena install leaves the slot `FF`. |
+| Codec slot | `0x030E8000` .. `0x03100000` | 96 KB (24 sectors of 4 KB); codec data is held to the first 21 sectors (`0x030E8000` .. `0x030FD000`, 86,016 bytes). The last three sectors hold the optional voice container and must keep every byte. | Program flash, executed in place. The firmware ends at `0x030E8000` (`src/link.ld`: origin `0x0300C000` + `0xDC000` = 901,120 bytes), so there is no gap between the firmware and the slot. The Galena flasher blanks the whole application area (`0x0300C000` .. `0x03100000`) before it writes, so a Galena install leaves the slot `FF`. |
 | Codec RAM window | `0x00043A00` .. `0x00058000` | 83,456 bytes | Already reserved by `src/link.ld` (`__codec_window`, `__stack_top`). The module is copied here and runs here. |
 
 The module is linked for `load_addr` (`0x00043A00`); absolute addresses inside the
@@ -89,8 +89,10 @@ is tried. If the mark is found at the next start, the module is skipped and the 
 ## Loading, backup and remove
 
 The loader (Companion and the offline web page) writes only the codec area,
-`0x030E8000` .. `0x03100000`. The first time the slot is read, its 96 KB is kept as the
-slot's one backup: the web page offers it as a download (`codec-slot-backup.bin`), and
+`0x030E8000` .. `0x030FD000` (the first 21 sectors, 86,016 bytes). The last three sectors
+`0x030FD000` .. `0x03100000` hold the optional voice container and are never read or written by
+the codec loader. The first time the slot is read, those 21 sectors are kept as the slot's one
+backup: the web page offers it as a download (`codec-slot-backup.bin`), and
 the Companion app holds it in memory for the session. That backup is the original slot
 content and is never replaced: a later write or **Remove** keeps it, a failed write keeps
 it, and it is bound to the radio it came from by that radio's calibration ID (the number
