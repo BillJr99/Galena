@@ -2513,6 +2513,7 @@ static void list_set(int n, int sel, row_fn f)
 }
 
 static void app_leave(void);
+static void app_state_leave(void);		// the radio half of app_leave (defined beside it)
 #include "extras.inc"
 #include "cwb.inc"
 
@@ -3502,7 +3503,6 @@ static void dmrchk_key(int k)
 	dmrchk_draw(0);
 }
 
-static void app_state_leave(void);		// the radio half of app_leave (defined beside it)
 #include "wx11.inc"
 #include "gw.inc"		// APRS+: Reflectors, the gateways of hotspots and repeaters (Copyright (C) 2026 Manuel - EA7JRS)
 static uint8_t chat_from_ct; static void chats_with(uint32_t peer, int group);	// (chats.inc: a contact's chat from Contacts)

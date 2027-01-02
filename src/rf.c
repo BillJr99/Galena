@@ -982,6 +982,3 @@ int rf_counter_read(uint32_t *r0d, uint32_t *r0e)	// >0: the frequency in 10 Hz 
 	return v >= 1600000 && v <= 130000000 ? (int)v : 0;
 }
 
-#ifdef GALENA_SIM
-int rf_counter_on(void) { return fc_on; }	// tests: the chip's counter register is still taken
-#endif
