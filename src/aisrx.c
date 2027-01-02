@@ -45,6 +45,7 @@ static void on_frame(const uint8_t *f, size_t n, void *ctx)
 		memset(&rxstate.ship[i], 0, sizeof rxstate.ship[i]);
 		rxstate.ship[i].m.speed_x10 = AIS_SPEED_NONE;
 		rxstate.ship[i].m.course_x10 = AIS_COURSE_NONE;
+		rxstate.ship[i].m.heading = AIS_HEADING_NONE;
 	}
 	ais_msg_t *s = &rxstate.ship[i].m;
 	s->mmsi = m.mmsi;
@@ -57,6 +58,7 @@ static void on_frame(const uint8_t *f, size_t n, void *ctx)
 	if (m.have & AIS_HAVE_MOTION) {
 		s->speed_x10 = m.speed_x10;
 		s->course_x10 = m.course_x10;
+		s->heading = m.heading;
 	}
 	if (m.have & AIS_HAVE_NAME)
 		memcpy(s->name, m.name, sizeof s->name);
@@ -149,7 +151,7 @@ void ais_tick(uint32_t ms)
 {
 	if (!ours() || !rxstate.running) return;
 	rxstate.now_ms += ms;
-	rxstate.dwell += (uint16_t)ms;
+	rxstate.dwell += ms;
 	if (rxstate.dwell >= AIS_DWELL_MS) {
 		rxstate.dwell = 0;
 		rxstate.chan ^= 1u;

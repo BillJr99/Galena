@@ -23,7 +23,7 @@ typedef struct {
 	uint32_t nship, frames, bad;
 	uint32_t now_ms;			// the app's ms counter (ais_tick), for last-heard
 	uint32_t sorted;			// the frame count the list was last sorted at
-	uint16_t dwell;			// ms on this channel
+	uint32_t dwell;			// ms on this channel
 	int16_t wbuf[256];			// the wide tap's block, here rather than static RAM
 	uint8_t chan;			// 0 A, 1 B
 	uint8_t mode;			// 1 both channels in turn (retune on the dwell)

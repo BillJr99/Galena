@@ -316,6 +316,7 @@ const chan_t *zone_chan(int z, int i)
 
 // ---- what the radio is on ----
 static int vfo, zone, idx, mon, hold, scanning, dual;
+static int ais_scan;				// the scan Tools > Ships AIS stopped, put back on leaving
 // ---- 1.3: channel mode. Zones ticked in the ZONES app (key 0) are "in channel mode": Up / Down and the knob go on
 // from the last channel of one into the first of the next (and back), and Settings > Scan > My zones scans just
 // these. A zone of yours keeps its tick in the channel store (the zone entry's flags, chans.c), so it stays with the
@@ -908,10 +909,12 @@ int radio_call_signal(uint32_t dst, char kind)
 	return 1;
 }
 static int hot_cc; static uint32_t hot_hz;
-void radio_hotspot(int on, uint32_t hz, int cc)	// the MMDVM hotspot owns the receiver: DMR on hz, either slot
+int radio_hotspot(int on, uint32_t hz, int cc)	// the MMDVM hotspot owns the receiver: DMR on hz, either slot
 {
+	if (on && (ais_busy() || tetra_view())) return 0;	// a receive-only app owns the wide tap
 	hot_on = on; hot_hz = hz; hot_cc = cc;
 	tune();
+	return 1;
 }
 int radio_power(void) { return power; }
 // 1.7: what a channel lets through (chmode.h): the NAC, RAN, DG-ID or CAN it listens on and, on a selective channel,
@@ -2128,6 +2131,7 @@ int radio_ais(int on)
 	ais_on = on != 0;
 	if (ais_on) {
 		radio_wake();
+		ais_scan = scanning;			// the app stops a scan; leaving puts it back
 		if (scanning) radio_scan(0);
 		radio_b_back();
 		tap_stop();
@@ -2136,8 +2140,16 @@ int radio_ais(int on)
 		rf_dmr(1, rx_now());
 		if (!ais_open(1)) ais_on = 0;	// the wide tap would not open: the screen says so
 	}
-	else ais_open(0);
+	else { ais_open(0); rf_dmr(0, 0); }		// the FM channel comes back with its own bandwidth and AFC
 	return on != 0;		// 1: the app may open (the screen shows the tap's refusal); 0 only when busy
+}
+
+// The scan Tools > Ships AIS stopped when it opened: leaving the app puts it back
+void radio_ais_scan_resume(void)
+{
+	if (!ais_scan) return;
+	ais_scan = 0;
+	radio_scan(1);
 }
 
 static void tetra_poll(tetra_view_t *v)

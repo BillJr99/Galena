@@ -418,6 +418,10 @@ int main(int argc, char **argv)
 			if (!strcmp(t, "aisdirty")) { extern uint8_t dvmem[], dvmem_owner; memset(dvmem, 0xFF, DVMEM_N); dvmem_owner = DV_P25; continue; }	// tests: another receiver's bytes left in the shared RAM
 			if (!strncmp(t, "txhz:", 5)) { int h = atoi(t + 5); printf("%s|", tx_policy_ok((uint32_t)h, 0) ? "OK" : rf_tx_why((uint32_t)h, 0)); continue; }
 			if (!strcmp(t, "aislist")) { for (unsigned i = 0; i < 16; i++) { const ais_ship_t *k = ais_ship(i); if (!k) break; printf("%u %s %u|", k->m.mmsi, k->m.name[0] ? k->m.name : "-", k->heard); } continue; }	// tests: the list
+			if (!strcmp(t, "aisfields")) { const ais_ship_t *k = ais_ship(0); if (!k) { printf("-|\n"); continue; } printf("%u %u %u|\n", k->m.speed_x10, k->m.course_x10, k->m.heading); continue; }	// tests: the first row's motion fields
+			if (!strcmp(t, "aisown")) { extern uint8_t dvmem_owner; printf("%u|\n", (unsigned)dvmem_owner); continue; }	// tests: who owns the shared receiver RAM
+			if (!strcmp(t, "rfdmr")) { extern int sim_rfdmr_state(int *, uint32_t *); int on; uint32_t hz; sim_rfdmr_state(&on, &hz); printf("%d %u|\n", on, hz); continue; }	// tests: the RF set-up (DMR on/off)
+			if (!strncmp(t, "aishot:", 7)) { extern int radio_hotspot(int, uint32_t, int); const char *c = strchr(t + 7, ','); int r = radio_hotspot(atoi(t + 7), c ? (uint32_t)atol(c + 1) : 0, 1); printf("%d|\n", r); continue; }	// tests: the MMDVM hotspot asked for the receiver
 			if (!strcmp(t, "aisblock")) {	// tests: every sender refused while the AIS screen is open
 				extern uint32_t sim_tx_on_n;
 				uint32_t before = sim_tx_on_n;

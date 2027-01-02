@@ -245,10 +245,11 @@ int main(void)
 		CHECK(m.speed_x10 == 205 && m.course_x10 == 123 && m.heading == 90, "a type 2 speed, course and heading");
 	}
 	hdr(3, 366222222u);
-	put(38, 4, 8); put(50, 10, 1023); put(61, 28, 181 * 600000 / 1000); put(89, 27, 91 * 600000 / 1000); put(116, 12, 3600); put(128, 9, 511);
+	put(38, 4, 8); put(50, 10, 1023); put(61, 28, 181 * 600000); put(89, 27, 91 * 600000); put(116, 12, 3600); put(128, 9, 511);
 	{
 		ais_msg_t m;
 		CHECK(ais_parse(msg, 21, &m), "a type 3 parses");
+		CHECK(!(m.have & AIS_HAVE_POS), "a type 3's 181/91 degree position is not available");
 		CHECK(m.speed_x10 == AIS_SPEED_NONE && m.course_x10 == AIS_COURSE_NONE && m.heading == AIS_HEADING_NONE, "a type 3's unknown speed, course and heading");
 	}
 	hdr(4, 366333333u);

@@ -725,7 +725,9 @@ Nothing here keys a transmitter.
 1. Open Tools > Ships AIS with the antenna on: expect the app to open on the AIS channel it keeps (161.975
    or 162.025 MHz) and the screen to name the channel and the rate. P1 / P2 step channel A, B and both in
    turn; at Both the app retunes itself when the dwell ends. OK on a row opens the ship's detail and the page
-   keeps that ship when the list re-sorts; Back closes it and Back again returns the receiver to what it was.
+   keeps that ship when the list re-sorts and through a redraw (a toast coming or going); P1 / P2 steps the
+   channel without losing the ships, and a scan that was running starts again on leaving. Back closes it and
+   Back again returns the receiver to what it was.
 2. Listen where ships transmit (a harbour, a river, a coast): expect the ships' MMSIs to appear, their
    names when they send a type 5 or 24, and the list in the order last heard.
 3. Open a ship with a position: expect its latitude, longitude, speed and course, and with your own GPS

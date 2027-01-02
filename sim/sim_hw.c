@@ -315,7 +315,9 @@ int sim_checks; int dmr_send_check(uint32_t tx_hz, int power, uint32_t dst, int 
 nxdn_state_t nxdn;
 void nxdn_start(void) {} void nxdn_samples(const int16_t *x, int n) {} void nxdn_poll(void) {}
 void c7_tap(int on) {} void voice_init(void) {} void voice_stop(void) {}
-void rf_dmr(int on, uint32_t hz) {}
+static int sim_rfdmr_on; static uint32_t sim_rfdmr_hz;
+void rf_dmr(int on, uint32_t hz) { sim_rfdmr_on = on; sim_rfdmr_hz = hz; }
+int sim_rfdmr_state(int *on, uint32_t *hz) { *on = sim_rfdmr_on; *hz = sim_rfdmr_hz; return 0; }
 #include "../src/p25.h"
 p25_state_t p25;
 void p25_start(void) { p25.alg = 0x80; } void p25_samples(const int16_t *x, int n) {} void p25_poll(void) {} uint32_t p25_t_dem, p25_t_fec, p25_t_voc;

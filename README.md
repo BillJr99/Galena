@@ -472,7 +472,8 @@ channels, 161.975 and 162.025 MHz, in turn. It decodes the 9600 bit/s GMSK
 transmissions of ships, base stations and aids to navigation (ITU-R
 M.1371-5) and lists them by MMSI, name and last heard. OK on a row shows a
 ship's position, speed and course, and its distance and direction when your
-own GPS fix is on.
+own GPS fix is on. The list stays put through a redraw (a toast coming or going) and P1 / P2 changes
+channel without losing the ships. A scan that was running starts again when you leave.
 
 The 9600 bit/s signal needs the discriminator from near 0 Hz to about 5 kHz,
 so the app runs on the radio's wide tap (32 kHz); the 8 kHz voice tap cannot

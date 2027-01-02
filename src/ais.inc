@@ -21,6 +21,7 @@ static int ais_fi;			// 0 A, 1 B, 2 both in turn
 static int ais_moved, ais_pv, ais_pz, ais_pi; static uint32_t ais_ph;
 static uint8_t ais_list;		// 0 the list, 1 the picked ship's detail
 static uint32_t ais_mmsi;		// the picked ship: the list re-sorts under the page
+static int ais_started;			// this visit opened and tuned the receiver; a redraw only draws
 
 static uint32_t ais_freq(void)
 {
@@ -32,28 +33,39 @@ static uint32_t ais_freq(void)
 static void ais_detail_draw(const ais_ship_t *s)
 {
 	char t[80], *p;
-	app_title(s->m.name[0] ? s->m.name : "Ship");
+	if (s->m.name[0]) {
+		char tt[AIS_NAME_MAX + 3], *tq = put_s(tt, s->m.name);
+		*tq = 0;
+		fit_dots(&f_med, tt, SAFE_W - 8);
+		app_title(tt);
+	} else app_title("Ship");
 	gfx_round(CARD_X, 52, CARD_W, 220, 14, C_CARD, C_BG);
 	p = put_s(t, "MMSI "); p = put_u(p, s->m.mmsi, 1, ' '); *p = 0;
 	gfx_text(&f_small, CARD_X + 12, 62, t, C_TEXT, C_CARD);
 	p = put_s(t, "Type "); p = put_u(p, s->m.type, 1, ' ');
 	if (s->m.have & AIS_HAVE_TYPE) { p = put_s(p, "  Ship "); p = put_u(p, s->m.ship_type, 1, ' '); }
 	*p = 0;
-	gfx_text(&f_small, CARD_X + 12, 86, t, C_TEXT, C_CARD);
+	gfx_text(&f_small, CARD_X + 12, 80, t, C_TEXT, C_CARD);
 	if (s->m.have & AIS_HAVE_POS) {
-		p = put_s(t, "Lat "); p = put_coord(p, s->m.lat_e6 / 10, 0); p = put_s(p, "  Lon "); put_coord(p, s->m.lon_e6 / 10, 1);
-		gfx_text(&f_small, CARD_X + 12, 110, t, C_TEXT, C_CARD);
+		p = put_s(t, "Lat "); put_coord(p, s->m.lat_e6 / 10, 0);
+		gfx_text(&f_small, CARD_X + 12, 98, t, C_TEXT, C_CARD);
+		p = put_s(t, "Lon "); put_coord(p, s->m.lon_e6 / 10, 1);
+		gfx_text(&f_small, CARD_X + 12, 116, t, C_TEXT, C_CARD);
 	}
 	if (s->m.have & AIS_HAVE_MOTION) {
-		p = put_s(t, "Speed "); if (s->m.speed_x10 == AIS_SPEED_NONE) put_s(p, "--");
+		p = put_s(t, "Speed ");
+		if (s->m.speed_x10 == AIS_SPEED_NONE) put_s(p, "--");
 		else { p = put_u(p, s->m.speed_x10 / 10, 1, ' '); *p++ = '.'; p = put_u(p, s->m.speed_x10 % 10, 1, '0'); }
-		p = put_s(p, " kn  Course "); if (s->m.course_x10 == AIS_COURSE_NONE) put_s(p, "--");
+		p = put_s(p, " kn"); *p = 0;
+		gfx_text(&f_small, CARD_X + 12, 134, t, C_TEXT, C_CARD);
+		p = put_s(t, "Course ");
+		if (s->m.course_x10 == AIS_COURSE_NONE) put_s(p, "--");
 		else { p = put_u(p, s->m.course_x10 / 10, 1, ' '); *p++ = '.'; p = put_u(p, s->m.course_x10 % 10, 1, '0'); }
 		*p = 0;
-		gfx_text(&f_small, CARD_X + 12, 134, t, C_TEXT, C_CARD);
+		gfx_text(&f_small, CARD_X + 12, 152, t, C_TEXT, C_CARD);
 	}
-	if (s->m.call[0]) { p = put_s(t, "Call "); put_s(p, s->m.call); gfx_text(&f_small, CARD_X + 12, 158, t, C_TEXT, C_CARD); }
-	if (s->m.dest[0]) { p = put_s(t, "To "); put_s(p, s->m.dest); gfx_text(&f_small, CARD_X + 12, 182, t, C_TEXT, C_CARD); }
+	if (s->m.call[0]) { p = put_s(t, "Call "); put_s(p, s->m.call); fit_dots(&f_small, t, CARD_W - 12); gfx_text(&f_small, CARD_X + 12, 170, t, C_TEXT, C_CARD); }
+	if (s->m.dest[0]) { p = put_s(t, "To "); put_s(p, s->m.dest); fit_dots(&f_small, t, CARD_W - 12); gfx_text(&f_small, CARD_X + 12, 188, t, C_TEXT, C_CARD); }
 	if (gps.fix && (s->m.have & AIS_HAVE_POS)) {
 		uint32_t m = geo_metres_e5(gps.lat_e5, gps.lon_e5, s->m.lat_e6 / 10, s->m.lon_e6 / 10);
 		int br = geo_bearing_e5(gps.lat_e5, gps.lon_e5, s->m.lat_e6 / 10, s->m.lon_e6 / 10);
@@ -85,8 +97,9 @@ static void ais_draw(void)
 	if (ais_refuse()) {
 		gfx_text_c(&f_small, SAFE_W / 2, 120, "The wide tap is not", C_ORANGE, C_BG);
 		gfx_text_c(&f_small, SAFE_W / 2, 144, "on this radio", C_ORANGE, C_BG);
-		gfx_text_c(&f_tiny, SAFE_W / 2, 200, "AIS needs the 32 kHz discriminator", C_DIM, C_BG);
-		gfx_text_c(&f_tiny, SAFE_W / 2, 220, "tap; nothing here transmits", C_DIM, C_BG);
+		gfx_text_c(&f_small, SAFE_W / 2, 176, "AIS needs the 32 kHz", C_DIM, C_BG);
+		gfx_text_c(&f_small, SAFE_W / 2, 194, "discriminator tap", C_DIM, C_BG);
+		gfx_text_c(&f_tiny, SAFE_W / 2, 224, "nothing here transmits", C_DIM, C_BG);
 		gfx_text_c(&f_tiny, SAFE_W / 2, 250, "Back: close", C_DIM, C_BG);
 		return;
 	}
@@ -111,6 +124,7 @@ static void ais_row(int i, char *a, char *b)
 		*p++ = lo < 0 ? 'W' : 'E';
 		*p = 0;
 	} else put_s(b, "--");
+	fit_dots(&f_small, b, 188);	// a 20-character name must stay in its column
 }
 
 static void ais_list_set(void)
@@ -130,7 +144,7 @@ static void ais_app_open(void)
 	}
 	ais_fi = ais_fixed() == 1 ? 1 : ais_fixed() == 2 ? 2 : 0;
 	radio_ais_ui(1);
-	ais_retune();
+	if (!ais_started) { ais_retune(); ais_started = 1; }
 	ais_list = 0;
 	ais_list_set();
 	ais_draw();		// the wide tap itself is radio_ais's (open_app called it)
@@ -140,21 +154,21 @@ static void ais_app_open(void)
 // tuning loses the tap (C1)
 static void ais_retune(void)
 {
-	radio_ais(0);
-	radio_vfo(ais_freq());
-	radio_ais(1);
+	radio_ais_tune(ais_freq());	// close, tune, rf_dmr, rebuild: the ships stay, the MMSI is the key
 	ais_mode(ais_fi == 2);
-	ais_chan(ais_freq());
 }
 
 static void ais_app_leave(void)
 {
 	radio_ais(0);
 	radio_ais_ui(0);
+	ais_open(0);			// a refused tap leaves early in radio_ais: free dvmem here too
+	ais_started = 0;
 	if (!ais_moved) return;
 	ais_moved = 0;
 	if (rf.hz != AIS_CH_A_HZ && rf.hz != AIS_CH_B_HZ) return;		// tuned elsewhere meanwhile: leave it there
 	if (ais_pv) radio_vfo(ais_ph); else radio_select(ais_pz, ais_pi);
+	radio_ais_scan_resume();
 }
 
 static void ais_key(int k)
@@ -182,8 +196,10 @@ static void ais_key(int k)
 
 static void ais_tick_ui(void)
 {
-	if (screen == S_APP && app_id == A_AIS) {
-		static uint32_t slow;
-		if (ais_ship(0) && (slow += 1) >= 20) { slow = 0; ais_list_set(); ais_draw(); }
+	if (screen != S_APP || app_id != A_AIS) {
+		if (ais_moved) ais_app_leave();	// a screen change closes the app, as TETRA's net in ui_tick
+		return;
 	}
+	static uint32_t slow;
+	if (ais_ship(0) && (slow += 1) >= 20) { slow = 0; ais_list_set(); ais_draw(); }
 }

@@ -128,6 +128,7 @@ void radio_scan_lockout(void);		// while scanning: this one out until power-off
 int radio_scan_lockouts(void);
 void radio_scan_unlock_all(void);
 int radio_scanning(void);
+void radio_ais_scan_resume(void);		// Tools > Ships AIS stopped a scan: leaving puts it back
 // Dual watch: also listens to side B
 void radio_force_fm(int on);		// EA7JRS: FM on the frequency while an app decodes its audio (no digital mode, dual watch, scan)
 void radio_dual(int on);
@@ -252,7 +253,7 @@ int radio_aprs_rx_busy(void);		// 1.5: a packet coming in on the APRS frequency 
 int radio_duty_ok(void);		// 1.5 (PR #86): under 50 % on the air in the last 6 minutes (else why says so)
 uint32_t radio_duty_ms(void);		// ms on the air in the last 6 minutes
 void radio_duty_add(uint32_t ms);
-void radio_hotspot(int on, uint32_t hz, int cc);	// hotspot mode: DMR receive on hz (0: back to the channel)
+int radio_hotspot(int on, uint32_t hz, int cc);	// hotspot mode: DMR receive on hz (0: back to the channel); 0: refused
 int radio_power(void);
 int radio_gate_look(void);			// 1.7: what the channel in use lets through (tests: the decision without installing the gate)
 int radio_gate_check(void);			// 1.7: run the gate (sets gate_why) and return play/drop, for tests

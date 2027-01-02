@@ -24,5 +24,9 @@ run "open:999 t:300"
 run "ysfch:WWWWWWWWWWWWWW,146520000,9 t:300"
 run "vfo:446106250 t:300"	# 1.7: the 6.25 kHz home frequency line, with the small 10 Hz digits
 run "open:214 up t:300"	# 1.7: the radio's clock screen (Up on the clock app)
+# Ships AIS: the widest fields (a 20-character name, call sign and destination, 179.99999 W /
+# 89.99999 N, 102.2 kn, 359.9 deg) and the two-line wide-tap refusal must fit
+run "aisfake:1 aisopen aisfeed:build/ais_wide.bin aisrun:3000 ok t:300"
+run "aisfake:0 aisopen t:300"
 echo "$n screens, $fails failed"
 [ $fails = 0 ]

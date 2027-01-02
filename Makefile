@@ -143,7 +143,7 @@ ais: | build
 aisgen: | build
 	gcc -O1 -w -Isrc -o build/ais_gen tests/ais_gen.c src/ais.c src/hdlc.c src/fsk9600.c -lm
 aisrx: sim aisgen
-	./build/ais_gen build/ais_capture.bin > /dev/null
+	./build/ais_gen build/ais_capture.bin build/ais_wide.bin > /dev/null
 	sh tests/ais_glue_test.sh
 
 .PHONY: pcreadchans
@@ -182,6 +182,11 @@ msgkeeptest: | build
 	gcc -O2 -Wall -Wextra -Isrc -o build/msgkeep_test tests/msgkeep_test.c src/msgkeep.c src/inbox.c
 	./build/msgkeep_test
 
+.PHONY: hotspottest
+hotspottest: | build
+	gcc -O2 -w -Isrc -o build/hotspot_test tests/hotspot_test.c src/hotspot.c src/rf/dmr_lc.c src/rf/dmrDataFrame.c src/rf/dmrFec.c -lm
+	./build/hotspot_test
+
 # Generated TETRA signals only. Keep this target out of the radio and simulator.
 .PHONY: tetra-host
 tetra-host: | build
@@ -198,7 +203,7 @@ tetra-host: | build
 	./build/gtv1_test
 
 # The tests that run on the PC (the ones that need other projects' reference code are not here)
-test: tetra-host sim ax25short p25trunk ais aisrx pcreadchans gate_link gate_drop codecmodule msgkeeptest
+test: tetra-host sim ax25short p25trunk ais aisrx pcreadchans gate_link gate_drop codecmodule msgkeeptest hotspottest
 	sh tests/sim_tx_key_test.sh
 	sh tests/app_fm_only_test.sh
 	sh tests/tetra_tool_test.sh
