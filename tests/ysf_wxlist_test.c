@@ -59,6 +59,13 @@ int main(void)
 	static uint8_t big[1300]; memset(big, ' ', sizeof big); big[28] = 0x0D;
 	wl_bytes(big, 1300);
 	CHECK(L.done == 2 && L.seq != seq0, "a reply over 1100 bytes is cut short with the sequence moved");
+	/* owner changes in the middle of a reply: no byte written after it */
+	dvmem_owner = DV_YSFLIST; memset(&L, 0, sizeof L); ysf_wx_list = &L; L.done = 0;
+	ysf.fn = 1; ysf.bn = 0; ysf.bt = 8; feed(1, pay, pay);		// the reply starts
+	ysf_wx_list_t keep = L;
+	dvmem_owner = DV_M17;					// another owner takes the shared RAM
+	ysf.fn = 2; ysf.bn = 0; feed(2, pay + 20, pay + 40);
+	CHECK(wl_on == 0 && !memcmp(&L, &keep, sizeof L), "an owner change stops the reply with the RAM untouched");
 	printf(fails ? "%d FAILED\n" : "all passed\n", fails);
 	return fails;
 }
