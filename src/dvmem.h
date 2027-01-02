@@ -7,7 +7,7 @@
 #pragma once
 #include <stdint.h>
 #define DVMEM_N 11648
-enum { DV_NONE, DV_M17, DV_DSTAR, DV_P25, DV_TETRA, DV_YSFLIST };
+enum { DV_NONE, DV_M17, DV_DSTAR, DV_P25, DV_TETRA, DV_CAPPLUS = 5, DV_YSFLIST = 6 };	// 5 is kept for Connect Plus (train-3)
 // Keep the radio's aligned buffer in p25.o. A weak copy in an earlier
 // object changes the linker padding and takes space from the stack.
 #if defined(__csky__) && !defined(DVMEM_STORAGE)
