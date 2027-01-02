@@ -134,11 +134,16 @@ p25trunk: | build
 	gcc -O1 -w -Isrc -o build/p25_trunk_test tests/p25_trunk_test.c src/p25fec.c src/fsk4.c src/conceal.c src/mini.c
 	./build/p25_trunk_test
 
-# Check the channel records returned by the cable read command.
 # Tools > Key test: no key starts a transmission while its screen is open.
 .PHONY: keytest-ptt
 keytest-ptt: | sim
 	sh tests/sim_keytest_ptt_test.sh
+
+# The transmit policy: the real tx_policy_ok()/rf_tx_why() from src/rf.c.
+.PHONY: txpolicy
+txpolicy: | build
+	gcc -O1 -w -Isrc -o build/tx_policy_test tests/tx_policy_test.c
+	./build/tx_policy_test
 
 # Every named Settings row is in a group and every app is opened from somewhere.
 .PHONY: settings-reach
@@ -166,6 +171,7 @@ aisrx: sim aisgen
 	./build/ais_gen build/ais_capture.bin build/ais_wide.bin > /dev/null
 	sh tests/ais_glue_test.sh
 
+# Check the channel records returned by the cable read command.
 .PHONY: pcreadchans
 pcreadchans: | build
 	gcc -O1 -Wall -Wextra -Isrc -o build/pcread_chans_test tests/pcread_chans_test.c src/chans.c src/pcread.c
@@ -245,7 +251,7 @@ tetra-host: | build
 	./build/gtv1_test
 
 # The tests that run on the PC (the ones that need other projects' reference code are not here)
-test: tetra-host tetra-radio-test codec-voice-remove-test text-pixels-test settings-reach keytest-ptt sim ax25short p25trunk ais aisrx pcreadchans gate_link gate_drop codecmodule hdlctest msgkeeptest hotspottest appleavetest
+test: tetra-host tetra-radio-test codec-voice-remove-test text-pixels-test settings-reach keytest-ptt txpolicy sim ax25short p25trunk ais aisrx pcreadchans gate_link gate_drop codecmodule hdlctest msgkeeptest hotspottest appleavetest
 	python3 tools/tetra/gen_gtv1_vectors.py --check
 	sh tests/sim_tx_key_test.sh
 	sh tests/scope_test.sh

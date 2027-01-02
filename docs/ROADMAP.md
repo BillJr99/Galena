@@ -12,7 +12,7 @@ The tables track 25 plan items and five ideas. Check the cited paths from the re
 | G1-1 | open | upstream surveyed; no wavex-base tag in `git tag`, neutral identity and mirror still undecided |
 | G1-2 | open | file:README.md file:NOTICE rebrand, caution banner and notice present; CREDITS.md, CONTRIBUTING.md and CHANGES-GALENA.md absent |
 | G2-1 | open | file:tools/ci/gate.sh file:tools/ci/check_licenses.py file:.github/workflows/galena-ci.yml scripts and dispatch-only workflow present; ci.yml and galena-release.yml still carry push triggers |
-| G2-2 | open | no TX-policy host test yet (tests/tx_policy_test.c absent) |
+| G2-2 | done | file:tests/tx_policy_test.c drives the real tx_policy_ok() and rf_tx_why() from src/rf.c: every band edge (144/148, 420/450, 136/174, 400/470), the 406.0-406.1 MHz distress band, the PRS pairs, the AIS channels, a marine channel, the listen-only and full-range installs, the TETRA and AIS owners, the PC-write flag, and a 500 Hz sweep for verdict/words agreement; the expected values come from the source comments and the law they cite |
 | G2-3 | open | no backup or deploy scripts yet (tools/galena-backup.py absent) |
 | G3-1 | done | file:tools/channels.html offline channel page with file:tools/galena/channels.mjs and file:shared/channels/channels.mjs (FORMAT.md, CHIRP import/export, pre-write backup, undo of reorder); companion editor under companion/app/src/main/java/com/billmongan/galena/companion/channels/; bulk delete with undo and DMR ID checks remain open (see I-2) |
 | G3-2 | in progress | file:shared/backup/manifest.mjs manifest written by tools/dm32-backup.html and checked by the installer before its first write; a missing one warns and asks once more |
