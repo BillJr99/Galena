@@ -506,9 +506,9 @@ static void net_key(int k)
 static void light_draw(void) { gfx_clear(RGB(255, 255, 255)); backlight_full(); }
 
 // ---- Signal graph: dBm on this frequency over the last 20 s, even with the squelch shut (antenna pointing) ----
-#define GR_X 6
+#define GR_X 30
 #define GR_Y 96
-#define GR_W 208
+#define GR_W 186
 #define GR_H 150
 static int gr_x, gr_scale_auto, gr_lo = -130, gr_hi = -40, gr_win = 3;	// window: 2, 5, 10, 20, 30 s
 static const uint8_t gr_secs[5] = { 2, 5, 10, 20, 30 };
@@ -519,7 +519,7 @@ static void graph_labels(void)
 	char t[80];
 	for (int d = -120; d <= -40; d += 20) if (d > gr_lo && d < gr_hi) {
 		int y = gr_y(d);
-		t[0] = '-'; put_u(t + 1, (uint32_t)-d, 1, ' '); gfx_text(&f_tiny, GR_X + 2, y - 14, t, C_DIM, C_CARD);
+		t[0] = '-'; put_u(t + 1, (uint32_t)-d, 1, ' '); gfx_text(&f_tiny, 2, y - 14, t, C_DIM, C_CARD);
 	}
 }
 static void graph_grid_col(int x)		// one column of the card with its grid lines (the sweep clears as it goes)
@@ -578,7 +578,6 @@ static void graph_draw(int full)
 		for (int i = 0; i < GR_W; i++) if (gr_v[i] > -200) { if (gr_v[i] < lo) lo = gr_v[i]; if (gr_v[i] > hi) hi = gr_v[i]; }
 		if (hi > lo) { gr_lo = lo - 5; gr_hi = hi + 5 > gr_lo + 20 ? hi + 5 : gr_lo + 20; graph_frame(); }
 	}
-	graph_labels();			// last, so the trace column cannot cut the scale numbers
 }
 
 // ---- Tone: which CTCSS tone or DCS code the other station sends; OK keeps it ----
