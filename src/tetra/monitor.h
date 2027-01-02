@@ -4,7 +4,7 @@
 
 typedef struct {
 	uint32_t rate, drops, good, bad, source, destination;
-	uint16_t mcc, mnc, gain, redraw_ms;
+	uint16_t mcc, mnc, gain, overruns, dropped, redraw_ms;
 	int8_t polarity;
 	uint8_t direct, locked, encrypted, available;
 } tetra_view_t;
