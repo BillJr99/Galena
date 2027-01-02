@@ -190,8 +190,22 @@ class FlasherControllerTest {
         assertArrayEquals("the 21 codec sectors keep every byte", codecRegion, port.current.copyOfRange(0, CodecModule.SLOT_BYTES))
         val image = Gtv1.image(voiceValid())
         assertArrayEquals(image, port.current.copyOfRange(CodecModule.SLOT_BYTES, CodecModule.SLOT_SIZE))
-        assertEquals("Voice container removed. The radio restarts.", c.removeVoiceContainer())
+        assertEquals("Container restored. The radio restarts.", c.removeVoiceContainer())
         assertArrayEquals(original, port.current)
+    }
+
+    @Test fun aReloadedSessionErasesAnInstalledContainer() {
+        val installed = ByteArray(CodecModule.SLOT_SIZE) { (it * 5 % 251).toByte() }
+        Gtv1.image(voiceValid()).copyInto(installed, CodecModule.SLOT_BYTES)
+        val codecRegion = installed.copyOfRange(0, CodecModule.SLOT_BYTES)
+        val port = FakeCodecPort(1L, installed)
+        val c = codecController(port)
+        c.loadVoiceContainer(voiceValid())
+        assertEquals("Voice container backed up (12,288 bytes).", c.readVoiceSlot())
+        assertEquals("Voice tables erased. The radio restarts.", c.removeVoiceContainer())
+        val erased = ByteArray(Gtv1.IMAGE).also { it.fill(0xFF.toByte()) }
+        assertArrayEquals(erased, port.current.copyOfRange(CodecModule.SLOT_BYTES, CodecModule.SLOT_SIZE))
+        assertArrayEquals(codecRegion, port.current.copyOfRange(0, CodecModule.SLOT_BYTES))
     }
 
     @Test fun aDifferentRadioIsRefusedForTheVoiceContainer() {

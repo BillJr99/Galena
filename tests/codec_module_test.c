@@ -7,6 +7,7 @@
 #include <string.h>
 #include <stdint.h>
 #include "codec_module.h"
+#include "tetra/speech/gtv1.h"
 
 int keys_scan(void) { return 0; }		// codec_module.c's only outside call
 int wd_active(void) { return 0; }		// the host test never runs the module's own calls
@@ -107,6 +108,19 @@ int main(void)
 	for (uint32_t a = CODEC_SLOT_LIMIT; a < CODEC_SLOT_END; a++)
 		if (codec_slot_contains(a, 1)) outside++;
 	check("every byte of the last 3 sectors is outside the codec writes", outside, 0);
+
+	// the start-up voice-table word: a wrong magic (an older codec or stock bytes) means none, only
+	// a GTV1 header that then fails its own fields is invalid.
+	static const struct { int r; const char *word; } words[] = {
+		{ GTV1_OK, "present" }, { GTV1_MAGIC, "none" }, { GTV1_ERASED, "none" },
+		{ GTV1_VERSION, "invalid" }, { GTV1_TARGET, "invalid" },
+		{ GTV1_LENGTH, "invalid" }, { GTV1_CRC, "invalid" },
+	};
+	for (unsigned i = 0; i < sizeof words / sizeof *words; i++)
+		if (strcmp(codec_voice_word(words[i].r), words[i].word)) {
+			printf("FAIL voice word for %d: got %s want %s\n", words[i].r, codec_voice_word(words[i].r), words[i].word);
+			fails++;
+		} else checks++;
 
 	printf("%d checks, %d failed\n", checks, fails);
 	return fails != 0;

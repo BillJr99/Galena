@@ -42,3 +42,4 @@ const char *codec_module_status(void);		// "loaded", "did not start", "bad modul
 void codec_module_remove(void);			// drop the loaded module (this session)
 int codec_slot_contains(uint32_t addr, uint32_t len);	// the loader's write guard
 const char *codec_voice_status(void);			// "present", "none" or "invalid": read-only at start
+const char *codec_voice_word(int check);			// the same words from a gtv1_check result

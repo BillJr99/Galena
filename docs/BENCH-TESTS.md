@@ -707,11 +707,12 @@ tests the loader with a made-up container built for it.
    and read the three reserved sectors into the first backup.
 2. Write it: expect a read-back compare, then Settings > Voice codec to show **Voice tables** present.
 3. Pick a short, all-erased, wrong-version or bad-CRC file: expect refusal with nothing written.
-4. Remove: expect the first backup restored and the screen back to none.
+4. Remove: with a container already installed, expect the three reserved sectors erased and the screen
+   back to none; with a non-container backup, expect that backup written back.
 5. Through write and remove, read the 21 codec sectors: expect every byte unchanged.
 
-Pass: a made-up container installs, backs up, is read back and compared, shows present then none after Remove,
-a bad container is refused, and the codec sectors are unchanged.
+Pass: a made-up container installs, backs up, is read back and compared, shows present then, on Remove,
+erases the sectors and returns to none, a bad container is refused, and the codec sectors are unchanged.
 
 ## galena-wavex-18-mic-0101: the digital microphone level
 
