@@ -210,7 +210,8 @@ static void frame(const uint8_t *b, int len)
 		if (n < 7 || p[6] > 15) { nak(cmd, 4); return; }
 		simplex = (p[0] & 0x80) != 0; modes = p[1] & 0x02; state = p[3] == 2 ? 2 : 0; cc = p[6];
 		hotspot_view.cc = cc;
-		if (rx_hz) { radio_hotspot(1, rx_hz, cc); running = 1; }
+		if (rx_hz && !radio_hotspot(1, rx_hz, cc)) { nak(cmd, 2); return; }
+		if (rx_hz) running = 1;
 		ack(cmd);
 		return;
 	case 0x03:					// SET_MODE
@@ -225,9 +226,9 @@ static void frame(const uint8_t *b, int len)
 		uint32_t tx = (uint32_t)p[5] | (uint32_t)p[6] << 8 | (uint32_t)p[7] << 16 | (uint32_t)p[8] << 24;
 		if (!((rx >= 136000000u && rx <= 174000000u) || (rx >= 400000000u && rx <= 480000000u))) { nak(cmd, 4); return; }
 		if (!tx_policy_ok(tx ? tx : rx, 1)) { nak(cmd, 4); return; }	// the hotspot transmits: same range as the radio
-		if (radio_trunking()) { nak(cmd, 2); return; }	// 1.8: a trunked system owns the receiver
 		rx_hz = rx; tx_hz = tx ? tx : rx; hotspot_view.rx_hz = rx;
-		radio_hotspot(1, rx_hz, cc); running = 1;
+		if (!radio_hotspot(1, rx_hz, cc)) { nak(cmd, 2); return; }	// a receive-only app owns the receiver
+		running = 1;
 		ack(cmd);
 		return;
 	}

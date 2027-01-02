@@ -23,6 +23,7 @@ typedef struct {
 void fsk4_start(const fsk4_cfg_t *cfg);
 void fsk4_samples(const int16_t *x, int n);
 int fsk4_locked(void);
+void fsk4_idle(int on);		// 1.8 (#213): 1 = the channel is empty, don't hunt for a sync (the caller decides by the signal)
 void fsk4_resync(void);
 extern uint32_t fsk4_syncs, fsk4_lost;
 extern int fsk4_next_ok;

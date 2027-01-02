@@ -18,6 +18,7 @@
 #include "codec_module.h"
 #include "ui.h"
 #include "track.h"
+#include "knob.h"
 #include "boot.h"
 #include "bench.h"
 #include "msgkeep.h"		// 1.8: the received messages kept over power-off
@@ -66,6 +67,17 @@ static void read_battery(void)
 	rv.battery_mv = (uint16_t)mv;
 	int pct = (mv - 6600) * 100 / (8300 - 6600);	// 6.6 V empty .. 8.3 V full
 	rv.battery = (uint8_t)(pct < 0 ? 0 : pct > 100 ? 100 : pct);
+}
+
+// The channel knob's two contacts as a quadrature decoder (knob.h). Its steps are queued here and read again
+// inside the slow work (lcd.c's pixel loops, flash.c's erase wait), so clicks that come while a step is handled
+// wait instead of being lost; they are handed over together (ui_knob_n)
+static knob_t kn = { -1, -1, 0, 0 };
+static int knob_pend;
+void knob_sample(void)
+{
+	int d = knob_feed(&kn, pin_get(PIN_ENC_A) ? 1 : 0, pin_get(PIN_ENC_B) ? 1 : 0);
+	if (d) knob_pend += d;
 }
 
 int main(void)
@@ -122,21 +134,16 @@ int main(void)
 	int held = K_NONE, count = 0, lit = 1, off_scans = 0;
 	uint32_t last = millis(), held_ms = 0, idle_ms = 0, batt_ms = 0;
 	// 1.8 (#215): a wake from dark brings the panel back before the redraw (a PC link session could leave it black)
-	#define WAKE() do { if (!lit) { lit = 1; disp_wake(); ui_redraw(); backlight(1); } } while (0)
+	#define WAKE() do { if (!lit) { lit = 1; disp_wake(); ui_redraw(); backlight(1); { extern void ui_wake_screen(void); ui_wake_screen(); } } } while (0)
 	for (;;) {
 		gps_poll();
 		port_poll();
-		// the channel knob, read on every pass (not by interrupt): one step for each change of B, the way by A
-		{
-			static int enc_b = -1;
-			int eb = pin_get(PIN_ENC_B) ? 1 : 0, ea = pin_get(PIN_ENC_A) ? 1 : 0;
-			if (enc_b < 0) enc_b = eb;
-			else if (eb != enc_b) {
-				enc_b = eb;
-				if (!lit) WAKE();
-				else ui_knob(ea == eb ? -1 : 1);
-				idle_ms = 0;
-			}
+		knob_sample();
+		if (knob_pend) {
+			int nn = knob_pend; knob_pend = 0;
+			idle_ms = 0;
+			if (lit) ui_knob_n(nn);
+			else WAKE();
 		}
 		uint32_t now = millis(), dt = now - last;
 		{ static uint32_t pk; if (now - pk >= 3) { pk = now; rf_sub_peek(); } }	// 1.2.1: tone / code flags, every 3 ms
@@ -166,7 +173,7 @@ int main(void)
 		{ extern int ui_wake_on_signal(void); if (!lit && rv.rx && ui_wake_on_signal()) { WAKE(); idle_ms = 0; } }	// Dim, wake on signal
 		{ extern int ui_pc_active(void); if (ui_pc_active()) { idle_ms = 0; if (!lit) { lit = 1; backlight(1); } } }	// 1.3.1: the PC at work: the screen lit
 		{ extern int ui_page_wake(void); if (ui_page_wake()) { if (!lit) WAKE(); idle_ms = 0; } }	// a new page: screen on
-		if (k == K_NONE && !ptt_now) { idle_ms += dt; if (lit && limit && idle_ms > limit) { lit = 0; backlight(0); } }
+		if (k == K_NONE && !ptt_now) { idle_ms += dt; if (lit && limit && idle_ms > limit) { lit = 0; backlight(0); ui_tone_screen_off(); } }
 		else idle_ms = 0;
 		{	// 1.2: the top LED as on the stock firmware: green while receiving, red while transmitting; and with "RX/TX + blink"
 			// a short green blink every 5 s while the screen is dim, so you can see the radio is on (GitHub #24). With "All"

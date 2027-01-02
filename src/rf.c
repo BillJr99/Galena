@@ -13,6 +13,8 @@
 #include "c7000.h"
 #include "widetap.h"
 #include "cal.h"
+#include "ais.h"
+extern int radio_tx_listen_only(void);
 
 #define PIN_FD_CLK	0x07
 #define PIN_FD_DATA	0x08
@@ -403,11 +405,15 @@ static void rx_sub(uint16_t ctcss_x10, uint16_t dcs)
 static int wide_rx;
 void rf_wide_rx(int on) { wide_rx = on; }
 uint32_t rf_rx_max(void) { return wide_rx ? 1300000000u : 740000000u; }
-static int cb_fm, cb_uk;
-void rf_cb_fm(int on) { cb_fm = on; }		// 1.1.3: Settings > CB channels in FM (CEPT / Poland FM)
-void rf_cb_am_uk(int on) { cb_uk = on; }	// EA7JRS: AM chosen in CB radio: the UK's 27/81 channels too
 int rf_is_air(uint32_t hz) { return hz >= AIR_LO && hz < AIR_HI; }	// 1.3.1: the air band alone (AM only there)
-int rf_is_am(uint32_t hz) { return (hz >= AIR_LO && hz < AIR_HI) || (!cb_fm && hz >= 26955000u && hz <= (cb_uk ? 27995000u : 27410000u)); }	// (26.955: Poland's channel 1)
+// 1.8 (#202): CB in AM by the CB band setting applies to the VFO (and the scan / scope); a channel plays the mode it was
+// programmed with (FM, or AM when it says so). A channel imported as FM on 27 MHz showed AM. The three settings share
+// one byte: RAM is short (bit 0 FM, bit 1 the UK channels too, bit 2 the band setting applies to the VFO)
+static uint8_t cb_bits;
+void rf_cb_fm(int on) { if (on) cb_bits |= 1; else cb_bits &= (uint8_t)~1; }		// 1.1.3: Settings > CB channels in FM (CEPT / Poland FM)
+void rf_cb_am_uk(int on) { if (on) cb_bits |= 2; else cb_bits &= (uint8_t)~2; }	// EA7JRS: AM chosen in CB radio: the UK's 27/81 channels too
+void rf_cb_auto(int on) { if (on) cb_bits |= 4; else cb_bits &= (uint8_t)~4; }
+int rf_is_am(uint32_t hz) { return (hz >= AIR_LO && hz < AIR_HI) || ((cb_bits & 4) && !(cb_bits & 1) && hz >= 26955000u && hz <= ((cb_bits & 2) ? 27995000u : 27410000u)); }	// (26.955: Poland's channel 1)
 void rf_tune(uint32_t hz, int wide, uint16_t ctcss_x10) { rf_tune_tone(hz, wide, ctcss_x10, 0); }
 
 // 1.7: the scan's tune. Plain FM, and once the synthesizer locks the 40 ms settle is dropped, so a quiet channel
@@ -625,6 +631,18 @@ void rf_sub_peek(void)
 	if (SUB_FOUND(c)) sub_seen |= 1;
 	if (SUB_TAIL(c)) sub_seen |= 2;
 }
+void rf_dcs_probe(uint16_t code) { if (section == '-') return; if (code) sub_dcs(code & 0x1FF, 0x8000); else fd_wr(0x51, 0x0000); fd_wr(0x52, 0x028F); }
+int rf_dcs_probe_read(void) { uint16_t c = section == '-' ? 0 : fd_rd(0x0C) & 0xC000; return c == 0x4000 ? 1 : c == 0x8000 ? -1 : 0; }
+void rf_sub_scan(int on) { if (section == '-') return; fd_wr(0x51, on ? 0x0300 : 0x0000); }
+int rf_sub_scan_read(uint16_t *v)	// 1 CTCSS (*v in 0.1 Hz), 2 DCS (*v: the word's low 12 bits), 0 nothing
+{
+	if (section == '-' || txing || napping) return 0;
+	uint16_t h = fd_rd(0x69);
+	if (!(h & 0x8000)) { *v = fd_rd(0x6A) & 0xFFF; return 2; }
+	h = fd_rd(0x68);
+	if (!(h & 0x8000)) { *v = (uint16_t)((uint32_t)(h & 0x1FFF) * 4843u / 10000u); return 1; }
+	return 0;
+}
 
 static void ramp(uint16_t from, uint16_t to, int steps, int us)
 {
@@ -651,8 +669,16 @@ int tx_hw_ok(uint32_t hz) { return (hz >= 136000000u && hz <= 174000000u) || (hz
 // Galena: the personal radio channels (462.550-462.725 and 467.550-467.725 MHz) never transmit, in any install, the
 // radio's factory range included (owner decision, 2026-12-14)
 static int prs_hz(uint32_t hz) { return (hz >= 462550000u && hz <= 462725000u) || (hz >= 467550000u && hz <= 467725000u); }
+// The AIS channels: never keyed, by any policy, even when the channel's occupied width touches them
+static int ais_touch(uint32_t hz)
+{
+	return (hz > AIS_CH_A_HZ - 12500u && hz < AIS_CH_A_HZ + 12500u) ||
+	       (hz > AIS_CH_B_HZ - 12500u && hz < AIS_CH_B_HZ + 12500u);
+}
+
 int tx_policy_ok(uint32_t hz, int digital)
 {
+	if (ais_touch(hz)) return 0;
 	if (dvmem_owner == DV_TETRA) return 0;
 	if (settings_pc_write) return 0;	// a PC session is writing the live settings block
 	if (!tx_hw_ok(hz)) return 0;	// the hardware
@@ -669,6 +695,7 @@ int tx_policy_ok(uint32_t hz, int digital)
 // Copyright (C) 2026 Manuel - EA7JRS, GPL-3.0-or-later
 const char *rf_tx_why(uint32_t hz, int digital)
 {
+	if (ais_touch(hz)) return "AIS channel: never transmitted";
 	if (dvmem_owner == DV_TETRA) return "TETRA receive only";
 	if (settings_pc_write) return "Settings are being written\nWait for the PC session";
 	if (section == '-') return "Radio chip not locked";
@@ -685,6 +712,7 @@ const char *rf_tx_why(uint32_t hz, int digital)
 
 int rf_tx_on(uint32_t hz, int wide, int power, int tone, uint16_t value, uint8_t tail)
 {
+	if (radio_tx_listen_only()) return 0;	// F1: last barrier, a future road cannot forget the listen-only rule
 	rf_speaker_dirty();
 	if (section == '-' || txing) return 0;
 	if (!tx_policy_ok(hz, 0)) return 0;
