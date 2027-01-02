@@ -103,7 +103,7 @@ static void ais_draw(void)
 		gfx_text_c(&f_tiny, SAFE_W / 2, 250, "Back: close", C_DIM, C_BG);
 		return;
 	}
-	list_draw("Ships AIS", "P1/P2: channel   OK: ship   Back: close");
+	list_draw("Ships AIS", "P1/P2: chan   OK: ship   Back: close");
 	if (!ais_ship(0))
 		empty_card(IC_GPS, C_BLUE, "Nothing heard yet", "Ships on 161.975 / 162.025 MHz");
 }
