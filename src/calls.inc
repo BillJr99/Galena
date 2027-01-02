@@ -8,6 +8,9 @@ static int cl_state, cl_tab, cl_hl = -1, cl_mute, cl_pend, cl_rings, cl_ring_ms;
 static int cl_hf;			// 1.5: this transmission was started by P2 (hands-free): it ends by itself after a while
 static uint32_t cl_peer, cl_ms, cl_hl_ms, cl_sig_seq, cl_num, cl_ring_at;
 static int cl_defer;			// a call arrived while locked or transmitting: recorded, the screen steal waits
+#ifdef GALENA_SIM
+int cl_test_rings;			// tests: ring sounds played, read and cleared by the simulator
+#endif
 static const char *cl_why = "";
 #define CL_NREC 8
 static struct { uint32_t id, secs; uint8_t kind; } cl_rec[CL_NREC];	// kind 0 out, 1 in, 2 missed
@@ -251,6 +254,9 @@ static void cl_dial(uint32_t id)
 }
 static void ring_sound(int out)
 {
+#ifdef GALENA_SIM
+	cl_test_rings++;
+#endif
 	if (out) { beep_tone(440, 380); beep_done(); return; }		// what the caller hears
 	beep_tone(1046, 140); beep_tone(0, 50); beep_tone(1318, 140); beep_tone(0, 50); beep_tone(1046, 140); beep_tone(0, 50); beep_tone(1318, 140);
 	beep_done();
@@ -413,11 +419,11 @@ static void call_tick(uint32_t ms)
 	if (cl_state == CL_OUT) {
 		cl_ring_at += ms;
 		if (cl_ring_at >= 4000 && !rv.tx) { cl_ring_at = 0; cl_rings++; cl_send('R'); if (here) cl_status(); }
-		if (cl_rings && cl_ring_ms >= 3000) { cl_ring_ms = 0; ring_sound(1); }
+		if (!rv.tx && cl_rings && cl_ring_ms >= 3000) { cl_ring_ms = 0; ring_sound(1); }			// (a ring while keyed would go on the air or into the mic path)
 		if (cl_ms > 32000) { cl_send('E'); cl_finish("No answer", 0); }
 	} else if (cl_state == CL_IN) {
 		cl_ring_at += ms;
-		if (cl_ring_ms >= 3000) { cl_ring_ms = 0; ring_sound(0); }
+		if (!rv.tx && cl_ring_ms >= 3000) { cl_ring_ms = 0; ring_sound(0); }			// (the first ring comes right after the key-up)
 		if (cl_ring_at > 9000) cl_finish("Missed call", 2);		// the rings stopped coming
 	} else if (cl_state == CL_TALK && here) {
 		static uint32_t last_s; static int last_tx, last_rx;
