@@ -40,6 +40,11 @@ int main(void)
 	CHECK(!strcmp(rds_name(), "KXYZ FM "), "strong station: the name, got '%s'", rds_name());
 	CHECK(rds_pi() == pi1 && !strcmp(rds_call(), "KKXY"), "strong station: PI %04X, call '%s'", rds_pi(), rds_call());
 
+	// 1b. accented letters (EBU 0xC1 = Á): shown as the same letter without its accent, not a space
+	rds_reset();
+	for (int pass = 0; pass < 3; pass++) for (int s = 0; s < 4; s++) g0(0, pi1, s, "\xC1" "BCD    ");
+	CHECK(!strcmp(rds_name(), "ABCD    "), "accented letter shown plain, got '%s'", rds_name());
+
 	// 2. a weaker station: every pass misses a piece, its PI blocks only come corrected (BLERA 1): it showed nothing
 	rds_reset();
 	uint16_t pi2 = 21672 + 676 * 3 + 26 * 4 + 5;		// W + "DEF"

@@ -2,6 +2,7 @@
 // WaveX DM-32: the HR_C7000's FM side. It does the transmit modulation (two-point, through the FD6818), the microphone
 // codec, the transmitted CTCSS / DCS and the tone sender (1750 Hz, roger beep, AFSK).
 #include "c7000.h"
+#include "widetap.h"
 #include "hw.h"
 #include "board.h"
 #include "rf.h"
@@ -46,6 +47,8 @@ static uint16_t mod_hi(uint8_t tc) { return (uint16_t)(tc + 384u); }
 #define FM_PTT		0x560
 
 #define MOD_CTCSS	(1u << 3)
+#define MOD_CTCSS_TAIL	(3u << 12)	// 1.7 (N2UGS): at FM_PTT off, CTCSS's phase shift: 1 = 240 (120 the other way), 2 = 180
+#define CTCSS_TAIL_HZ	550u		// 1.7 (N2UGS): the 55 Hz tail, written as a user tone (the chip has no such tail)
 #define MOD_DCS		(1u << 2)
 #define MOD_DTMF	(1u << 1)
 #define MOD_DCS_TXINV	(1u << 11)
@@ -57,6 +60,8 @@ static uint16_t mod_hi(uint8_t tc) { return (uint16_t)(tc + 384u); }
 #define SV_NARROW	0x32u		// CTCSS deviation at 12.5 kHz (about 375 Hz); twice that at 25 kHz
 
 static uint8_t mic_db = 10, tone_on;	// stock level 3 = 10 dB
+static uint8_t ctcss_tail;		// 1.7 (N2UGS): 0 Off, 1 180, 2 120, 3 55 Hz
+void c7_ctcss_tail(uint8_t t) { ctcss_tail = t <= 3 ? t : 0; }
 void c7_dmr_init(void);
 static uint32_t subvoice_saved;
 
@@ -123,6 +128,7 @@ void c7_tx_tone(int type, uint16_t value)	// TX sub-audio: 0 none, 1 CTCSS (0.1 
 		C7(CTCSS_ADDR) = (C7(CTCSS_ADDR) & ~0xFFu) | a;
 		C7(USER_CTC) = a ? 0 : (1u << 31) | (((uint32_t)value * 65536u + 5000u) / 10000u & 0x1FFFFFu);
 		mod |= MOD_CTCSS;
+		if (ctcss_tail == 1) mod |= 1u << 12; else if (ctcss_tail == 2) mod |= 2u << 12;	// 180 / 120 at FM_PTT off
 	} else if (type >= 2) {
 		C7(CDCSS_ADDR) = (C7(CDCSS_ADDR) & ~0x1FFu) | (value & 0x1FFu);
 		mod |= MOD_DCS | MOD_DCS_TURNOFF | (type == 3 ? MOD_DCS_TXINV : 0);
@@ -132,6 +138,7 @@ void c7_tx_tone(int type, uint16_t value)	// TX sub-audio: 0 none, 1 CTCSS (0.1 
 
 void c7_fm_tx(int wide)
 {
+	c7_wide_close();
 	c7_audio_off();				// test4: the audio pump off (see c7_audio_pump)
 	C7(FM_BANDWIDTH) = wide ? 0x5F : 0x50;
 	C7(FM_DEV_COEF) = (uint32_t)(wide ? 0x0F : 0x05) << 16 | (wide ? 0x0A20u : 0x0A25u);
@@ -147,6 +154,23 @@ int c7_dcs_tail(void)		// DCS: the 134.4 Hz turn-off tail; the caller keeps the 
 {
 	if (!(C7(FM_MOD) & MOD_DCS)) return 0;
 	C7(FM_PTT) = 0;
+	return 1;
+}
+
+// 1.7 (N2UGS): the CTCSS tail at the end of a transmission. 180 / 120 unkey the modem and the chip turns the
+// tone's phase; 55 Hz has no chip tail, so another tone (55 Hz) is written with FM_PTT off, as the DCS code is.
+// 1: the caller keeps the carrier (about 180 ms); 0: no tail to send
+int c7_ctcss_tail_run(int on)
+{
+	if (!(C7(FM_MOD) & MOD_CTCSS) || !ctcss_tail) return 0;
+	if (ctcss_tail == 3) {
+		C7(FM_PTT) = 0;
+		C7(CTCSS_ADDR) = (C7(CTCSS_ADDR) & ~0xFFu);
+		C7(USER_CTC) = (1u << 31) | (((uint32_t)CTCSS_TAIL_HZ * 65536u + 5000u) / 10000u & 0x1FFFFFu);
+		C7(FM_PTT) = 1;
+		return 1;
+	}
+	C7(FM_PTT) = on ? 0 : 1;
 	return 1;
 }
 
@@ -198,6 +222,7 @@ void c7_tone_freq(uint32_t hz)	// change a running tone's frequency (AFSK: 1200 
 
 void c7_fm_idle(void)
 {
+	c7_wide_close();
 	c7_tone(0);
 	C7(FM_PTT) = 0;
 	C7(AUDIO_CONTROL) = C7(AUDIO_CONTROL) & ~AUDIO_FM_PLAY;
@@ -209,6 +234,7 @@ void c7_fm_idle(void)
 
 void c7_fm_rx(int wide)
 {
+	c7_wide_close();
 	C7(FM_BANDWIDTH) = wide ? 0x4F : 0x40;
 	C7(FM_DEV_COEF) = wide ? 0x40A20 : 0x40A25;
 	C7(FM_PTT) = 0;
@@ -245,6 +271,7 @@ void c7_audio_pump(void)			// interrupt (voice.c's 2 ms timer)
 	uint32_t w = tap_w;
 	for (int i = 0; i < 256; i++) tap_ring[(w + (uint32_t)i) & (TAPN - 1)] = (int16_t)(p[2 * i] << 8 | p[2 * i + 1]);
 	tap_w = w + 256;
+	c7_wide_block();
 	if (tap_w - tap_r > TAPN) { tap_r = tap_w - TAPN; c7_tap_lost++; }
 }
 int c7_audio_half(int16_t *out)	// the next 256 samples (8 kHz) the pump took, or 0 if none is waiting
@@ -305,6 +332,7 @@ void c7_dmr_cc(int cc, int any)
 }
 void c7_dmr_enter(uint8_t tx_center, uint16_t modcal, int cc, int any)
 {
+	c7_wide_close();
 	c7_audio_off();				// test4: the audio pump off (see c7_audio_pump); DMR as in 1.3
 	in_dmr = 1;
 	C7(FM_PTT) = 0;
@@ -326,6 +354,7 @@ void c7_rf_mode_flip(void) { C7(RF_MODE) ^= 0x00008000u; }
 void c7_rx_way(void) { uint32_t m = C7(RF_MODE), w = rf_dmr_b_af() ? m | 0x00008000u : m & ~0x00008000u; if (w != m) C7(RF_MODE) = w; }
 void c7_dmr_leave(void)
 {
+	c7_wide_close();
 	in_dmr = 0;
 	C7(0x408) = 0; C7(0x404) = 0; C7(0x400) = 0xC0;
 	C7(WORK_MODE) = 0x80;
@@ -339,6 +368,7 @@ void c7_dmr_leave(void)
 // (the carrier stays up from slot to slot); LAYER2 0x82 = transmit on our own slot timing. The mic PCM to the CPU.
 void c7_phy_begin(uint8_t tx_center, uint16_t modcal, uint16_t dev_hz, uint8_t idle)
 {
+	c7_wide_close();
 	c7_audio_off();				// test4: the audio pump off (see c7_audio_pump)
 	in_dmr = 0;
 	uint32_t m2 = ((modcal >> 8) * dev_hz + 910u) / 1820u, m1 = ((modcal & 0xFF) * dev_hz + 910u) / 1820u;
@@ -373,6 +403,7 @@ void c7_phy_end(void)
 // The receive tap for software demodulators (NXDN, P25): the discriminator's audio, band-pass off, to the RX RAM
 void c7_tap(int on)
 {
+	c7_wide_close();
 	in_dmr = 0;				// (out of DMR whichever way it was left)
 	c7_audio_flush();
 	C7(0x408) = 0; C7(0x404) = 0; C7(0x400) = 0xC0;

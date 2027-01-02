@@ -85,13 +85,15 @@ jobs:
           bash tools/galena/tests/test_offline_build.sh
           bash tools/galena/tests/test_release_unsigned_failclosed.sh
 
-      - name: N2MP reader under ASan and UBSan
+      - name: N2MP reader and the trunking decoders under ASan and UBSan
         run: |
           mkdir -p build
           gcc -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc -o build/aprs_map_test_asan tests/aprs_map_test.c src/aprs_map.c
           ./build/aprs_map_test_asan
           gcc -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc -o build/flash_area_test_asan tests/flash_area_test.c
           ./build/flash_area_test_asan
+          make trunk-fuzz
+          make hdlctest
 
       - name: Build simulator and run PC tests
         run: |
@@ -153,14 +155,26 @@ jobs:
         with:
           node-version: "20"
 
+      - name: No committed conflict markers
+        run: |
+          set -euo pipefail
+          if git grep -nE '^(<<<<<<<|=======$|>>>>>>>)'; then
+            echo "::error::a committed conflict marker was found"
+            exit 1
+          fi
+          echo "no conflict markers"
+
       - name: Shared formats and the tool unit tests
         run: |
           bash tools/ci/shared-tests.sh
+          python3 tools/tetra/gen_gtv1_vectors.py --check
           node --test tools/galena/channels.test.mjs
           node --test tools/galena/qdmr.test.mjs
           node --test tools/galena/mdc-header-web.test.mjs
           node --test tools/galena/dm32-backup.test.mjs
+          node --test tools/galena/wavex-18-w6.test.mjs
           node --test tools/galena/codec-module.test.mjs
+          node --test tools/galena/gtv1.test.mjs
           node --test tools/galena/aprs-map.test.mjs
           node --test tools/galena/aprs-map-host.test.mjs
           node --test tools/galena/channels-radio.test.mjs

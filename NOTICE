@@ -46,6 +46,14 @@ WaveX 1.7 the VFO-A / VFO-B name line (`src/ui.c`) and M17 GNSS on the APRS list
 `e57b8ac9239e10d9f5f6cba9d8aaf2173eaf379c`, tag v1.7, by Manuel - EA7JRS,
 Copyright (C) 2026 Manuel - EA7JRS, and stay GPL-3.0-or-later.
 
+The TETRA traffic-slot channel decoder (`src/tetra/speech/tetra_air.c`) is adapted
+from arancormonk's dsd-neo: `src/protocol/tetra/tetra_fec.c` commit
+`bb75dedb0e95ce278b06d67c029476b20216ee9a` (deinterleaver, RCPC depuncturing,
+generator polynomials, Viterbi, CRC) and `src/protocol/tetra/tetra_voice.c` commit
+`cd217bd7ba6a2ac0b59004364f808de2be160057` (sensitivity-class bit order), both
+GPL-3.0. The class bit lists state EN 300 395-2 tables 4 to 6; no ETSI source or
+arrays.tab file was opened or copied.
+
 Third-party parts keep their own licences (see THIRD-PARTY-LICENSES.md):
 WaveX code (GPL-3.0-or-later), Codec 2 (LGPL-2.1), the MBE voice pieces
 (RadioFoundry, MIT; mbelib parts, ISC, LICENSES/ISC.txt; IMBE decoder Pavel Yazev,
@@ -97,3 +105,64 @@ WaveX commit `170df846d7821878306d368defc707d68575cba4`, tag v1.8, by Eric
 and the Inter font behind the bitmaps is the SIL Open Font License 1.1
 (LICENSES/OFL-Inter.txt). Every digit now takes one advance in each face, so
 numbers line up and the frequency and clock texts keep their place.
+
+WaveX 1.8 D-STAR audio, text and transmit deviation (`src/dstar.c`, `src/m17.c`,
+`src/radio.c`, `src/radio.h`, `src/ui.c`) are taken from WaveX commit
+`170df846d` (1.8 firmware source, tag v1.8), by queztor (WaveX #175, #248, #251,
+#252, #254), and stay GPL-3.0-or-later. The M17 and D-STAR speaker shuts 200 ms
+after the last frame, D-STAR text is taken only in order and shown under the
+caller as CALL/SUFX, and the transmit deviation is stepped in Tools > Radio
+check (key 8).
+
+WaveX 1.8 tone-finder work (`src/tonefind.c`, `src/tonefind.h`, `src/rf.c`,
+`src/rf.h`, `src/extras.inc`, `sim/sim_hw.c`) is taken from WaveX commit
+`c245d15b9ba107333ca1b347c849b0b95dd621d6`, tag v1.8, by Alex Harvey and
+contributors, GPL-3.0-or-later (#220): a voice that slides over bins is not taken
+for a CTCSS tone, the chip's own tone scan is a second opinion, a DCS code read
+the other way up gets its right name, and leaving the Tone app puts the channel
+back (#241). Upstream text was read as data only.
+
+WaveX 1.8 receive and APRS fixes (`src/radio.c`, `src/aprs.c`, `src/aprs.h`,
+`src/aprs_ui.inc`, `src/rf.c`, `src/rds.c`) are taken from WaveX commit
+`c245d15b9ba107333ca1b347c849b0b95dd621d6`, tag v1.8, by Alex Harvey and
+contributors, GPL-3.0-or-later: APRS packets decode with dual watch or the
+battery saver on, key 9 drops a station from the heard list, a weather station's
+gust and rain show on its card, a channel set to FM on 27 MHz stays FM, and RDS
+shows the EBU accented letters as the same letter without its accent. The APRS
+and RDS parts are Copyright (C) 2026 Manuel - EA7JRS. Upstream text was read as
+data only.
+Capacity Plus and Hytera XPT receive-only layouts (`src/capplus.c`,
+`src/capplus.h`) are facts from N2UGS commits `78ec13f5e` (Capacity Plus,
+The RadioFoundry Authors, MIT, via W2WFP's radioworks) and `9240b786c`
+(Hytera XPT, Jeremy Medinac N2UGS, GPL-3.0-or-later). No manufacturer code is
+used and nothing here keys a transmitter: the engine in `src/t3.c` only
+retunes the receiver.
+WaveX 1.8 performance fixes (`src/fsk4.c`, `src/fsk4.h`, `src/radio.c`,
+`src/main.c`, `src/knob.h`, `src/lcd.c`, `src/flash.c`, `src/ui.c`) are taken
+from WaveX commit `c245d15b9ba107333ca1b347c849b0b95dd621d6`, tag v1.8, by Alex
+Harvey and contributors, GPL-3.0-or-later: on an empty channel the dPMR sync hunt
+no longer runs on every sample (#213, #237), and the channel knob's quadrature
+decoder keeps clicks that arrive while a step is handled (#214, PR #245,
+wvunderground), reading them again inside long draws and sector erases.
+Upstream text was read as data only.
+
+WaveX 1.8 home-screen and hunt work (`src/ui.c`, `src/radio.c`) is taken from WaveX commit `c245d15b9ba107333ca1b347c849b0b95dd621d6`,
+tag v1.8, by Alex Harvey and contributors, GPL-3.0-or-later: the zone's name over a
+large channel name on the home card (#212, PR #246, wvunderground), the S-meter's
+peak held two seconds and its level read ten times a second in a digital call
+(#218, #242, hb9gfg), and Hunt's coarse step of 50 kHz with a settled 10 kHz fine
+sweep (#201). Upstream text was read as data only.
+
+WaveX 1.8 text and beacon work (`src/ui.c`, `src/aprs.c`, `src/aprs_ui.inc`,
+`tests/w18_text_test.sh`) is taken from WaveX commit
+`c245d15b9ba107333ca1b347c849b0b95dd621d6`, tag v1.8, by Alex Harvey and
+contributors, GPL-3.0-or-later: the ham quick texts and MY POSITION from the GPS
+(#233, #189), a station's type given the whole card width (#230), and more beacon
+times up to 60 min (#220). Upstream text was read as data only.
+The freestanding libc guards in `src/mini.c` (the simulator and the host tests keep
+the C library's own functions) are from WaveX 1.8 commit `c245d15b9`, by
+vincentlarkin (wavex-uv32 #238), GPL-3.0-or-later.
+
+The backup page's PSEARCH retry and its FF FF (no password) rule, and the
+installer's update-mode hello retry, are from the same WaveX 1.8 commit
+`c245d15b9` (wavex-uv32 #196 and #185), GPL-3.0-or-later.

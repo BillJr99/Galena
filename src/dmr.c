@@ -13,6 +13,7 @@
 #include "board.h"
 #include "rf.h"
 #include "c7000.h"
+extern int radio_tx_listen_only(void);
 #include "cal.h"
 #include "digivoice.h"
 #include "voice.h"
@@ -431,7 +432,7 @@ static void deframe(void)
 	dmr_call.cc = (uint8_t)((info >> 4) & 15);
 	last_burst_t = board_ticks();
 	if (dmr_raw_rx) dmr_raw_rx(burst ? 0x100 | burst : dtype, burst ? VRAM : RXRAM, crc_ok, slot);
-	if (!burst && (dtype == 3 || dtype == 4 || dtype == 5)) t3_rx(dtype, RXRAM, crc_ok, slot);	// Tier III control
+	if (!burst && (dtype == 3 || dtype == 4 || dtype == 5)) t3_rx(dtype, RXRAM, crc_ok, slot, dmr_call.cc);	// Tier III control
 	if (!following) { following = 1; C7(0x408) = 0x40; }
 	if (burst) {
 		if (want_ts && ts && ts != want_ts) return;	// the other timeslot
@@ -690,7 +691,7 @@ static void ts_isr(void)
 #define MQ 1024
 static int16_t micq[MQ];
 static miclimit_t tx_mic_lim;
-#define DIG_MIC_GAIN_Q8 1019u	/* +12 dB, as the P25 chain */
+#define DIG_MIC_GAIN_Q8 511u	/* +6 dB, WaveX 1.8: 1.7's +12 dB was too hot for many microphones */
 static volatile uint32_t mic_head, mic_tail;
 static void pcm_wr_isr(void)
 {
@@ -950,6 +951,7 @@ int dmr_reply_poll(uint32_t tx_hz, int power, int allowed)
 // us) to dst, as Baofeng's own firmware and the other makes answer them; their answers come back as events Q / K
 int dmr_send_check(uint32_t tx_hz, int power, uint32_t dst, int alert)
 {
+	if (radio_tx_listen_only()) return 0;	// F1: last barrier for the DMR sends
 	if (!dmr_my_id) return 0;
 	uint8_t b[10] = { (uint8_t)(0x80 | (alert ? 0x1F : 0x24)), 0x00, 0x00, (uint8_t)(alert ? 0x00 : 0x80),
 		(uint8_t)(dst >> 16), (uint8_t)(dst >> 8), (uint8_t)dst, (uint8_t)(dmr_my_id >> 16), (uint8_t)(dmr_my_id >> 8), (uint8_t)dmr_my_id };
@@ -964,6 +966,7 @@ static int txt_fmt;
 void dmr_text_format(int f) { txt_fmt = f; }
 int dmr_send_sig(uint32_t tx_hz, int power, uint32_t dst, uint32_t src, char kind)	// a call signal (private, not logged)
 {
+	if (radio_tx_listen_only()) return 0;	// F1: last barrier for the DMR sends
 	static const char h[] = "#WXC ";
 	uint8_t b[12];
 	for (int i = 0; i < 6; i++) { b[2 * i] = 0; b[2 * i + 1] = (uint8_t)(i < 5 ? h[i] : kind); }
@@ -971,6 +974,7 @@ int dmr_send_sig(uint32_t tx_hz, int power, uint32_t dst, uint32_t src, char kin
 }
 int dmr_send_text(uint32_t tx_hz, int power, uint32_t dst, int group, uint32_t src, const char *text)	// ETSI IP text
 {
+	if (radio_tx_listen_only()) return 0;	// F1: last barrier for the DMR sends
 	uint8_t b[128]; int tl = 0;
 	int f = text[0] == '#' && text[1] == 'W' && text[2] == 'X' ? 1 : txt_fmt;
 	if (f == 2) {			// 1.5 (GitHub #75): Motorola's TMS (UDP 4007): length, header A0 (sequence follows,
@@ -999,6 +1003,7 @@ int dmr_send_text(uint32_t tx_hz, int power, uint32_t dst, int group, uint32_t s
 static int uvar(uint8_t *o, uint32_t v) { uint8_t t[5]; int n = 0; do { t[n++] = v & 0x7F; v >>= 7; } while (v); for (int i = 0; i < n; i++) o[i] = (uint8_t)(t[n - 1 - i] | (i < n - 1 ? 0x80 : 0)); return n; }
 int dmr_send_position(uint32_t tx_hz, int power, uint32_t gateway, uint32_t src, int32_t lat_e5, int32_t lon_e5)
 {
+	if (radio_tx_listen_only()) return 0;	// F1: last barrier for the DMR sends
 	uint8_t tok[40]; int n = 0;
 	tok[n++] = 0x22; n += uvar(tok + n, 4); tok[n++] = 0; tok[n++] = 0; tok[n++] = 0; tok[n++] = 1;
 	uint64_t latN = (uint64_t)(lat_e5 < 0 ? -lat_e5 : lat_e5) * 6u, lonN = (uint64_t)(lon_e5 < 0 ? -lon_e5 : lon_e5) * 6u;	// 1/600000 degree

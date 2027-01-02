@@ -36,9 +36,11 @@ keys a transmitter.
 
 ## galena-louder-voice: louder digital voice transmit
 
-Every digital encoder now takes the same mic chain as P25 (`src/mbe/miclimit.h`): +12 dB
-with a peak limiter, one state per call, reset at key-up (DMR, D-STAR, M17, NXDN, YSF).
-No mode amplifies before this point, so there is no double gain; P25 was already on it.
+Every digital encoder takes the same mic chain (`src/mbe/miclimit.h`): a peak limiter, one
+state per call, reset at key-up (DMR, D-STAR, M17, NXDN, YSF). P25, D-STAR and M17 feed it at
++12 dB. WaveX 1.8 lowers DMR, YSF and NXDN to +6 dB (`DIG_MIC_GAIN_Q8` 511 in `src/dmr.c`,
+`src/ysftx.c` and `src/nxdntx.c`), which many microphones found too hot at +12 dB. No mode
+amplifies before this point, so there is no double gain; P25 was already on it.
 
 - `make test` builds and runs `tests/dig_miclimit_test.c`, which prints the deviation of the
   gain from unity and checks the clamp.
@@ -446,13 +448,15 @@ everything else keeps working.
 
 1. With no map loaded, open the APRS map: no street lines from a map file appear (the static highway
    layer is unchanged) and every other app works.
-2. Load a made-up `.n2map` through the offline web page (the Companion only reads the area). The first
+2. Load a made-up `.n2map` through the offline web page or the Companion. The first
    time, save the old contents of `0x748000..0x7F7FFF`, compare the saved copy when you put it back, and
    say yes to the plain-language prompt before the radio writes anything.
 3. Open the APRS map at 1 km and 5 km: the street runs are drawn; turn the range and they follow.
 4. Start a second load and unplug the cable partway through: no map is shown afterwards and the radio
    still works. Read the area back over the cable: there is no `N2MP` header unless the write finished.
 5. Put the saved old contents back with the web page: the bytes read back the same.
+6. In the Companion, start another load and pull the cable half way through: the APRS map shows no
+   street lines, every other app still works, and loading again works.
 
 Pass: the loaded map draws without transmitting, an interrupted load leaves no half map, the old area
 is saved and restorable, and losing the map breaks nothing else.
@@ -534,8 +538,8 @@ to it. On Home a 6.25 kHz channel shows its 10 Hz digits (446.10625) small after
 1. With no battery clock (a radio whose RTC has never been set), power on and open Clock: expect the
    time from the GPS when it has one, and no time before. The power-on seed refuses a missing,
    stopped or invalid clock.
-2. Set the time by hand (Clock, Down), power the radio off and on: expect the hand-set time gone
-   after the power cycle, the clock then from the radio's own clock or the GPS.
+2. Set the time by hand with its date (Clock, Down, ten digits), power the radio off and on: expect the
+   typed time kept from the radio's own clock; a hand-set time with no date still goes back to the GPS.
 3. Open Clock and press Up: expect the GPS time and the radio's clock compared. Press OK while the
    GPS has the time: expect "Radio's clock set". Power the radio off and on: expect the clock at the
    GPS time.
@@ -544,3 +548,418 @@ to it. On Home a 6.25 kHz channel shows its 10 Hz digits (446.10625) small after
 
 Pass: the RTC seeds the clock at power-on, the GPS takes over, OK writes the GPS time to the RTC, a
 6.25 kHz frequency shows its 10 Hz digits, and nothing transmits.
+
+## galena-wavex-18-fixes: apps key only FM
+
+Unverified on hardware. The APRS emergency signal, the Morse app's send, the CW beacon, the fox and ARTS
+used to key whatever channel they sat on; on a digital channel each beep or poll went out on the talk group.
+They now work on FM only. Nothing here keys a radio unless a step says so.
+
+### G30. The unattended transmitters work on FM only
+
+1. On an FM channel, turn on the APRS emergency signal (APRS > Setup > Emergency: beeps, Morse, or the open
+   microphone), the Morse app's send (#), the CW beacon (Morse, Down) and ARTS: each keys into the dummy
+   load and stops. The APRS position still goes out.
+2. On a DMR channel, turn the same four on: each is refused with the reason on screen and no carrier goes
+   out. The APRS position still goes out over DMR, once a minute.
+3. Repeat on a P25, a YSF, an M17 and a D-STAR channel: each is refused, and the screen says why.
+
+Pass: no digital talk group is keyed by any of the four, the refusal says why, the position over DMR still
+goes out, and FM still keys.
+
+## galena-wavex-18-fixes: the newer RF section's FM transmit audio
+
+Unverified on hardware. The newer RF section (chip id 0x4829, set-up B) writes the audio register 0x7D =
+0xE92C and clears 0x24 in FM transmit, so its transmit audio is no longer muffled; the classic section A is
+unchanged.
+
+### G31. The newer RF section's FM transmit audio
+
+1. Read the RF section: Tools > Diagnostics, or the Radio check's chip id. 0x4829 is the newer section B,
+   0x4819 the classic section A.
+2. On the newer radio (B), key FM into a dummy load and listen on a second receiver: the audio is clear,
+   not muffled. Key a wide and a narrow channel.
+3. On the classic radio (A), do the same: the audio is as it was before.
+
+Pass: FM transmit audio is clear on the newer RF section, with no muffled audio, and the classic section is
+unchanged.
+
+## galena-n2ugs-tetra: fixed-channel reception
+
+Use a wired test source and a shielded receiver. Note the current channel and mode. Open Tools > TETRA receive. Feed a generated trunked signal, then press OK and feed a direct call. Check both RF sections at 25 kHz IF, the measured rate near 32 kHz, the change in mean at +1 kHz (about 1,200 counts), polarity with # and response through 9 kHz. Check the network and call IDs against the source. Watch Lost during redraws and after a gap. Check the stack low mark. Press Back and verify the original channel, mode and normal 8 kHz reception.
+
+Pass when both modes decode the test IDs without audio or transmission. Lost stays at zero during normal redraws. After a gap the receiver resynchronizes. The stack retains headroom and the old receiver works on exit.
+## galena-wavex-18-dstar-audio-0101: M17 and D-STAR audio, text and deviation
+
+Unverified on hardware. WaveX 1.8 (queztor, #175, #248, #251, #252, #254). The M17 and D-STAR
+speaker now shuts 200 ms after the last voice frame, so an open speaker is not left on when a call
+ends. D-STAR receive keeps the text blocks only in order within one transmission and shows the caller
+as CALL/SUFX ("N0CALL/D75"), and the transmit deviation is stepped in Tools > Radio check, key 8
+(1000, 1100, 1200, 1300, 1400 Hz), for tests against a hotspot's BER.
+
+### G32. M17 and D-STAR audio, text and deviation
+
+1. Receive an M17 call and let it end: expect the speaker to go quiet within a fraction of a second,
+   and the next call to play from its first frame. Do the same on D-STAR: the speaker stops at the
+   end pattern and a signal that just disappears is muted.
+2. Receive a D-STAR call that sends a text message: expect the whole text in the inbox under the
+   caller shown as CALL/SUFX. Catch a text started mid-transmission: expect the blocks that arrive
+   out of order dropped and the message taken only when block 0 starts it again.
+3. Open Tools > Radio check and press 8: expect the D-STAR TX deviation to step 1000, 1100, 1200,
+   1300, 1400 Hz and the screen to show the trimmed value. Key a D-STAR call into a dummy load at
+   the lowest power on an allowed frequency while a hotspot shows the BER: expect the cleanest link
+   at 1000 Hz.
+
+Pass: the speaker shuts when an M17 or D-STAR call ends, the D-STAR text and CALL/SUFX are whole,
+and the deviation steps and is kept, with nothing keyed on air by the agent.
+
+
+## galena-wavex-18-port: WIRES-X rooms and PTT side B
+
+Unverified on hardware. WaveX 1.8 (#204, #207, #243): the node's room list (all, FCS, or a search by
+name) browsed 20 at a time, a room connected by its exact ID, and PTT B on a held SK1 or SK2.
+
+### G39. WIRES-X rooms, search and PTT side B
+
+1. On a YSF channel open Tools > WIRES-X: press P1 for all the node's rooms, or P2 for the FCS ones.
+   Expect up to 20 rows, each with its name and its 5-character ID; P2 in the list asks the next page.
+2. Press Up, type a room name, OK: expect the node's rooms whose name holds it, and OK connects to the
+   selected one, echoing its ID; * disconnects.
+3. Give the radio a side B (* once), then hold SK1 or SK2 with Settings > SK1 hold / SK2 hold set to
+   PTT side B: expect the radio to key side B for as long as it is held, and on release to go back to
+   side A only if side A was in use, else stay on the side it was on. Release ends the transmission at
+   once; the main PTT pressed and released while side B is on ends it too.
+
+Pass: the room list, search and connect work through the node, and a held SK1 or SK2 talks on side B
+without leaving side A, with nothing keyed on air by the agent.
+
+## galena-n2ugs-scan-tones-0101: faster scan and the CTCSS tail
+
+Unverified on hardware. The scan leaves a quiet channel after about 20 ms (the receiver is read once its
+synthesizer locks; a signal, or a reading before the lock, holds the stop). Home names the channel the scan
+is on, and stopping a scan that is still searching goes back to the channel it started on; a scan stopped
+on a signal stays there. The CTCSS tail is a per-channel FM setting (channel editor, CTCSS tail: Off, 180,
+120, 55 Hz; Off is what a channel had before). The only step that keys a transmitter is step 4, into a
+dummy load on an amateur band while a second receiver listens.
+
+1. Start a scan on a quiet zone (# on Home, or the SCAN app). Listen: the scan steps from channel to
+   channel about 50 times a second. Home shows the channel it is on as it goes.
+2. Stop it with Back while it is searching: expect the radio back on the channel the scan started on.
+   Start it again, let it stop on a signal, then Back: expect it to stay on that signal's channel.
+3. On an FM channel open the Channels app, # to edit it, step to CTCSS tail and set 180 (then 120, then
+   55 Hz, then Off): expect the row to show each. Back saves. A channel from before this change reads Off.
+4. With a CTCSS tail set, key the channel into a dummy load on an amateur band while a second receiver
+   listens: expect the other radio's squelch to close on the tail (a reverse burst for 180 or 120, a
+   55 Hz tone for 55 Hz), not on the carrier dropping. Set Off and key again: expect no tail, as before.
+5. Receive a strong station whose CTCSS tone stops while its carrier stays (a repeater's reverse burst or a
+   station that drops its tone): expect this radio's speaker to shut as soon as the tone goes, with no
+   burst of noise. A weak station keeps the speaker open about 300 ms, so a fluttering tone does not
+   chop it. A strong carrier that goes away still shuts at once (the 1.7 no-squelch-tail rule).
+
+Pass: the scan is about 20 ms a channel and names the channel on Home, stopping a searching scan returns
+to its start, the CTCSS tail is heard by a second receiver and Off is unchanged, and a strong
+station's tone going shuts the speaker at once.
+
+## galena-p25-names-0101: P25 caller names and patches
+
+Unverified on hardware. Receive only unless a step says it keys the transmitter, and then only into a dummy load
+at the lowest power on an amateur band. No agent keys the radio.
+
+1. Receive only. On a local amateur P25 Phase 1 conventional channel, listen to a call from a station whose radio
+   sends its name in the low speed data (a Motorola or Harris portable; most radios send nothing). Expect the
+   name in place of the numeric caller ID on Home and in the P25 app, filling in as the message repeats (about
+   every 1.1 s). A call with no name shows the ID as before.
+2. A call that starts while you are already listening (a late entry), and a call heard through a repeater whose
+   output starts after the header: expect the name all the same.
+3. A call from a radio with no name set (its message is eight spaces): expect the ID, not a blank name.
+4. Trunking, receive only. On a P25 Phase 1 control channel whose system announces a patch (a supergroup) that
+   includes the channel's talk group, with the P25 app's Trunking on and that talk group set: expect a call on
+   the supergroup to be followed and shown as the member talk group. A patch that does not hold the channel's
+   talk group is not followed. A grant to the member itself ends the patch.
+5. Into a dummy load at the lowest power on an amateur band, on a stored P25 channel whose editor row
+   **Send name** is On (off by default), key by hand and receive the call on a second radio of that make: expect
+   the name sent in the low speed data to show in place of the ID. On a channel with the row Off, expect no name.
+   Nothing here keys a transmitter by itself.
+
+Pass: a received caller's name replaces the ID, a patch holding the channel's talk group is followed, and the
+channel's **Send name** row sends our name into the load.
+
+## galena-wavex-18-first-0101: WaveX 1.8 first pieces
+
+Unverified on hardware. The first batch of WaveX 1.8 fixes in Galena: the decoded-channel cache keeps
+the channel in use (least recently used goes); dual watch holds while a call rings or is up; side B
+keeps its own default squelch; timed APRS positions over DMR are at least a minute apart and Share GPS
+follows your own voice only; the speaker switches are written only on a real change; an encrypted P25
+trunked call stays silent until its link control speaks (three frames if nothing is said); a hand-set
+time with a date reaches the RTC; and the received texts come back after power-off.
+
+1. On a channel with a talk group, watch Home through a scan and a dual-watch look at side B: expect
+   the same channel's talk group, never another channel's.
+2. Start a call in the Call app and let side B hear something: expect the receiver to stay on the
+   call, not hop to B; end the call and expect dual watch back.
+3. With a second receiver on side B's channel, set side B's squelch and expect B to open on its own
+   setting, not side A's live one.
+4. The unattended senders' FM-only refusals are G30 here.
+5. Set a timed APRS beacon on a DMR channel: expect positions at least a minute apart, the emergency
+   position every minute, and Share GPS only after your own voice.
+6. Scan or run dual watch with the speaker on: expect no clicks from the speaker when nothing changes.
+7. Receive a trunked P25 call whose link control has not yet said whether it is encrypted: expect
+   silence for three frames, then voice if nothing is said.
+8. Clock, Down, type a time and date, OK, power off and on: expect the typed time back from the
+   radio's clock.
+9. After a PC read session, let the screen go dark and press a key: expect the picture and backlight
+   back, not a black panel.
+10. Receive a text, power off and on: expect MESSAGES to hold it, the pager pages to come back, and a
+    text going out at power-off to read Not sent.
+
+Pass: the channel in use keeps its talk group, a call holds dual watch, side B keeps its own squelch,
+DMR positions are a minute apart, no speaker clicks, an encrypted trunked call stays silent until its
+link control speaks, a hand-set time survives power-off, a dark screen wakes, and the received texts
+come back.
+
+## galena-n2ugs-tetra-voice-0101: optional side-loaded voice tables
+
+Unverified on hardware. Galena ships no voice tables and says nothing about where to get them; this step only
+tests the loader with a made-up container built for it.
+
+1. Connect in update mode and pick a made-up 8,976-byte container: expect the page or app to accept it
+   and read the three reserved sectors into the first backup.
+2. Write it: expect a read-back compare, then Settings > Voice codec to show **Voice tables** present.
+3. Pick a short, all-erased, wrong-version or bad-CRC file: expect refusal with nothing written.
+4. Remove: with a container already installed, expect the three reserved sectors erased and the screen
+   back to none; with a non-container backup, expect that backup written back.
+5. Through write and remove, read the 21 codec sectors: expect every byte unchanged.
+
+Pass: a made-up container installs, backs up, is read back and compared, shows present then, on Remove,
+erases the sectors and returns to none, a bad container is refused, and the codec sectors are unchanged.
+
+## galena-wavex-18-mic-0101: the digital microphone level
+
+Unverified on hardware. WaveX 1.8 lowers the digital voice microphone gain by 6 dB: DMR, YSF and NXDN
+feed the encoder at +6 dB (`DIG_MIC_GAIN_Q8` 511 in `src/dmr.c`, `src/ysftx.c` and `src/nxdntx.c`),
+where 1.7 had +12 dB (1019), which many microphones found too hot and distorted on a shout. P25 keeps
++12 dB (`MIC_GAIN_Q8` in `src/p25tx.c`), as WaveX 1.8 does.
+
+1. On a DMR channel into a dummy load at the lowest power on an allowed frequency, key by hand and
+   speak a steady tone at a normal level: read the deviation on an outside meter. Expect about 6 dB
+   below the 1.7 level, and a loud shout clean, not harsh.
+2. Repeat on a YSF channel and on an NXDN channel: expect the same 6 dB drop.
+3. On a P25 channel: expect the deviation unchanged from 1.7 (+12 dB).
+
+Pass: DMR, YSF and NXDN voice sits 6 dB below 1.7 and stays clean on a shout, P25 is unchanged, and
+nothing here keys the transmitter by itself.
+
+## galena-wavex-18-tone-finder: the tone finder
+
+Unverified on hardware. Receive only: nothing here keys a transmitter except the PTT check, which is
+into a dummy load. From WaveX 1.8 (#220, #241).
+
+1. Open Tools > Tone on a quiet channel and have someone transmit a CTCSS tone: expect the found
+   tone to keep its name when they talk over it, and not to be taken from a voice that slides over
+   the bins. The small line shows what the chip and the audio each hear.
+2. On a channel with a DCS code, check the code's name on both RF sections (0x4819 classic and
+   0x4829 newer): it must read the same either way. Press # and the toast says the other way up;
+   press again to go back.
+3. With the Tone app open on a memory channel, leave it by OK, Back, PTT (into a dummy load), screen
+   dark and a cable write, one at a time: each time the radio goes back to the channel and squelch it
+   had, and the next Tone visit starts clean.
+
+Pass: a sliding voice is not named as a tone, the DCS name is right on both RF sections and after the
+user's turn switch, and every way out restores the channel and squelch.
+## galena-wavex-18-p9: APRS decode, station card and 27 MHz FM
+
+Unverified on hardware. With dual watch or the battery saver on, APRS packets were dropped before they were
+decoded; now they are heard while the radio sits on the APRS frequency. A weather station's card keeps its
+gust and rain, and key 9 drops a station from the heard list (Setup still opens with 9 from the list). An FM
+channel on 27 MHz keeps FM; RDS shows an accented EBU letter as the same letter without its accent. Nothing
+here keys a radio unless a step says so.
+
+### G45. APRS with dual watch or the saver, the station card, 27 MHz FM and RDS accents
+
+1. On the APRS frequency with the battery saver on, have a station send a position: expect it in the heard
+   list. Do not press anything for ten seconds: expect the saver not to nap while APRS is listened for.
+2. Turn dual watch on with side A busy: expect the same packets decoded while the radio stays on the APRS
+   frequency.
+3. Open a weather station's card: expect Gust and Rain lines. Press 9: expect only that station gone from
+   the heard list, and 9 from the list still opening Setup.
+4. Select a channel programmed FM on 27 MHz: expect FM on Home and no AM icon. Tune the VFO there with the
+   CB AM band setting: expect AM.
+5. On an FM broadcast with an accented RDS name, expect the letter shown plain.
+
+Pass: APRS decodes with dual watch or the saver, gust and rain show, key 9 drops only that station, an FM
+channel on 27 MHz stays FM, and accented RDS letters show plain.
+## galena-capplus: Capacity Plus receive (listen only)
+
+Unverified on hardware. Receive only: nothing here keys a transmitter. The layouts are the facts in
+`src/capplus.h` (Capacity Plus from N2UGS `78ec13f5e`, MIT RadioFoundry Authors via W2WFP radioworks).
+Repeater `n = (LSN + 1) / 2`. The repeater table comes from the current zone's channels in place
+(place n = repeater n), each with its own colour code; the PC page's DMR plan (base, first LPCN,
+spacing, RX offset) is the fallback for a repeater the zone does not hold. The status line names
+the source in use. A site has no control channel; idle radios wait on a rest channel, a call starts
+there, and the rest moves.
+
+1. Tune to a Capacity Plus rest channel (a system you own or are licensed to receive) and set
+   Trunking to "CP listen". Read the status line: it shows "CP seen, not decoded". Read the bench
+   capture over the cable (command `w`): the magic is `GTC2`, with the messages seen, the calls, the
+   unmapped count and the last 16 raw CSBK payloads.
+2. Set Trunking to "CP follow" (the status line names the repeater source, `zone` or `plan`). Listen
+   through a call: the receiver follows the rest channel, follows a listed call whose talkgroup
+   passes the filter, and returns to the rest channel after the call. Read the capture: the rest LSN,
+   the call LSN, the slot and the talkgroup.
+3. Set the talkgroup filter (My group) and repeat with a call on another talkgroup: expect it not to
+   be followed. A private call to our own DMR ID is followed.
+
+Pass: listen mode counts without retuning, follow mode follows the rest and the wanted calls and
+comes back, and nothing transmits.
+
+## galena-xpt: Hytera XPT receive (listen only)
+
+Unverified on hardware. Receive only: nothing here keys a transmitter. The layouts are the facts in
+`src/capplus.h` (XPT from N2UGS `9240b786c`, Jeremy Medinac N2UGS, GPL-3.0-or-later). The free
+repeater is the rest channel; every repeater's site status lists the whole site's calls. The repeater
+table and its colour codes come from the current zone's channels in place, the PC plan as the
+fallback; the status line names the source.
+
+1. Tune to an XPT repeater (a system you own or are licensed to receive) and set Trunking to
+   "XPT listen". Read the status line and the capture (`GTC2`): the messages seen, the free repeater
+   taken as the rest, and the last raw payloads.
+2. Set Trunking to "XPT follow" (the status line names the repeater source). Expect the receiver to
+   wait on the free repeater, follow a listed group call whose talkgroup passes the filter, and
+   return to the free repeater after the call.
+3. Set the talkgroup filter and repeat with a call on another talkgroup: expect it not followed.
+
+Pass: listen mode counts without retuning, follow mode follows the free repeater and the wanted
+calls and comes back, and nothing transmits.
+## galena-wavex-18-join-0101: queued knob clicks and the dPMR hunt gate
+
+Unverified on hardware. WaveX 1.8 performance fixes (Alex Harvey and contributors; #213 #237 queztor,
+#214 PR #245 wvunderground): on a dPMR channel the sync hunt runs only while a carrier is there, so an
+empty channel no longer slows keys and menus while a call still opens; the channel knob's quadrature
+decoder queues clicks through long draws and a flash sector erase, and several clicks on the VFO make
+one retune.
+
+### G42. The knob during a slow draw, and dPMR hunt on an empty channel
+
+1. On an FM channel, turn the channel knob quickly while a busy page is drawing (for example a full
+   zone or contacts) or while a settings save writes flash: expect every click to be counted, with no
+   lost step.
+2. On the VFO, turn the knob several clicks at once: expect every click applied, with one retune after
+   the first step.
+3. On an empty dPMR channel, press keys and turn the knob: expect them quick, as on FM. On a dPMR
+   call, expect the call to open and decode.
+
+Pass: knob clicks are not lost during slow draws or flash writes, several VFO clicks make one retune,
+and an empty dPMR channel stays quick while a dPMR call still opens.
+
+## galena-wavex-18-join-0101: zone name, S-meter peak and Hunt
+
+Unverified on hardware. WaveX 1.8 (#212 PR #246 wvunderground, #218 #242 hb9gfg, #201): the Home card
+can show the zone name over a channel name (Settings > Display & sound > Zone name, Off by default,
+channels only); the S-meter holds its peak for 2 s and reads the digital-call level ten times a second;
+Hunt uses 50 kHz coarse steps on round frequencies, then a settled 10 kHz pass and a last settled
+2500 Hz pass, so it lands within 1250 Hz.
+
+### G43. Zone name, the S-meter peak and Hunt
+
+1. Open Settings > Display & sound > Zone name and turn it On. On a channel, expect the zone name
+   above the channel name on Home; on the VFO, while typing a frequency and on FM radio, expect no
+   zone line. Turn it Off: expect the old layout.
+2. On an FM signal, watch the S-meter: the peak segment stays for 2 s after the signal drops, then
+   lets go. In a digital call (DMR, P25, NXDN, YSF, M17 or D-STAR), expect the level to follow the
+   signal about ten times a second instead of standing at S9.
+3. Open Hunt with a nearby transmitter on 446.00625 MHz: expect the coarse sweep in 50 kHz windows on
+   round frequencies, then the fine passes, and the result within 1250 Hz of the transmitter. Repeat
+   on a transmitter at 145.500 MHz: expect it found exactly there.
+
+Pass: the zone name shows only on a channel when the row is on, the peak holds 2 s and the digital call
+level moves, and Hunt finds a transmitter within 1250 Hz.
+
+## galena-wavex-18-join-0101: beacon times, quick texts and MY POSITION
+
+Unverified on hardware. WaveX 1.8 (#233 #189 #220): APRS beacon times run from 2 to 60 min; Setup and
+My beacon's # walk one order list that skips EMERGENCY, 7, 8 and 9 all show 2 min (120 s), and an
+unknown stored index counts as Off. The Text app's quick texts add the ham Q codes and MY POSITION
+(grid and position from the GPS), and a station card's type gets the full card width. Steps 2 and 4
+key into a dummy load on an amateur band at the lowest power.
+
+### G44. Beacon times, quick texts and MY POSITION
+
+1. Open APRS > Setup > Beacon and step with P1 and P2, then My beacon with #: expect the same order
+   both ways, never EMERGENCY, and no time below 2 min (7 and 8 show 2 min). With an old saved index
+   the radio does not know, expect Off.
+2. Set a beacon time, then key the APRS beacon into a dummy load: expect the position at the chosen
+   interval (2, 3, 5, 10, 15, 20, 30 or 60 min).
+3. Open the Text app and cycle P2 through the quick texts: expect the Q codes (QRZ?, QRL?, QSY, QRX,
+   QRT, QRV, THANKS, URGENT) and MY POSITION, which shows the grid locator and position from the GPS,
+   or says a fix is needed. Send MY POSITION to a DMR talk group in a dummy load: expect the whole text.
+4. On a station card, expect the station type across the full width, not cut beside the symbol.
+
+Pass: the beacon list skips EMERGENCY and nothing under 2 min, known times send at their interval, the
+quick texts and MY POSITION compose and send whole, and the station type uses the full card width.
+
+## galena-trunk-listen-tx-0101: trunking listen-only refusals
+
+Unverified on hardware. Receive only unless the last step says it keys into a dummy load. Trunking (Tier III,
+Connect Plus, Capacity Plus and Hytera XPT) is listen only: every road to the transmitter refuses while a mode
+is on, not just PTT.
+
+1. On a DMR channel start Tier III (Trunking), then Con+, CP follow or XPT follow. One at a time press PTT, send
+   a DMR text, a call alert, Share GPS, a gateway command, an APRS beacon and an emergency beacon: expect each
+   refused with "Trunking: listen only" on screen and no key-up (the radio stays a receiver).
+2. Turn Trunking Off. Key PTT into a dummy load at the lowest power on an amateur band: expect it to transmit
+   again, and ask for the beacon: expect it to go out.
+
+Pass: while trunking every transmit road says "Trunking: listen only" and nothing keys, and with trunking off
+the transmitter works again.
+## galena-ships-ais-0101: Ships AIS
+
+Unverified on hardware. Receive only. Tools > Ships AIS listens on 161.975 and 162.025 MHz for the AIS
+transmissions of ships, base stations and aids to navigation (ITU-R M.1371-5), decodes their 9600 bit/s
+GMSK and shows the ships by MMSI and name. The 9600 bit/s GMSK needs the discriminator from near 0 Hz to
+about 5 kHz, so the app runs on the radio's wide tap (32 kHz) and the 8 kHz voice tap cannot feed it.
+Nothing here keys a transmitter.
+
+1. Open Tools > Ships AIS with the antenna on: expect the app to open on the AIS channel it keeps (161.975
+   or 162.025 MHz) and the screen to name the channel and the rate. P1 / P2 step channel A, B and both in
+   turn; at Both the app retunes itself when the dwell ends. OK on a row opens the ship's detail and the page
+   keeps that ship when the list re-sorts and through a redraw (a toast coming or going); P1 / P2 steps the
+   channel without losing the ships, and a scan that was running starts again on leaving. Back closes it and
+   Back again returns the receiver to what it was.
+2. Listen where ships transmit (a harbour, a river, a coast): expect the ships' MMSIs to appear, their
+   names when they send a type 5 or 24, and the list in the order last heard.
+3. Open a ship with a position: expect its latitude, longitude, speed and course, and with your own GPS
+   fix the distance and direction. A ship heard with no position shows its MMSI only.
+4. Leave the app on noise alone: expect no ship and no crash.
+5. Try the app on a radio whose wide tap will not open (a receiver refused at the RF chip, or a voice
+   build with the wide tap out): expect the screen to say so and nothing else to change.
+6. Key PTT while the app is open, with the wide tap working or refused: expect a refusal and no
+   transmission. A send from another app (a text, a position share, an APRS frame) is refused too.
+
+Pass: the ships heard appear with their names and positions, the two channels work, a position shows the
+distance and direction, nothing transmits, and the app closes cleanly back to the receiver it found.
+
+## galena-app-leave-0102: apps put the receiver back
+
+Unverified on hardware. Every app that takes the receiver (SSTV, Pager, APRS, VOR, Freq counter,
+SSDV, Reflectors with Parrot) must give it back on every way out: Back, another app from a key
+action, Quick settings, SK2 = Scan, the FM button when FM is already on, and an incoming DMR
+private call. Receive only; nothing here keys the transmitter.
+
+1. Note the channel, mode and Call target (Contacts > My ID) before opening Tools > SSTV: expect
+   145.800 MHz, the FM audio path and the SSTV decoder. Hold SK2 for Quick settings, then Back:
+   expect the same SSTV screen with 145.800 MHz and its decoder again. Set SK2 key = Scan, press
+   it: expect Home on the channel and mode you started with, no SSTV decoder and no forced FM.
+2. Repeat with Tools > Pager, APRS, VOR (OK a station first), Freq counter and SSDV: after each
+   exit by Quick settings, SK2 = Scan, and the FM button with FM already on, expect the channel,
+   mode and decoder mask you started with.
+3. On Tools > Reflectors, turn Parrot on (PTT would talk to 9990), then leave by SK2 = Scan and by
+   the FM button: expect PTT to talk to your own talk group again, not 9990.
+4. With one of these apps open, have a DMR private call come in: expect the Call screen, and once
+   the call ends the receiver back on the channel and mode you started with, the app's decoder
+   off, and no parrot target left.
+5. While the PIN is being typed, or while transmitting, have a private call come in: expect no call
+   screen over either.
+
+Pass: every exit leaves the channel, mode, decoder mask and call target as they were, Quick
+settings returns into the app with its state open, and an incoming call never tears down the PIN
+or a transmission.

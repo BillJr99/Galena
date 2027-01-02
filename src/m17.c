@@ -267,7 +267,7 @@ static void frame(const int8_t *s, int n)
 	if (fn_run < 2 && !m17.active) return;
 	m17.fn = fn; m17.active = 1; last_frame_t = board_ticks();
 	if (vq_h - vq_t < VQ2) { memcpy(vq[vq_h % VQ2], data, 16); WX_SYNC(); vq_h++; }
-	if (fn & 0x8000) { m17.active = 0; m17_rx_end(); }	// EOT: the call ends (below)
+	if (fn & 0x8000) { m17.active = 0; fn_run = 0; m17_rx_end(); }	// EOT: the call ends (below)
 	(void)n;
 }
 // EA7JRS (Copyright (C) 2026 Manuel - EA7JRS): the LSF frame sent before the first stream frame (its sync 55F7, then
@@ -317,6 +317,7 @@ void m17_poll(void)
 		WX_SYNC(); vq_t++;
 	}
 	if (m17.active && board_ticks() - last_frame_t > 400u * TICK_MS) { m17.active = 0; fn_run = 0; m17_rx_end(); }
+	voice_idle_check();	// 1.8: the speaker shuts 200 ms after the last frame
 }
 
 // ---- transmit: a preamble, the LSF, stream frames of two Codec 2 frames, the EOT ----

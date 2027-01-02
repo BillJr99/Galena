@@ -37,6 +37,15 @@ int main(void)
 	// FM keeps its tones
 	c = mk(CHM_FM); c.rx_tone = 885; c.tx_tone = 0x8000 | 023; d = round_trip(&c, r);
 	CHECK(d.rx_tone == 885 && d.tx_tone == (0x8000 | 023), "FM tones %u %u", d.rx_tone, d.tx_tone);
+	// 1.7 (N2UGS): the FM CTCSS tail (record byte 37), an old record's FF reads as Off
+	c = mk(CHM_FM); c.ctcss_tail = 2; d = round_trip(&c, r);
+	CHECK(r[37] == 2 && d.ctcss_tail == 2, "the CTCSS tail is byte 37: %02x %u", r[37], d.ctcss_tail);
+	c.ctcss_tail = 1; chans_encode(&c, r); CHECK(r[37] == 1, "the 180 tail: %02x", r[37]);
+	c.ctcss_tail = 3; chans_encode(&c, r); CHECK(r[37] == 3, "the 55 Hz tail: %02x", r[37]);
+	c.ctcss_tail = 0; chans_encode(&c, r); r[37] = 0xFF; chans_decode(r, &d);
+	CHECK(d.ctcss_tail == 0, "an erased byte 37 reads as Off: %u", d.ctcss_tail);
+	c = mk(CHM_DMR); c.ctcss_tail = 2; d = round_trip(&c, r);
+	CHECK(d.ctcss_tail == 0, "a digital channel has no CTCSS tail: %u", d.ctcss_tail);
 
 	// P25: NAC, own ID, selective, receive list
 	c = mk(CHM_P25); c.tg = 10200; chm_set_nac_rx(&c, 0x293); chm_set_own_id(&c, 3101234); chm_set_selective(&c, 1); c.rxg = 3;

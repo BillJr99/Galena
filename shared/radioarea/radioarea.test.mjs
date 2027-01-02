@@ -87,6 +87,14 @@ test("a channel left out of scans sets flags bit 6", () => {
   assert.equal(encodeRecord(ch({ scan: true }))[26] & 0x40, 0);
 });
 
+test("the P25 name switch is flags bit 7, off by default, carried in extra.galena.alias", () => {
+  assert.equal(encodeRecord(ch())[26] & 0x80, 0);
+  assert.equal(encodeRecord(ch({ extra: { galena: { alias: true } } }))[26] & 0x80, 0x80);
+  assert.equal(encodeRecord(ch({ extra: { galena: { alias: false } } }))[26] & 0x80, 0);
+  assert.equal(encodeRecord(ch({ extra: { galena: { alias: true } }, scan: false }))[26] & 0xC0, 0xC0,
+    "bit 7 and bit 6 live in the same byte");
+});
+
 test("the digital byte follows chans.h and a talk group lands at offset 30", () => {
   const r = encodeRecord(ch({ mode: "P25", digital: { colorCode: 5, slot: 2, talkGroup: 9 } }));
   assert.equal(r[27], 3);

@@ -16,7 +16,7 @@ static uint8_t vcall[10], rel[10];
 #include "txq.h"
 #include "mbe/miclimit.h"
 static miclimit_t tx_mic_lim;
-#define DIG_MIC_GAIN_Q8 1019u	/* +12 dB, as the P25 chain */
+#define DIG_MIC_GAIN_Q8 511u	/* +6 dB, WaveX 1.8: 1.7's +12 dB was too hot for many microphones */
 #define QN TXQ_N
 #define q txq		// shared with the other digital transmitters (txq.h)
 #define pend txpend

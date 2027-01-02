@@ -10,6 +10,7 @@ static int fails, vout;
 #define CHECK(c, m) do { if (!(c)) { printf("FAIL %s\n", m); fails++; } else printf("ok   %s\n", m); } while (0)
 int voice_room(void) { return 1; }
 void voice_out(const int16_t *p) { (void)p; vout++; }
+void voice_idle_check(void) {}
 static uint32_t tk; uint32_t board_ticks(void) { return tk; }
 int main(void)
 {
@@ -49,7 +50,7 @@ int main(void)
 		for (int n = 0; n < na; n += 80) { dstar_samples(au + n, na - n < 80 ? na - n : 80); tk += 840000; dstar_poll(); }
 		char m[96];
 		snprintf(m, sizeof m, "%s: %u superframes, %u voice frames (bad %u), MY '%s' UR '%s', text '%s'", inv ? "inverted" : "normal", dstar.superframes, dstar.voice, dstar.bad_voice, dstar.my, dstar.ur, dstar.text);
-		CHECK(dstar.voice >= 55 && !strcmp(dstar.my, "N7WAV    WX") + !strcmp(dstar.my, "N7WAV WX") >= 0 && !strncmp(dstar.my, "N7WAV", 5) && !strncmp(dstar.ur, "CQCQCQ", 6), m);
+		CHECK(dstar.voice >= 55 && !strcmp(dstar.my, "N7WAV/WX") && !strncmp(dstar.ur, "CQCQCQ", 6), m);	// 1.8: the caller as CALL/SUFX
 		printf("text [%s]\n", dstar.text); CHECK(!strncmp(dstar.text, "WaveX DM-32 hello", 17), "text message");
 	}
 	printf(fails ? "%d FAILED\n" : "all passed\n", fails);

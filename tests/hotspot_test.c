@@ -16,7 +16,9 @@ int dmr_raw_begin(uint32_t hz, int p) { return 1; }
 void dmr_raw_end(int now) {}
 int dmr_transmitting(void) { return 1; }
 void dmr_tx_cleanup(void) {}
-void radio_hotspot(int on_, uint32_t hz, int cc) { printf("radio_hotspot %d %u cc %d\n", on_, hz, cc); }
+static int hot_refuse;
+int radio_hotspot(int on_, uint32_t hz, int cc) { printf("radio_hotspot %d %u cc %d\n", on_, hz, cc); return hot_refuse ? 0 : 1; }
+int tx_policy_ok(uint32_t hz, int digital) { (void)hz; (void)digital; return 1; }	// tests: the hotspot may key
 int radio_power(void) { return 1; }
 static uint32_t tk; uint32_t board_ticks(void) { return tk += 84000; }
 static void host(uint8_t cmd, const uint8_t *p, int n) { in[ih++] = 0xE0; in[ih++] = (uint8_t)(n + 3); in[ih++] = cmd; memcpy(in + ih, p, n); ih += n; }
@@ -33,6 +35,18 @@ int main(void)
 	CHECK(out[0] == 0xE0 && out[2] == 0x00 && out[3] == 1, "GET_VERSION answered, protocol 1");
 	int acks = 0; for (int i = 0; i < on - 3; i++) if (out[i] == 0xE0 && out[i + 1] == 4 && out[i + 2] == 0x70) acks++;
 	CHECK(acks == 2, "SET_CONFIG and SET_FREQ acked");
+	// a receive-only app (Ships AIS or TETRA) owns the receiver: SET_FREQ is refused and told so
+	on = 0; ih = it = 0; hot_refuse = 1;
+	uint8_t fq2[9] = { 0, 0x40, 0x7E, 0x24, 0x1A, 0x40, 0x7E, 0x24, 0x1A }; host(0x04, fq2, 9);
+	hotspot_poll();
+	int naks = 0, ack2 = 0;
+	for (int i = 0; i + 3 < on;) {
+		if (out[i] == 0xE0 && out[i + 1] == 5 && out[i + 2] == 0x7F && out[i + 3] == 0x04) naks++;
+		if (out[i] == 0xE0 && out[i + 1] == 4 && out[i + 2] == 0x70 && out[i + 3] == 0x04) ack2++;
+		i += out[i + 1];
+	}
+	CHECK(naks == 1 && ack2 == 0, "a refused SET_FREQ is nak'ed, not acked");
+	CHECK(hotspot_view.naks == 1, "the refusal is counted");
 	// radio heard: header, 6 voice bursts, terminator -> frames up
 	on = 0;
 	uint8_t lc[12] = { 0, 0, 0, 0, 0, 91, 0x31, 0x2D, 0x4F, 0, 0, 0 }, v[27];

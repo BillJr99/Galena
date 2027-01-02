@@ -155,6 +155,12 @@ int main(void)
 	CHECK((o[4 + 40 + 26] & ~0x40) == 1, "bit 6 does not disturb the stored wide/group/AM/power bits");
 	skips[3][1] = 0;
 
+	// flags bit 7 (our P25 caller-name switch) is stored and survives the answer
+	{ chan_t c = *chans_get(0, 0); c.alias = 1; CHECK(chans_set(0, 0, &c), "store the alias bit"); }
+	len = pcread_chans(3, 0, o);
+	CHECK((o[4 + 26] & 0x80) != 0, "channel 0 carries flags bit 7");
+	CHECK((o[4 + 40 + 26] & 0x80) == 0, "channel 1 has no bit 7");
+
 	// a page from the middle: first position honoured, count is what is left, not what is asked
 	len = pcread_chans(3, 1, o);
 	CHECK(len == 4 + 2 * CH_REC, "from first 1 two records fit the page");

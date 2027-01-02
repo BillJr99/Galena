@@ -12,12 +12,14 @@ typedef struct {
 	uint8_t wide;
 	uint8_t cc, ts;		// DMR color code, timeslot 1/2
 	uint8_t group;		// DMR: 1 group call, 0 private
+	uint8_t ctcss_tail;	// 1.7 (N2UGS): FM CTCSS tail at the end of a transmission: 0 Off, 1 180, 2 120, 3 55 Hz (in the record's padding)
 	uint32_t tg;		// DMR: the talkgroup or ID called
 	uint8_t power;		// 1.1.3: 0 the radio's setting, 1 low, 2 mid, 3 high
 	uint8_t sq;		// 1.1.3: 0 the radio's setting, 1-10 = SQ 0-9
 	uint8_t am;		// 1.1.3: an FM channel received as 1 AM, 2 SSB
 	uint8_t rxg;		// 1.1.3: DMR receive talk group list (0 none)
-	uint8_t skip;		// 1.3: left out of scans
+	uint8_t skip : 1;		// 1.3: left out of scans
+	uint8_t alias : 1;		// our name in the P25 low speed data on this channel (record flags bit 7; off by default)
 	// WaveX 1.7 stores per-channel settings when x28 bit 2 is set. See chans.h.
 	uint8_t xt[4];		// record bytes 22-25 on a digital channel (an FM channel's tones are rx_tone / tx_tone)
 	uint8_t xb[5];		// record bytes 35-39
@@ -69,6 +71,7 @@ void radio_set_aprs_hz(uint32_t hz);	// 1.1.3: Settings > APRS frequency
 uint32_t radio_aprs_hz(void);
 void radio_codeplug_hide(int on);	// 1.1.3: Settings > Old radio zones
 void radio_step(int dir);		// Up / Down: next channel, or the VFO by the step
+void radio_vfo_steps(int n);		// PR #245: n VFO steps with one retune (the knob's queued clicks)
 void radio_toggle_vfo(void);		// SK1: VFO <-> channel
 uint32_t radio_step_hz(void);
 void radio_set_step(uint32_t hz);
@@ -77,6 +80,7 @@ int radio_wide(void);
 int radio_rpt_ok_take(void);		// 1 once after "Repeater answered"
 int radio_rpt_fail_take(void);		// 1 once after "Repeater didn't answer"
 void radio_tone_find(int on);		// the flat audio to tonefind.c (the Tone app); no voice while it is on
+int radio_tone_signal(void);		// 1.8: the finder hears a signal
 void radio_set_tone(uint16_t tone);	// the VFO's transmit tone or code (CTCSS 0.1 Hz or DCS 0x8000 | code)
 void radio_set_rtone(uint16_t tone);	// 1.2.1: and the one it listens for
 uint16_t radio_tone(void);		// receive tone of what the radio is on
@@ -94,7 +98,13 @@ void radio_repeater_mode(int m);	// 0 normal, 1 reverse, 2 talkaround
 int radio_repeater_mode_get(void);
 int radio_has_split(void);		// receive and transmit differ (a repeater channel)
 // Transmit
+int radio_tetra(int mode, int polarity); // 0 off, 1 trunked, 2 direct
 int radio_ptt(int down);
+int radio_tx_active(void);		// something is keyed (the scope must not retune)
+int radio_rx_busy(void);		// trunking, a scan or the scope owns the receiver
+int radio_scope_on(void);		// the band scope is sweeping (tests, and the Scope app's stopped line)
+int radio_hot_on(void);		// the hotspot owns the receiver (tests)
+int radio_ptt_other(int down);	// (PR #204) talk on the other side while down, without leaving this one
 void radio_mic(uint8_t fm_db, uint8_t dig_db);	// EA7JRS (#76): mic gain for FM, and for the digital modes (0xFF: as FM)		// 1 transmitting; 0 refused (see radio_tx_why)
 const char *radio_tx_why(void);
 void radio_set_power(int p);		// 0 low (1 W), 1 mid (5 W), 2 high (8-9 W)
@@ -118,12 +128,14 @@ int radio_measure(uint32_t hz);		// one signal reading on hz (dBm), the receiver
 
 // Scan: the current zone's channels, or the VFO's band from the frequency up
 void radio_scan(int on);
+void radio_scan_stop(void);		// 1.7: stop without going back to the start (a send or a mode change)
 void radio_scan_mode(int m);		// 0 resume 3 s after the signal, 1 after 5 s anyway, 2 stop on a signal
 void radio_scan_skip(int dir);		// while scanning: on at once, this way (Up / Down)
 void radio_scan_lockout(void);		// while scanning: this one out until power-off
 int radio_scan_lockouts(void);
 void radio_scan_unlock_all(void);
 int radio_scanning(void);
+void radio_ais_scan_resume(void);		// Tools > Ships AIS stopped a scan: leaving puts it back
 // Dual watch: also listens to side B
 void radio_force_fm(int on);		// EA7JRS: FM on the frequency while an app decodes its audio (no digital mode, dual watch, scan)
 void radio_dual(int on);
@@ -131,6 +143,8 @@ int radio_dual_on(void);
 void radio_set_b_side(int vfo, int z, int i, uint32_t hz, int mode);	// the other side: a channel, or the VFO on hz in mode (Settings > Mode)
 int radio_on_b(void);			// dual watch has side B on the receiver now
 void radio_b_back(void);		// a key pressed: side A on the receiver again
+void radio_set_b_squelch(int sq);	// the other side's default squelch
+void radio_call_hold(int on);		// a call rings or is on (Call app): dual watch waits
 void radio_chan_tg(uint32_t tg);	// a talk group called on the DMR channel in use (0: the channel's own)
 void radio_chan_call(uint32_t id, int group);	// 1.6: an ID or talk group called on the DMR channel or DMR VFO in use (group 0: private)
 int radio_dmr_in_use(void);		// 1.6: on a DMR channel or the VFO in DMR
@@ -148,6 +162,7 @@ uint32_t radio_quick_tg(void);		// the talk group the channel (or the VFO) talks
 // Band scope: n samples of the signal around the frequency, step apart
 #define SCOPE_N 41
 void scope_start(uint32_t center, uint32_t step);
+void scope_settle(int ticks);		// 1.8: extra ticks before each scope reading (Hunt 1, Scope 0)
 void scope_stop(void);
 int scope_pass(void);			// full sweeps done
 extern int16_t scope_dbm[SCOPE_N];
@@ -187,7 +202,12 @@ int radio_roam_mode(void);
 int radio_roam_kept(void);		// on a repeater reached by roaming, with the talk group you brought
 int radio_trunk(int on);			// trunking on the current frequency (the control channel)
 int radio_trunk_conplus(int follow);	// Connect Plus (experimental, receive only): DMR only, 0 elsewhere
+int radio_trunk_capplus(int follow);	// Capacity Plus (receive only): DMR only, 0 elsewhere
+int radio_trunk_xpt(int follow);		// Hytera XPT (receive only): DMR only, 0 elsewhere
 int radio_trunking(void);
+int radio_tx_listen_only(void);		// F1: a trunked mode or TETRA view refuses every transmit road
+const char *radio_tx_listen_reason(void);
+uint8_t radio_trunk_retune_cc(uint32_t hz, uint8_t def);	// F2: a trunking retune takes the target repeater's code
 int radio_p25_monitoring(void);
 int radio_p25_monitor(int on);		// stay on the tuned control channel, without following grants
 int radio_trunk_cc_lost(void);		// P25: no control channel for 3 s (trying the others)
@@ -211,7 +231,8 @@ int radio_transmitting(void);		// a voice or data transmission is on the air
 int radio_mem_add(const char *name, uint32_t rx, uint32_t tx, uint16_t rxt, uint16_t txt, int wide);
 int radio_share_position(void);
 void radio_set_c4fm_gps(int on);	// EA7JRS: Share GPS: our position in C4FM transmissions too, as a Yaesu sends it
-int radio_ysf_wx(int cmd, uint32_t room);
+int radio_ysf_wx(int cmd, uint32_t room, const char *name);
+int radio_ysf_wx_id(const char *id);			// connect to a browsed room by its exact text ID
 int radio_digital(void);			// the channel's digital mode: 0 FM, 1 DMR, 2 NXDN, 3 P25, 4 NXDN 9600, 5 dPMR, 6 YSF, 7 M17, 8 D-STAR
 int radio_dgid_sent(int *from);	// the YSF DG-ID sent now; from 0 as heard, 1 Reflectors, 2 the channel's, 3 typed on this channel
 void radio_dgid_typed(int d);		// a DG-ID typed in Reflectors (-1: as heard); it beats the channel's until another channel
@@ -222,8 +243,12 @@ int radio_ysf_vw_default(void);
 void radio_set_ysf_vw_default(int on);
 int radio_ysf_vw(void);
 int radio_dstar_via(char rpt1[9], char rpt2[9]);	// D-STAR through a gateway: its RPT1 / RPT2 (0: direct)
+int radio_dstar_dev(int step);		// 1.8 (#175): the D-STAR transmit deviation, Hz; step >= 0 goes to the next (kept)
 int radio_gw_send(const char *s, uint32_t n);
 void radio_ssdv(int baud);		// the SSDV app: FSK images from the flat audio at 4800 / 2400 Bd, 0 off (EA7JRS)	// a gateway command: PTT with s (D-STAR UR, M17 destination) or n (TG / ID)
+int radio_ais(int on);			// Tools > Ships AIS: the wide tap and the 9600 bit/s receiver (0 off; 0 back when busy)
+void radio_ais_ui(int on);			// its screen is open (PTT and the senders refuse while it is)
+void radio_ais_tune(uint32_t hz);		// the other AIS channel: close, tune, rf_dmr, tap last
 int radio_repeaters_web(void);		// repeaters loaded from the website (count), 0: WaveX's own list
 void radio_repeaters_reload(void);	// WIRES-X on a YSF channel: 1 search, 2 connect, 3 disconnect		// DMR: our position to the TG / ID just called (1 if it went)
 void radio_call_target(uint32_t dst);
@@ -242,7 +267,7 @@ int radio_aprs_rx_busy(void);		// 1.5: a packet coming in on the APRS frequency 
 int radio_duty_ok(void);		// 1.5 (PR #86): under 50 % on the air in the last 6 minutes (else why says so)
 uint32_t radio_duty_ms(void);		// ms on the air in the last 6 minutes
 void radio_duty_add(uint32_t ms);
-void radio_hotspot(int on, uint32_t hz, int cc);	// hotspot mode: DMR receive on hz (0: back to the channel)
+int radio_hotspot(int on, uint32_t hz, int cc);	// hotspot mode: DMR receive on hz (0: back to the channel); 0: refused
 int radio_power(void);
 int radio_gate_look(void);			// 1.7: what the channel in use lets through (tests: the decision without installing the gate)
 int radio_gate_check(void);			// 1.7: run the gate (sets gate_why) and return play/drop, for tests

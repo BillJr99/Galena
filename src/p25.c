@@ -16,6 +16,12 @@
 #include "golay23_tab.h"
 
 p25_state_t p25;
+// A trunked call joined through a grant update, which doesn't say whether it is encrypted, was played
+// until its first good link control: a chirp now and then. On a trunked system nothing is played
+// before the call has said it; after three frames without a word (a weak signal) it plays, as before.
+static uint8_t trunked;
+void p25_trunked(int on) { trunked = (uint8_t)(on != 0); }
+int p25_unsure(void) { return trunked && !p25.known && p25.unk <= 3; }
 static const int8_t fs[24] = { 3,3,3,3,3,-3,3,3,-3,-3,3,3,-3,-3,-3,-3,3,-3,3,-3,-3,-3,-3,-3 };	// 5575F5FF77FF
 
 #define NVF 27			// three LDUs
@@ -155,7 +161,7 @@ static void codeword(const uint8_t *cw, const uint8_t *rel)
 	if (e0 >= 2 || et >= 10) p25.bad++;
 	if (vf_head - vf_tail >= NVF) { p25_vf_drop++; return; }	// diag: the decoder fell behind
 	memcpy(vf[vf_head % NVF], t, sizeof t);
-	vf_e0[vf_head % NVF] = (uint8_t)e0; vf_et[vf_head % NVF] = (uint8_t)et; vf_enc[vf_head % NVF] = (uint8_t)p25_encrypted();
+	vf_e0[vf_head % NVF] = (uint8_t)e0; vf_et[vf_head % NVF] = (uint8_t)et; vf_enc[vf_head % NVF] = (uint8_t)(p25_encrypted() || p25_unsure());
 	WX_SYNC(); vf_head++;
 	p25.voice++;
 }
@@ -170,6 +176,7 @@ const uint16_t *p25_test_lc_pos(void) { return lc_pos; }
 #endif
 // (EA7JRS: the frame's bits, the header's and lc_init's marks in the shared digital voice RAM, dvmem.h: scratch, each
 // call fills what it reads)
+#define DVMEM_STORAGE
 #include "dvmem.h"
 _Static_assert(1728 + 720 <= DVMEM_N, "dvmem");
 static uint8_t *p25_scratch(void) { dvmem_owner = DV_P25; return dvmem; }
@@ -216,17 +223,80 @@ static void link_data(const uint8_t *bits, int ldu1)
 		// 1.7 (#178): the service options' "protected" bit (0x40) says the call is encrypted from its first LDU1,
 		// before the LDU2 with the algorithm: its voice was played as loud noise until then. Only the two standard
 		// voice formats (MFID 0 or 1) count
-		if ((lcf == 0x00 || lcf == 0x03) && d[1] <= 1) p25.prot = (d[2] & 0x40) != 0;
+		if ((lcf == 0x00 || lcf == 0x03) && d[1] <= 1) { p25.prot = (d[2] & 0x40) != 0; p25.known = 1; }
 		if (lcf == 0x00) {			// group voice: LCF, MFID, options, reserved, talkgroup (16), source (24)
-			p25.tg = (uint16_t)(d[4] << 8 | d[5]); p25.src = (uint32_t)d[6] << 16 | d[7] << 8 | d[8]; p25.group = 1;
+			p25.tg = (uint16_t)(d[4] << 8 | d[5]); p25.group = 1;
 		} else if (lcf == 0x03) {		// unit to unit: LCF, MFID, options, target (24), source (24)
-			p25.tg = 0; p25.dst = (uint32_t)d[3] << 16 | d[4] << 8 | d[5]; p25.src = (uint32_t)d[6] << 16 | d[7] << 8 | d[8]; p25.group = 0;
+			p25.tg = 0; p25.dst = (uint32_t)d[3] << 16 | d[4] << 8 | d[5]; p25.group = 0;
 		}
+		// the name belongs to the caller: a lost terminator and another radio keying up on the same channel
+		// names a new source, and the old name must go until the new caller's own message comes. A block with
+		// no source (0) is not a caller, so the owner stays the last nonzero one and the name still clears
+		// when that changes.
+		uint32_t src = (uint32_t)d[6] << 16 | d[7] << 8 | d[8];
+		if (src && src != p25.src) { p25.name[0] = 0; p25.lsd_n = 0; p25.lsd_duid = 0; }
+		if (src) p25.src = src;
 		p25.lc_ok++;
 	} else {					// MI (72), algorithm (8), key (16): 0x80 is clear
-		p25.alg = d[9]; p25.key = (uint16_t)(d[10] << 8 | d[11]);
+		p25.known = 1; p25.alg = d[9]; p25.key = (uint16_t)(d[10] << 8 | d[11]);
 		p25.es_ok++;
 	}
+}
+
+static uint16_t info_air(uint16_t i);	// (defined with the frame's head, below)
+
+// ---- the caller's name in the low speed data (a Phase 1 call) ----
+// Every LDU carries two low speed data octets, each in a (16,8,5) cyclic code word, and in the order sent
+// (LDU1, LDU2, ...) they are a byte stream. A radio may repeat a 12-octet message in it: 02 08, eight ASCII
+// characters padded with spaces, and two check octets (fec_lsd_name_check). The message is not from a published
+// standard: it was learned from the air by lyra XE1POC and is ported from RadioFoundry's n2ugs-cps p25_lsd.c
+// (MIT, The RadioFoundry Authors and lyra XE1POC, firmware-source 9240b786c).
+static int lsd_octet(const uint8_t *bits, int at)	// the code word at information bit at; its octet, or -1
+{
+	uint16_t cw = 0;
+	for (int b = 0; b < 16; b++) cw = (uint16_t)(cw << 1 | bits[info_air((uint16_t)(at + b))]);
+	int best = 99, d = 0;
+	for (int v = 0; v < 256; v++) {				// distance 5: at most one word within two
+		uint16_t x = (uint16_t)(fec_lsd((uint8_t)v) ^ cw);
+		int n = 0; while (x) { x &= x - 1; n++; }
+		if (n < best) { best = n; d = v; }
+	}
+	return best <= 2 ? d : -1;
+}
+// One octet of the stream into the collector. A message may start at any octet, so the search goes octet by octet.
+// 1: a whole copy's check octets held and p25.name is now that name.
+static int lsd_name_octet(uint8_t b)
+{
+	if (p25.lsd_n >= 2) {
+		int i = p25.lsd_n - 2;
+		if (i < LSD_NAME_MAX && (b < 0x20 || b > 0x7E)) { p25.lsd_n = b == 0x02 ? 1 : 0; return 0; }
+		p25.lsd_b[i] = b;
+		if (++p25.lsd_n < LSD_NAME_BYTES) return 0;
+		p25.lsd_n = 0;
+		uint8_t k[2];
+		fec_lsd_name_check(p25.lsd_b, k);
+		if (k[0] != p25.lsd_b[LSD_NAME_MAX] || k[1] != p25.lsd_b[LSD_NAME_MAX + 1]) return 0;
+		int len = LSD_NAME_MAX;
+		while (len > 0 && p25.lsd_b[len - 1] == ' ') len--;
+		if (!len) return 0;					// eight spaces: a radio with no name set
+		if (strlen(p25.name) == (size_t)len && !memcmp(p25.name, p25.lsd_b, (size_t)len)) return 0;
+		memcpy(p25.name, p25.lsd_b, (size_t)len);
+		p25.name[len] = 0;
+		return 1;
+	}
+	if (p25.lsd_n == 1 && b == 0x08) { p25.lsd_n = 2; return 0; }
+	if (p25.lsd_n == 0 && b == 0x02) { p25.lsd_n = 1; return 0; }
+	p25.lsd_n = b == 0x02 ? 1 : 0;
+	return 0;
+}
+static void lsd_name(uint8_t duid, const uint8_t *bits)	// the two octets of this LDU, in the order sent
+{
+	if (duid == p25.lsd_duid) p25.lsd_n = 0;		// two LDUs of one kind: one was lost, the stream has a gap
+	p25.lsd_duid = duid;
+	int a = lsd_octet(bits, 1504), b = lsd_octet(bits, 1520);
+	if (a < 0 || b < 0) { p25.lsd_n = 0; return; }	// an octet that failed its code: a gap
+	lsd_name_octet((uint8_t)a);
+	lsd_name_octet((uint8_t)b);
 }
 
 static uint8_t dibit(int8_t s) { return s == 3 ? 1 : s == 1 ? 0 : s == -1 ? 2 : 3; }
@@ -260,11 +330,15 @@ static void frame_(const int8_t *s, int n)
 	if (p25.duid != 0x5 && p25.duid != 0xA) {	// a header, a terminator, signalling: the head step handled it
 		// (1.7, GitHub #178: at a call's end its encryption is forgotten, so the next call, clear, plays from its
 		// first frame; the frames still queued keep their own mark, vf_enc)
-		if (p25.duid == 0x3 || p25.duid == 0xF) { p25.active = 0; p25.prot = 0; p25.alg = 0x80; }
+		if (p25.duid == 0x3 || p25.duid == 0xF) { p25.active = 0; p25.prot = 0; p25.alg = 0x80; p25.known = p25.unk = 0; }
 		return;
 	}
+	int was_active = p25.active;
 	p25.ldus++; p25.active = 1;
+	if (!was_active) { p25.name[0] = 0; p25.lsd_n = 0; p25.lsd_duid = 0; }	// a new call: no name yet
 	link_data(bits, p25.duid == 0x5);
+	lsd_name(p25.duid, bits);
+	if (!p25.known && p25.unk < 9) p25.unk++;
 	static uint8_t cw[144], cr[144];
 	const uint8_t *sr = fsk4_rel_of(s);		// EA7JRS: each bit's sureness, for the soft Golay decoding
 	for (int v = 0; v < 9; v++) {
@@ -282,10 +356,73 @@ static void frame_(const int8_t *s, int n)
 p25_trunk_t p25t;
 void p25t_grant(uint32_t ch, uint16_t tg, uint32_t src, int full, uint8_t svc);
 static uint16_t info_air(uint16_t i) { uint16_t k = i >> 1; return (uint16_t)(2 * (k + k / 35) + (i & 1)); }
+
+// ---- patches (supergroups), receive only ----
+// A patch is a supergroup that carries several talk groups' calls. Motorola's control channel announces one with
+// MFID 0x90 opcodes 0-3, Harris's Phase 1 with MFID 0xA4 opcode 0x30 (the layouts after sm00Z's work on
+// RadioFoundry, n2ugs-cps 00375ec35). A patch whose member list holds the channel's talk group (p25t.want_tg)
+// is followed: a grant to its supergroup is taken as that member's call. Receive only.
+#define P25_PATCHES 4
+static void patch_set(uint16_t sg, uint16_t mbr)
+{
+	if (!sg || !mbr || mbr == sg || mbr != p25t.want_tg) return;
+	for (int i = 0; i < P25_PATCHES; i++) if (p25t.patch[i].sg == sg) { p25t.patch[i].mbr = mbr; return; }
+	for (int i = 0; i < P25_PATCHES; i++) if (!p25t.patch[i].sg) { p25t.patch[i].sg = sg; p25t.patch[i].mbr = mbr; return; }
+	p25t.patch[0].sg = sg; p25t.patch[0].mbr = mbr;			// every place taken: replace the first
+}
+static void patch_drop(uint16_t sg)
+{
+	for (int i = 0; i < P25_PATCHES; i++) if (sg && p25t.patch[i].sg == sg) { p25t.patch[i].sg = 0; p25t.patch[i].mbr = 0; }
+}
+uint16_t p25t_patch_member(uint16_t sg)
+{
+	for (int i = 0; sg && i < P25_PATCHES; i++) if (p25t.patch[i].sg == sg) return p25t.patch[i].mbr;
+	return 0;
+}
+static void patch_member_grant(uint16_t tg)			// a grant to the member itself ends its patch
+{
+	for (int i = 0; i < P25_PATCHES; i++) if (p25t.patch[i].sg && p25t.patch[i].mbr == tg) { p25t.patch[i].sg = 0; p25t.patch[i].mbr = 0; }
+}
+static uint16_t patch_word(const uint8_t *p) { return (uint16_t)(p[0] << 8 | p[1]); }
+static void patch_block(const uint8_t *b)
+{
+	int op = b[0] & 0x3F;
+	if (b[1] == 0xA4 && op == 0x30) {			// Harris: a group regrouping command
+		uint8_t opts = b[2];
+		uint16_t sg = patch_word(b + 3), tg = patch_word(b + 8);
+		if (!(opts & 0x20)) { patch_drop(sg); return; }	// not active: the patch is over
+		if (sg && (opts & 0x40)) patch_set(sg, tg);
+		return;
+	}
+	if (b[1] != 0x90) return;
+	switch (op) {
+	case 0: case 1: {					// patch group add, delete: supergroup, three members
+		uint16_t sg = patch_word(b + 2);
+		for (int i = 0; i < 3; i++) {
+			uint16_t tg = patch_word(b + 4 + 2 * i);
+			if (!tg) continue;
+			if (!op) { if (tg != sg) patch_set(sg, tg); }
+			else if (tg == sg || tg == p25t_patch_member(sg)) { patch_drop(sg); return; }
+		}
+		break;
+	}
+	case 2:							// patch group voice channel grant
+		p25t_grant(patch_word(b + 3), patch_word(b + 5), (uint32_t)b[7] << 16 | b[8] << 8 | b[9], 1, b[2]);
+		break;
+	case 3: {							// patch group voice channel update: channel and supergroup, twice
+		uint16_t sg = patch_word(b + 4);
+		p25t_grant(patch_word(b + 2), sg, 0, 0, 0);
+		if (!p25t_patch_member(sg) && patch_word(b + 6)) p25t_grant(patch_word(b + 6), patch_word(b + 8), 0, 0, 0);
+		break;
+	}
+	}
+}
+
 static void tsbk(const uint8_t *b)
 {
 	p25t.tsbks++;
 	int op = b[0] & 0x3F;
+	if (!(b[0] & 0x40) && (b[1] == 0x90 || (b[1] == 0xA4 && op == 0x30))) { patch_block(b); p25t.seen = 1; return; }
 	if (b[1] > 1 || (b[0] & 0x40)) return;		// a manufacturer's own, or protected
 	uint32_t a[8];
 	for (int i = 0; i < 8; i++) a[i] = b[2 + i];
@@ -295,13 +432,17 @@ static void tsbk(const uint8_t *b)
 	switch (op) {
 	case 0x00:					// group voice grant: options, channel, group, source
 		p25t_grant(ARG(8, 16), (uint16_t)ARG(24, 16), ARG(40, 24), 1, (uint8_t)ARG(0, 8));
+		patch_member_grant((uint16_t)ARG(24, 16));
 		break;
 	case 0x02:					// group voice grant update: two channels and groups
 		p25t_grant(ARG(0, 16), (uint16_t)ARG(16, 16), 0, 0, 0);
 		p25t_grant(ARG(32, 16), (uint16_t)ARG(48, 16), 0, 0, 0);
+		patch_member_grant((uint16_t)ARG(16, 16));
+		patch_member_grant((uint16_t)ARG(48, 16));
 		break;
 	case 0x03:					// the explicit form: the site's transmit channel
 		p25t_grant(ARG(16, 16), (uint16_t)ARG(48, 16), 0, 0, (uint8_t)ARG(0, 8));
+		patch_member_grant((uint16_t)ARG(48, 16));
 		break;
 	case 0x33: case 0x34: case 0x3D: {		// channel identifier: base (5 Hz), spacing (125 Hz)
 		int id = (int)ARG(0, 4);
@@ -405,7 +546,7 @@ static int head(const int8_t *sy, int n)
 static const fsk4_cfg_t cfg = { 5, fs, 24, 864, frame, head, 360, 0, 1, 0 };	// (EA7JRS: integrate and dump)
 int p25_encrypted(void) { return p25.prot || (p25.es_ok && p25.alg != 0x80); }
 void p25_start(void) { memset(&p25, 0, sizeof p25); fec_init(); p25.alg = 0x80; ham_votes = 0; lc_init(); vf_head = vf_tail = 0; conceal_reset(&p25_conceal); imbe_init(); fsk4_start(&cfg); }
-void p25_rx_reset(void) { fsk4_start(&cfg); p25.active = 0; p25.alg = 0x80; p25.prot = 0; vf_tail = vf_head; conceal_reset(&p25_conceal); }	// (the last call's encryption forgotten)	// a new frequency
+void p25_rx_reset(void) { fsk4_start(&cfg); p25.active = 0; p25.alg = 0x80; p25.prot = 0; p25.known = p25.unk = 0; p25.name[0] = 0; p25.lsd_n = 0; p25.lsd_duid = 0; vf_tail = vf_head; conceal_reset(&p25_conceal); }	// (the last call's encryption forgotten)	// a new frequency
 // EA7JRS: where the P25 time goes (84 MHz ticks, for Radio check): the demodulator, the frames' codes, the vocoder
 uint32_t p25_t_dem, p25_t_fec, p25_t_voc;
 void p25_samples(const int16_t *x, int n)

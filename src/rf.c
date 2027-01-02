@@ -4,13 +4,17 @@
 //
 // Register values are the chip's working values on this radio (the FD6818 has no public datasheet; the tables match
 // what the stock firmware writes and what other open firmware found on the DM-32).
+#include "dvmem.h"
 #include "rf.h"
 #include "settings.h"
 #include "rf_afc.h"
 #include "hw.h"
 #include "board.h"
 #include "c7000.h"
+#include "widetap.h"
 #include "cal.h"
+#include "ais.h"
+extern int radio_tx_listen_only(void);
 
 #define PIN_FD_CLK	0x07
 #define PIN_FD_DATA	0x08
@@ -180,6 +184,9 @@ static uint16_t af48(uint16_t base)
 	return (uint16_t)((base & 0xF000u) | (uint16_t)(g1 << 10) | (uint16_t)(half << 4) | (uint16_t)dac);
 }
 static int dmr_mode;
+int rf_wide_ready(void) { return dmr_mode && section != '-' && !txing && !napping; }
+uint16_t rf_if_read(void) { return fd_rd(0x43); }
+void rf_if_write(uint16_t value) { fd_wr(0x43, value); }
 static void fm_af(void) { fd_wr(0x48, af48(section == 'B' ? 0xB386 : 0xBBBF)); }	// (after the FM tables)
 void rf_fm_rx_db(int db) { fm_rx_db = db; if (section == 'A' || section == 'B') { if (!dmr_mode) fm_af(); } }
 static void load(char s)
@@ -228,8 +235,16 @@ static int decode_route;
 // 1.5: no longer used (rf_vox_listen isn't called): VOX reads the mic level on ADC channel 1 as the factory does, with
 // the mic where an idle receiver has it
 static int vox_route;
+static int spk_last = -1;
+static uint32_t spk_sig(int on) { return (uint32_t)((on != 0) | ((decode_route != 0) << 1) | ((vox_route != 0) << 2) | ((uint32_t)(uint8_t)section << 8)); }
+void rf_speaker_dirty(void) { spk_last = -1; }	// the switches were written elsewhere: speaker() must write them again
 static void speaker(int on)	// the receiver's audio to the speaker, amplifier on
 {
+	// every retune and every look at side B used to write the audio switches again (a click), though
+	// they were already in that state: only a real change touches them
+	uint32_t sig = spk_sig(on);
+	if (sig == spk_last) return;
+	spk_last = sig;
 	if (!on) pin_out(PIN_AMP, 0);	// amplifier first, so the switch doesn't click
 	if (decode_route) {
 		pin_out(PIN_SPK_SRC, 0);
@@ -279,6 +294,8 @@ void rf_init(void)
 	else if (try_section('A', 20)) section = 'A';
 	else if (try_section('B', 20)) { section = try_section('A', 60) ? 'A' : (try_section('B', 20) ? 'B' : '-'); }
 	else { section = '-'; load('A'); }
+	// WaveX 1.8 (main c245d15) and N2UGS cp36 (43d6d9bd8): set-up B's audio register 7D = E92C, GPIO 5 as
+	// function 1, and 24 cleared in FM transmit and back at RX, so FM transmit audio is no longer muffled
 	if (section == 'B') {
 		fd_wr(0x7D, 0xE92C);
 		fd_wr(0x33, (uint16_t)(fd_rd(0x33) & ~0x0202));
@@ -351,7 +368,8 @@ static uint32_t dcs_word(uint16_t code)	// Golay (23,12): 9-bit code, marker 100
 static uint16_t cur_dcs;	// receive DCS code (octal digits as a number, bit 15 = inverted), 0 none
 static uint8_t sub_hold;	// rf_poll passes a tone or code found before still counts for
 static uint8_t sub_seen;	// flags seen between two rf_poll passes (rf_sub_peek): bit 0 found, bit 1 tail
-#define SUB_HOLD 15		// 15 x 20 ms: the stock firmware keeps "found" for 300 passes of its loop
+#define SUB_HOLD 15		// 15 x 20 ms: the stock firmware keeps "found" for 300 passes of its loop. 1.7 (N2UGS):
+				// a strong station whose tone goes shuts at once (below), a weak one keeps this hold
 static void sub_dcs(uint16_t d, uint16_t mode)
 {
 	uint32_t w = dcs_word(d & 0x1FF);
@@ -387,12 +405,25 @@ static void rx_sub(uint16_t ctcss_x10, uint16_t dcs)
 static int wide_rx;
 void rf_wide_rx(int on) { wide_rx = on; }
 uint32_t rf_rx_max(void) { return wide_rx ? 1300000000u : 740000000u; }
-static int cb_fm, cb_uk;
-void rf_cb_fm(int on) { cb_fm = on; }		// 1.1.3: Settings > CB channels in FM (CEPT / Poland FM)
-void rf_cb_am_uk(int on) { cb_uk = on; }	// EA7JRS: AM chosen in CB radio: the UK's 27/81 channels too
 int rf_is_air(uint32_t hz) { return hz >= AIR_LO && hz < AIR_HI; }	// 1.3.1: the air band alone (AM only there)
-int rf_is_am(uint32_t hz) { return (hz >= AIR_LO && hz < AIR_HI) || (!cb_fm && hz >= 26955000u && hz <= (cb_uk ? 27995000u : 27410000u)); }	// (26.955: Poland's channel 1)
+// 1.8 (#202): CB in AM by the CB band setting applies to the VFO (and the scan / scope); a channel plays the mode it was
+// programmed with (FM, or AM when it says so). A channel imported as FM on 27 MHz showed AM. The three settings share
+// one byte: RAM is short (bit 0 FM, bit 1 the UK channels too, bit 2 the band setting applies to the VFO)
+static uint8_t cb_bits;
+void rf_cb_fm(int on) { if (on) cb_bits |= 1; else cb_bits &= (uint8_t)~1; }		// 1.1.3: Settings > CB channels in FM (CEPT / Poland FM)
+void rf_cb_am_uk(int on) { if (on) cb_bits |= 2; else cb_bits &= (uint8_t)~2; }	// EA7JRS: AM chosen in CB radio: the UK's 27/81 channels too
+void rf_cb_auto(int on) { if (on) cb_bits |= 4; else cb_bits &= (uint8_t)~4; }
+int rf_is_am(uint32_t hz) { return (hz >= AIR_LO && hz < AIR_HI) || ((cb_bits & 4) && !(cb_bits & 1) && hz >= 26955000u && hz <= ((cb_bits & 2) ? 27995000u : 27410000u)); }	// (26.955: Poland's channel 1)
 void rf_tune(uint32_t hz, int wide, uint16_t ctcss_x10) { rf_tune_tone(hz, wide, ctcss_x10, 0); }
+
+// 1.7: the scan's tune. Plain FM, and once the synthesizer locks the 40 ms settle is dropped, so a quiet channel
+// is left after one 20 ms poll. The normal tune keeps the settle for the squelch (a stale reading would pop).
+// The lock is ~1.3 ms; if it does not come, the settle stays and the scan holds its stop (rf.unsure).
+void rf_scan_tune(uint32_t hz)
+{
+	rf_tune(hz, 1, 0);
+	if (locked(5)) settle = 0;
+}
 
 // 1.5 (Discord, Eric: fox hunting close in): Hunt's attenuator. The band's LNA stays off, so a strong transmitter a
 // few metres away no longer fills the meter and its direction shows again; the FM receive paths only (the caller
@@ -402,6 +433,7 @@ void rf_atten(int on) { atten = on != 0; }
 int rf_atten_on(void) { return atten; }
 void rf_tune_tone(uint32_t hz, int wide, uint16_t ctcss_x10, uint16_t dcs)
 {
+	c7_wide_close();
 	int am = rf_is_am(hz) || want_am;
 	peek_mute = 0;
 	if (open_now) { speaker(0); open_now = 0; }
@@ -460,9 +492,11 @@ void rf_poll(int sq)		// sq < 0: Monitor: open, whatever tone or code the channe
 {
 	int monitor = sq < 0;
 	if (monitor) sq = 0;
+	rf.unsure = 1;
 	if (section == '-') return;
 	if (txing || napping) return;	// never open the speaker while keyed or asleep (rf.c:447)
 	if (settle) { settle--; return; }
+	rf.unsure = 0;
 	uint16_t r67 = fd_rd(0x67), r65 = fd_rd(0x65);
 	int noise = r65 & 0xFF;
 	int dbm = (int)((r67 & 0x1FF) >> 1) - 160 - (section == 'B' ? RSSI_B_DB : 0);
@@ -482,9 +516,11 @@ void rf_poll(int sq)		// sq < 0: Monitor: open, whatever tone or code the channe
 		// station's tail (found gone) shuts at once, so the end of a transmission makes no noise burst
 		uint16_t c = fd_rd(0x0C);
 		int found = SUB_FOUND(c) || (sub_seen & 1), tail = SUB_TAIL(c) || (sub_seen & 2);
+		int qf = quiet_db[qs];
 		sub_seen = 0;
 		if (found) sub_hold = SUB_HOLD;
 		else if (tail) sub_hold = 0;
+		else if (qf && sq_pk >= qf + 12) sub_hold = 0;	// 1.7 (N2UGS): a strong station's tone has gone: shut at once
 		else if (sub_hold) sub_hold--;
 		tone_ok = sub_hold != 0;
 		sub_c = (c & ~3) | (found ? 1 : 0) | (tail ? 2 : 0);
@@ -558,6 +594,7 @@ uint16_t rf_reg(uint8_t r) { return fd_rd(r); }
 
 // ---- transmit (FM) ----
 static int tx_dcs;
+static uint8_t tx_ctcss_tail;	// 1.7 (N2UGS): the CTCSS tail of this transmission (0 none)
 static uint32_t tx_since;		// 1.5 (PR #86): when this transmission began (millis), for the duty cycle
 void radio_duty_add(uint32_t ms);
 static uint16_t tx_drive, r24;
@@ -566,6 +603,7 @@ int rf_transmitting(void) { return txing; }
 void rf_vox_listen(int on)		// 1.1.3: see vox_route
 {
 	vox_route = on;
+	spk_last = -1;				// the switches were set by hand: the next speaker() writes them all
 	if (!txing && !decode_route && !open_now) pin_out(PIN_AUDIO_SEL, !on);
 }
 int rf_mic_level(void) { return txing && section != '-' ? (int)(fd_rd(0x64) & 0x7FFF) : -1; }	// 1.1.3: the FD6818's mic amplitude in FM TX
@@ -574,6 +612,7 @@ int rf_mic_level(void) { return txing && section != '-' ? (int)(fd_rd(0x64) & 0x
 static uint16_t r37_awake;
 void rf_sleep(int on)
 {
+	if (on) c7_wide_close();
 	if (section == '-' || txing || on == napping) return;
 	// 1.1.2: section B naps with its own words (RadioFoundry, hardware-dm32.md 8.10): 0x9D00 in DMR, 0x9D17 in FM, and wakes
 	// with 0x9D1F. A's 0x1D00 cleared B's bit 15, which its synthesizer needs to lock
@@ -591,6 +630,18 @@ void rf_sub_peek(void)
 	uint16_t c = fd_rd(0x0C);
 	if (SUB_FOUND(c)) sub_seen |= 1;
 	if (SUB_TAIL(c)) sub_seen |= 2;
+}
+void rf_dcs_probe(uint16_t code) { if (section == '-') return; if (code) sub_dcs(code & 0x1FF, 0x8000); else fd_wr(0x51, 0x0000); fd_wr(0x52, 0x028F); }
+int rf_dcs_probe_read(void) { uint16_t c = section == '-' ? 0 : fd_rd(0x0C) & 0xC000; return c == 0x4000 ? 1 : c == 0x8000 ? -1 : 0; }
+void rf_sub_scan(int on) { if (section == '-') return; fd_wr(0x51, on ? 0x0300 : 0x0000); }
+int rf_sub_scan_read(uint16_t *v)	// 1 CTCSS (*v in 0.1 Hz), 2 DCS (*v: the word's low 12 bits), 0 nothing
+{
+	if (section == '-' || txing || napping) return 0;
+	uint16_t h = fd_rd(0x69);
+	if (!(h & 0x8000)) { *v = fd_rd(0x6A) & 0xFFF; return 2; }
+	h = fd_rd(0x68);
+	if (!(h & 0x8000)) { *v = (uint16_t)((uint32_t)(h & 0x1FFF) * 4843u / 10000u); return 1; }
+	return 0;
 }
 
 static void ramp(uint16_t from, uint16_t to, int steps, int us)
@@ -618,8 +669,17 @@ int tx_hw_ok(uint32_t hz) { return (hz >= 136000000u && hz <= 174000000u) || (hz
 // Galena: the personal radio channels (462.550-462.725 and 467.550-467.725 MHz) never transmit, in any install, the
 // radio's factory range included (owner decision, 2026-12-14)
 static int prs_hz(uint32_t hz) { return (hz >= 462550000u && hz <= 462725000u) || (hz >= 467550000u && hz <= 467725000u); }
+// The AIS channels: never keyed, by any policy, even when the channel's occupied width touches them
+static int ais_touch(uint32_t hz)
+{
+	return (hz > AIS_CH_A_HZ - 12500u && hz < AIS_CH_A_HZ + 12500u) ||
+	       (hz > AIS_CH_B_HZ - 12500u && hz < AIS_CH_B_HZ + 12500u);
+}
+
 int tx_policy_ok(uint32_t hz, int digital)
 {
+	if (ais_touch(hz)) return 0;
+	if (dvmem_owner == DV_TETRA) return 0;
 	if (settings_pc_write) return 0;	// a PC session is writing the live settings block
 	if (!tx_hw_ok(hz)) return 0;	// the hardware
 	if (prs_hz(hz)) return 0;
@@ -635,6 +695,8 @@ int tx_policy_ok(uint32_t hz, int digital)
 // Copyright (C) 2026 Manuel - EA7JRS, GPL-3.0-or-later
 const char *rf_tx_why(uint32_t hz, int digital)
 {
+	if (ais_touch(hz)) return "AIS channel: never transmitted";
+	if (dvmem_owner == DV_TETRA) return "TETRA receive only";
 	if (settings_pc_write) return "Settings are being written\nWait for the PC session";
 	if (section == '-') return "Radio chip not locked";
 	if (hz >= 406000000u && hz <= 406100000u) return "406.0-406.1 MHz: distress\nbeacons, never transmitted";
@@ -648,10 +710,13 @@ const char *rf_tx_why(uint32_t hz, int digital)
 	return "TX synthesizer did not lock\nTry again (Radio check counts it)";
 }
 
-int rf_tx_on(uint32_t hz, int wide, int power, int tone, uint16_t value)
+int rf_tx_on(uint32_t hz, int wide, int power, int tone, uint16_t value, uint8_t tail)
 {
+	if (radio_tx_listen_only()) return 0;	// F1: last barrier, a future road cannot forget the listen-only rule
+	rf_speaker_dirty();
 	if (section == '-' || txing) return 0;
 	if (!tx_policy_ok(hz, 0)) return 0;
+	c7_wide_close();
 	if (!tx_hw_ok(hz)) return 0;
 	if (open_now) { speaker(0); open_now = 0; rf.open = 0; }
 	tx_hz = hz;
@@ -665,11 +730,22 @@ int rf_tx_on(uint32_t hz, int wide, int power, int tone, uint16_t value)
 	// 1.2.1: the tone or code from the FD6818's generator, as the stock firmware: CTCSS 0x9000 | level; a code
 	// 0x8000 | level and inverted 0xA000 | level on the classic chip, the other way round on the FD6818B (stock
 	// 01.050's 0x300E58C; OpenDMR #375: with the classic words a 01.050 radio sent D455N as D455I)
-	if (tone == 1) sub_ctcss(value);
-	else if (tone >= 2) sub_dcs(value, ((tone == 3) != (section == 'B')) ? 0xA000 : 0x8000);
-	else sub_none();
-	tx_dcs = tone >= 2;
+	if (tone == 1 && tail) {			// 1.7 (N2UGS): the CTCSS and its tail from the HR_C7000 (the FD6818 has no phase-reverse tail)
+		c7_ctcss_tail(tail);
+		c7_tx_tone(1, value);
+		sub_none();
+		tx_dcs = 0;
+		tx_ctcss_tail = tail;
+	} else {
+		if (tone == 1) sub_ctcss(value);
+		else if (tone >= 2) sub_dcs(value, ((tone == 3) != (section == 'B')) ? 0xA000 : 0x8000);
+		else sub_none();
+		c7_tx_tone(0, 0);			// 1.2.1: nothing from the HR_C7000 under it
+		tx_dcs = tone >= 2;
+		tx_ctcss_tail = 0;
+	}
 	if (section == 'B') fd_wr(0x28, 0x0A40);
+	rf_speaker_dirty();					// the receive gate was written here: the next speaker() writes its switches
 	if (section == 'A') {			// analog TX preparation (section B's set-up has none)
 		fd_wr(0x3F, 0x0000);
 		fd_wr(0x40, 0x34EA);
@@ -678,7 +754,6 @@ int rf_tx_on(uint32_t hz, int wide, int power, int tone, uint16_t value)
 	r24 = fd_rd(0x24);			// the tone decoder's input: cleared for TX, back at RX
 	fd_wr(0x24, 0x0000);
 	if (cal_valid()) fd_wr(0x40, (uint16_t)((section == 'B' ? 0x3480 : 0x3400) + cal_reg40(hz)));
-	c7_tx_tone(0, 0);			// 1.2.1: nothing from the HR_C7000 under it
 	c7_fm_tx(wide);
 	pin_out(PIN_AUDIO_SEL, 1);		// the mic to the analog FM path
 	fd_wr(0x43, wide ? 0x3028 : (section == 'B' ? 0x3048 : 0x4008));
@@ -708,13 +783,15 @@ int rf_tx_on(uint32_t hz, int wide, int power, int tone, uint16_t value)
 // the other radio's squelch shuts before the carrier drops. 1: it is on; the caller keeps the carrier 180 ms
 int rf_tx_tail(void)
 {
-	if (!txing || !tx_dcs) return 0;
-	fd_wr(0x52, 0x828F);
-	return 1;
+	if (!txing) return 0;
+	if (tx_dcs) { fd_wr(0x52, 0x828F); return 1; }
+	if (tx_ctcss_tail) return c7_ctcss_tail_run(1);
+	return 0;
 }
 
 void rf_tx_off(void)
 {
+	spk_last = -1;
 	if (!txing) return;
 	ramp(tx_drive, 0, 50, 200);		// 10 ms down
 	delay_us(300);
@@ -726,7 +803,7 @@ void rf_tx_off(void)
 	fd_wr(0x51, 0x0000);			// 1.2.1: the generator off; the receive set-up below writes its own word
 	if (section == 'B') fd_wr(0x37, 0x9D1F); else fd_wr(0x37, 0x1F0F);
 	fd_wr(0x24, r24);
-	txing = 0; tx_dcs = 0;
+	txing = 0; tx_dcs = 0; tx_ctcss_tail = 0;
 	radio_duty_add(millis() - tx_since);
 	uint16_t t = cur_tone, d = cur_dcs;
 	cur_tone = 0xFFFF;			// force the receive tone set-up again
@@ -762,6 +839,8 @@ static uint16_t dmr_drive;
 
 void rf_dmr(int on, uint32_t rx_hz)	// DMR receive on rx_hz (on), or back to FM (the caller retunes)
 {
+	c7_wide_close();
+	rf_speaker_dirty();
 	peek_mute = 0;
 	if (open_now) { speaker(0); open_now = 0; rf.open = 0; }
 	pa_safe();
@@ -773,7 +852,7 @@ void rf_dmr(int on, uint32_t rx_hz)	// DMR receive on rx_hz (on), or back to FM 
 		// 1.1.2b: section B as RadioFoundry's DM-32 B variant, word for word (the 0x2E / 0x2F / AFC words are gone)
 		// 1.1.2c: and the no-tone sub-audio words, as RadioFoundry's set_mode(DMR) writes them (css_words(false)); test6
 		// left them out, so after a DCS channel B entered DMR with the DCS pair
-		if (section == 'B') { fd_table(b_dmr, N(b_dmr)); fd_wr(0x2E, 0x8608); fd_wr(0x2F, 0x1890); }
+		if (section == 'B') { fd_table(b_dmr, N(b_dmr)); fd_wr(0x2E, 0x8608); fd_wr(0x2F, 0x1890); rf_speaker_dirty(); }	// b_dmr writes the receive gate 0x28
 		else fd_table(a_dmr, N(a_dmr));
 		fd_wr(0x73, section == 'B' ? B_AFC_ON : A_AFC_ON);	// DMR keeps the AFC on (FM turned it off); B's set-up may change it below
 		b_af = 0;
@@ -807,7 +886,7 @@ void rf_dmr_b_reset(void)
 	fd_wr(0x30, 0x0000); state_rx();
 	pin_set(dmr_rx_hz >= UHF_FROM ? PIN_UHF_LNA : PIN_VHF_LNA, 1);
 }
-void rf_dmr_tx_setup(uint32_t tx_hz, int power) { if (IN_220(tx_hz) && power > 1) power = 1; dmr_tx_hz = tx_hz; dmr_drive = cal_drive(tx_hz, power); rf_dmr_b_reset(); }
+void rf_dmr_tx_setup(uint32_t tx_hz, int power) { c7_wide_close(); if (IN_220(tx_hz) && power > 1) power = 1; dmr_tx_hz = tx_hz; dmr_drive = cal_drive(tx_hz, power); rf_dmr_b_reset(); }
 
 // Section B's DMR receive set-up (the comment at b_dmr): through idle, the words, back to receive, and only then the
 // audio output's word, in the stock firmware's order. Not while transmitting; nothing on the classic section
@@ -902,3 +981,4 @@ int rf_counter_read(uint32_t *r0d, uint32_t *r0e)	// >0: the frequency in 10 Hz 
 	fd_wr(0x32, 0x0244); fd_wr(0x32, 0x0245);	// start the next count
 	return v >= 1600000 && v <= 130000000 ? (int)v : 0;
 }
+

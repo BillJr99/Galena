@@ -46,6 +46,8 @@ What changes from WaveX:
   yourself.
 - **Galena names, same credits.** WaveX branding and web links are
   replaced; every author's copyright and credit stays (see NOTICE).
+- **Backup retries.** The backup page's lost-answer retry and the installer's hello retry follow
+  WaveX 1.8 (wavex-uv32 #196, #185), credit EA7JRS.
 - **No AMBE voice.** DMR, NXDN, YSF DN, dPMR and D-STAR voice is coded with
   AMBE, and a US patent on it (US 8,359,197) is listed as running until May
   2028. This repository therefore leaves out the AMBE voice code that WaveX
@@ -141,7 +143,9 @@ MESSAGES > Chats shows the DMR texts kept as conversations, one per person (priv
 first, the unread ones bright. A chat shows its bubbles, yours with Sending, Sent or Not sent, and OK sends
 the text on the DMR channel in use, its frequency, colour code and slot. One press of Send is one
 transmission: no resend on a timeout, a missing ack, a reboot or a screen change, and a failed send stays in
-the chat as Not sent. Adapted from WaveX 1.7 src/chats.inc (e57b8ac).
+the chat as Not sent. Adapted from WaveX 1.7 src/chats.inc (e57b8ac). From 1.8 the received texts are kept over
+power-off: this inbox, the pager pages and the Chats list come back, and a send that was going out when the
+radio went off comes back as Not sent.
 
 The 1.7 receive gate (a channel's NAC, RAN, colour code, DG-ID, CAN and its
 selective talk group, own ID and receive list) covers P25, NXDN, dPMR, YSF and M17.
@@ -171,10 +175,19 @@ United States the IARU band plan is a voluntary guideline, not a legal requireme
 |---|---|---|
 | The SCAN app. | Dual watch: side B shows while heard. | The band scope. |
 
-SCAN steps through channels or zones. Dual watch listens to side B
+SCAN steps through channels or zones, aiming at
+about 20 ms a channel, and Home
+names the channel it is on as it goes. Stopping a scan that is still
+searching (Back or #) returns to the channel it started on; a scan stopped
+on a signal stays there. Dual watch listens to side B
 without flashing the screen. When side B has an analog carrier, the radio
 allows up to 400 ms to detect a CTCSS tone or 600 ms to detect a DCS code.
 The scope shows the band around you. SIGNALS graphs RSSI over time.
+
+From WaveX 1.8: the decoded-channel cache is least recently used, so the channel in use keeps its talk
+group; dual watch holds while a call rings or is up, and side B keeps its own default squelch; the
+speaker switches are written only on a real change, so scan and dual watch are click-free; and after a
+PC read session a dark screen wakes to a full redraw.
 
 | ![The SIGNALS app](docs/screenshots/app-a-signals.png) | ![The S-meter tool](docs/screenshots/app-a-smeter.png) |
 |---|---|
@@ -200,7 +213,9 @@ The "no" entries need AMBE, which this build does not have (see
 [What Galena is](#what-galena-is)). Gateway commands that work by keying up
 a voice call (reflector links on DMR, NXDN and D-STAR) are refused too.
 Each mode has its own detail line (talk group, color code, NAC). Bad voice frames are repeated
-or muted, not squawked.
+or muted, not squawked. On a trunked P25 system an encrypted call is silent from its first frame
+until its link control says so; if nothing is said, it plays after three frames, as before, instead
+of chirping.
 
 WaveX 1.7's per-channel transmit settings are kept in the channel record (src/chmode.c): a P25
 NAC and an NXDN RAN of their own, a YSF DG-ID, WIRES-X room and DN / VW choice. A P25 TX NAC or
@@ -209,6 +224,39 @@ a cleared field both send the receive setting. On a channel the transmitter send
 own field; on the VFO it sends the Settings > Digital one, as before. A receive Any (a P25 NAC of
 F7E or an NXDN RAN of 0) with the transmit field at Same sends the Settings value, so the wildcard
 never goes out by accident; an explicit transmit field of that same value does go out.
+
+The WaveX 1.8 fixes are in (main c245d15): the unattended senders (the APRS emergency signal's beeps, Morse
+and open microphone, the Morse app's send, the CW beacon, the fox and ARTS) work on FM only. On a digital
+channel each is refused with the reason on screen instead of keying the talk group; the APRS position still
+goes out over DMR once a minute. The newer RF section (chip id 0x4829, set-up B) writes its own FM audio
+register (0x7D = 0xE92C), GPIO 5 as function 1, and clears 0x24 in FM transmit and sets it back at receive
+(N2UGS cp36, 43d6d9bd8), so its FM transmit audio is not muffled; the classic section is unchanged.
+
+WaveX 1.8's D-STAR audio work (queztor, #175, #248, #251, #252, #254): the M17 and D-STAR
+speaker shuts 200 ms after the last voice frame, a D-STAR text is taken only in order within a
+transmission and shown under the caller as CALL/SUFX, and Tools > Radio check, key 8, steps the
+transmit deviation (1000, 1100, 1200, 1300, 1400 Hz) for tests against a hotspot's BER.
+The WaveX 1.8 receive and APRS fixes are in too (main c245d15): APRS packets decode with dual watch or the
+battery saver on, key 9 drops a station from its card (9 still opens Setup from the list), a weather station's
+gust and rain show on the card, an FM channel on 27 MHz stays FM, and RDS shows the EBU accented letters as
+the same letter without its accent.
+
+More WaveX 1.8 work is in. On an empty dPMR channel the sync hunt runs only while a carrier is there,
+so keys and the knob stay quick while a call still opens; the channel knob's quadrature decoder queues
+clicks through long draws and flash erases instead of losing them, and several VFO clicks make one
+retune. Settings > Display & sound > Zone name (Off by default) shows the zone name over a channel
+name on Home, the S-meter holds its peak for 2 s and reads the level ten times a second in a digital
+call, and Hunt sweeps in 50 kHz coarse steps with a settled 10 kHz pass and a last settled 2500 Hz
+pass, so it lands within 1250 Hz. The Text app's quick texts gain the Q codes and MY POSITION (grid
+and position from the GPS), a station card's type takes the full card width, and the APRS beacon
+times run from 2 to 60 minutes. Setup and My beacon's # walk one order list that skips EMERGENCY;
+7, 8 and 9 all show 2 min, and a stored beacon index the radio does not know counts as Off.
+
+WaveX 1.8's WIRES-X work (#207, #243, #204): Tools > WIRES-X lists the node's rooms (P1 all, P2 the FCS
+ones, 20 at a time), searches them by name, and connects to one by its exact ID (a numeric room or an
+openSPOT code). SK1 or SK2 hold, set to "PTT side B" in Settings > Keys and with * having set a side B, talks
+on side B while it is held; it goes back to side A only when side A was in use, otherwise it stays on
+the side it was on.
 
 ### Reflectors and Quick settings
 
@@ -242,7 +290,13 @@ the JSON names the format and version, carries the app version and the time, wri
 for a value it does not have, and holds no radio serial, contacts or channel names.
 
 CTCSS (51 tones) and DCS (104 codes) both ways,
-any repeater offset, 1750 Hz burst on SK1 while transmitting, roger beep.
+any repeater offset, a per-channel CTCSS tail at the end of a transmission
+(channel editor, CTCSS tail: Off, 180, 120 or 55 Hz; Off as before), 1750 Hz
+burst on SK1 while transmitting, roger beep.
+The Tone finder names a CTCSS tone or a DCS code from the flat audio, keeps a
+talker's sliding voice out, asks the radio chip as a second opinion, reads the code
+the right way up on either RF section (# turns it by hand), and puts the channel
+and squelch back when you leave it (OK, Back, PTT, screen dark, a cable write).
 DMR talk groups come from the codeplug lists or typed in CALL. Your DMR
 ID and callsign go in Settings. The P25 app can follow calls or stay on one control channel
 with key 6. Trunking is receive only. P25 Phase 2 is not planned.
@@ -363,6 +417,12 @@ has not been tried on a real cable.
 own firmware installs again with the same steps, even after a failed
 install. If a flash fails halfway, start again at step 2.
 
+The backup page and the installer ask for the radio again when the cable
+loses what they sent first (a Prolific PL2303 on macOS does this): the backup
+page says PSEARCH up to three times, and the installer says its hello up to
+three times, a second apart, while the radio stays silent. A radio whose
+password bytes read FF FF has no password, as the backup page reports.
+
 ### The offline web folder
 
 The channel editor previews qdmr YAML imports as receive-only channels.
@@ -417,7 +477,57 @@ round-trip it through the real wasm exports. CI builds the wasm and runs that
 round trip on every push, and opens the page in a browser to click Reset,
 Download and Load.
 
+### TETRA receive (experimental)
+
+Tune to one channel, then open **Tools > TETRA receive**. Press OK to
+switch between a trunked downlink and a direct call. Press # to reverse
+the discriminator polarity. Back returns to the previous receiver.
+The radio stays on that frequency, shows signalling only and refuses
+transmissions. There is no audio or call following.
+
+The [receive screen](docs/screenshots/app-a-tetra.png) shows the measured
+sample rate, lost input blocks, network and call identifiers when available,
+and counts of valid and failed CRC checks. The simulator has no discriminator
+and shows “Input unavailable.” The initial scale of 1,200 counts per kHz
+comes from N2UGS `dmr_glue.c`. Verify it on both RF sections before relying
+on reception.
+
+### Ships AIS (receive only)
+
+Open **Tools > Ships AIS** and the radio listens on the two marine AIS
+channels, 161.975 and 162.025 MHz, in turn. It decodes the 9600 bit/s GMSK
+transmissions of ships, base stations and aids to navigation (ITU-R
+M.1371-5) and lists them by MMSI, name and last heard. OK on a row shows a
+ship's position, speed and course, and its distance and direction when your
+own GPS fix is on. The list stays put through a redraw (a toast coming or going) and P1 / P2 changes
+channel without losing the ships. A scan that was running starts again when you leave.
+
+The 9600 bit/s signal needs the discriminator from near 0 Hz to about 5 kHz,
+so the app runs on the radio's wide tap (32 kHz); the 8 kHz voice tap cannot
+feed it. The app never transmits, and PTT while it is open is refused.
+
+Run `make ais` to check the message fields, the HDLC framing and the
+receiver against made-up frames on a PC. See
+[G29](docs/BENCH-TESTS.md#galena-ships-ais-0101-ships-ais) for the bench check.
+
 ## Development and tests
+
+Run `make tetra-host` to check TETRA reception on a PC. The tests generate
+32 kHz samples for a trunked downlink and direct calls. They check timing,
+error correction, call tracking and loss of signal. The radio uses the
+same decoder. See [G38](docs/BENCH-TESTS.md#galena-n2ugs-tetra-fixed-channel-reception)
+for the wired bench check.
+
+The same command tests a separate host-only speech decoder with synthetic
+inputs. It checks that switching from a clear call to an encrypted or unknown
+call discards pending samples. The radio still receives signalling only.
+
+The signalling tests and receiver come from N2UGS (`einsteine77/n2ugs-cps`, revision
+`9240b786c26206e051104ac76715901c5fdbb3a7`). The work builds on
+pyopower's portapack-tetra and the M17Forge contributors' work, with
+changes by lyra XE1POC. EA1NK contributed the Reed-Muller decoder and
+its test. The decoder follows tetra-kit. See the
+[licence notes](THIRD-PARTY-LICENSES.md).
 
 The toolchain lives in Docker only: never install it on your machine.
 Firmware builds run in a container on the build host.
@@ -431,7 +541,7 @@ bash tools/galena/screenshots/mkshots.sh build/sim docs/screenshots
 ```
 
 The Android apps live in `flasher/` (flash and restore) and `companion/`
-(read-only backup, cable readouts, a hand-entered contact log with ADIF import
+(backup and cable readouts, the one write is loading the street-map area, a hand-entered contact log with ADIF import
 and export, a repeater list from a CHIRP or RepeaterBook CSV, a bench checklist from
 `docs/BENCH-TESTS.md`, an ordered one-evening walk of it in `docs/BENCH-EVENING.md`, net control with check-in selection and text and CSV export,
 and ICS-213 messages). Build and test either in a JDK 17 container with
@@ -449,6 +559,31 @@ fails if a screenshot or relative link in this README is missing.
 Thanks to the WaveX authors (including the 1.7 chats in src/chats.inc, adapted here) and to **Manuel EA7JRS** (APRS, GPS, compass,
 S-meter, scan, distances, reflectors), **Jlecouffe** (SSTV, POCSAG),
 **W4PFI** (YSF through hotspots), **Lyra XE1POC** (DM32-nxdn-p25 voice
-framing, FM receive continuity tests), **The RadioFoundry Authors** (DMR talker alias and GPS Info
-decoding, and the FD6818 AFC-off fix in FM receive, #1958, MIT) and **compuvin** (the stock DM-32UV codeplug layout in WaffleCPS) for the work Galena builds on, and to everyone who tested and
+framing, FM receive continuity tests, and the P25 caller name in the low speed data, from
+`n2ugs-cps` firmware-source 9240b786c), **The RadioFoundry Authors** (DMR talker alias and GPS Info
+decoding, the P25 caller name in the low speed data, and the FD6818 AFC-off fix in FM receive, #1958; P25 patch layouts from `n2ugs-cps` 00375ec35; Capacity Plus layouts, MIT, via N2UGS `78ec13f5e` and W2WFP radioworks; and the AIS message fields, HDLC framing and 9600 bit/s GMSK receiver from M17Forge `core/ais` and `core/data9600`; MIT), and **Jeremy Medinac N2UGS** (Hytera XPT layouts, GPL-3.0-or-later, N2UGS `9240b786c`), and **compuvin** (the stock DM-32UV codeplug layout in WaffleCPS) for the work Galena builds on, and to everyone who tested and
 reported upstream.
+
+### Shared wide input for AIS and TETRA
+
+Run `make widetap-test` to check the receive path with simulated registers.
+The test injects a failed write at each step and checks that the previous
+settings return. The input has no menu of its own.
+
+After stopping DMR and selecting the discriminator route with `rf_dmr(1, hz)`,
+call `c7_wide_open(counts_per_khz, polarity)`. Use `0, 0` for unknown
+calibration. Read 256 signed samples at a time with `c7_wide_read`.
+The 2 ms timer fills the same ring as the ordinary tap. A full ring drops
+the oldest block. Check `c7_wide_info` for drops and the observed rate over
+125 block intervals. A zero rate means the first interval is incomplete.
+Call `c7_wide_close` before changing receivers.
+
+On a wired receive bench, check the 25 kHz IF and the nominal 32 kHz rate.
+Measure the signed change in sample mean from carrier center to +1 kHz
+for each RF section. Record the magnitude as counts per kHz and the sign
+as polarity. Check response through 9 kHz, drops during redraws and normal
+8 kHz reception after leaving the mode. These values await hardware checks.
+
+The HR_C7000 settings follow The RadioFoundry Authors and lyra XE1POC,
+N2UGS `hrc7000_air.c` at `9240b786c26206e051104ac76715901c5fdbb3a7`
+([MIT licence](LICENSES/MIT.txt)).

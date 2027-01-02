@@ -5,6 +5,7 @@
 #include "digivoice.h"
 #include "ui.h"
 #include "mini.h"
+#include "tetra/speech/gtv1.h"
 
 extern int keys_scan(void) __attribute__((weak));	// the key held now; a host test need not provide it
 extern int wd_active(void) __attribute__((weak));	// the watchdog, armed around the module's own calls
@@ -24,6 +25,9 @@ static const char *status = "none";
 static uint32_t mark_magic __attribute__((section(".noinit"))), mark_crc __attribute__((section(".noinit")));
 #define MARK_MAGIC 0x434F4445u		// "CODE": the module with this crc32 crashed in its own call
 
+// The optional voice container is read only, once at start; no table is used yet.
+static const char *voice_status;
+
 void *codec_module_entry(int i)
 {
 	if (!entries || i < 0 || i >= CODEC_ENTRIES) return 0;
@@ -32,10 +36,26 @@ void *codec_module_entry(int i)
 
 const char *codec_module_name(void) { return mod_name; }
 const char *codec_module_status(void) { return status; }
+const char *codec_voice_status(void)
+{
+	return voice_status ? voice_status : "none";
+}
+
+// Wrong magic (an older codec or stock bytes) or an erased sector means there are no voice tables.
+// Only a GTV1 header that then fails version, target, length or CRC counts as invalid.
+const char *codec_voice_word(int check)
+{
+	switch (check) {
+	case GTV1_OK: return "present";
+	case GTV1_MAGIC:
+	case GTV1_ERASED: return "none";
+	default: return "invalid";
+	}
+}
 
 int codec_slot_contains(uint32_t addr, uint32_t len)
 {
-	return addr >= CODEC_SLOT_ADDR && addr <= CODEC_SLOT_END && len <= CODEC_SLOT_END - addr;
+	return addr >= CODEC_SLOT_ADDR && addr <= CODEC_SLOT_LIMIT && len <= CODEC_SLOT_LIMIT - addr;
 }
 
 // IEEE CRC-32 (poly 0xEDB88320, as the flasher uses) over the stored bytes, the crc32 and sha256 fields read as zero
@@ -60,7 +80,7 @@ int codec_module_check_buf(const uint8_t *img, uint32_t buf_size)
 	if (h->magic != CODEC_MAGIC || h->version != CODEC_VERSION || h->target != CODEC_TARGET) return 0;
 	if (!(h->flags & 1) || h->reserved != 0) return 0;	// the page: bit 0 set, reserved zero
 	if (h->load_addr != CODEC_WINDOW_ADDR || h->slot_addr != CODEC_SLOT_ADDR) return 0;
-	if (h->length < sizeof *h || h->length > buf_size || h->length > CODEC_SLOT_SIZE || h->length > CODEC_WINDOW_SIZE) return 0;
+	if (h->length < sizeof *h || h->length > buf_size || h->length > CODEC_SLOT_BYTES || h->length > CODEC_WINDOW_SIZE) return 0;
 	if (h->mem_size < h->length || h->mem_size > CODEC_WINDOW_SIZE) return 0;
 	if (h->entry_count != CODEC_ENTRIES) return 0;
 	if (h->entry_table < sizeof *h || h->entry_table & 3) return 0;	// 4-byte aligned, past the header
@@ -85,6 +105,7 @@ static void clear(void)
 void codec_module_remove(void)
 {
 	clear();
+	voice_status = "none";	// Remove erases the container; nothing may decode or play after it
 	status = "off";
 }
 
@@ -92,13 +113,21 @@ int codec_module_load(void)
 {
 	clear();
 	mod_name[0] = 0;
+	// The optional voice container, read once here; nothing is decoded or played yet.
+	voice_status = "none";
+	switch (gtv1_check((const uint8_t *)(uintptr_t)CODEC_SLOT_LIMIT, GTV1_SIZE)) {
+	case GTV1_OK: voice_status = "present"; break;
+	case GTV1_MAGIC:
+	case GTV1_ERASED: break;
+	default: voice_status = "invalid"; break;
+	}
 	if (keys_scan() == K_SK2) { status = "skipped"; return 0; }	// held at power on: no module this start
 	const uint8_t *slot = (const uint8_t *)(uintptr_t)CODEC_SLOT_ADDR;
 	uint32_t slot_crc = ((const codec_header_t *)slot)->crc32;
 	if (mark_magic == MARK_MAGIC && mark_crc == slot_crc) { status = "did not start"; return 0; }	// that module crashed
 	mark_magic = 0; mark_crc = 0;
 	if (((const codec_header_t *)slot)->magic == 0xFFFFFFFFu) { status = "none"; return 0; }	// an erased slot
-	if (!codec_module_check_buf(slot, CODEC_SLOT_SIZE)) { status = "bad module"; return 0; }
+	if (!codec_module_check_buf(slot, CODEC_SLOT_BYTES)) { status = "bad module"; return 0; }
 	const codec_header_t *h = (const codec_header_t *)slot;
 	memcpy((void *)(uintptr_t)CODEC_WINDOW_ADDR, slot, h->length);
 	memset((void *)(uintptr_t)(CODEC_WINDOW_ADDR + h->length), 0, h->mem_size - h->length);

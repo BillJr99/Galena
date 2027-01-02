@@ -4,11 +4,21 @@
 // Included by ui.c just before the key handling.
 
 static int light_home; static void home_live(void); static void ched_draw(void);
+static void fm_toggle(void); static void scope_off_for_tx(void); static void pttb_begin(void);
+static void multitap(char *s, int max, int k);	// (wx11.inc) letters on 0-9
+static void wx_mt_reset(void);			// (wx11.inc) forget the multi-tap letter
 
 // Quick settings (remko janse, PR #153): a short Settings page for the field, by a key action (SK2 held on a new radio):
 // what the channel in use has of its own first (1.7: DMR talk group, timeslot and colour code; the talk group of a P25,
 // NXDN or dPMR channel; an FM channel with a split: the repeater), then "More settings" (GPS, cable, power, width,
 // backlight, auto off, brightness); with nothing of the channel's, that page at once. Back: the home screen
+static uint8_t qs_prev_screen, qs_prev_app;	// Quick settings came from this screen/app (S_APP: back returns there, state open)
+static void qs_leave(void)
+{
+	set_grp = quick_g; set_i = quick_i; set_top = quick_t;
+	if (qs_prev_screen == S_APP) { open_app(qs_prev_app); return; }	// the same app, its state open again
+	screen = S_HOME; home_draw();
+}
 static void quick_open(void)
 {
 	if (set_grp != QGRP && set_grp != QGRP2) { quick_g = set_grp; quick_i = set_i; quick_t = set_top; }
@@ -17,6 +27,8 @@ static void quick_open(void)
 	else if (!v && chm_has_tg(d)) quick_rows[quick_n++] = QV_TG;
 	else if (rv.mode == 0 && (radio_repeater_mode_get() || radio_tx_hz() != rv.hz)) quick_rows[quick_n++] = QV_RPT;
 	if (quick_n) quick_rows[quick_n++] = QV_MORE;
+	if (screen != S_SETTINGS) { qs_prev_screen = (uint8_t)screen; qs_prev_app = (uint8_t)app_id; }	// a second Quick settings keeps the first return target
+	if (screen == S_APP) app_state_leave();	// close the app's receiver state while Settings is up
 	screen = S_SETTINGS; set_grp = quick_n ? QGRP : QGRP2; set_par = -1; set_i = set_top = 0; settings_draw();
 }
 
@@ -27,7 +39,7 @@ static void key_action(int a)
 	case 1: fm_button(); return;
 	case 2: light_home = screen == S_HOME; open_app(A_LIGHT); return;
 	case 3: radio_monitor(!radio_monitoring()); toast(radio_monitoring() ? "Monitor on" : "Monitor off"); if (screen == S_HOME) home_pills(); return;
-	case 4: if (screen != S_HOME) { screen = S_HOME; home_draw(); } radio_scan(!radio_scanning()); home_live(); return;
+	case 4: if (screen == S_APP) app_state_leave(); if (screen != S_HOME) { screen = S_HOME; home_draw(); } radio_scan(!radio_scanning()); home_live(); return;
 	case 5: open_app(A_CALL); return;
 	case 6: open_app(A_SMETER); return;
 	case 7: { int was = radio_is_vfo() ? 0 : vfo_clean(); radio_toggle_vfo(); if (screen == S_HOME) home_draw(); vfo_clean_note(was); return; }	// (1.3: the VFO comes up clean)
@@ -45,7 +57,41 @@ static void key_action(int a)
 	case 14: open_app(A_WEATHER); return;
 	case 15: open_app(A_FIND); return;
 	case 16: quick_open(); return;	// (PR #153)
+	case 17: return;	// (thiccnugget, PR #204) PTT side B is a hold action only: never from key_action
 	}
+}
+// (thiccnugget, PR #204) SK1 hold / SK2 hold = PTT B: from 0.7 s until release, talk on side B. A short press stays the
+// key's own job
+int pttb_hold; static int pttb_key;
+static void pttb_begin(void)
+{
+	int ok;
+	if ((screen == S_PIN && !pin_new) || rv.tx || pttb_hold) return;
+	radio_wake();
+	if (side_b_now()) {
+		if (fm_on) fm_toggle();
+		scope_off_for_tx();
+		ok = radio_ptt(1);
+	} else if (saved.x[140] != 0xB1) {
+		toast("Side B is not set");
+		return;
+	} else {
+		if (fm_on) fm_toggle();
+		scope_off_for_tx();
+		ok = radio_ptt_other(1);
+	}
+	if (!ok) { toast(radio_tx_why()); return; }
+	pttb_hold = 1; pttb_key = raw_key;
+	if (screen == S_HOME) home_live();
+	else toast("TX B");
+}
+static void pttb_end(void)
+{
+	if (!pttb_hold) return;
+	pttb_hold = 0;
+	if (side_b_now()) { if (rv.tx) radio_ptt(0); }
+	else radio_ptt_other(0);
+	if (screen == S_HOME) home_live();
 }
 static int pend_key, pend_fired, k11_bypass;
 static uint32_t pend_ms;
@@ -77,14 +123,19 @@ static void keys11_tick(uint32_t ms)
 		pend_ms += ms;
 		if (pend_ms >= 700 && !pend_fired) {
 			int ls = long_setting(pend_key); pend_fired = 1;
-			if (ls >= 0 && settings[ls].v) key_action(settings[ls].v);
+			if ((pend_key == K_SK1 || pend_key == K_SK2) && ls >= 0 && settings[ls].v == 17) pttb_begin();	// (PR #204)
+			else if (ls >= 0 && settings[ls].v) key_action(settings[ls].v);
 			else if (pend_key == K_SK1 && screen == S_HOME && radio_is_vfo()) { if (rv.scan) radio_scan(0); to_channels(); home_draw(); if (!radio_is_vfo()) ch_note(); }	// 1.3
 			else if (pend_key == K_SK1 && screen == S_HOME && radio_zone_ch_jump()) { home_draw(); ch_note(); }
 		}
 		return;
 	}
 	int k = pend_key; pend_key = 0;
-	if (pend_fired) return;
+	if (pend_fired) {
+		int ls = long_setting(k);
+		if ((k == K_SK1 || k == K_SK2) && ls >= 0 && settings[ls].v == 17) pttb_end();	// (PR #204)
+		return;
+	}
 	// 1.1.2: a quick SK1 press does the "SK1 key" action when one is set, also with an "SK1 hold" action (it fell back
 	// to the default job then, whatever SK1 key said)
 	if (k == K_SK1 && settings[SET_SK1K].v && screen == S_HOME) { key_action(settings[SET_SK1K].v); return; }
@@ -101,6 +152,7 @@ static void multitap(char *s, int max, int k)
 	else if (n < max) { mt_i = 0; s[n] = nt[d][0]; s[n + 1] = 0; }
 	mt_tap = d; mt_ms = 0;
 }
+static void wx_mt_reset(void) { mt_tap = -1; }	// a new text starts with the first letter of a key
 
 // SPDX-License-Identifier: GPL-3.0-or-later
 // ---- the channel editor (your zones): Up/Down field, P1 P2 / OK change, digits type, Back saves, * cancels ----
@@ -110,13 +162,13 @@ static void multitap(char *s, int max, int k)
 #include "dstar_refl.h"
 #include "m17_refl.h"
 
-enum { EF_NAME, EF_RX, EF_TX, EF_MODE, EF_WIDE, EF_RXT, EF_TXT, EF_TG, EF_CC, EF_TS, EF_GRP, EF_RXG, EF_SQ, EF_POW, EF_SCAN,
+enum { EF_NAME, EF_RX, EF_TX, EF_MODE, EF_WIDE, EF_RXT, EF_TXT, EF_TAIL, EF_TG, EF_CC, EF_TS, EF_GRP, EF_RXG, EF_SQ, EF_POW, EF_SCAN,
 	EF_ID, EF_NAC, EF_TNAC, EF_SEL, EF_RAN, EF_TRAN, EF_DCC, EF_DGTX, EF_DGRX, EF_ROOM,
-	EF_CAN, EF_CANONLY, EF_M17TO, EF_M17REF, EF_M17MOD, EF_DSROUTE, EF_DSRPT, EF_DSUR, EF_DSREF, EF_DSNUM, EF_DSMOD, EF_YSFVW, EF_N };
-static const char *const ef_label[EF_N] = { "Name", "Receive", "Transmit", "Mode", "Width", "RX tone", "TX tone", "Talk group", "Color code",
+	EF_CAN, EF_CANONLY, EF_M17TO, EF_M17REF, EF_M17MOD, EF_DSROUTE, EF_DSRPT, EF_DSUR, EF_DSREF, EF_DSNUM, EF_DSMOD, EF_YSFVW, EF_ALIAS, EF_N };
+static const char *const ef_label[EF_N] = { "Name", "Receive", "Transmit", "Mode", "Width", "RX tone", "TX tone", "CTCSS tail", "Talk group", "Color code",
 	"Timeslot", "Call", "RX list", "Squelch", "Power", "Scan",
 	"My ID", "NAC", "TX NAC", "Hear", "RAN", "TX RAN", "Color code", "DG-ID TX", "DG-ID RX", "Room",
-	"CAN", "Hear", "Talk to", "Reflector", "Module", "Route", "Repeater", "To (UR)", "Reflector", "Ref number", "Ref module", "Voice" };
+	"CAN", "Hear", "Talk to", "Reflector", "Module", "Route", "Repeater", "To (UR)", "Reflector", "Ref number", "Ref module", "Voice", "Send name" };
 // 1.1.3: every mode (dPMR was missing), and AM / SSB receive (100 / 101 here: the record's flags, chan_t.am)
 static const uint8_t ed_modes[] = { 0, 100, 101, 1, 2, 3, 4, 5, 6, 7, 8 };
 #define ED_NMODES ((int)sizeof ed_modes)
@@ -161,10 +213,10 @@ static uint32_t ed_parse_mhz(const char *b)	// "14652" -> 146.520 MHz; "*" is th
 
 // ---- the rows of each mode ----
 #define END 0xFF
-static const uint8_t er_fm[] = { EF_NAME, EF_RX, EF_TX, EF_MODE, EF_WIDE, EF_RXT, EF_TXT, EF_SQ, EF_POW, EF_SCAN, END };
+static const uint8_t er_fm[] = { EF_NAME, EF_RX, EF_TX, EF_MODE, EF_WIDE, EF_RXT, EF_TXT, EF_TAIL, EF_SQ, EF_POW, EF_SCAN, END };
 static const uint8_t er_rx[] = { EF_NAME, EF_RX, EF_MODE, EF_WIDE, EF_SQ, EF_SCAN, END };	// AM, SSB: receive only
 static const uint8_t er_dmr[] = { EF_NAME, EF_RX, EF_TX, EF_MODE, EF_CC, EF_TS, EF_TG, EF_GRP, EF_RXG, EF_ID, EF_POW, EF_SCAN, END };
-static const uint8_t er_p25[] = { EF_NAME, EF_RX, EF_TX, EF_MODE, EF_NAC, EF_TNAC, EF_TG, EF_GRP, EF_RXG, EF_SEL, EF_ID, EF_POW, EF_SCAN, END };
+static const uint8_t er_p25[] = { EF_NAME, EF_RX, EF_TX, EF_MODE, EF_NAC, EF_TNAC, EF_TG, EF_GRP, EF_RXG, EF_SEL, EF_ID, EF_ALIAS, EF_POW, EF_SCAN, END };
 static const uint8_t er_nxdn[] = { EF_NAME, EF_RX, EF_TX, EF_MODE, EF_RAN, EF_TRAN, EF_TG, EF_GRP, EF_RXG, EF_SEL, EF_ID, EF_POW, EF_SCAN, END };
 static const uint8_t er_dpmr[] = { EF_NAME, EF_RX, EF_TX, EF_MODE, EF_DCC, EF_TG, EF_GRP, EF_RXG, EF_SEL, EF_ID, EF_POW, EF_SCAN, END };
 static const uint8_t er_ysf[] = { EF_NAME, EF_RX, EF_TX, EF_MODE, EF_YSFVW, EF_DGTX, EF_DGRX, EF_ROOM, EF_POW, EF_SCAN, END };	// 1.7: Voice DN / VW
@@ -226,6 +278,7 @@ static void ed_row(int i, char *a, char *b)
 	case EF_WIDE: put_s(b, ed_c.wide ? "Wide" : "Narrow"); break;
 	case EF_RXT: put_tone(b, ed_c.rx_tone); break;
 	case EF_TXT: put_tone(b, ed_c.tx_tone); break;
+	case EF_TAIL: put_s(b, ed_c.ctcss_tail == 1 ? "180" : ed_c.ctcss_tail == 2 ? "120" : ed_c.ctcss_tail == 3 ? "55 Hz" : "Off"); break;
 	case EF_TG:
 		if (!ed_c.tg) put_s(b, "Default");
 		else if (m == CHM_DPMR && ed_c.tg == 0xFFFFFF) put_s(b, "All call");
@@ -240,6 +293,7 @@ static void ed_row(int i, char *a, char *b)
 	case EF_SQ: if (!ed_c.sq) put_s(b, "Default"); else put_u(b, (uint32_t)(ed_c.sq - 1), 1, ' '); break;
 	case EF_POW: put_s(b, ed_c.power == 1 ? "Low" : ed_c.power == 2 ? "Mid" : ed_c.power == 3 ? "High" : "Default"); break;
 	case EF_SCAN: put_s(b, ed_c.skip ? "Skip" : "On"); break;
+	case EF_ALIAS: put_s(b, ed_c.alias ? "On" : "Off"); break;
 	case EF_ID: if (!chm_own_id(&ed_c)) put_s(b, "Default"); else put_u(b, chm_own_id(&ed_c), 1, ' '); break;
 	case EF_NAC: v = chm_nac_rx(&ed_c); if (v < 0) put_s(b, "Default"); else if (v >= 0xF7E) put_s(b, "Any (F7E)"); else put_hex3(b, v); break;
 	case EF_TNAC: v = chm_nac_tx(&ed_c); if (v < 0) put_s(b, "Same"); else put_hex3(b, v); break;
@@ -367,9 +421,11 @@ static void ed_change(int f, int dir)	// OK (dir 1) and P1 / P2 on a row that st
 	case EF_SQ: ed_c.sq = (uint8_t)((ed_c.sq + dir + 11) % 11); break;
 	case EF_POW: ed_c.power = (uint8_t)((ed_c.power + dir + 4) % 4); break;
 	case EF_SCAN: ed_c.skip = !ed_c.skip; break;
+	case EF_ALIAS: ed_c.alias = !ed_c.alias; break;
 	case EF_WIDE: ed_c.wide = !ed_c.wide; break;
 	case EF_RXT: ed_c.rx_tone = tone_step(ed_c.rx_tone, dir); break;
 	case EF_TXT: ed_c.tx_tone = tone_step(ed_c.tx_tone, dir); break;
+	case EF_TAIL: ed_c.ctcss_tail = (uint8_t)((ed_c.ctcss_tail + dir + 4) % 4); break;	// 1.7 (N2UGS): Off, 180, 120, 55 Hz
 	case EF_CC: ed_c.cc = (uint8_t)((ed_c.cc + dir + 16) % 16); break;
 	case EF_TS: ed_c.ts = ed_c.ts == 2 ? 1 : 2; break;
 	case EF_GRP: ed_c.group = !ed_c.group; break;

@@ -61,6 +61,7 @@ void disp_window(int x, int y, int w, int h) { (void)x; (void)y; (void)w; (void)
 void disp_push(const uint16_t *p, uint32_t n) { (void)p; (void)n; }
 void backlight(int on) { (void)on; }
 int chans_zones(void) { return 0; } uint32_t iddb_count(void) { return 0; }
+void chans_cache_clear(void) {}
 int iddb_find(uint32_t id, char *c, char *n) { (void)id; (void)c; (void)n; return 0; } void iddb_reset(void) {}
 void net_byte(int c) { (void)c; } void net_poll(uint32_t d) { (void)d; } void net_reset(void) {}
 void radio_channels_reload(void) {} int radio_monitoring(void) { return 0; }
@@ -78,6 +79,7 @@ int ui_cat_mode(int v) { (void)v; return 0; }
 void ui_pc_note(const char *w, uint32_t d, uint32_t t, int f) { (void)w; (void)d; (void)t; (void)f; }
 void ui_aprs_map_invalidate(void) {}		// N6: the cable replaced the map; nothing on the host screen to drop
 void wd_feed(void) {}				// N6: the map read feeds the watchdog; no watchdog here
+void ui_tone_pc_write(void) {}			// 1.8: the host test has no Tone app to leave
 int zone_count(void) { return 0; }
 int pcread_area(int a, uint32_t s, int p, uint8_t o[1024]) { (void)a; (void)s; (void)p; (void)o; return 0; }
 const char *pcread_area_name(int a) { (void)a; return ""; }

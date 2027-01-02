@@ -130,6 +130,7 @@ int bcast_on(uint32_t khz)
 	on = 1;
 	bcast_tune(khz);
 	pin_out(PIN_AMP, 1);
+	rf_speaker_dirty();		// the broadcast path owns the amplifier: speaker() must not think it is on
 	return 1;
 }
 
@@ -138,6 +139,7 @@ void bcast_off(void)
 	if (on) { r02 &= ~(0x0001 | 0x0100 | 0x4000); wr_all(); }
 	on = 0; seeking = 0;
 	pin_out(PIN_AMP, 0);
+	rf_speaker_dirty();
 }
 
 void bcast_seek(int up)

@@ -2,10 +2,12 @@
 // ---- Tools and the extra tools: a scrolling Tools list; Signal graph, Tone scan, Morse; the repeater helpers
 // (reverse, talkaround) as Tools rows. Included by ui.c after the lists.
 
-enum { T_GRAPH, T_TONE, T_REV, T_TALK, T_MORSE, T_SMETER, T_WAYPT, T_DTMF, T_SSDV, T_NET, T_TRACK, T_FCOUNT, T_VOR, T_FIND, T_REF, T_LIGHT, T_SAVE, T_CLONE, T_CHECK, T_ABOUT, NTOOL };
+enum { T_GRAPH, T_TONE, T_REV, T_TALK, T_MORSE, T_SMETER, T_WAYPT, T_DTMF, T_SSDV, T_NET, T_TRACK, T_FCOUNT, T_VOR, T_FIND, T_REF, T_LIGHT, T_SAVE, T_CLONE, T_CHECK, T_ABOUT, T_TETRA, T_AIS, NTOOL };
+static void multitap(char *s, int max, int k);	// (wx11.inc) letters on 0-9
+static void wx_mt_reset(void);			// (wx11.inc) forget the multi-tap letter
 static const char *const tool_name[NTOOL] = { "Signal graph", "Tone scan", "Reverse", "Talkaround", "Morse",
 	"S-meter", "Waypoints", "DTMF dialer", "SSDV images", "Network", "GPS track", "Freq counter", "VOR ident", "Find channel", "Reference", "Flashlight", "Save VFO", "Clone to radio", "Radio check",
-	"About WaveX" };	// (EA7JRS: WIRES-X, Reflectors and DMR check are in the DV tile)
+	"About WaveX", "TETRA receive", "Ships AIS" };	// (EA7JRS: WIRES-X, Reflectors and DMR check are in the DV tile)
 static void tool_row(int i, char *a, char *b)
 {
 	put_s(a, tool_name[i]);
@@ -316,11 +318,59 @@ static void dtmf_key(int k)
 }
 
 // ---- WIRES-X: search the node, connect to a room by its 5-digit ID, disconnect (YSF channel; the node answers) ----
-static uint32_t wx_room_in; static int wx_n; static uint32_t wx_seen;
+// EA7JRS (Copyright (C) 2026 Manuel - EA7JRS): and the node's rooms (P1: all, P2: the FCS ones, by a search for
+// "FCS"), 20 at a time, to pick one and connect; the rooms reuse this app's buffer.
+#include "dvmem.h"
+#define WXL (ysf_wx_list_ok())	// the shared digital-voice RAM: no static copy
+static uint32_t wx_room_in; static int wx_n; static uint32_t wx_seen, wxl_seen;
+static int wx_view, wx_kind, wx_start, wx_wait_ms;	// view 1: the rooms, 2: typing a name to find; kind 4 all, 5 FCS or a search; the first asked
+static char wx_find[17]; static int wx_finding;		// (W4PFI, PR #243) the name searched for; 1: the list is that search
+static void wxl_row(int i, char *a, char *b)
+{
+	const ysf_wx_room_t *r = &WXL->r[i];	// the room name on the left, its ID (what a connect echoes back) on the right
+	put_s(a, r->name[0] ? r->name : r->id);
+	put_s(b, r->id);
+	fit_dots(&f_small, a, 204 - 16 - gfx_text_w(&f_small, b) - 14);	// the name must not run into the ID
+}
+static void wiresx_draw(int full);
+int wx_list_draws;
+static void wiresx_list_draw(void)
+{
+	wx_list_draws++;
+	char t[48], *p;
+	if (!WXL) { wx_view = 0; wiresx_draw(1); return; }
+	if (WXL->n) { p = put_s(t, wx_finding ? "Found " : wx_kind == 5 ? "FCS " : "Rooms "); put_u(p, WXL->n, 1, ' '); }
+	else put_s(t, wx_finding ? "No match" : wx_kind == 5 ? "FCS rooms" : "Rooms");
+	app_title(t);
+	wxl_seen = WXL->seq;
+	if (!WXL->n) {
+		const char *l1 = WXL->done == 1 ? "No rooms" : WXL->done == 2 ? "Reply cut short" : wx_wait_ms >= 20000 ? "No answer" : "Asking the node...";
+		empty_card(IC_RADIO, C_BLUE, l1, WXL->done == 2 || wx_wait_ms >= 20000 ? "P1 / P2: ask again" : "A YSFGateway node answers");
+		return;
+	}
+	list_set(WXL->n, lst_i < WXL->n ? lst_i : 0, wxl_row);
+	char h[48]; p = put_s(h, WXL->done == 2 ? "Cut short  OK: connect  P1: again" : "OK: connect");
+	if (WXL->done != 2 && WXL->n < (int)(sizeof WXL->r / sizeof WXL->r[0])) put_s(p, "   P2: more");	// room for another page
+	list_draw(t, h);
+	wxl_seen = WXL->seq;
+}
+static void wiresx_find_draw(void)	// (W4PFI, PR #243) a room's name typed, to search the node for it
+{
+	char t[40], *p;
+	app_title("Find a room");
+	gfx_round(CARD_X, 120, CARD_W, 72, 14, C_CARD, C_BG);
+	gfx_text(&f_tiny, 14, 126, "ROOM NAME", C_DIM, C_CARD);
+	p = put_s(t, wx_find); put_s(p, "_");
+	text_fit(&f_med, 14, 148, t, wx_find[0] ? C_TEXT : C_SEP, C_CARD, SAFE_W - 10);
+	gfx_text_c(&f_tiny, SAFE_W / 2, 214, "0-9: letters (tap)   Back: delete", C_DIM, C_BG);
+	gfx_text_c(&f_tiny, SAFE_W / 2, 230, "OK: search this node", C_DIM, C_BG);
+}
 static void wiresx_draw(int full)
 {
 	char t[80], *p;
-	if (full) { app_title("WIRES-X"); gfx_text_c(&f_tiny, SAFE_W / 2, 262, "OK: search   0-9 + #: connect   *: off", C_DIM, C_BG); gfx_text_c(&f_tiny, SAFE_W / 2, 278, "On a YSF channel (Mode: YSF)", C_DIM, C_BG); }
+	if (wx_view == 2) { wiresx_find_draw(); return; }
+	if (wx_view) { wiresx_list_draw(); return; }
+	if (full) { app_title("WIRES-X"); gfx_text_c(&f_tiny, SAFE_W / 2, 262, "OK: search   0-9 + #: connect   *: off", C_DIM, C_BG); gfx_text_c(&f_tiny, SAFE_W / 2, 278, "P1: all   P2: FCS   Up: find by name", C_DIM, C_BG); }
 	gfx_round(CARD_X, 52, CARD_W, 110, 14, C_CARD, C_BG);
 	gfx_text(&f_tiny, 14, 58, "NODE", C_DIM, C_CARD);
 	if (!ysf.wx_seq) gfx_text(&f_small, 14, 76, rv.mode == 6 ? "Not asked yet: OK searches" : "Switch to YSF first", C_DIM, C_CARD);
@@ -338,17 +388,89 @@ static void wiresx_draw(int full)
 	gfx_text_c(&f_big, SAFE_W / 2, 200, t, wx_n ? C_TEXT : C_SEP, C_CARD);
 	wx_seen = ysf.wx_seq;
 }
+void wiresx_open(void)
+{
+	ysf_wx_list = 0;
+	if (dvmem_owner == DV_TETRA) {	// TETRA keeps its own reception: refuse, show the node page
+		wx_view = 0; toast("TETRA has the shared memory"); return;
+	}
+	dvmem_owner = DV_YSFLIST;	// the voice decoders start clean when they meet another owner
+	memset((void *)dvmem, 0, sizeof(ysf_wx_list_t));
+	ysf_wx_list = (ysf_wx_list_t *)dvmem; wx_view = 0; wxl_seen = 0; wx_start = 1;
+}
+static void wiresx_done(void) { if (dvmem_owner == DV_YSFLIST) { ysf_wx_list = 0; dvmem_owner = DV_NONE; } }
+static void wiresx_ask(int kind, int start)
+{
+	if (start < 1) start = 1;
+	if (!ysf_wx_list_ok()) { wiresx_open(); if (!ysf_wx_list_ok()) return; start = 1; }	// take it back (never from TETRA) and start fresh from room 1
+	if (!radio_ysf_wx(kind, (uint32_t)start, kind == 5 ? wx_finding ? wx_find : "FCS" : 0)) { toast(radio_tx_why()); return; }
+	if (start <= 1) { WXL->n = 0; WXL->total = 0; }	// a fresh browse clears the list; a "more" page appends to it (deduped)
+	WXL->done = 0; WXL->seq++;
+	wx_kind = kind; wx_start = start; wx_wait_ms = 0; wx_view = 1; lst_i = 0; lst_top = 0;
+	wiresx_draw(1);
+}
+static void wiresx_connect(const char *id)	// connect to a browsed room, echoing its exact ID (numeric or a node code like "***P0")
+{
+	if (!radio_ysf_wx_id(id)) { toast(radio_tx_why()); return; }
+	char t[32]; put_s(put_s(t, "Connecting to "), id); toast(t);
+	wx_view = 0; lst_i = 0; wiresx_draw(1);		// back to the node page to watch the status go Not linked -> Linked
+}
 static void wiresx_key(int k)
 {
+	if (wx_view == 2) {						// (PR #243) typing a name: 0-9 letters, OK searches, Back deletes
+		if (k >= K_0 && k <= K_9) { multitap(wx_find, 16, k); wiresx_draw(0); return; }
+		if (k == K_OK) {
+			int n = 0; while (wx_find[n] == ' ') n++;
+			if (!wx_find[n]) { toast("Type a name to find"); return; }
+			wx_finding = 1; wiresx_ask(5, 1);
+		}
+		return;
+	}
+	if (!wx_view && (k == K_UP || k == K_DOWN)) { wx_find[0] = 0; wx_mt_reset(); wx_view = 2; wiresx_draw(1); return; }
+	if (wx_view && !ysf_wx_list_ok()) { wx_view = 0; wiresx_draw(1); return; }	// the list went away since the last tick
+	if (k == K_P1 || k == K_P2) {				// the rooms: P1 all, P2 FCS; in the list P1 back 20, P2 the next 20
+		if (!wx_view) { wx_finding = 0; wiresx_ask(k == K_P1 ? 4 : 5, 1); return; }
+		if (k == K_P1) { wiresx_ask(wx_kind, 1); return; }					// P1 in the list: start the browse over from the top
+		if (WXL->n >= (int)(sizeof WXL->r / sizeof WXL->r[0])) { toast("The list is full"); return; }
+		wiresx_ask(wx_kind, wx_start + 20); return;					// P2 in the list: ask the next page and append it (deduped)
+	}
+	if (wx_view) {
+		if (list_key(k)) { wiresx_list_draw(); return; }
+		if ((k == K_OK || k == K_HASH) && WXL->n) wiresx_connect(WXL->r[lst_i < WXL->n ? lst_i : 0].id);
+		else if (k == K_STAR && radio_ysf_wx(3, 0, 0)) toast("Disconnecting...");
+		return;
+	}
 	if (k >= K_0 && k <= K_9) { if (wx_n < 5) { wx_room_in = wx_room_in * 10 + (uint32_t)(k - K_0); wx_n++; } wiresx_draw(0); return; }
 	int cmd = k == K_OK ? 1 : k == K_HASH ? 2 : k == K_STAR ? 3 : 0;
 	if (!cmd) return;
 	if (cmd == 2 && wx_n != 5) { toast("Type the 5-digit room ID"); return; }
-	if (!radio_ysf_wx(cmd, wx_room_in)) { toast(radio_tx_why()); return; }
+	if (!radio_ysf_wx(cmd, wx_room_in, 0)) { toast(radio_tx_why()); return; }
 	toast(cmd == 1 ? "Searching the node..." : cmd == 2 ? "Connecting..." : "Disconnecting...");
-	if (cmd == 2) { wx_n = 0; wx_room_in = 0; }
+	if (cmd == 2) { wx_n = 0; wx_room_in = 0; wiresx_draw(0); }
 }
-static int wiresx_back(void) { if (!wx_n) return 0; wx_n--; wx_room_in /= 10; wiresx_draw(0); return 1; }
+static int wiresx_back(void)
+{
+	if (wx_view == 2) {
+		int n = (int)strlen(wx_find);
+		if (n) { wx_find[n - 1] = 0; wx_mt_reset(); wiresx_draw(0); return 1; }
+		wx_view = 0; wiresx_draw(1); return 1;
+	}
+	if (wx_view) { wx_view = 0; wiresx_draw(1); return 1; }
+	if (!wx_n) return 0;
+	wx_n--; wx_room_in /= 10; wiresx_draw(0); return 1;
+}
+static void wiresx_tick(uint32_t ms)
+{
+	if (screen != S_APP || app_id != A_WIRESX) return;
+	if (dvmem_owner != DV_YSFLIST || !ysf_wx_list) {	// another mode took the shared RAM
+		if (wx_view == 1) { wx_view = 0; wiresx_draw(1); }			// once, not every tick
+		else if (ysf.wx_seq != wx_seen) wiresx_draw(0);
+		return;
+	}
+	if (wx_view == 1 && !WXL->n && !WXL->done && wx_wait_ms < 20000 && (wx_wait_ms += ms) >= 20000) wiresx_draw(1);	// no answer
+	if (WXL->seq != wxl_seen && wx_view == 1) wiresx_list_draw();
+	else if (ysf.wx_seq != wx_seen && !wx_view) wiresx_draw(0);
+}
 
 // ---- Network: the radio as a tiny IP host on the cable (net.h) ----
 static uint32_t net_seen = 0xFFFFFFFF; static int net_was = -1;
@@ -501,36 +623,94 @@ static void tone_draw(int full)
 		p = put_fix(t, ts_dbm, 0); put_s(p, " dBm");
 		gfx_text_c(&f_tiny, SAFE_W / 2, 178, t, C_DIM, C_CARD);
 	}
+	{	// what each of the two hears, small (a photo of this line tells why, if the result is wrong)
+		static const char hx[] = "0123456789ABCDEF"; char t[48], *p = t; uint16_t a = rf_reg(0x68), b = rf_reg(0x69);
+		p = put_s(p, "chip "); for (int s = 12; s >= 0; s -= 4) *p++ = hx[a >> s & 15]; *p++ = ' '; for (int s = 12; s >= 0; s -= 4) *p++ = hx[b >> s & 15];
+		p = put_s(p, "  audio "); p = put_s(p, tonefind.heard ? v_ctcss[tonefind.heard] : "-"); *p++ = ' '; p = put_fix(p, tonefind.hshare, 0); *p++ = '%'; *p = 0;
+		gfx_fill(0, 268, SAFE_W, 14, C_BG); gfx_text_c(&f_tiny, SAFE_W / 2, 270, t, C_GROUP, C_BG);
+	}
 }
+static int tone_active; static int tone_from_mr, tone_zone, tone_index;	// 1.8 (#241): the channel it was opened on
+#ifdef GALENA_SIM
+void ui_demo_tone(int *k, int *i, int *inv, unsigned *v) { *k = tonefind.kind; *i = tonefind.index; *inv = tonefind.inverted; *v = tonefind.value; }	// tests: what the finder has
+#endif
+static uint16_t ts_code; static uint8_t ts_known, ts_yes; static uint32_t ts_ask_ms;
 static void tone_open(void)
 {
-	if (!radio_is_vfo()) radio_vfo(rv.hz);	// the VFO on this frequency: its tone is ours to change
+	tone_active = 1;
+	tone_from_mr = !radio_is_vfo(); tone_zone = radio_zone(); tone_index = radio_index();
+	if (tone_from_mr) radio_vfo(rv.hz);	// the VFO on this frequency: its tone is ours to change
 	ts_ms = 0; ts_dbm = -160;
-	tonefind_dcs_swap = saved.x[45] & 1;
+	ts_code = 0; ts_known = 0; ts_yes = 0; ts_ask_ms = 0;
+	// 1.8: the discriminator audio comes the other way up on the classic RF section (A), so the user's own
+	// "DCS upside down" bit (saved.x[45] bit 0) only turns DCS after the section's way is taken into account.
+	tonefind_dcs_swap = (uint8_t)((saved.x[45] & 1) ^ (rf.section == 'A'));
 	radio_tone_find(1);
+	rf_sub_scan(1);
 }
 static void tone_tick(uint32_t ms)
 {
-	static uint8_t shown; static uint16_t shown_w;
+	static uint8_t shown, shown_inv; static uint16_t shown_w, shown_v;
+	if (!tonefind.kind && ts_code) { rf_dcs_probe(0); ts_code = 0; ts_yes = 0; ts_ask_ms = 0; if (ts_known != 2) ts_known = 0; }
+	if (tonefind.kind == 2 && !ts_known) {	// which way up is it? three answers running from the chip, or 2 s without one
+		if (ts_code != tonefind.value) { ts_code = tonefind.value; ts_yes = 0; ts_ask_ms = 0; rf_dcs_probe(ts_code); }
+		int a = rf_dcs_probe_read(); if (tonefind.inverted) a = -a;
+		if (a > 0) ts_yes = (int8_t)(ts_yes > 0 ? ts_yes + 1 : 1); else if (a < 0) ts_yes = (int8_t)(ts_yes < 0 ? ts_yes - 1 : -1);
+		if (ts_yes <= -3) { tonefind_dcs_swap ^= 1; tonefind_dcs_turn(); tonefind_restart(); }
+		if (ts_yes >= 3 || ts_yes <= -3 || (ts_ask_ms += ms) > 2000) { ts_known = 1; ts_code = tonefind.value; rf_dcs_probe(0); tone_draw(0); }
+	} else if (ts_known == 1 && tonefind.kind == 2 && tonefind.value != ts_code) ts_known = 0;	// another code: asked again
 	if ((ts_ms += ms) < 250) return;
 	ts_ms = 0;
+	// test7: what the radio chip itself reads (rf_sub_scan), the same answer three times: it is the result. The audio's
+	// reading stays as the second opinion (and the only one if the chip says nothing here)
+	static uint16_t ck_last; static uint8_t ck_n;
+	if (!ts_code) {
+		uint16_t v = 0, key = 0; int k = 0, idx = 0, inv = 0;
+		rf_sub_scan(1);
+		if (radio_tone_signal()) k = rf_sub_scan_read(&v);
+		if (k == 1) {
+			int bd = 11; idx = 0;
+			for (int i = 1; i <= 50; i++) { int e = (int)tonefind_ctcss[i] - (int)v; if (e < 0) e = -e; if (e < bd) { bd = e; idx = i; } }
+			if (!idx) k = 0;
+		} else if (k == 2) {
+			idx = -1;
+			for (int pass = 0; pass < 2 && idx < 0; pass++, v ^= 0xFFF)
+				if ((v >> 9) == 4) for (int i = 0; i < 104; i++) if (tonefind_dcs[i] == (v & 0x1FF)) { idx = i; inv = pass; break; }
+			if (idx < 0) k = 0;
+		}
+		key = (uint16_t)(k << 12 | inv << 8 | (idx & 0xFF));
+		if (k && key == ck_last) { if (ck_n < 9) ck_n++; } else { ck_last = key; ck_n = (uint8_t)(k ? 1 : 0); }
+		if (k && ck_n >= 3) {
+			tonefind.chip = 1; tonefind.kind = (uint8_t)k; tonefind.index = (uint8_t)idx; tonefind.inverted = (uint8_t)inv;
+			tonefind.value = k == 1 ? tonefind_ctcss[idx] : tonefind_dcs[idx];
+			if (k == 2) { ts_known = 1; ts_code = 0; }	// the chip read the word itself: its way up is known
+		}
+	}
 	int d = rf_level();
-	if (d != ts_dbm || tonefind.kind != shown || tonefind.windows != shown_w) { ts_dbm = d; shown = tonefind.kind; shown_w = tonefind.windows; tone_draw(0); }
+	if (d != ts_dbm || tonefind.kind != shown || tonefind.windows != shown_w || tonefind.value != shown_v || tonefind.inverted != shown_inv) { ts_dbm = d; shown = tonefind.kind; shown_w = tonefind.windows; shown_v = tonefind.value; shown_inv = tonefind.inverted; tone_draw(0); }
 }
 static void tone_set(int tx, int rx, uint8_t v) { settings[tx].v = settings[rx].v = v; *slot(tx) = *slot(rx) = v; }
 static void tone_leave(int keep)
 {
+	if (!tone_active) return;					// H2: already left (a cable write, PTT, the Back key): do not select the old channel again
+	tone_active = 0;
 	int kind = tonefind.kind, index = tonefind.index, inv = tonefind.inverted;
 	radio_tone_find(0);
-	if (!keep || !kind) return;		// (the finder never touched the VFO's own tones)
+	if (!keep || !kind) { if (tone_from_mr) radio_select(tone_zone, tone_index); return; }	// 1.8: back to the channel (#241)
 	if (kind == 1) { tone_set(SET_DCS, SET_RDCS, 0); tone_set(SET_TONE, SET_RTONE, (uint8_t)index); radio_set_tone(ctcss[index]); radio_set_rtone(ctcss[index]); }
 	else { tone_set(SET_TONE, SET_RTONE, 0); tone_set(SET_DCS, SET_RDCS, (uint8_t)(index + 1 + (inv ? 104 : 0))); settings_apply(SET_DCS); settings_apply(SET_RDCS); }
 	settings_dirty();
 }
+void ui_tone_screen_off(void) { if (tone_active) tone_leave(0); }	// 1.8: the screen went dark: put the channel and squelch back
+void ui_tone_pc_write(void) { if (tone_active) tone_leave(0); }	// 1.8: a cable write: the finder lets go
+// H1: a wake from dark with the Tone app still shown starts the finder again (the chip's tone scan,
+// the audio listen), so its ticks do not fall on the restored channel while the panel was off.
+void ui_wake_screen(void) { if (screen == S_APP && app_id == A_TONE && !tone_active) tone_open(); }
+int ui_tone_swap(void) { return tonefind_dcs_swap; }	// tests: the DCS way up in use
 static void tone_key(int k)
 {
-	if (k == K_STAR) tonefind_reset();
-	else if (k == K_HASH) { saved.x[45] ^= 1; tonefind_dcs_swap = saved.x[45] & 1; settings_dirty(); tonefind_reset(); toast(saved.x[45] & 1 ? "DCS read upside down" : "DCS read as it comes"); }
+	if (k == K_STAR) { tonefind_reset(); ts_code = 0; ts_known = 0; }
+	else if (k == K_HASH) { saved.x[45] ^= 1; tonefind_dcs_swap ^= 1; settings_dirty(); tonefind_reset(); ts_known = 2; ts_code = 0; toast(saved.x[45] & 1 ? "DCS read upside down" : "DCS read as it comes"); }
 	else return;
 	tone_draw(0);
 }
@@ -566,6 +746,7 @@ static void morse_draw(int full)
 static int morse_send(const char *s, int air)	// plays (air: keys the radio, a tone instead of the mic); 0 refused
 {
 	uint32_t dot = 1200 / (uint32_t)mo_wpm;
+	if (air && radio_digital()) { toast("Morse needs an FM channel"); return 0; }	// WaveX 1.8 (c245d15) test10: it keyed up the DMR talk group
 	if (air) { if (!radio_ptt(1)) { toast(radio_tx_why()); return 0; } delay_ms(300); }
 	for (; *s; s++) {
 		wd_feed();		// 1.5: a long text at 5 wpm takes longer than the watchdog's 4 s (Settings > Watchdog)
@@ -608,3 +789,38 @@ static void morse_key(int k)
 	}
 }
 static int morse_back(void) { if (!mo_n) return 0; mo_txt[--mo_n] = 0; morse_draw(0); return 1; }
+
+// G38. Only the changing fields need repainting while the pump runs.
+static void tetra_draw(int full)
+{
+	tetra_view_t *v = tetra_view();
+	char t[48], *p;
+	int x = SAFE_W / 2;
+	if (!v) return;
+	if (full) {
+		app_title(v->direct ? "TETRA direct" : "TETRA trunked");
+		p = put_freq(t, rv.hz, 5); put_s(p, " MHz");
+		gfx_text_c(&f_small, x, 51, t, C_TEXT, C_BG);
+		gfx_round(CARD_X, 77, CARD_W, 132, 12, C_CARD, C_BG);
+		gfx_text_c(&f_small, x, 219, "Receive only", C_CYAN, C_BG);
+		gfx_text_c(&f_small, x, 241, "No audio", C_DIM, C_BG);
+		gfx_text_c(&f_tiny, x, 270, "OK changes mode", C_DIM, C_BG);
+		gfx_text_c(&f_tiny, x, 288, "# flips polarity", C_DIM, C_BG);
+	}
+	gfx_fill(14, 83, SAFE_W - 28, 120, C_CARD);
+	const char *state = !v->available ? "Input unavailable" : !v->rate ? "Measuring rate" :
+		v->rate < 24000 || v->rate > 36000 ? "Check sample rate" : !v->locked ? "Searching" :
+		v->encrypted ? "Encrypted" : "Synchronized";
+	gfx_text_c(&f_small, x, 84, state, v->locked ? C_GREEN : C_ORANGE, C_CARD);
+	p = put_u(t, v->rate, 1, ' '); p = put_s(p, " Hz  Lost "); put_u(p, v->drops, 1, ' ');
+	gfx_text_c(&f_tiny, x, 111, t, C_DIM, C_CARD);
+	p = put_s(t, "Network "); p = put_u(p, v->mcc, 1, ' '); *p++ = '/'; put_u(p, v->mnc, 1, ' ');
+	gfx_text_c(&f_tiny, x, 131, v->locked ? t : "Network unknown", C_TEXT, C_CARD);
+	p = put_u(t, v->source, 1, ' '); p = put_s(p, " to "); put_u(p, v->destination, 1, ' ');
+	gfx_text_c(&f_tiny, x, 151, v->locked && v->destination ? t : "No call details", C_TEXT, C_CARD);
+	p = put_s(t, v->polarity < 0 ? "- " : "+ "); p = put_s(p, "CRC "); p = put_u(p, v->good, 1, ' ');
+	*p++ = '/'; put_u(p, v->bad, 1, ' ');
+	gfx_text_c(&f_tiny, x, 176, t, C_DIM, C_CARD);
+	p = put_s(t, "Overruns "); put_u(p, v->overruns, 1, ' '); p = put_s(p, " Drops "); put_u(p, v->dropped, 1, ' ');
+	gfx_text_c(&f_tiny, x, 201, t, C_DIM, C_CARD);
+}

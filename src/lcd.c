@@ -3,6 +3,8 @@
 #include "hw.h"
 #include "gfx.h"
 
+void knob_sample(void);		// main.c: the knob read during long draws, so its clicks aren't lost (PR #245)
+
 static inline void lcd_wait(void) { for (volatile int i = 0; i < 2; i++) {} }
 static void cmd(uint8_t c) { LCD_CMD = c; lcd_wait(); }
 static void dat(uint8_t d) { LCD_DATA = d; lcd_wait(); }
@@ -48,6 +50,19 @@ void disp_init(void)
 	cmd(0x29);							// display on
 }
 
+// 1.8 (#215: after a PC link session the screen stayed black and the keys seemed dead until a restart):
+// the panel is told again that it is awake and on, with the controller's bus set up, before a full redraw.
+// Harmless when it already is (sleep out on an awake panel does nothing)
+void disp_wake(void)
+{
+	lcd_bus_on();
+	LCD_CFG = 0x303;
+	LCD_EN |= 1;
+	for (int i = 0; i < 100000 && !(LCD_EN & 2); i++) {}
+	cmd(0x11); delay_ms(5);
+	cmd(0x29);
+}
+
 void disp_window(int x, int y, int w, int h)
 {
 	int x1 = x + w - 1, y1 = y + h - 1;
@@ -60,10 +75,10 @@ void disp_color(color_t c, uint32_t n)
 {
 	c = gfx_out(c);
 	uint8_t hi = (uint8_t)(c >> 8), lo = (uint8_t)c;
-	while (n--) { dat(hi); dat(lo); }
+	while (n--) { dat(hi); dat(lo); if (!(n & 255)) knob_sample(); }
 }
 
 void disp_push(const color_t *px, uint32_t n)
 {
-	while (n--) { color_t c = gfx_out(*px++); dat((uint8_t)(c >> 8)); dat((uint8_t)c); }
+	while (n--) { color_t c = gfx_out(*px++); dat((uint8_t)(c >> 8)); dat((uint8_t)c); if (!(n & 255)) knob_sample(); }
 }

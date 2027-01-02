@@ -10,10 +10,17 @@
 #include "../src/ui.h"
 #include "../src/gps.h"
 #include "../src/tonefind.h"
+#include "../src/tetra/monitor.h"
 #include "../src/fmath.h"
 #include "../src/analog.h"
+#include "../src/dvmem.h"
+#include "../src/phy.h"
 #include "../src/same.h"
 #include "../src/radio.h"
+#include "../src/dvmem.h"
+#include "../src/phy.h"
+#include "../src/aisrx.h"
+#include "../src/widetap.h"
 #include "../src/t3.h"
 #include "../src/rf.h"
 #include "../src/chans.h"
@@ -29,6 +36,8 @@
 #include "../src/aprs.h"
 #include "../src/version.h"
 #include "../src/ax25.h"
+#include "../src/phy.h"
+#include "../src/wxtext.h"
 extern const uint16_t aprs_txd_ms[];
 void gps_power(int on) { (void)on; }
 void gps_poll(void) {}
@@ -136,6 +145,7 @@ int main(int argc, char **argv)
 #ifndef WASM
 	sim_no_roads = getenv("SIM_NO_ROADS") && atoi(getenv("SIM_NO_ROADS"));
 	fl_on = getenv("SIM_FLICKER") ? atoi(getenv("SIM_FLICKER")) : 0;
+	if (getenv("SIM_DV_OWNER")) dvmem_owner = (uint8_t)atoi(getenv("SIM_DV_OWNER"));	// tests: another owner has the shared RAM
 	if (getenv("SIM_POKE")) {	// tests: saved bytes before the first screen, "v0=0,x254=1,x230=3,f=1"
 		char pk[512]; strncpy(pk, getenv("SIM_POKE"), sizeof pk - 1); pk[sizeof pk - 1] = 0;
 		for (char *t = strtok(pk, ","); t; t = strtok(0, ",")) {
@@ -244,6 +254,7 @@ int main(int argc, char **argv)
 			if (!strncmp(t, "ticks:", 6)) { for (int n = atoi(t + 6); n > 0; n--) ui_tick(1); ui_tick(1000); ui_redraw(); continue; }	// so many turns of the main loop (the pass search)
 			if (!strncmp(t, "tone:", 5) || !strncmp(t, "dcs:", 4)) {	// what the Tone app would hear: tone:885 (0.1 Hz), dcs:023
 				static int16_t b[256]; int c = t[0] == 't'; double hz = atoi(t + 5) / 10.0; uint32_t w = tonefind_dcs_word((uint16_t)strtol(t + 4, 0, 8));
+				if (rf.section == 'A') w ^= 0x7FFFFF;	// the classic section's discriminator is the other way up
 				for (int i = 0; i < 8000 * 5 / 2; i++) {
 					b[i & 255] = (int16_t)(c ? 1200 * m_sin(6.283185307 * hz * i / 8000.0) + rand() % 4000 - 2000 : ((w >> ((int)(i * 134.4 / 8000.0) % 23) & 1) ? 1200 : -1200) + rand() % 800 - 400);
 					if ((i & 255) == 255) tonefind_samples(b, 256);
@@ -275,6 +286,13 @@ int main(int argc, char **argv)
 				int z = chans_zones() ? 0 : chans_new_zone("BDMR");
 				chan_t c; memset(&c, 0, sizeof c); strncpy(c.name, "BDMR", 14); c.rx = c.tx = hz; c.digital = 1; c.wide = 1; c.tg = tg; c.cc = 1; c.ts = 1; c.group = 1;
 				chans_add(z, -1, &c); radio_set_b_side(0, 3 + z, chans_zone_len(z) - 1, 0, 0); ui_redraw(); continue;
+			}
+			if (!strncmp(t, "chadd:", 6)) {	// tests: a channel of your own "name,Hz,digital,am", selected
+				char nm[16] = ""; unsigned hz = 0; int dig = 0, am = 0;
+				sscanf(t + 6, "%15[^,],%u,%d,%d", nm, &hz, &dig, &am);
+				int z = chans_zones() ? 0 : chans_new_zone("T");
+				chan_t c; memset(&c, 0, sizeof c); strncpy(c.name, nm, 14); c.rx = c.tx = hz; c.digital = (int16_t)dig; c.am = (uint8_t)am; c.wide = 1;
+				chans_add(z, -1, &c); radio_select(3 + z, chans_zone_len(z) - 1); continue;
 			}
 			if (!strncmp(t, "sel:", 4)) { int z = 0, i = 0; sscanf(t + 4, "%d,%d", &z, &i); radio_select(3 + z, i); continue; }	// tests: channel i of your zone z
 			if (!strncmp(t, "xs:", 3)) { int i = 0, v = 0; sscanf(t + 3, "%d,%d", &i, &v); if (i >= 0 && i < (int)sizeof saved.x) saved.x[i] = (uint8_t)v; continue; }	// tests: a byte of saved.x
@@ -312,7 +330,8 @@ int main(int argc, char **argv)
 				void aprs_heard_c4fm(const char *, int32_t, int32_t, const char *); aprs_heard_c4fm(cl, (int32_t)(la * 1e5), (int32_t)(lo * 1e5), "FT5D"); ui_tick(400); ui_redraw(); continue;
 			}
 			if (!strncmp(t, "open:", 5)) { void ui_demo_open(int); ui_demo_open(atoi(t + 5)); continue; }	// an app by its tile
-			if (!strcmp(t, "cbmod")) { extern int sim_cb_fm, sim_cb_uk; printf("cb=%s%s|", sim_cb_fm ? "FM" : "AM", sim_cb_uk ? "+UK" : ""); continue; }	// EA7JRS: tests: CB radio's AM / FM
+			if (!strcmp(t, "cbmod")) { extern uint8_t sim_cb_bits; printf("cb=%s%s am=%d|", (sim_cb_bits & 1) ? "FM" : "AM", (sim_cb_bits & 2) ? "+UK" : "", rv.am); continue; }	// EA7JRS: tests: CB radio's AM / FM, and the mode the card shows
+			if (!strcmp(t, "nap")) { extern int sim_nap; printf("%d|", sim_nap); continue; }	// tests: the battery saver asleep (1) or awake (0)
 			if (!strcmp(t, "mycall")) { strcpy(saved.call, "N0CALL"); saved.ssid = 9; continue; }	// APRS+: a callsign for the APRS demo
 			if (!strcmp(t, "aprsdemo")) {	// APRS+: APRS stations, a message and an object, as if heard
 				void aprs_inject(const char *tnc2, int kind);
@@ -348,6 +367,8 @@ int main(int argc, char **argv)
 				for (int ms = 0; ms < 100; ms += 10) { radio_tick(10); ui_tick(10); }
 				continue;
 			}
+			if (!strncmp(t, "down:", 5)) { int hk = key_of(t + 5); ui_key_raw(hk); ui_key(hk); continue; }	// tests: press and hold (no release)
+			if (!strcmp(t, "rel")) { ui_key_raw(0); continue; }	// tests: let go
 			if (!strncmp(t, "tap:", 4)) {	// a short press and release (the keys that act on release): tap:*
 				int tk = key_of(t + 4);
 				ui_key_raw(tk); ui_key(tk);
@@ -378,7 +399,44 @@ int main(int argc, char **argv)
 				p25.prot = 1; p25.es_ok = 0; p25_rx_reset(); printf("%d %d|", p25.prot, p25_encrypted()); continue;
 			}
 			if (!strcmp(t, "why")) { printf("%s|", radio_tx_why()); continue; }	// tests: why the last PTT was refused
+			if (!strncmp(t, "dvo:", 4)) { char nm[16]; int at = 0; const char *atp = strchr(t + 4, '@');
+			if (atp) { size_t k = (size_t)(atp - (t + 4)); if (k > 15) k = 15; memcpy(nm, t + 4, k); nm[k] = 0; at = atoi(atp + 1); }
+			else { strncpy(nm, t + 4, 15); nm[15] = 0; }
+			int o = !strcmp(nm, "none") ? DV_NONE : !strcmp(nm, "m17") ? DV_M17 : !strcmp(nm, "dstar") ? DV_DSTAR : !strcmp(nm, "p25") ? DV_P25 : !strcmp(nm, "tetra") ? DV_TETRA : !strcmp(nm, "ysflist") ? DV_YSFLIST : -1;
+			if (o >= 0) { while (at-- > 0) ui_tick(1); dvmem_owner = (uint8_t)o; } continue; }
+		if (!strncmp(t, "wopen:", 6)) { char nm[16]; strncpy(nm, t + 6, 15); nm[15] = 0;
+			int o = !strcmp(nm, "none") ? DV_NONE : !strcmp(nm, "m17") ? DV_M17 : !strcmp(nm, "dstar") ? DV_DSTAR : !strcmp(nm, "p25") ? DV_P25 : !strcmp(nm, "tetra") ? DV_TETRA : !strcmp(nm, "ysflist") ? DV_YSFLIST : -1;
+			if (o >= 0) dvmem_owner = (uint8_t)o;
+			extern void wiresx_open(void); wiresx_open(); printf("%u|", (unsigned)dvmem_owner); continue; }
+		if (!strcmp(t, "wxd")) { extern int wx_list_draws; printf("%d|", wx_list_draws); continue; }
+		if (!strcmp(t, "dvr")) { unsigned sum = 0; for (unsigned i = 0; i < sizeof(ysf_wx_list_t); i++) sum += ((volatile uint8_t *)dvmem)[i]; printf("%u %u|", (unsigned)dvmem_owner, sum); continue; }
+		if (!strcmp(t, "txst")) { printf("%d|", rv.tx); continue; }	// 1.5: tests: transmitting (1) or not
+			if (!strcmp(t, "pttb")) { extern int pttb_hold; printf("%d %d|", pttb_hold, radio_on_b()); continue; }	// tests: the side-B hold flag and the receiver side (B in use)
+			if (!strcmp(t, "trunkptt")) { int ok = radio_ptt(1); printf("%d|%s|", ok, radio_tx_why()); radio_ptt(0); continue; }	// tests: a transmit road with trunking on
+			if (!strcmp(t, "trunktext")) { int ok = radio_text_send("test"); printf("%d|%s|", ok, radio_tx_why()); continue; } // tests: a text road
+			if (!strcmp(t, "trunkcall")) { int ok = radio_call_signal(saved.dmr_id, 'L'); printf("%d|%s|", ok, radio_tx_why()); continue; }	// tests: a call alert road
+			if (!strcmp(t, "trunkpos")) { int ok = radio_share_position(); printf("%d|%s|", ok, radio_tx_why()); continue; }	// tests: a Share GPS position road
+			if (!strcmp(t, "trunkgw")) { int ok = radio_gw_send("N0CALL", 2321234); printf("%d|%s|", ok, radio_tx_why()); continue; }	// tests: a gateway-command road
+			if (!strcmp(t, "trunkbeacon")) { printf("%s|", radio_beacon()); continue; }	// tests: an APRS beacon road
+			if (!strncmp(t, "rfreg:", 6)) { printf("%u|", (unsigned)rf_reg((uint8_t)strtol(t + 6, 0, 0))); continue; }	// tests: a chip register the finder may have touched
+			if (!strcmp(t, "emerg")) { void aprs_emergency(int); aprs_emergency(1); continue; }	// tests: the emergency beacon armed
+			if (!strcmp(t, "tfltok")) { extern uint32_t t3_filter_now(void); printf("%d|", radio_trunk_filter_tg() == t3_filter_now()); continue; }	// tests: the engine's filter equals the row's
+			if (!strcmp(t, "learn")) { extern int t3_learned_n(void); printf("%d|", t3_learned_n()); continue; }	// tests: learned[] after a mode change
+			if (!strcmp(t, "captune")) { extern int t3_cap_tuned_now(void); printf("%d|", t3_cap_tuned_now()); continue; }	// tests: the CP/XPT repeater the listener is camped on
+			if (!strcmp(t, "barriers")) {			// tests: the last barriers in the transmit primitives
+				extern uint32_t sim_tx_on_n;
+				extern int wxtext_chunk(uint8_t out[36]);
+				uint32_t before = sim_tx_on_n; uint32_t hz = 146520000u;
+				rf_tx_on(hz, 1, 1, 0, 0, 0);
+				phy_tx_begin(hz, 1, 1800, 0x5F, wxtext_chunk, 0);
+				dmr_send_text(hz, 1, 9, 1, 1234567, "test");
+				dmr_send_position(hz, 1, 310999, 1234567, 40000000, -74000000);
+				dmr_send_sig(hz, 1, 2321234, 1234567, 'E');
+				printf("%u|", sim_tx_on_n - before);
+				continue;
+			}
 			if (!strcmp(t, "txst")) { printf("%d|", rv.tx); continue; }	// 1.5: tests: transmitting (1) or not
+			if (!strcmp(t, "txcount")) { extern uint32_t sim_tx_on_n, sim_tx_off_n; printf("%u/%u|", sim_tx_on_n, sim_tx_off_n); sim_tx_on_n = sim_tx_off_n = 0; continue; }	// 1.8: tests: key-ups since the last read, then reset
 			if (!strncmp(t, "vox:", 4)) {	// 1.5: tests: the mic level VOX reads (ADC channel 1), vox:<level>:<ms>, 10 ms ticks
 				extern int sim_mic_adc; sim_mic_adc = atoi(t + 4); const char *c = strchr(t + 4, ':');
 				for (int ms = c ? atoi(c + 1) : 0; ms > 0; ms -= 10) { radio_tick(10); ui_tick(10); }
@@ -387,6 +445,33 @@ int main(int argc, char **argv)
 			if (!strcmp(t, "route")) { extern int sim_route; printf("%d|", sim_route); continue; }	// 1.5: tests: the decoders' route (1) or the mic's (0)
 			if (!strcmp(t, "phyoff")) { extern int sim_phy_off_asks; printf("%d|", sim_phy_off_asks); sim_phy_off_asks = 0; continue; }	// 1.5: phy_busy() asked with it off
 			if (!strcmp(t, "aprshz")) { printf("%u|", (unsigned)radio_aprs_hz()); continue; }	// 1.5.1: tests: the APRS frequency in use
+			if (!strcmp(t, "qset")) { extern void ui_test_quick(void); ui_test_quick(); continue; }	// tests: Quick settings from this screen
+			if (!strcmp(t, "qback")) { extern void ui_test_qs_back(void); ui_test_qs_back(); continue; }	// tests: back out of Quick settings
+			if (!strncmp(t, "sk2v:", 5)) { extern void ui_test_sk2(int); ui_test_sk2(atoi(t + 5)); continue; }	// tests: SK2 key action v on this screen
+			if (!strcmp(t, "scr")) { extern void ui_test_screen(int *, int *); int s, a; ui_test_screen(&s, &a); printf("%d %d|", s, a); continue; }	// tests: screen and app id
+			if (!strcmp(t, "rstate")) { extern int radio_test_force_fm(void), radio_test_dec_mask(void), rf_counter_on(void), radio_test_ssdv_baud(void), radio_test_scope_on(void); extern uint32_t radio_test_call_target(void); printf("%u %d %d %d %d %d %u %d|", rv.hz, rv.mode, radio_test_force_fm(), radio_test_dec_mask(), rf_counter_on(), radio_test_ssdv_baud(), radio_test_call_target(), radio_test_scope_on()); continue; }	// tests: receive state an app leave must restore
+			if (!strcmp(t, "callin")) { extern void ui_test_call_in(void); ui_test_call_in(); continue; }	// tests: a DMR private call arrives
+			if (!strcmp(t, "clrings")) { extern int cl_test_rings; printf("%d|", cl_test_rings); cl_test_rings = 0; continue; }	// tests: ring sounds since the last read
+			if (!strncmp(t, "klock:", 6)) { extern void ui_test_key_lock(int); ui_test_key_lock(atoi(t + 6)); continue; }	// tests: lock the keys
+			if (!strncmp(t, "vortune:", 8)) { extern void ui_test_vor_tune(int); ui_test_vor_tune(atoi(t + 8)); continue; }	// tests: tune VOR db index i
+			if (!strncmp(t, "gwparrot:", 9)) { extern void ui_test_gw_parrot(int); ui_test_gw_parrot(atoi(t + 9)); continue; }	// tests: the gateway parrot target
+			if (!strcmp(t, "tonest")) { void ui_demo_tone(int *, int *, int *, unsigned *); int k, i, inv; unsigned v; ui_demo_tone(&k, &i, &inv, &v); printf("%d %d %u %d|", k, i, v, inv); continue; }	// tests: the tone finder's result
+			if (!strncmp(t, "rfsec:", 6)) { rf.section = t[6]; continue; }	// tests: which RF section the chip reports
+			if (!strcmp(t, "toneswap")) { extern int ui_tone_swap(void); printf("%d|", ui_tone_swap()); continue; }	// tests: the DCS way up in use
+			if (!strcmp(t, "toneptt")) { void ui_ptt(int); ui_ptt(1); ui_ptt(0); continue; }	// tests: PTT leaves the Tone app
+			if (!strcmp(t, "tonesleep")) { void ui_tone_screen_off(void); ui_tone_screen_off(); continue; }	// tests: screen dark leaves it
+			if (!strcmp(t, "tonepc")) { void ui_tone_pc_write(void); ui_tone_pc_write(); continue; }	// tests: a cable write leaves it
+			if (!strcmp(t, "tunes")) { extern int sim_tunes; printf("%d|", sim_tunes); continue; }	// tests: receiver retunes
+			if (!strncmp(t, "knob:", 5)) { void ui_knob_n(int); ui_knob_n(atoi(t + 5)); printf("%u|", (unsigned)rv.hz); continue; }	// tests: n queued channel-knob clicks
+			if (!strcmp(t, "zcard")) { int ui_demo_zcard(void); printf("%d|", ui_demo_zcard()); continue; }	// tests: Zone name row and whether its line shows
+			if (!strcmp(t, "peak")) { int ui_demo_peak(void); printf("%d|", ui_demo_peak()); continue; }	// tests: the S-meter's held peak
+			if (!strcmp(t, "huntstep")) { uint32_t ui_demo_hunt_step(void); printf("%u|", (unsigned)ui_demo_hunt_step()); continue; }	// tests: Hunt's coarse step
+			if (!strncmp(t, "hunthz:", 7)) { uint32_t ui_demo_hunt_center(int); printf("%u|", (unsigned)ui_demo_hunt_center(atoi(t + 7))); continue; }	// tests: a Hunt window's centre
+			if (!strcmp(t, "huntst")) { uint32_t ui_demo_hunt_found(void); int ui_demo_hunt_best(void); printf("%u %d|", (unsigned)ui_demo_hunt_found(), ui_demo_hunt_best()); continue; }	// tests: Hunt's result so far
+			if (!strcmp(t, "text")) { const char *ui_demo_text(void); printf("%s|", ui_demo_text()); continue; }	// tests: the text being composed
+			if (!strncmp(t, "beaconset:", 10)) { void ui_demo_beacon_set(int); ui_demo_beacon_set(atoi(t + 10)); continue; }	// tests: a stored beacon index
+			if (!strncmp(t, "beaconstep:", 11)) { int ui_demo_beacon_step(int); printf("%d|", ui_demo_beacon_step(atoi(t + 11))); continue; }	// tests: Setup's walk, both ways
+			if (!strcmp(t, "beaconlabel")) { const char *ui_demo_beacon_label(void); printf("%s|", ui_demo_beacon_label()); continue; }	// tests: the beacon label shown
 			if (!strncmp(t, "aprsm17:", 8)) { extern void aprs_heard_m17(const char *, int32_t, int32_t, int, int, int, int, const char *); aprs_heard_m17("N7WAV", 40000000, -74000000, 1, 90, 30, 100, "M17 test"); continue; }	// tests: an M17 GNSS position
 			if (!strcmp(t, "aprslist")) { extern void ui_aprs_list(void); ui_aprs_list(); continue; }	// tests: the APRS stations heard
 			if (!strcmp(t, "txbits")) {	// tests: the frame's bits all go out before aprs_send_raw returns
@@ -399,11 +484,49 @@ int main(int argc, char **argv)
 				printf("%u/%d|", aprs_tx_bits_sent(), total);
 				continue;
 			}
-			if (!strcmp(t, "eaikey")) {	// tests: the emergency beep runs and leaves the radio unkeyed
+			if (!strcmp(t, "aisopen")) { extern void ui_demo_open(int); ui_demo_open(112); continue; }	// tests: Tools > Ships AIS
+			if (!strncmp(t, "aisfake:", 8)) { wide_fake_on(atoi(t + 8)); continue; }	// tests: the fake wide tap on/off
+			if (!strncmp(t, "aisfeed:", 8)) {	// tests: the samples the fake tap replays (int16 file)
+				static int16_t buf[1 << 16]; FILE *f = fopen(t + 8, "rb");
+				if (!f) { printf("-1|"); continue; }
+				size_t n = fread(buf, sizeof buf[0], sizeof buf / sizeof buf[0], f); fclose(f);
+				wide_fake_feed(buf, (int)n); continue;
+			}
+			if (!strncmp(t, "aisrun:", 7)) { for (int ms = atoi(t + 7); ms > 0; ms -= 10) { radio_tick(10); ui_tick(10); } continue; }	// tests: the AIS app's ticks
+			if (!strcmp(t, "aistap")) { extern int ais_running(void); extern unsigned ais_count(void); printf("%s|%d %d %u|", wide_fake_log(), ais_running(), ais_refuse(), ais_count()); continue; }	// tests: the tap order and the receiver
+			if (!strcmp(t, "aishz")) { printf("%u|", rv.hz); continue; }	// tests: the frequency in use
+			if (!strcmp(t, "aisdirty")) { extern uint8_t dvmem[], dvmem_owner; memset(dvmem, 0xFF, DVMEM_N); dvmem_owner = DV_P25; continue; }	// tests: another receiver's bytes left in the shared RAM
+			if (!strncmp(t, "txhz:", 5)) { int h = atoi(t + 5); printf("%s|", tx_policy_ok((uint32_t)h, 0) ? "OK" : rf_tx_why((uint32_t)h, 0)); continue; }
+			if (!strcmp(t, "aislist")) { for (unsigned i = 0; i < 16; i++) { const ais_ship_t *k = ais_ship(i); if (!k) break; printf("%u %s %u|", k->m.mmsi, k->m.name[0] ? k->m.name : "-", k->heard); } continue; }	// tests: the list
+			if (!strcmp(t, "aisfields")) { const ais_ship_t *k = ais_ship(0); if (!k) { printf("-|\n"); continue; } printf("%u %u %u|\n", k->m.speed_x10, k->m.course_x10, k->m.heading); continue; }	// tests: the first row's motion fields
+			if (!strcmp(t, "aisown")) { extern uint8_t dvmem_owner; printf("%u|\n", (unsigned)dvmem_owner); continue; }	// tests: who owns the shared receiver RAM
+			if (!strcmp(t, "rfdmr")) { extern int sim_rfdmr_state(int *, uint32_t *); int on; uint32_t hz; sim_rfdmr_state(&on, &hz); printf("%d %u|\n", on, hz); continue; }	// tests: the RF set-up (DMR on/off)
+			if (!strncmp(t, "aishot:", 7)) { extern int radio_hotspot(int, uint32_t, int); const char *c = strchr(t + 7, ','); int r = radio_hotspot(atoi(t + 7), c ? (uint32_t)atol(c + 1) : 0, 1); printf("%d|\n", r); continue; }	// tests: the MMDVM hotspot asked for the receiver
+			if (!strcmp(t, "aisblock")) {	// tests: every sender refused while the AIS screen is open
+				extern uint32_t sim_tx_on_n;
+				uint32_t before = sim_tx_on_n;
+				int ptt = radio_ptt(1); const char *bc = radio_beacon(); int raw = radio_aprs_raw((const uint8_t *)"x", 1);
+				int txt = radio_text_send("x"); int share = radio_share_position(); radio_ptt(0);
+				printf("%d|%s|%d|%d|%d|%u\n", ptt, bc, raw, txt, share, sim_tx_on_n - before);
+				continue;
+			}
+			if (!strcmp(t, "tetralock")) {
+				extern uint32_t sim_tx_on_n;
+				uint32_t before = sim_tx_on_n;
+				tetra_view_t *v = tetra_view();
+				if (!v) { printf("off|"); continue; }
+				int blocked = !radio_ptt(1) && !radio_text_send("test") && !radio_aprs_raw((const uint8_t *)"x", 1)
+					&& !strcmp(radio_beacon(), "TETRA receive only") && !tx_policy_ok(146520000, 1);
+				radio_tick(1000);
+				printf("%d/%d/%d|", v->direct, v->polarity, blocked && !rv.tx && before == sim_tx_on_n);
+				continue;
+			}
+			if (!strcmp(t, "eaikey") || !strncmp(t, "eaikey:", 7)) {	// tests: the emergency beep runs and leaves the radio unkeyed
+				int dur = t[6] == ':' ? atoi(t + 7) : 4000;
 				rv.hz = 146520000; aprs_cfg.eai_local = 1; aprs_emergency(1);
 				extern uint32_t sim_tx_on_n, sim_tx_off_n; sim_tx_on_n = sim_tx_off_n = 0;
 				int keyed = 0;
-				for (int ms = 0; ms < 4000; ms += 100) { radio_tick(100); ui_tick(100); if (rf_transmitting()) keyed++; }
+				for (int ms = 0; ms < dur; ms += 100) { radio_tick(100); ui_tick(100); if (rf_transmitting()) keyed++; }
 				printf("%u/%u/%d|", sim_tx_on_n, sim_tx_off_n, rf_transmitting());
 				aprs_emergency(0);
 				for (int ms = 0; ms < 500; ms += 100) { radio_tick(100); ui_tick(100); }
@@ -420,6 +543,7 @@ int main(int argc, char **argv)
 			if (!strcmp(t, "ctdump")) { int n = contacts_count(); printf("%d|", n); for (int i = 0; i < n; i++) { contact_t c; if (contacts_get(i, &c)) printf("%s=%u%s|", c.name, c.id, c.priv ? "p" : ""); } continue; }	// 1.7: tests: the DMR contacts
 			if (!strcmp(t, "ctstate")) { extern int ui_ct_state(void); printf("%08x|", ui_ct_state()); continue; }	// 1.7: tests: the Contacts page's state
 			if (!strcmp(t, "cttoast")) { extern const char *ui_toast_text(void); printf("%s|", ui_toast_text()); continue; }	// tests: the last toast
+			if (!strcmp(t, "cwbnote")) { extern const char *ui_cwb_note(void); printf("%s|", ui_cwb_note()); continue; }	// 1.8: tests: the CW beacon page's note
 			if (!strcmp(t, "chdump")) { extern void ui_chats_dump(void); ui_chats_dump(); continue; }	// tests: the chats
 			if (!strcmp(t, "chstate")) { extern void ui_chats_state(void); ui_chats_state(); continue; }	// tests: the chat open
 			if (!strcmp(t, "chrew")) { extern void ui_chats_rew(void); ui_chats_rew(); continue; }	// tests: the drawn seq / the message seq
@@ -525,6 +649,27 @@ int main(int argc, char **argv)
 				continue;
 			}
 			if (!strcmp(t, "PTTUP")) { ui_ptt(0); continue; }
+			if (!strcmp(t, "pttdirect")) { radio_ptt(1); continue; }			// tests: key without ui_ptt (the CAT/net path)
+			if (!strcmp(t, "pttupdirect")) { radio_ptt(0); continue; }
+			if (!strcmp(t, "pttother")) { radio_ptt_other(1); continue; }			// tests: the other side (PTT-B) key-up
+			if (!strcmp(t, "pttotherup")) { radio_ptt_other(0); continue; }
+			if (!strcmp(t, "qcount")) { extern uint32_t sim_quick_tune_keyed; printf("%u|", sim_quick_tune_keyed); sim_quick_tune_keyed = 0; continue; }
+			if (!strcmp(t, "phykeyed")) { extern uint32_t sim_phy_while_tx; printf("%u|", sim_phy_while_tx); sim_phy_while_tx = 0; continue; }
+			if (!strcmp(t, "scopeon")) { scope_start(rv.hz, 25000); continue; }
+			if (!strcmp(t, "scopeoff")) { scope_stop(); continue; }
+			if (!strcmp(t, "scopelive")) { printf("%d|", radio_scope_on()); continue; }
+			if (!strcmp(t, "scopepass")) { printf("%d|", scope_pass()); continue; }
+			if (!strcmp(t, "phyfail")) { extern int sim_phy_fail; sim_phy_fail = 1; continue; }
+			if (!strncmp(t, "wxt:", 4)) { printf("%d|", wxtext_send(t + 4)); continue; }
+			if (!strcmp(t, "beacon")) { printf("%s|", radio_beacon()); continue; }
+			if (!strcmp(t, "fmon")) { printf("%d|", ui_fm_on()); continue; }
+			if (!strcmp(t, "hoton")) { printf("%d|", radio_hot_on()); continue; }
+			if (!strcmp(t, "hotspotoff")) { radio_hotspot(0, 0, 0); continue; }
+			if (!strncmp(t, "hotspot:", 8)) { radio_hotspot(1, (uint32_t)strtoul(t + 8, 0, 0), 1); continue; }
+			if (!strcmp(t, "txactive")) { printf("%d|", radio_tx_active()); continue; }
+			if (!strcmp(t, "rxbussy")) { printf("%d|", radio_rx_busy()); continue; }
+			if (!strcmp(t, "trunkon")) { radio_trunk(1); continue; }
+			if (!strcmp(t, "trunkoff")) { radio_trunk(0); continue; }
 			if (!strncmp(t, "t:", 2)) {	// let time pass: t:500 = half a second
 				for (int ms = atoi(t + 2); ms > 0; ms -= 10) { fl_begin(); radio_tick(10); ui_tick(10); fl_end(); }
 				continue;
