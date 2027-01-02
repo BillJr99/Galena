@@ -170,7 +170,7 @@ msgkeeptest: | build
 # Generated TETRA signals only. Keep this target out of the radio and simulator.
 .PHONY: tetra-host
 tetra-host: | build
-	gcc -O2 -Wall -Wextra -Werror -ffreestanding -r -nostdlib -o build/tetra_host.o src/tetra/*.c
+	gcc -O2 -Wall -Wextra -Werror -ffreestanding -r -nostdlib -DTETRA_NO_VOICE -o build/tetra_host.o src/tetra/*.c
 	@nm -u build/tetra_host.o > build/tetra_imports.txt
 	@awk '$$NF !~ /^(memcpy|memmove|memset)$$/ { print "Unexpected receiver dependency:", $$NF; bad=1 } END { exit bad }' build/tetra_imports.txt
 	gcc -O2 -Wall -Wextra -Werror -Isrc/tetra -o build/tetra_tmo tests/tetra/tetraTest.c build/tetra_host.o -lm
