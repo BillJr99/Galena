@@ -119,13 +119,20 @@ test("a lost first read is asked again, and three silent reads stop", async () =
   assert.equal(silent, 3, "a silent radio is tried three times, then reported");
 });
 
-test("a flash page write is sent exactly once", async () => {
+test("a missed write answer is retried with the same bytes, three silent tries stop", async () => {
   const logs = [];
   const ctx = vm.createContext({ Uint8Array, String, Promise, console, sleep: () => Promise.resolve(), log: s => logs.push(s), hex });
   vm.runInContext(backupHtml.slice(wpStart, wpEnd), ctx);
-  let writes = 0;
-  const link = { drop() {}, async write() { writes++; }, async read() { return new Uint8Array(0); } };	// no answer
-  assert.equal(await ctx.writePage(link, 0x1000, new Uint8Array(4096)), false);
-  assert.equal(writes, 1, "a flash write must never be repeated blind");
-  assert.match(logs.join(" "), /not retried/);
+  const writes = [];
+  let reads = 0;
+  const data = new Uint8Array(4096).fill(0x5A);
+  const link = { drop() {}, async write(b) { writes.push(Uint8Array.from(b)); }, async read() { reads++; return reads === 1 ? new Uint8Array(0) : Uint8Array.of(0x06); } };
+  assert.equal(await ctx.writePage(link, 0x1000, data), true, "the second identical write is ACKed");
+  assert.equal(writes.length, 2);
+  assert.deepEqual(writes[0], writes[1], "the retry must send the same page, address and data");
+  const deadWrites = [];
+  const dead = { drop() {}, async write(b) { deadWrites.push(Uint8Array.from(b)); }, async read() { return new Uint8Array(0); } };
+  assert.equal(await ctx.writePage(dead, 0x1000, data), false);
+  assert.equal(deadWrites.length, 3, "three silent tries, then stop");
+  assert.deepEqual(deadWrites[0], deadWrites[1]); assert.deepEqual(deadWrites[1], deadWrites[2]);
 });
