@@ -321,6 +321,14 @@ val benchChecks: List<BenchCheck> = listOf(
         "galena-wavex-18-dstar-audio-0101: M17 and D-STAR audio, text and deviation",
     ),
     BenchCheck(
+        "G39",
+        "WIRES-X rooms, search and PTT side B",
+        true,
+        "On a YSF channel open Tools > WIRES-X: P1 lists the node's rooms, P2 the FCS ones, Up types a name to search, OK connects to the chosen room, * disconnects. Hold SK1 or SK2 with Settings > SK1/SK2 hold set to PTT side B: expect the radio to key side B for as long as it is held and return to side A when let go. On an FM channel the same PTT B keys.",
+        "The room list, search and connect work through the node, and a held SK1 or SK2 talks on side B without leaving side A, with nothing keyed on air by the agent.",
+        "galena-wavex-18-port: WIRES-X rooms and PTT side B",
+    ),
+    BenchCheck(
         "G34",
         "Faster scan and the CTCSS tail",
         true,
