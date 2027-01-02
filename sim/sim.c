@@ -36,6 +36,8 @@
 #include "../src/aprs.h"
 #include "../src/version.h"
 #include "../src/ax25.h"
+#include "../src/phy.h"
+#include "../src/wxtext.h"
 extern const uint16_t aprs_txd_ms[];
 void gps_power(int on) { (void)on; }
 void gps_poll(void) {}
@@ -647,6 +649,27 @@ int main(int argc, char **argv)
 				continue;
 			}
 			if (!strcmp(t, "PTTUP")) { ui_ptt(0); continue; }
+			if (!strcmp(t, "pttdirect")) { radio_ptt(1); continue; }			// tests: key without ui_ptt (the CAT/net path)
+			if (!strcmp(t, "pttupdirect")) { radio_ptt(0); continue; }
+			if (!strcmp(t, "pttother")) { radio_ptt_other(1); continue; }			// tests: the other side (PTT-B) key-up
+			if (!strcmp(t, "pttotherup")) { radio_ptt_other(0); continue; }
+			if (!strcmp(t, "qcount")) { extern uint32_t sim_quick_tune_keyed; printf("%u|", sim_quick_tune_keyed); sim_quick_tune_keyed = 0; continue; }
+			if (!strcmp(t, "phykeyed")) { extern uint32_t sim_phy_while_tx; printf("%u|", sim_phy_while_tx); sim_phy_while_tx = 0; continue; }
+			if (!strcmp(t, "scopeon")) { scope_start(rv.hz, 25000); continue; }
+			if (!strcmp(t, "scopeoff")) { scope_stop(); continue; }
+			if (!strcmp(t, "scopelive")) { printf("%d|", radio_scope_on()); continue; }
+			if (!strcmp(t, "scopepass")) { printf("%d|", scope_pass()); continue; }
+			if (!strcmp(t, "phyfail")) { extern int sim_phy_fail; sim_phy_fail = 1; continue; }
+			if (!strncmp(t, "wxt:", 4)) { printf("%d|", wxtext_send(t + 4)); continue; }
+			if (!strcmp(t, "beacon")) { printf("%s|", radio_beacon()); continue; }
+			if (!strcmp(t, "fmon")) { printf("%d|", ui_fm_on()); continue; }
+			if (!strcmp(t, "hoton")) { printf("%d|", radio_hot_on()); continue; }
+			if (!strcmp(t, "hotspotoff")) { radio_hotspot(0, 0, 0); continue; }
+			if (!strncmp(t, "hotspot:", 8)) { radio_hotspot(1, (uint32_t)strtoul(t + 8, 0, 0), 1); continue; }
+			if (!strcmp(t, "txactive")) { printf("%d|", radio_tx_active()); continue; }
+			if (!strcmp(t, "rxbussy")) { printf("%d|", radio_rx_busy()); continue; }
+			if (!strcmp(t, "trunkon")) { radio_trunk(1); continue; }
+			if (!strcmp(t, "trunkoff")) { radio_trunk(0); continue; }
 			if (!strncmp(t, "t:", 2)) {	// let time pass: t:500 = half a second
 				for (int ms = atoi(t + 2); ms > 0; ms -= 10) { fl_begin(); radio_tick(10); ui_tick(10); fl_end(); }
 				continue;

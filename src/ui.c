@@ -2806,6 +2806,8 @@ static void fm_toggle(void)
 	else if (screen == S_HOME) { home_name(); if (!fm_on && fm_chip == 0) toast("FM chip didn't answer"); }
 	else toast(fm_on ? "FM radio on" : "FM radio off");
 }
+void ui_fm_pause(void) { if (fm_on) fm_toggle(); }		// a transmission that goes ahead pauses broadcast FM
+int ui_fm_on(void) { return fm_on; }
 
 // The FM button (SK2, below PTT): a full switch, not a toggle in the background. Off: open the FM radio screen and
 // play. On: stop and go back to the home screen.
@@ -4622,7 +4624,6 @@ void ui_ptt(int down)
 	if (screen == S_PIN && !pin_new) return;		// locked until the PIN
 	if (latch_on()) { if (!down) return; down = !rv.tx; }
 	if (down) {
-		if (fm_on) fm_toggle();		// broadcast FM pauses for a transmission
 		if (screen == S_APP && app_id == A_TONE) tone_leave(0);	// 1.8: PTT leaves the finder: the channel and squelch go back
 		scope_off_for_tx();
 		detect_stop();			// a transmission is the user's: detection no longer owns the mode
