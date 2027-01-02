@@ -195,10 +195,10 @@ jobs:
           node --test tools/galena/gtv1.test.mjs
           node --test tools/galena/aprs-map.test.mjs
           node --test tools/galena/aprs-map-host.test.mjs
+          node --test tools/galena/channels-radio.test.mjs
 
       - name: Bench lists match the Companion checks
         run: python3 tools/galena/bench_lists_check.py
-          node --test tools/galena/channels-radio.test.mjs
 
       - name: Web emulator wasm and the flash image round trip
         # The wasm is built here, so the round trip runs in CI: a missing binary fails this step.
