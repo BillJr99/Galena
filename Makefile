@@ -108,6 +108,9 @@ sim: | build
 	gcc $(EXTRA) $(VOICEFLAGS) -DGALENA_SIM -O1 -Wall -Wextra -Wno-unused-parameter -o build/sim sim/sim.c sim/sim_hw.c src/gfx.c src/ui.c src/gps.c src/geo.c src/region.c src/bandplan.c src/tonefind.c src/radio.c src/widetap.c src/tetra/monitor.c src/tetra/tetra_burst.c src/tetra/tetra_code.c src/tetra/tetra_dl.c src/tetra/tetra_dmo.c src/tetra/tetra_fm.c src/tetra/speech/speech.c src/tetra/speech/tetra_acelp_decoder.c src/tetra/speech/tetra_acelp_dsp.c src/tetra/speech/tetra_air.c src/ssdv.c src/rs8.c src/chans.c src/chmode.c src/contacts.c src/track.c src/settings.c src/repeaters.c src/aprs.c src/aprs_map.c src/afsk.c src/ax25.c src/fx25.c src/il2p.c src/aprs_fmt.c src/pocsag.c src/flex.c src/same.c src/sstv.c src/sstvtx.c src/sats.c src/sgp4.c src/fmath.c src/analog.c src/wxtext.c src/t3.c src/conplus.c src/boot.c src/iddb.c src/bench.c src/pcread.c src/inbox.c src/rds.c
 	gcc -O1 -g -Wall -Wextra -Werror -Isrc/tetra/speech -fsanitize=address,undefined -fno-sanitize-recover=all -o build/tetra_speech_bounds tests/tetra/speech_bounds_test.c src/tetra/speech/*.c
 	./build/tetra_speech_bounds
+tetra-radio-test: | build
+	gcc -O1 -g -Wall -Wextra -Werror -Isrc -Isrc/tetra -Isrc/tetra/speech -fsanitize=address,undefined -fno-sanitize-recover=all -o build/tetra_radio_test tests/tetra/tetraRadioTest.c src/tetra/tetra_burst.c src/tetra/tetra_code.c src/tetra/tetra_dl.c src/tetra/tetra_dmo.c src/tetra/tetra_fm.c src/tetra/speech/speech.c src/tetra/speech/tetra_acelp_decoder.c src/tetra/speech/tetra_acelp_dsp.c src/tetra/speech/tetra_air.c
+	./build/tetra_radio_test
 
 APRS_TEST = src/ax25.c src/fx25.c src/il2p.c src/afsk.c src/aprs_fmt.c
 # EA7JRS: the WA8LMF TNC Test CD through the APRS receiver (tests/tnc_cd_test.c says how to make its tracks)
@@ -184,7 +187,7 @@ tetra-host: | build
 	./build/gtv1_test
 
 # The tests that run on the PC (the ones that need other projects' reference code are not here)
-test: tetra-host sim ax25short p25trunk pcreadchans gate_link gate_drop codecmodule msgkeeptest
+test: tetra-host tetra-radio-test sim ax25short p25trunk pcreadchans gate_link gate_drop codecmodule msgkeeptest
 	sh tests/sim_tx_key_test.sh
 	sh tests/app_fm_only_test.sh
 	sh tests/tetra_tool_test.sh

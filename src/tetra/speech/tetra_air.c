@@ -54,6 +54,7 @@ void tetra_air_slot(const uint8_t in[54], int stolen, uint8_t out[274], uint8_t 
 	uint16_t metric[16], next[16];
 	for (k = 0; k < 16; k++) metric[k] = (uint16_t)(k ? 0x3FFF : 0);
 	int pos = n0;
+	int over = 0;
 	for (k = 0; k < steps; k++) {
 		unsigned have;
 		uint16_t cost[8] = {0, 0, 0, 0, 0, 0, 0, 0};
@@ -65,7 +66,10 @@ void tetra_air_slot(const uint8_t in[54], int stolen, uint8_t out[274], uint8_t 
 			have = (p == 0 || (!stolen && p == 4)) ? 7u : 3u;
 		}
 		for (unsigned j = 0; j < 3; j++) if ((have >> j) & 1u) {
-			uint8_t b = s[pos++];
+			uint8_t b;
+
+			if (pos < 432) b = s[pos++];
+			else { b = 0; over = 1; }
 			for (unsigned v = 0; v < 8; v++)
 				cost[v] = (uint16_t)(cost[v] + air_cost(b, (v >> j) & 1u));
 		}
@@ -88,7 +92,7 @@ void tetra_air_slot(const uint8_t in[54], int stolen, uint8_t out[274], uint8_t 
 	}
 
 	// CRC over class 2.
-	int bad = 0;
+	int bad = over;
 	{
 		const uint8_t *c2 = dec + n1;
 		for (int j = 0; j < ncrc; j++) {

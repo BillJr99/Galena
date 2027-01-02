@@ -8,6 +8,7 @@
 #include "../codec_module.h"
 #include "../voice.h"
 #endif
+#include "../board.h"
 #include "../dvmem.h"
 #include "../mini.h"
 
@@ -24,6 +25,8 @@ typedef struct {
 	uint16_t pend_n;
 	uint8_t slot_bits[54];
 	uint8_t voice_ok, speaking, slot_pending, slot_stolen;
+	uint16_t overruns, dropped;
+	uint8_t consec;
 #endif
 	union {
 		struct { tetra_fm_t fm; tetra_dl_t dl; uint8_t dibits[256]; } trunk;
@@ -119,6 +122,47 @@ static void voice_flush(receiver_t *s)
 	s->pend_n = 0;
 	s->slot_pending = 0;
 }
+
+#define TETRA_DECODE_LIMIT 1512000u	// CK803S cycles per slot at 84 MHz (galena-tetra-voice-plan.md)
+
+static void decode_frame(receiver_t *s)
+{
+	uint32_t t0 = board_ticks();
+	decode_slot(s);
+	uint32_t dt = board_ticks() - t0;
+
+	if (dt > TETRA_DECODE_LIMIT) {
+		s->overruns++;
+		s->consec = (uint8_t)(s->consec + 1);
+	} else {
+		s->consec = 0;
+	}
+	s->view.overruns = s->overruns;
+}
+
+static void voice_step(receiver_t *s)
+{
+	tetra_view_t *v = &s->view;
+
+	if (v->encrypted || !v->locked || (v->direct && !s->direct.call.in_call)) {
+		if (s->speaking) voice_flush(s);
+	} else if (s->slot_pending) {
+		s->slot_pending = 0;
+		// The container can be removed or replaced while a call runs: re-read it every frame.
+		if (!s->voice_ok || strcmp(codec_voice_status(), "present")) {
+			s->voice_ok = 0;
+			s->tables = 0;
+			voice_flush(s);
+		} else if (s->consec >= 2) {
+			// Two late decodes in a row: drop this frame's voice to catch up, never the receiver.
+			s->consec = 0;
+			s->dropped++;
+			v->dropped = s->dropped;
+		} else {
+			decode_frame(s);
+		}
+	}
+}
 #endif
 
 void tetra_samples(int16_t *samples, unsigned n, uint32_t rate, uint32_t drops)
@@ -172,11 +216,6 @@ void tetra_samples(int16_t *samples, unsigned n, uint32_t rate, uint32_t drops)
 	}
 #ifndef TETRA_NO_VOICE
 	// Encrypted or lost sync: flush queued audio and leave the decoder silent.
-	if (v->encrypted || !v->locked || (v->direct && !rxstate.direct.call.in_call)) {
-		if (rxstate.speaking) voice_flush(&rxstate);
-	} else if (rxstate.slot_pending) {
-		rxstate.slot_pending = 0;
-		if (rxstate.voice_ok && rxstate.tables) decode_slot(&rxstate);
-	}
+	voice_step(&rxstate);
 #endif
 }
