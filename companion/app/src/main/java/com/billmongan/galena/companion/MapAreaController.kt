@@ -6,6 +6,12 @@ import java.util.zip.CRC32
 /** The saved street-map area beside the backup: the whole area, mark sector included. */
 const val MAP_AREA_FILE_NAME = "galena-street-area.bin"
 
+/**
+ * Saved copies, oldest first. The names are compared without ".bin": with it, "...-005735-2.bin" sorts
+ * before "...-005735.bin", and the first copy was deleted as one from the middle.
+ */
+internal fun oldestFirst(copies: List<java.io.File>): List<java.io.File> = copies.sortedBy { it.name.removeSuffix(".bin") }
+
 /** What the N2MP header in an area says, read only. */
 sealed interface MapAreaState {
     /** No map: every byte is 0xFF. */
@@ -92,9 +98,9 @@ class MapAreaController(
         var n = 1
         while (target.exists()) { n++; target = File(file.parentFile, "galena-street-area-$stamp-$n.bin") }
         if (!renameOp(file, target)) throw IllegalStateException("could not keep the old copy: renaming ${file.name} failed")
-        val copies = file.parentFile?.listFiles { f ->
+        val copies = oldestFirst(file.parentFile?.listFiles { f ->
             f.name.startsWith("galena-street-area-") && f.name.endsWith(".bin")
-        }?.sortedBy { it.name } ?: emptyList()
+        }?.toList() ?: emptyList())
         // Always keep the oldest by name, and the newest four; drop the middle.
         copies.drop(1).dropLast(4).forEach { it.delete() }
         return target

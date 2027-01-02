@@ -104,7 +104,12 @@ fun FlasherScreen() {
     var voiceBusy by remember { mutableStateOf(false) }
     val voicePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
-        val bytes = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return@rememberLauncherForActivityResult
+        val bytes = readAtMost(ctx, uri, Gtv1.SIZE + 1)
+        if (bytes.size > Gtv1.SIZE) {
+            voiceStatus = "That file is not a voice container this radio accepts (size)."
+            voiceCanWrite = false
+            return@rememberLauncherForActivityResult
+        }
         voiceStatus = controller.loadVoiceContainer(bytes)
         voiceCanWrite = controller.canWriteVoice
         voiceCanRemove = controller.canRemoveVoice
@@ -289,7 +294,7 @@ fun FlasherScreen() {
                 onClick = { voiceWork { controller.removeVoiceContainer() } },
                 enabled = !busy && !voiceBusy && voiceCanRemove && port != null,
                 modifier = Modifier.fillMaxWidth(),
-            ) { Text("Remove (restore the backup)") }
+            ) { Text("Remove") }
 
             Text("Step 4: Bench checks (safe: no radio commands)", style = MaterialTheme.typography.titleMedium)
             OutlinedTextField(
@@ -356,4 +361,21 @@ fun FlasherScreen() {
             }
         }
     }
+}
+
+/** Read at most [limit] bytes: the voice picker refuses an oversized container before reading it all. */
+private fun readAtMost(ctx: android.content.Context, uri: Uri, limit: Int): ByteArray {
+    val out = java.io.ByteArrayOutputStream()
+    val buf = ByteArray(4096)
+    val input = ctx.contentResolver.openInputStream(uri) ?: return out.toByteArray()
+    input.use {
+        var n = 0
+        while (n < limit) {
+            val r = it.read(buf, 0, minOf(buf.size, limit - n))
+            if (r < 0) break
+            out.write(buf, 0, r)
+            n += r
+        }
+    }
+    return out.toByteArray()
 }

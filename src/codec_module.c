@@ -41,6 +41,18 @@ const char *codec_voice_status(void)
 	return voice_status ? voice_status : "none";
 }
 
+// Wrong magic (an older codec or stock bytes) or an erased sector means there are no voice tables.
+// Only a GTV1 header that then fails version, target, length or CRC counts as invalid.
+const char *codec_voice_word(int check)
+{
+	switch (check) {
+	case GTV1_OK: return "present";
+	case GTV1_MAGIC:
+	case GTV1_ERASED: return "none";
+	default: return "invalid";
+	}
+}
+
 int codec_slot_contains(uint32_t addr, uint32_t len)
 {
 	return addr >= CODEC_SLOT_ADDR && addr <= CODEC_SLOT_LIMIT && len <= CODEC_SLOT_LIMIT - addr;
@@ -104,6 +116,7 @@ int codec_module_load(void)
 	voice_status = "none";
 	switch (gtv1_check((const uint8_t *)(uintptr_t)CODEC_SLOT_LIMIT, GTV1_SIZE)) {
 	case GTV1_OK: voice_status = "present"; break;
+	case GTV1_MAGIC:
 	case GTV1_ERASED: break;
 	default: voice_status = "invalid"; break;
 	}

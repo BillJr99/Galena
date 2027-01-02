@@ -161,15 +161,19 @@ class FlasherController(
 
     fun removeVoiceContainer(): String {
         val backup = voiceBackup ?: run { status = "No container backup to restore."; return status }
-        return run("Voice container removed. The radio restarts.") {
+        // A backup that is itself a container came from an installed container: Remove erases the
+        // three sectors instead of writing it back. Any other backup (empty or stock) is restored.
+        val erase = backup.size >= Gtv1.SIZE && Gtv1.validate(backup.copyOf(Gtv1.SIZE)) == null
+        val out = if (erase) ByteArray(Gtv1.IMAGE).also { it.fill(0xFF.toByte()) } else backup
+        return run(if (erase) "Voice tables erased. The radio restarts." else "Container restored. The radio restarts.") {
             val b = newBootRom()
             if (!b.start()) throw IllegalStateException("this radio's bootloader doesn't name it a DM-32")
             val id = b.radioId()
             if (id == 0L) throw IllegalStateException("couldn't read this radio's calibration ID")
             if (id != voiceBackupRadio) throw IllegalStateException("this slot backup is from a different radio")
-            b.writeProgram(backup, 0xFD000)
+            b.writeProgram(out, 0xFD000)
             val back = b.readSectors(0xFD000, Gtv1.SECTORS)
-            if (!back.contentEquals(backup)) throw IllegalStateException("the voice container read back differently")
+            if (!back.contentEquals(out)) throw IllegalStateException("the voice container read back differently")
         }
     }
 

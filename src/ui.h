@@ -49,6 +49,7 @@ void ui_key(int key);
 void ui_refresh(void);			// redraw the screen (a change made from the cable)		// a key press
 int ui_cat_mode(int v);			// CAT: the VFO's mode (0 FM, 9 SSB, 10 AM)
 void ui_knob(int dir);		// the channel knob: +1 one step clockwise, -1 back
+void ui_knob_n(int n);		// PR #245: n queued clicks, the first the usual way and the rest of a VFO turn at once
 void ui_redraw(void);		// the whole screen
 void ui_tick(uint32_t ms);	// time passes: clock, GPS, toasts
 uint32_t ui_backlight_ms(void);	// Settings > Backlight in ms, 0 = always on
@@ -63,6 +64,8 @@ void ui_aprs_map_invalidate(void);	// the cable replaced the N6 map: drop the ca
 int ui_pc_active(void);		// 1.1: Settings > Watchdog		// 1.1: the sleep timer has run out
 uint32_t ui_apo_ms(void);		// Settings > Auto power off, 0 off		// Settings > Start-up sound
 void ui_key_raw(int key);
+void ui_tone_screen_off(void);		// 1.8: screen dark leaves the Tone finder: the channel and squelch go back
+void ui_tone_pc_write(void);		// 1.8: a cable write leaves the Tone finder the same way
 void ui_ptt(int down);		// PTT pressed / released	// every key as it is held (the key test screen)
 void ui_reapply(void);			// settings changed from the PC: the keys and signalling to the radio
 void ui_clean_start(void);		// 1.3, a personal build kept clean (WAVEX_NORPT) only: the VFO's offset, tone and code off

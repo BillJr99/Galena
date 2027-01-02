@@ -40,7 +40,7 @@ SIZE    = $(TC)size
 CFLAGS  = $(EXTRA) $(VOICEFLAGS) -mcpu=ck803s -Os -g -ffunction-sections -fdata-sections -Wall -Wextra -Wno-unused-parameter \
           -ffreestanding -fno-builtin -std=gnu11
 LDFLAGS = -nostdlib -nostartfiles -Wl,--gc-sections -Wl,-Map=$(@:.elf=.map) -T src/link.ld
-SRC = src/start.S src/irq.S src/mini.c src/main.c src/led.c src/boot.c src/board.c src/lcd.c src/keys.c src/gfx.c src/ui.c src/gps.c src/geo.c src/region.c src/bandplan.c src/tonefind.c src/rf.c src/bcast.c src/rds.c src/radio.c src/widetap.c src/tetra/monitor.c src/tetra/tetra_burst.c src/tetra/tetra_code.c src/tetra/tetra_dl.c src/tetra/tetra_dmo.c src/tetra/tetra_fm.c src/ssdv.c src/rs8.c src/chans.c src/chmode.c src/contacts.c src/track.c src/flash.c src/cal.c src/c7000.c src/settings.c src/digivoice.c src/codec_module.c src/repeaters.c src/aprs.c src/aprs_map.c src/afsk.c src/ax25.c src/fx25.c src/il2p.c src/aprs_fmt.c src/pocsag.c src/flex.c src/same.c src/sstv.c src/sstvtx.c src/sats.c src/sgp4.c src/fmath.c $(V_CODEC) src/dmr.c src/voice.c src/fsk4.c src/nxdn.c src/p25.c src/p25fec.c src/p25tx.c src/phy.c src/nxdnfec.c src/nxdntx.c src/analog.c src/dpmr.c src/ysf.c src/ysf_gps.c src/ysftx.c src/conceal.c src/wxtext.c src/iddb.c src/net.c src/port.c src/bench.c src/pcread.c src/hotspot.c src/rf/dmrFec.c src/rf/dmr_lc.c src/rf/dmrDataFrame.c src/t3.c src/conplus.c src/m17.c src/m17meta.c src/dstar.c src/c2/codec2_fixed_3200.c src/c2/codec2_hifi_3200_dec.c src/c2/pack.c $(V_TAB) src/mbe/mbe_dsp.c src/mbe/mbe_est.c src/mbe/mbe_q.c src/mbe/mbe_synth.c src/mbe/mbe_tab.c src/mbe/imbe_enc.c src/mbe/imbe_tab.c src/mbe/imbe_dec.c src/inbox.c src/msgkeep.c src/tetra/speech/gtv1.c
+SRC = src/start.S src/irq.S src/mini.c src/main.c src/led.c src/boot.c src/board.c src/lcd.c src/keys.c src/gfx.c src/ui.c src/gps.c src/geo.c src/region.c src/bandplan.c src/tonefind.c src/rf.c src/bcast.c src/rds.c src/radio.c src/widetap.c src/ais.c src/hdlc.c src/fsk9600.c src/aisrx.c src/tetra/monitor.c src/tetra/tetra_burst.c src/tetra/tetra_code.c src/tetra/tetra_dl.c src/tetra/tetra_dmo.c src/tetra/tetra_fm.c src/ssdv.c src/rs8.c src/chans.c src/chmode.c src/contacts.c src/track.c src/flash.c src/cal.c src/c7000.c src/settings.c src/digivoice.c src/codec_module.c src/repeaters.c src/aprs.c src/aprs_map.c src/afsk.c src/ax25.c src/fx25.c src/il2p.c src/aprs_fmt.c src/pocsag.c src/flex.c src/same.c src/sstv.c src/sstvtx.c src/sats.c src/sgp4.c src/fmath.c $(V_CODEC) src/dmr.c src/voice.c src/fsk4.c src/nxdn.c src/p25.c src/p25fec.c src/p25tx.c src/phy.c src/nxdnfec.c src/nxdntx.c src/analog.c src/dpmr.c src/ysf.c src/ysf_gps.c src/ysftx.c src/conceal.c src/wxtext.c src/iddb.c src/net.c src/port.c src/bench.c src/pcread.c src/hotspot.c src/rf/dmrFec.c src/rf/dmr_lc.c src/rf/dmrDataFrame.c src/t3.c src/conplus.c src/m17.c src/m17meta.c src/dstar.c src/c2/codec2_fixed_3200.c src/c2/codec2_hifi_3200_dec.c src/c2/pack.c $(V_TAB) src/mbe/mbe_dsp.c src/mbe/mbe_est.c src/mbe/mbe_q.c src/mbe/mbe_synth.c src/mbe/mbe_tab.c src/mbe/imbe_enc.c src/mbe/imbe_tab.c src/mbe/imbe_dec.c src/inbox.c src/msgkeep.c src/tetra/speech/gtv1.c src/capplus.c
 IMBE    = $(wildcard src/imbe/*.c)
 # EA7JRS: the signal path built for speed (-O2) and the rest for size (-Os). The demodulators, the FEC and the
 # vocoders run all the time in the digital modes (Radio check's DSP %: half the CPU on P25), and the flash has room
@@ -48,7 +48,7 @@ IMBE    = $(wildcard src/imbe/*.c)
 # (1.5: not the DMR path, which stays built as in 1.4: dmr.c, rf/dmrFec.c and the speaker side, voice.c)
 FAST    = src/fsk4.c src/p25.c src/p25fec.c src/p25tx.c src/phy.c src/nxdn.c src/nxdnfec.c src/nxdntx.c \
           src/conceal.c src/m17.c src/m17meta.c src/dstar.c src/ysf.c src/ysftx.c src/dpmr.c src/dpmrfec.c src/afsk.c \
-          src/analog.c src/gfx.c src/c2/codec2_fixed_3200.c src/c2/codec2_hifi_3200_dec.c \
+          src/analog.c src/gfx.c src/fsk9600.c src/c2/codec2_fixed_3200.c src/c2/codec2_hifi_3200_dec.c \
           $(V_MBE) src/mbe/mbe_dsp.c src/mbe/mbe_est.c src/mbe/mbe_q.c \
           src/mbe/mbe_synth.c $(V_GOLAY) src/mbe/imbe_enc.c src/mbe/imbe_dec.c
 FASTOBJ = $(patsubst src/%.c,build/fast/%.o,$(patsubst $(VOICE_DIR)/%.c,build/fast/voice/%.o,$(FAST)))
@@ -105,7 +105,7 @@ local-voice-install: build/wavex-dm32.bin
 # The hosted sim uses libc's string/stdio: src/mini.c is the freestanding firmware's own, and its
 # no-op printf would silence every SIM_* test report (rows_test, chmode_test) on a PC build.
 sim: | build
-	gcc $(EXTRA) $(VOICEFLAGS) -DGALENA_SIM -O1 -Wall -Wextra -Wno-unused-parameter -o build/sim sim/sim.c sim/sim_hw.c src/gfx.c src/ui.c src/gps.c src/geo.c src/region.c src/bandplan.c src/tonefind.c src/radio.c src/widetap.c src/tetra/monitor.c src/tetra/tetra_burst.c src/tetra/tetra_code.c src/tetra/tetra_dl.c src/tetra/tetra_dmo.c src/tetra/tetra_fm.c src/ssdv.c src/rs8.c src/chans.c src/chmode.c src/contacts.c src/track.c src/settings.c src/repeaters.c src/aprs.c src/aprs_map.c src/afsk.c src/ax25.c src/fx25.c src/il2p.c src/aprs_fmt.c src/pocsag.c src/flex.c src/same.c src/sstv.c src/sstvtx.c src/sats.c src/sgp4.c src/fmath.c src/analog.c src/wxtext.c src/t3.c src/conplus.c src/boot.c src/iddb.c src/bench.c src/pcread.c src/inbox.c src/rds.c
+	gcc $(EXTRA) $(VOICEFLAGS) -DGALENA_SIM -O1 -Wall -Wextra -Wno-unused-parameter -o build/sim sim/sim.c sim/sim_hw.c src/gfx.c src/ui.c src/gps.c src/geo.c src/region.c src/bandplan.c src/tonefind.c src/radio.c src/widetap.c src/ais.c src/hdlc.c src/fsk9600.c src/aisrx.c src/tetra/monitor.c src/tetra/tetra_burst.c src/tetra/tetra_code.c src/tetra/tetra_dl.c src/tetra/tetra_dmo.c src/tetra/tetra_fm.c src/ssdv.c src/rs8.c src/chans.c src/chmode.c src/contacts.c src/track.c src/settings.c src/repeaters.c src/aprs.c src/aprs_map.c src/afsk.c src/ax25.c src/fx25.c src/il2p.c src/aprs_fmt.c src/pocsag.c src/flex.c src/same.c src/sstv.c src/sstvtx.c src/sats.c src/sgp4.c src/fmath.c src/analog.c src/wxtext.c src/t3.c src/conplus.c src/boot.c src/iddb.c src/bench.c src/pcread.c src/inbox.c src/rds.c src/capplus.c
 	gcc -O1 -g -Wall -Wextra -Werror -Isrc/tetra/speech -fsanitize=address,undefined -fno-sanitize-recover=all -o build/tetra_speech_bounds tests/tetra/speech_bounds_test.c src/tetra/speech/*.c
 	./build/tetra_speech_bounds
 
@@ -131,10 +131,35 @@ widetap-test: | build
 	gcc -O2 -Wall -Wextra -Werror -DWIDETAP_TEST -o build/widetap_test tests/widetap_test.c src/widetap.c
 	./build/widetap_test
 
+# Tools > Ships AIS: the message fields, the HDLC framing and the 9600 bit/s GMSK receiver on the host
+.PHONY: ais
+ais: | build
+	gcc -O1 -w -Isrc -o build/ais_test tests/ais_test.c src/ais.c src/hdlc.c src/fsk9600.c -lm
+	./build/ais_test
+	gcc -O1 -w -Isrc -o build/aisrx_test tests/aisrx_test.c src/aisrx.c src/ais.c src/hdlc.c src/fsk9600.c src/geo.c -lm
+	./build/aisrx_test
+
+# The app's glue through the simulator's fake wide tap (tests/ais_glue_test.sh)
+aisgen: | build
+	gcc -O1 -w -Isrc -o build/ais_gen tests/ais_gen.c src/ais.c src/hdlc.c src/fsk9600.c -lm
+aisrx: sim aisgen
+	./build/ais_gen build/ais_capture.bin build/ais_wide.bin > /dev/null
+	sh tests/ais_glue_test.sh
+
 .PHONY: pcreadchans
 pcreadchans: | build
 	gcc -O1 -Wall -Wextra -Isrc -o build/pcread_chans_test tests/pcread_chans_test.c src/chans.c src/pcread.c
 	./build/pcread_chans_test
+
+# The Capacity Plus, Hytera XPT and Connect Plus control decoders under ASan and UBSan: every opcode
+# and length field, 20,000 random blocks from one seed, wrong CRCs, unmapped channels, a rest channel
+# that moves mid-call, and sites with none and with the maximum of repeaters
+.PHONY: trunk-fuzz
+trunk-fuzz: | build
+	gcc -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc \
+	     -Wl,--defsym=dvmem=window+64 \
+	     -o build/trunk_fuzz_test tests/trunk_fuzz_test.c src/t3.c src/conplus.c src/capplus.c
+	./build/trunk_fuzz_test
 
 # William Mongan: the weak voice gate (src/voice.h), built weak (no definition: null, plays) and strong (a stub:
 # the channel's answer is used)
@@ -167,6 +192,11 @@ msgkeeptest: | build
 	gcc -O2 -Wall -Wextra -Isrc -o build/msgkeep_test tests/msgkeep_test.c src/msgkeep.c src/inbox.c
 	./build/msgkeep_test
 
+.PHONY: hotspottest
+hotspottest: | build
+	gcc -O2 -w -Isrc -o build/hotspot_test tests/hotspot_test.c src/hotspot.c src/rf/dmr_lc.c src/rf/dmrDataFrame.c src/rf/dmrFec.c -lm
+	./build/hotspot_test
+
 # Generated TETRA signals only. Keep this target out of the radio and simulator.
 .PHONY: tetra-host
 tetra-host: | build
@@ -184,7 +214,7 @@ tetra-host: | build
 	./build/gtv1_test
 
 # The tests that run on the PC (the ones that need other projects' reference code are not here)
-test: tetra-host sim ax25short p25trunk pcreadchans gate_link gate_drop codecmodule msgkeeptest
+test: tetra-host sim ax25short p25trunk ais aisrx pcreadchans gate_link gate_drop codecmodule msgkeeptest hotspottest
 	sh tests/sim_tx_key_test.sh
 	sh tests/app_fm_only_test.sh
 	sh tests/tetra_tool_test.sh
@@ -195,7 +225,7 @@ test: tetra-host sim ax25short p25trunk pcreadchans gate_link gate_drop codecmod
 	./build/aprs_test
 	gcc -O2 -Wall -Wextra -Isrc -o build/m17_refl_test tests/m17_refl_test.c
 	./build/m17_refl_test
-	gcc -O2 -Wall -Wextra -Wno-unused-parameter -Isrc -o build/aprs_core_test tests/aprs_core_test.c src/aprs.c src/gps.c src/geo.c src/fmath.c $(APRS_TEST) -lm
+	gcc -O2 -Wall -Wextra -Wno-unused-parameter -DAPRS_TEST_DUE -Isrc -o build/aprs_core_test tests/aprs_core_test.c src/aprs.c src/gps.c src/geo.c src/fmath.c $(APRS_TEST) -lm
 	./build/aprs_core_test
 	gcc -O2 -Wall -Wextra -Wno-unused-parameter -Isrc -o build/ysf_gps_test tests/ysf_gps_test.c src/ysf_gps.c $(APRS_TEST) -lm
 	./build/ysf_gps_test
@@ -223,6 +253,10 @@ test: tetra-host sim ax25short p25trunk pcreadchans gate_link gate_drop codecmod
 	./build/fmpre_test
 	gcc -O2 -Wall -Wextra -Isrc -o build/rds_test tests/rds_test.c src/rds.c
 	./build/rds_test
+	gcc -O2 -w -Isrc -o build/fsk4_idle_test tests/fsk4_idle_test.c src/fsk4.c -lm
+	./build/fsk4_idle_test
+	gcc -O2 -Wall -Wextra -Isrc -o build/knob_test tests/knob_test.c
+	./build/knob_test
 	gcc -O2 -Wall -Wextra -Isrc -o build/bandplan_test tests/bandplan_test.c src/bandplan.c
 	./build/bandplan_test
 	gcc -O2 -Wall -Wextra -Isrc -o build/inbox_test tests/inbox_test.c src/inbox.c
@@ -247,8 +281,9 @@ test: tetra-host sim ax25short p25trunk pcreadchans gate_link gate_drop codecmod
 	./build/region_test
 	gcc -O2 -Wall -Wextra -Isrc -o build/track_test tests/track_test.c src/track.c
 	./build/track_test
-	gcc -O2 -Wall -Wextra -Isrc -o build/t3_test tests/t3_test.c src/t3.c src/conplus.c
+	gcc -O2 -Wall -Wextra -Isrc -o build/t3_test tests/t3_test.c src/t3.c src/conplus.c src/capplus.c
 	./build/t3_test
+	make trunk-fuzz
 	gcc -O2 -Wall -Wextra -Isrc -o build/aprs_map_test tests/aprs_map_test.c src/aprs_map.c
 	./build/aprs_map_test
 	gcc -O2 -Wall -Wextra -Isrc -o build/flash_area_test tests/flash_area_test.c
@@ -307,7 +342,7 @@ endif
 	gcc -O2 -Wall -Wextra -Isrc -o build/cat_test tests/cat_test.c
 	./build/cat_test
 	python3 tests/port_bench_gen.py src/port.c build/port_host.c
-	gcc -O1 -w -DGALENA_SIM -Isrc -o build/port_kiss_test tests/port_kiss_test.c build/port_host.c src/bench.c src/t3.c src/conplus.c src/aprs_map.c
+	gcc -O1 -w -DGALENA_SIM -Isrc -o build/port_kiss_test tests/port_kiss_test.c build/port_host.c src/bench.c src/t3.c src/conplus.c src/capplus.c src/aprs_map.c
 	./build/port_kiss_test
 	gcc -O2 -Wall -Wextra -Isrc -o build/wxtext_tx_test tests/wxtext_tx_test.c
 	./build/wxtext_tx_test
@@ -348,6 +383,10 @@ endif
 	sh tests/sim_stdout_test.sh
 	sh tests/dual_test.sh
 	sh tests/side_ab_test.sh
+	sh tests/w18_tone_test.sh
+	sh tests/knob_queue_test.sh
+	sh tests/w18_ui_test.sh
+	sh tests/w18_text_test.sh
 	sh tests/flex_test.sh
 	sh tests/flicker_test.sh
 	sh tests/banner_fit_test.sh

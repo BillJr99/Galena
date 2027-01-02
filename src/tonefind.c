@@ -5,7 +5,7 @@
 //    300 Hz, and loses its DC.
 //  - CTCSS: a Goertzel filter per tone over one second (bins 1 Hz wide; the closest tones are 2.3 Hz apart) with a
 //    triangular window, sample by sample. A tone is found when it stands well above the other bins and carries a real
-//    part of the energy (the rule of the APRS LoRa+ app's detector), in two windows running, or in one if it is plain.
+//    part of the energy (the rule of the APRS LoRa+ app's detector), in one to three windows running by how plain it is.
 //  - DCS: the sign of the audio sampled at 134.4 bit/s by a clock that the edges pull; the last 23 bits are a word when
 //    their Golay (23,12) parity fits, bits 9 to 11 are 100 and the 9-bit code is one of the 104; three times the same.
 #include "tonefind.h"
@@ -29,10 +29,11 @@ static const int16_t coef[50] = { 29907, 29710, 29481, 29252, 29007, 28745, 2846
 
 #define WIN 1000			// samples at 1 kHz: one second
 static int32_t s1[50], s2[50];
-static int32_t i1, i2, c1, c2, dc;	// the CIC's integrators and combs, the DC
+static uint32_t i1, i2, c1, c2;
+static int32_t dc;	// the CIC's integrators and combs, the DC
 static uint16_t phase8, wpos;
 static uint64_t energy;
-static uint8_t last_tone, last_dcs[2], dcs_hits[2], dcs_state;	// (DCS: a candidate as heard, and one upside down)
+static uint8_t last_tone, same_tone, last_dcs[2], dcs_hits[2], dcs_state;	// (DCS: a candidate as heard, and one upside down)
 static uint32_t dcs_reg, dcs_ph;
 
 uint32_t tonefind_dcs_word(uint16_t code)
@@ -41,12 +42,17 @@ uint32_t tonefind_dcs_word(uint16_t code)
 	for (int i = 22; i >= 11; i--) if (v >> i & 1) v ^= 0xC75u << (i - 11);
 	return (v & 0x7FF) << 12 | d;
 }
-void tonefind_reset(void)
+void tonefind_restart(void)		// 1.8: a new signal: listen from scratch, the last result kept until there is another
 {
 	for (int i = 0; i < 50; i++) s1[i] = s2[i] = 0;
 	i1 = i2 = c1 = c2 = dc = 0; phase8 = wpos = 0; energy = 0;
-	last_tone = 0; last_dcs[0] = last_dcs[1] = 255; dcs_hits[0] = dcs_hits[1] = 0; dcs_state = 0; dcs_reg = 0; dcs_ph = 0;
+	last_tone = same_tone = 0; last_dcs[0] = last_dcs[1] = 255; dcs_hits[0] = dcs_hits[1] = 0; dcs_state = 0; dcs_reg = 0; dcs_ph = 0;
+}
+void tonefind_reset(void)
+{
+	tonefind_restart();
 	tonefind.kind = 0; tonefind.index = 0; tonefind.inverted = 0; tonefind.share = 0; tonefind.value = 0; tonefind.windows = 0;
+	tonefind.heard = tonefind.hshare = tonefind.chip = 0;
 }
 static uint64_t bin_power(int i)		// s1^2 + s2^2 - coef s1 s2, scaled down to stay in 64 bits
 {
@@ -63,6 +69,10 @@ static void ctcss_window(void)
 	uint64_t rest = total - best; int nrest = 49;
 	if (bi > 0) { rest -= bin_power(bi - 1); nrest--; }
 	if (bi < 49) { rest -= bin_power(bi + 1); nrest--; }
+	// 1.8 (the owner: "detects wrong tones"): a talker's low voice slides over several bins in a second and was taken
+	// for a tone. A real one stands still: its bin well over the ones two and three away, and over the two beside it
+	int still = 1;
+	for (int d = -3; d <= 3; d++) if (d && bi + d >= 0 && bi + d < 50 && bin_power(bi + d) * (d == 1 || d == -1 ? 3u : 10u) > best) still = 0;
 	for (int i = 0; i < 50; i++) s1[i] = s2[i] = 0;
 	uint64_t others = rest / (uint64_t)nrest;
 	// a pure tone gives best = energy x 3 WIN / 8 (triangular window): its part of the energy, in percent
@@ -71,8 +81,12 @@ static void ctcss_window(void)
 	if (share > 100) share = 100;
 	energy = 0;
 	tonefind.windows++;
-	int tone = best > 8 * others && share >= 2 ? bi + 1 : 0;
-	if (tone && (tone == last_tone || (best > 40 * others && share >= 10)) && tonefind.kind != 2) {
+	tonefind.heard = (uint8_t)(bi + 1); tonefind.hshare = (uint8_t)share;
+	int tone = still && best > 8 * others && share >= 2 ? bi + 1 : 0;
+	same_tone = (uint8_t)(!tone ? 0 : tone == last_tone ? (same_tone < 9 ? same_tone + 1 : 9) : 1);
+	// how many windows running: one for a plain tone (most of the audio), two for a fair one, three for one deep under voice
+	int need = best > 40 * others && share >= 50 ? 1 : share >= 10 ? 2 : 3;
+	if (tone && same_tone >= need && !dcs_hits[0] && !dcs_hits[1] && !tonefind.chip) {
 		tonefind.kind = 1; tonefind.index = (uint8_t)tone; tonefind.value = tonefind_ctcss[tone]; tonefind.share = (uint8_t)share;
 	}
 	last_tone = (uint8_t)tone;
@@ -91,7 +105,7 @@ static void dcs_bit(int bit)
 		if (k == last_dcs[inv]) { if (dcs_hits[inv] < 250) dcs_hits[inv]++; } else { last_dcs[inv] = (uint8_t)k; dcs_hits[inv] = 1; }
 	}
 	int use = dcs_hits[0] >= 3 ? 0 : dcs_hits[1] >= 4 && !dcs_hits[0] ? 1 : -1;
-	if (use < 0) return;
+	if (use < 0 || tonefind.chip) return;
 	tonefind.kind = 2; tonefind.index = last_dcs[use]; tonefind.value = tonefind_dcs[last_dcs[use]];
 	tonefind.inverted = (uint8_t)use;
 }
@@ -119,11 +133,22 @@ static void sample_1k(int32_t x)
 void tonefind_samples(const int16_t *s, int n)
 {
 	for (int k = 0; k < n; k++) {
-		i1 += s[k]; i2 += i1;			// (they wrap; the combs undo it)
+		i1 += (uint32_t)s[k]; i2 += i1;			// (they wrap; the combs undo it)
 		if (++phase8 < 8) continue;
 		phase8 = 0;
-		int32_t d1 = i2 - c1; c1 = i2;
-		int32_t d2 = d1 - c2; c2 = d1;
+		uint32_t d1 = i2 - c1; c1 = i2;
+		int32_t d2 = (int32_t)(d1 - c2); c2 = d1;
 		sample_1k(d2 >> 6);			// the CIC's gain is 64
 	}
+}
+// 1.8: the code was read from audio that is the other way up (the chip's own decoder says so, or #): its right name
+void tonefind_dcs_turn(void)
+{
+	if (tonefind.kind != 2) return;
+	uint32_t w = tonefind_dcs_word(tonefind.value) ^ (tonefind.inverted ? 0u : 0x7FFFFFu);	// the bits as they really are
+	for (int r = 0; r < 23; r++, w = (w >> 1 | (w & 1) << 22) & 0x7FFFFF)
+		for (int i = 0; i < 104; i++) if (tonefind_dcs_word(tonefind_dcs[i]) == w) {
+			tonefind.index = (uint8_t)i; tonefind.value = tonefind_dcs[i]; tonefind.inverted = 0; return;
+		}
+	tonefind.inverted ^= 1;
 }

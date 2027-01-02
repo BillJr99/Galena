@@ -70,6 +70,10 @@ int main(void)
 	CHECK(falses == 0, "voice with no tone: %d false in 20", falses);
 	for (int k = 0; k < 20; k++) { make_ctcss(100, 0, 0, 3000); run(4); if (tonefind.kind) falses++; }
 	CHECK(falses == 0, "noise: %d false in 20", falses);
+	// 1.8 (#220's tone finder): a tone that slides over bins (a talker's low voice) is not taken
+	{ double ph = 0; for (int i = 0; i < 8000 * 4; i++) { double f = 670 + 6 * sin(2 * M_PI * 0.9 * i / 8000.0); ph += 2 * M_PI * f / 8000.0;
+	    buf[i] = (int16_t)(1800 * sin(ph) + 300 * (rand() % 2001 - 1000) / 1000.0); }
+	  run(4); CHECK(!tonefind.kind, "a wandering tone: kind %d index %d", tonefind.kind, tonefind.index); }
 	for (int i = 0; i < 8000 * 4; i++) buf[i] = 0;
 	run(4); CHECK(!tonefind.kind, "silence");
 	// every DCS code, both ways round, alone and under voice
@@ -88,6 +92,9 @@ int main(void)
 	CHECK(dv >= 100, "DCS under voice: %d of 104", dv);
 	make_dcs(023, 1, 1500, 0); run(1.5);
 	CHECK(tonefind.kind == 2 && tonefind.value == 047 && !tonefind.inverted, "023 upside down is 047: %03o", tonefind.value);
+	// 1.8: given the other name of the same bits, its right way up
+	tonefind.kind = 2; tonefind.value = 047; tonefind.inverted = 0; tonefind_dcs_turn();
+	CHECK(tonefind.kind == 2 && tonefind.value == 023 && !tonefind.inverted, "047 turned over is 023: %03o inv %d", tonefind.value, tonefind.inverted);
 	tonefind_dcs_swap = 1; make_dcs(023, 1, 1500, 0); run(1.5);		// audio upside down, told so: 023 again
 	CHECK(tonefind.kind == 2 && tonefind.value == 023 && !tonefind.inverted, "audio upside down, swap on: %03o", tonefind.value);
 	tonefind_dcs_swap = 0;

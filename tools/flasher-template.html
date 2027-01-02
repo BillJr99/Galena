@@ -133,7 +133,7 @@
     <div class="row">
       <button id="voiceRead">Read the container and back it up</button>
       <button id="voiceWrite" disabled>Write the container</button>
-      <button id="voiceRemove" class="alt" disabled>Remove (restore the backup)</button>
+      <button id="voiceRemove" class="alt" disabled>Remove</button>
     </div>
     <p class="status" id="voiceLog" role="status"></p>
   </div>
@@ -1434,6 +1434,8 @@ const voiceSlotBytes = (bytes) => {
 $("voiceFile").addEventListener("change", async (e) => {
   const f = e.target.files[0];
   if (!f) return;
+  // Refuse by size before reading the whole file.
+  if (f.size !== GTV1_SIZE) { voiceFileData = null; voiceSt("That file is not a voice container this radio accepts (size).", "bad"); voiceGo(); return; }
   const bytes = new Uint8Array(await f.arrayBuffer());
   const r = validateGtv1(bytes);
   if (!r.ok) { voiceFileData = null; voiceSt("That file is not a voice container this radio accepts (" + r.reason + ").", "bad"); voiceGo(); return; }
@@ -1486,15 +1488,17 @@ $("voiceWrite").onclick = async () => {
 };
 $("voiceRemove").onclick = async () => {
   if (!voiceBackup || voiceBusy) return;
-  if (!confirm("Remove the voice container? It is restored from the backup.")) return;
-  voiceBusy = true; voiceGo(); voiceLog("Restoring the container. Switch the radio on when asked.");
+  const erase = voiceBackup.length >= GTV1_SIZE && validateGtv1(voiceBackup.subarray(0, GTV1_SIZE)).ok;
+  if (!confirm(erase ? "Remove the voice container? The three reserved sectors are erased." : "Remove the voice container? The backup is written back.")) return;
+  voiceBusy = true; voiceGo(); voiceLog(erase ? "Erasing the container. Switch the radio on when asked." : "Restoring the container. Switch the radio on when asked.");
   let link;
   try {
     link = await codecLink();
     if (codecNeedsNoKeys()) { voiceLog("Choose 'No keys' above: the container is written through the radio's boot ROM."); return; }
-    const r = await NoKeys.writeVoice(nkStream(link), voiceBackup, voiceBackupRadio, { log: voiceLog, status: voiceSt, progress: () => {} });
-    voiceLog("Container restored from the backup, read back and compared.");
-    voiceSt("Voice container removed. The radio restarts.", "ok");
+    const out = erase ? new Uint8Array(VOICE_BYTES).fill(0xFF) : voiceBackup;
+    const r = await NoKeys.writeVoice(nkStream(link), out, voiceBackupRadio, { log: voiceLog, status: voiceSt, progress: () => {} });
+    voiceLog((erase ? "Container erased: " : "Container restored from the backup: ") + out.length + " bytes, read back and compared.");
+    voiceSt(erase ? "Voice tables erased. The radio restarts." : "Container restored. The radio restarts.", "ok");
   } catch (e) {
     voiceLog("error: " + String(e && e.message || e));
     voiceSt("Could not restore the container.", "bad");

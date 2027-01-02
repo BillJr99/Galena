@@ -109,7 +109,7 @@ async function loadPage({ radioId = 1, slot, failWrite = false } = {}) {
     await els.codecFile.onchange({ target: els.codecFile });
   };
   const pickVoice = async (bytes) => {
-    els.voiceFile.files = [{ name: "container.bin", arrayBuffer: async () => bytes.buffer.slice(0) }];
+    els.voiceFile.files = [{ name: "container.bin", size: bytes.length, arrayBuffer: async () => bytes.buffer.slice(0) }];
     await els.voiceFile.onchange({ target: els.voiceFile });
   };
   return { els, state, pick, read: () => els.codecRead.onclick(), write: () => els.codecWrite.onclick(), remove: () => els.codecRemove.onclick(),
@@ -204,7 +204,28 @@ test("the voice container installs, backs up and removes without touching the co
     "the 21 codec sectors keep every byte");
   assert.deepEqual(p.state.slot.subarray(VOICE_OFF), VOICE_IMAGE);
   await p.voiceRemove();
-  assert.deepEqual(p.state.slot, original, "Remove restores the container's own backup");
+  assert.deepEqual(p.state.slot, original, "Remove restores the non-container backup");
+});
+
+test("a reloaded session erases an installed container instead of restoring it", async () => {
+  const installed = new Uint8Array(mod.CODEC_SLOT_SIZE);
+  for (let i = 0; i < installed.length; i++) installed[i] = (i * 5) % 251;
+  installed.set(VOICE_IMAGE, VOICE_OFF);
+  const codecRegion = installed.subarray(0, VOICE_OFF);
+  const p = await loadPage({ slot: installed });
+  await p.voiceRead();	// the fresh page's backup is the container already in the slot
+  assert.match(p.els.voiceSt.textContent, /backed up/);
+  await p.voiceRemove();
+  assert.equal(p.els.voiceSt.textContent, "Voice tables erased. The radio restarts.");
+  assert.deepEqual(p.state.slot.subarray(VOICE_OFF), new Uint8Array(VOICE_BYTES).fill(0xff));
+  assert.deepEqual(p.state.slot.subarray(0, VOICE_OFF), codecRegion,
+    "erasing never touches the 21 codec sectors");
+});
+
+test("the picker refuses a wrong size before reading the whole file", async () => {
+  const p = await loadPage({ slot: new Uint8Array(mod.CODEC_SLOT_SIZE) });
+  await p.pickVoice(new Uint8Array(9000));
+  assert.match(p.els.voiceSt.textContent, /\(size\)/);
 });
 
 test("a bad voice container opens no write and a different radio is refused", async () => {

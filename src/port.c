@@ -250,6 +250,10 @@ static void reboot(void)
 static void pc_frame(uint8_t cmd, const uint8_t *p, int n)
 {
 	sess_t = board_ticks();
+	// 1.8: any cable write leaves the Tone finder, so the channel and squelch go back on the radio.
+	if (!(cmd == 'I' || cmd == 'S' || cmd == 'R' || cmd == 'N' || cmd == 'k' || cmd == 'c' ||
+	      cmd == 'L' || cmd == 'r' || cmd == 'h' || cmd == 'v'))
+		ui_tone_pc_write();
 	uint8_t a[64];
 	switch (cmd) {
 	case 'I': {					// who we are
