@@ -104,12 +104,12 @@ static void scope_info(void)
 	for (int i = 0; i < SCOPE_N; i++) n += sc_signal(i);
 	gfx_fill(0, 214, SAFE_W, 36, C_BG);
 	p = put_freq(t, sc_hz(sc_mk), 4); p = put_s(p, "   ");
-	if (sc_have) { p = put_slevel(p, d); p = put_s(p, "  "); p = put_fix(p, d, 0); put_s(p, " dBm"); } else put_s(p, "...");
-	gfx_text_c(&f_small, SAFE_W / 2, 214, t, sc_have && sc_seg(d) >= 0 ? s_col[sc_seg(d)] : C_TEXT, C_BG);
-	p = put_s(t, sc_pause ? "PAUSED  +/- " : "+/- "); p = put_s(p, span_names[span_i]);
-	if (!sc_pause) { p = put_s(p, "  noise "); p = put_slevel(p, sc_noise); }
-	p = put_s(p, "  "); p = put_u(p, (uint32_t)n, 1, ' '); put_s(p, n == 1 ? " signal" : " signals");
-	gfx_text_c(&f_tiny, SAFE_W / 2, 234, t, sc_pause ? C_ORANGE : C_DIM, C_BG);
+	if (sc_have && radio_scope_on()) { p = put_slevel(p, d); p = put_s(p, "  "); p = put_fix(p, d, 0); put_s(p, " dBm"); } else put_s(p, "...");
+	gfx_text_c(&f_small, SAFE_W / 2, 214, t, sc_have && radio_scope_on() && sc_seg(d) >= 0 ? s_col[sc_seg(d)] : C_TEXT, C_BG);
+	p = put_s(t, !radio_scope_on() ? "STOPPED" : sc_pause ? "PAUSED  +/- " : "+/- "); if (radio_scope_on()) p = put_s(p, span_names[span_i]);
+	if (radio_scope_on() && !sc_pause) { p = put_s(p, "  noise "); p = put_slevel(p, sc_noise); }
+	if (radio_scope_on()) { p = put_s(p, "  "); p = put_u(p, (uint32_t)n, 1, ' '); put_s(p, n == 1 ? " signal" : " signals"); }
+	gfx_text_c(&f_tiny, SAFE_W / 2, 234, t, (!radio_scope_on() || sc_pause) ? C_ORANGE : C_DIM, C_BG);
 }
 static void scope_draw_part(int full)
 {
