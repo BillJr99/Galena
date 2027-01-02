@@ -127,6 +127,7 @@ static void conplus_pdu(int dt, const uint8_t *b, int ok)
 // reads a voice LC, so an embedded LC (5 check bits) can never start a follow. The repeater table is
 // the current zone's channels, the PC plan their fallback.
 static uint8_t cap_tuned, cap_hunt;
+int t3_cap_tuned_now(void) { return cap_tuned; }
 static uint32_t cap_now, cap_end_ms, cap_tuned_ms;
 // b0 retuned, b1 the followed call's group, b2 the left call's group, b3-7 the left call's LSN
 static uint8_t cap_flags;
@@ -337,7 +338,10 @@ static int cap_poll(uint32_t ms, int voice, int ended, uint32_t *hz, int *ts)
 	if (t3.state == T3_CAMPED) {
 		if (nosig > (t3.mode == TRUNK_XPT ? CAP_XPT_NOSIG_MS : CAP_NOSIG_MS)) { t3.state = T3_HUNT; cap_hunt = cap_tuned; bump(&t3.cap_hunts); }
 	} else if (t3.state == T3_HUNT) {
-		if (cap_tuned == 0 || nosig > CAP_DWELL_MS) {
+		if (!t3.follow) {			// M2: listen mode stays on the tuned repeater; hunting would make cap_pdu()
+			// judge the colour code of another repeater and drop good blocks. Its code is used.
+			cap_tuned = rep_of_hz(t3.hz); cap_hunt = cap_tuned; nosig = 0;
+		} else if (cap_tuned == 0 || nosig > CAP_DWELL_MS) {
 			uint8_t r = cap_hunt;
 			for (uint8_t k = 0; k < CAP_REP_MAX; k++) { r = (uint8_t)(r % CAP_REP_MAX + 1); if (rep_hz(r)) break; }
 			cap_hunt = r; cap_tuned = r; nosig = 0; cap_tuned_ms = cap_now; cap_flags |= 1u;
