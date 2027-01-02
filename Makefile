@@ -134,6 +134,16 @@ pcreadchans: | build
 	gcc -O1 -Wall -Wextra -Isrc -o build/pcread_chans_test tests/pcread_chans_test.c src/chans.c src/pcread.c
 	./build/pcread_chans_test
 
+# The Capacity Plus, Hytera XPT and Connect Plus control decoders under ASan and UBSan: every opcode
+# and length field, 20,000 random blocks from one seed, wrong CRCs, unmapped channels, a rest channel
+# that moves mid-call, and sites with none and with the maximum of repeaters
+.PHONY: trunk-fuzz
+trunk-fuzz: | build
+	gcc -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc \
+	     -Wl,--defsym=dvmem=window+64 \
+	     -o build/trunk_fuzz_test tests/trunk_fuzz_test.c src/t3.c src/conplus.c src/capplus.c
+	./build/trunk_fuzz_test
+
 # William Mongan: the weak voice gate (src/voice.h), built weak (no definition: null, plays) and strong (a stub:
 # the channel's answer is used)
 .PHONY: gate_link
@@ -246,6 +256,7 @@ test: tetra-host sim ax25short p25trunk pcreadchans gate_link gate_drop codecmod
 	./build/track_test
 	gcc -O2 -Wall -Wextra -Isrc -o build/t3_test tests/t3_test.c src/t3.c src/conplus.c src/capplus.c
 	./build/t3_test
+	make trunk-fuzz
 	gcc -O2 -Wall -Wextra -Isrc -o build/aprs_map_test tests/aprs_map_test.c src/aprs_map.c
 	./build/aprs_map_test
 	gcc -O2 -Wall -Wextra -Isrc -o build/flash_area_test tests/flash_area_test.c
