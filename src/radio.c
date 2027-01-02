@@ -1911,7 +1911,7 @@ int radio_ysf_wx(int cmd, uint32_t room, const char *name)	// (EA7JRS: 4 the nod
 }
 int radio_ysf_wx_id(const char *id)	// connect to a browsed room by its exact ID (numeric or a node code like "***P0")
 {
-	if (tetra_view()) { why = "TETRA receive only"; return 0; }
+	if (tetra_view() || ais_busy()) { why = tetra_view() ? "TETRA receive only" : "Ships AIS receive only"; return 0; }
 	static uint8_t serial;
 	if (txing) { why = "Busy transmitting"; return 0; }
 	if (digital_now() != 6) { why = "WIRES-X needs a YSF channel"; return 0; }
