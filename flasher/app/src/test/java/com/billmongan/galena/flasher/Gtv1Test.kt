@@ -19,7 +19,25 @@ class Gtv1Test {
         }
     }
 
+    // The same fixed LCG as tools/tetra/gen_gtv1_vectors.py makes the random cases.
+    private var lcg = 0xc0de1234
+    private fun lcgBytes(n: Int): ByteArray {
+        val out = ByteArray(n)
+        for (i in 0 until n) {
+            lcg = lcg * 1664525 + 1013904223
+            out[i] = (lcg ushr 24).toByte()
+        }
+        return out
+    }
+
+    private fun hex(h: String): ByteArray {
+        val out = ByteArray(h.length / 2)
+        for (i in out.indices) out[i] = h.substring(i * 2, i * 2 + 2).toInt(16).toByte()
+        return out
+    }
+
     private fun apply(base: ByteArray, c: JSONObject): ByteArray {
+        if (c.has("bytes")) return hex(c.getString("bytes"))
         return when (c.optString("op", "valid")) {
             "truncate" -> base.copyOf(c.getInt("len"))
             "append" -> ByteArray(Gtv1.SIZE + 1).also {
@@ -34,6 +52,10 @@ class Gtv1Test {
             }
             "erase-from" -> ByteArray(base.size).also {
                 base.copyInto(it); for (i in c.getInt("at") until it.size) it[i] = 0xFF.toByte()
+            }
+            "random" -> lcgBytes(Gtv1.SIZE)
+            "random-from" -> ByteArray(base.size).also {
+                base.copyInto(it); lcgBytes(it.size - c.getInt("at")).copyInto(it, c.getInt("at"))
             }
             else -> base
         }
