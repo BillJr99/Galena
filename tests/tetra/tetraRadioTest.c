@@ -593,6 +593,63 @@ static void test_lock_and_leave(void)
 	CHECK0(!rxstate.speaking && rxstate.pend_n == 0 && rxstate.slot_pending == 0, "leave flushes the queue");
 }
 
+// (7) tetra_end() must not touch shared RAM while another receiver owns it.
+static void test_end_foreign_owner(void)
+{
+	static uint8_t before[DVMEM_N];
+
+	dvmem_owner = DV_M17;
+	for (unsigned i = 0; i < DVMEM_N; i++) dvmem[i] = (uint8_t)(i * 7u + 1u);
+	memcpy(before, dvmem, sizeof before);
+	stop_calls = 0;
+	tetra_end();
+	CHECK0(dvmem_owner == DV_M17, "tetra_end leaves a foreign owner alone");
+	CHECK(memcmp(before, dvmem, sizeof before) == 0, "dvmem bytes unchanged for a foreign owner");
+	CHECK0(stop_calls == 0, "a foreign owner is not stopped");
+	dvmem_owner = DV_NONE;
+}
+
+// (8) A TETRA SSI is 24 bits: a full-width SSI matches, and two SSIs that share the low 16 bits
+// are different calls.
+static void test_ssi_identity(void)
+{
+	tetra_res_t r;
+
+	voice_present = 1;
+	out_frames = out_samples = stop_calls = 0;
+	map_tables();
+	trunked_start();
+	tick_now = tick_step = 0;
+
+	r = res_setup(5, 0x123456u, 0);
+	resource(&rxstate, &r);
+	fill_slot(1);
+	slot(&rxstate, 5, slot_bits, 0);
+	voice_step(&rxstate);
+	CHECK(rxstate.follow_um == 5 && rxstate.speaking, "full-width SSI grant follows");
+	memset(&r, 0, sizeof r);
+	r.pdu = TETRA_D_RELEASE;
+	r.ssi = 0x123456u;
+	resource(&rxstate, &r);
+	CHECK0(rxstate.follow_um == 0xFF, "release by the same full-width SSI matches");
+
+	// Two different calls whose SSI low halves are equal must not be confused.
+	voice_present = 1;
+	r = res_setup(5, 0x010005u, 0);
+	resource(&rxstate, &r);
+	r = res_setup(6, 0x020005u, 0);
+	resource(&rxstate, &r);
+	fill_slot(2);
+	slot(&rxstate, 5, slot_bits, 0);
+	voice_step(&rxstate);
+	memset(&r, 0, sizeof r);
+	r.pdu = TETRA_D_RELEASE;
+	r.ssi = 0x020005u;
+	resource(&rxstate, &r);
+	CHECK(rxstate.follow_um == 5 && rxstate.um_clear[5] == 1, "the aliased SSI release leaves the other call");
+	CHECK0(rxstate.um_clear[6] == 0, "the matching SSI clears its own mark");
+}
+
 int main(void)
 {
 	test_container_loss();
@@ -601,6 +658,8 @@ int main(void)
 	test_mark_expiry();
 	test_release_identity();
 	test_lock_and_leave();
+	test_end_foreign_owner();
+	test_ssi_identity();
 	test_round_trip();
 	printf("tetraRadioTest: %d checks, %d failed\n", checks, failures);
 	return failures ? 1 : 0;

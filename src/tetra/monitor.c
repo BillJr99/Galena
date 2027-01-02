@@ -29,7 +29,8 @@ typedef struct {
 	uint8_t um_clear[64];                 // usage marker -> confirmed clear by a resource
 	uint8_t um_slot[64];                  // a slot has refreshed this marker since its grant
 	uint32_t um_tick[64];                 // last clear grant or last slot, per marker
-	uint16_t um_call[64], um_ssi[64];     // the call the grant belonged to
+	uint16_t um_call[64];		      // the call the grant belonged to
+	uint32_t um_ssi[64];		      // its 24-bit SSI
 	uint16_t overruns, dropped;
 	uint8_t consec;
 #endif
@@ -67,11 +68,11 @@ void tetra_begin(int direct, int sign, uint16_t gain)
 
 void tetra_end(void)
 {
+	if (dvmem_owner != DV_TETRA) return;    // shared RAM: never touch another receiver's bytes
 #ifndef TETRA_NO_VOICE
-	// Stop the speaker and drop any queued frame before another receiver takes the buffer.
 	voice_flush(&rxstate);
 #endif
-	if (dvmem_owner == DV_TETRA) dvmem_owner = DV_NONE;
+	dvmem_owner = DV_NONE;
 }
 
 static void burst(void *ctx, const tetra_burst_t *b)
@@ -105,7 +106,7 @@ static void resource(void *ctx, const tetra_res_t *r)
 			}
 		} else {            // no usable identity: the silent side clears everything
 			clear_marks(s);
-				s->follow_um = 0xFF;
+			s->follow_um = 0xFF;
 			voice_flush(s);
 		}
 		return;
