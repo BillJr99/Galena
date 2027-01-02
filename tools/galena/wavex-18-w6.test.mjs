@@ -85,3 +85,47 @@ test("the installer says its hello again while the radio stays silent", async ()
   assert.equal(await ctx.hello(garbled), false, "a cable that answers with a wrong byte must not be asked again");
   assert.equal(first, 1, "a wrong answer must stop the retry");
 });
+
+// W6: a read is asked again when the cable loses the first answer, stops with null after three silent tries,
+// and a flash page write is sent exactly once.
+const rbStart = backupHtml.indexOf("function readCmd");
+const rbEnd = backupHtml.indexOf("// The largest read size", rbStart);
+assert.ok(rbStart > 0 && rbEnd > rbStart, "the dm32 read block was not found");
+const wpStart = backupHtml.indexOf("async function writePage(");
+const wpEnd = backupHtml.indexOf("async function restore(", wpStart);
+assert.ok(wpStart > 0 && wpEnd > wpStart, "the dm32 write block was not found");
+
+test("a lost first read is asked again, and three silent reads stop", async () => {
+  const logs = [];
+  const ctx = vm.createContext({ Uint8Array, String, Promise, console, sleep: () => Promise.resolve(), log: s => logs.push(s), hex });
+  vm.runInContext(backupHtml.slice(rbStart, rbEnd), ctx);
+  let reads = 0;
+  const link = {
+    drop() {},
+    async write(b) { this.cmd = Uint8Array.from(b); },
+    async read(n) {
+      reads++;
+      if (reads === 1) return new Uint8Array(0);		// the cable loses the first answer
+      const out = new Uint8Array(n); out[0] = 0x57; out.set(this.cmd.subarray(1, 6), 1); out.set(new Uint8Array(n - 6).fill(0xAB), 6);
+      return out;
+    },
+  };
+  const got = await ctx.readBlock(link, 0x1000, 1024);
+  assert.equal(reads, 2, "the read was not retried after the lost answer");
+  assert.equal(got.length, 1024);
+  let silent = 0;
+  const dead = { drop() {}, async write(b) { this.cmd = Uint8Array.from(b); }, async read() { silent++; return new Uint8Array(0); } };
+  assert.equal(await ctx.readBlock(dead, 0x2000, 1024), null, "three silent reads must stop");
+  assert.equal(silent, 3, "a silent radio is tried three times, then reported");
+});
+
+test("a flash page write is sent exactly once", async () => {
+  const logs = [];
+  const ctx = vm.createContext({ Uint8Array, String, Promise, console, sleep: () => Promise.resolve(), log: s => logs.push(s), hex });
+  vm.runInContext(backupHtml.slice(wpStart, wpEnd), ctx);
+  let writes = 0;
+  const link = { drop() {}, async write() { writes++; }, async read() { return new Uint8Array(0); } };	// no answer
+  assert.equal(await ctx.writePage(link, 0x1000, new Uint8Array(4096)), false);
+  assert.equal(writes, 1, "a flash write must never be repeated blind");
+  assert.match(logs.join(" "), /not retried/);
+});

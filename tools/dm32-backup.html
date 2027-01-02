@@ -515,13 +515,13 @@ $("rsFile").onchange = async () => {
   rsSt(f.name + ": " + (b.length === FULL_END ? "whole chip" : "calibration and channels") + " of the radio with ID " + radioId(b, cal) + " (WaveX shows a radio's ID in Settings > About). It only goes back on that radio. Ready.", "ok");
 };
 async function writePage(link, addr, data) {
+  // sent exactly once: a flash write must never be repeated blind. A missed answer is reported, and the
+  // restore stops (WRITE_LOST); the operator restarts it, which writes every page again from the top.
   const cmd = new Uint8Array(6 + 4096); cmd.set([0x57, addr & 255, (addr >> 8) & 255, addr >> 16, 0x00, 0x10]); cmd.set(data, 6);
-  for (let t = 1; t <= 3; t++) {
-    link.drop(); await link.write(cmd);
-    const r = await link.read(1, 4000);
-    if (r.length === 1 && r[0] === 0x06) return true;
-    log("write 0x" + addr.toString(16) + " try " + t + ": " + (r.length ? hex(r) : "(no answer)")); await sleep(300);
-  }
+  link.drop(); await link.write(cmd);
+  const r = await link.read(1, 4000);
+  if (r.length === 1 && r[0] === 0x06) return true;
+  log("write 0x" + addr.toString(16) + " answered " + (r.length ? hex(r) : "(no answer)") + ": not retried");
   return false;
 }
 async function restore(simulate) {
