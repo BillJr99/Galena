@@ -447,7 +447,11 @@ void dmr_set_alias(const char *t) { (void)t; }
 uint8_t port_sect[4096];
 void board_cpuid(uint32_t w[4]) { w[0] = 0x0A240000u; w[1] = 0x10000000u; w[2] = 0x20000000u; w[3] = 0x30000000u; }	// (made up, for the picture)
 uint32_t board_stack_free(void) { return 0; } crash_t crash_log; void wd_start(void) {} void wd_stop(void) {} void wd_feed(void) {} void wd_up_10s(void) {}
-void rf_counter(int on) { (void)on; } int rf_counter_read(uint32_t *a, uint32_t *b) { *a = 0x8000; *b = 0; return 0; }
+static int sim_fc_on;
+void rf_counter(int on) { sim_fc_on = on != 0; } int rf_counter_read(uint32_t *a, uint32_t *b) { *a = 0x8000; *b = 0; return 0; }
+#ifdef GALENA_SIM
+int rf_counter_on(void) { return sim_fc_on; }	// tests: the counter register is still taken
+#endif
 int sim_nap; void rf_sleep(int on) { sim_nap = on; } int rf_napping(void) { return sim_nap; }
 // APRS+ (EA7JRS): the SSDV picture's sectors (FLASH_SSDV) kept in memory, so the app finds its packets again
 static unsigned char sim_ssdv[0x7000]; static int sim_ssdv_init;

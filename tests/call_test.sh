@@ -20,4 +20,8 @@ check "PTT is refused" "$(run "PTT t:300 txst why")" "0|$no|"
 check "Back still ends the call; FM transmits after it" "$(run "p2 t:300 txst back t:300 back back back t:300 vfo:146520000 vfomode:0 t:300 PTT t:300 txst")" "0|1|"
 check "nothing is sent in the next 3 minutes" "$(run "p2 t:300 txst t:179000 txst t:2000 txst")" "0|0|0|"
 fi
+# A call recorded while transmitting must not ring on the air or in the mic path: no ring sounds until the
+# key-up, then the first ring comes at once.
+fmrun() { SIM_FLASH=/nonexistent SIM_POKE="$P" $sim "$1" build/call_test.rgb565 2>/dev/null | tr -d '\n'; }
+check "a call during tx rings only after the key-up" "$(fmrun "vfo:146520000 vfomode:0 t:300 PTT t:300 txst clrings callin run:4 clrings PTTUP t:100 clrings")" "1|0|0|1|"
 echo "$n checks, $fails failed"; [ $fails = 0 ]

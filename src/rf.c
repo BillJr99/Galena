@@ -981,3 +981,4 @@ int rf_counter_read(uint32_t *r0d, uint32_t *r0e)	// >0: the frequency in 10 Hz 
 	fd_wr(0x32, 0x0244); fd_wr(0x32, 0x0245);	// start the next count
 	return v >= 1600000 && v <= 130000000 ? (int)v : 0;
 }
+

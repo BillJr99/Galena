@@ -7,6 +7,10 @@ enum { CL_DIAL, CL_OUT, CL_IN, CL_TALK, CL_END };
 static int cl_state, cl_tab, cl_hl = -1, cl_mute, cl_pend, cl_rings, cl_ring_ms;
 static int cl_hf;			// 1.5: this transmission was started by P2 (hands-free): it ends by itself after a while
 static uint32_t cl_peer, cl_ms, cl_hl_ms, cl_sig_seq, cl_num, cl_ring_at;
+static int cl_defer;			// a call arrived while locked or transmitting: recorded, the screen steal waits
+#ifdef GALENA_SIM
+int cl_test_rings;			// tests: ring sounds played, read and cleared by the simulator
+#endif
 static const char *cl_why = "";
 #define CL_NREC 8
 static struct { uint32_t id, secs; uint8_t kind; } cl_rec[CL_NREC];	// kind 0 out, 1 in, 2 missed
@@ -196,7 +200,7 @@ static void cl_finish(const char *why, int kind_rec)
 	if (kind_rec >= 0) cl_recent(cl_peer, (uint8_t)kind_rec, cl_state == CL_TALK ? cl_ms / 1000 : 0);
 	radio_call_target(0);
 	if (cl_mute) { cl_mute = 0; rf_mute(0); }
-	cl_state = CL_END; cl_why = why; cl_ms = 0;
+	cl_state = CL_END; cl_why = why; cl_ms = 0; cl_defer = 0;
 	if (screen == S_APP && app_id == A_CALL) cl_call_draw();
 }
 // Opening the app sets the radio up for calls: the call channel (Settings > DMR > Call channel), DMR, color code 1,
@@ -250,6 +254,9 @@ static void cl_dial(uint32_t id)
 }
 static void ring_sound(int out)
 {
+#ifdef GALENA_SIM
+	cl_test_rings++;
+#endif
 	if (out) { beep_tone(440, 380); beep_done(); return; }		// what the caller hears
 	beep_tone(1046, 140); beep_tone(0, 50); beep_tone(1318, 140); beep_tone(0, 50); beep_tone(1046, 140); beep_tone(0, 50); beep_tone(1318, 140);
 	beep_done();
@@ -326,6 +333,14 @@ static void call_tick(uint32_t ms)
 {
 	int here = screen == S_APP && app_id == A_CALL;
 	radio_call_hold(in_call());		// a call out, ringing or talking: dual watch stays put
+	if (cl_defer && !key_lock && !rv.tx && screen != S_PIN && cl_state == CL_IN) {
+		cl_defer = 0;
+		if (screen == S_APP) app_state_leave();	// the lock or the transmission is over: the call takes the screen
+		if (fm_on) fm_toggle();
+		backlight(1);
+		screen = S_APP; app_id = A_CALL; cl_call_draw();
+		here = 1;
+	}
 	if (cl_hl_ms < 1000) { cl_hl_ms += ms; if (cl_hl_ms >= 150 && cl_hl >= 0 && here && !cl_tab && cl_state == CL_DIAL) { int o = cl_hl; cl_hl = -1; kp_button(o); } }
 	if (cl_pend && !rv.tx) cl_send((char)cl_pend);
 	// 1.5: hands-free talk (P2) ends by itself after 3 minutes when Settings has no TX limit (the PTT latch needs one
@@ -355,9 +370,15 @@ static void call_tick(uint32_t ms)
 			case 'R':
 				if (cl_state == CL_IN && from == cl_peer) cl_ring_at = 0;		// still ringing: keep ringing
 				else if (in_call() && from != cl_peer) { uint32_t p = cl_peer; cl_peer = from; radio_call_signal(from, 'D'); cl_peer = p; }	// busy
-				else if (!in_call() && screen != S_PIN) {
-					if (screen == S_APP) { radio_decoders(0); if (app_id == A_SCOPE || app_id == A_HUNT) scope_stop(); if (app_id == A_TEXT) radio_text_listen(0); }
-					cl_peer = from; cl_state = CL_IN; cl_ms = 0; cl_ring_at = 0; cl_ring_ms = 1000000;
+				else if (!in_call()) {
+					cl_peer = from;
+					if (screen == S_PIN || key_lock || rv.tx) {	// record it and let it ring; the teardown and screen steal wait
+						cl_state = CL_IN; cl_ms = 0; cl_ring_at = 0; cl_ring_ms = 1000000; cl_defer = 1;
+						break;
+					}
+					cl_defer = 0;
+					if (screen == S_APP) app_state_leave();	// put the old app's receiver state back before the call takes over
+					cl_state = CL_IN; cl_ms = 0; cl_ring_at = 0; cl_ring_ms = 1000000;
 					if (fm_on) fm_toggle();
 					backlight(1);
 					screen = S_APP; app_id = A_CALL; cl_call_draw();
@@ -398,11 +419,11 @@ static void call_tick(uint32_t ms)
 	if (cl_state == CL_OUT) {
 		cl_ring_at += ms;
 		if (cl_ring_at >= 4000 && !rv.tx) { cl_ring_at = 0; cl_rings++; cl_send('R'); if (here) cl_status(); }
-		if (cl_rings && cl_ring_ms >= 3000) { cl_ring_ms = 0; ring_sound(1); }
+		if (!rv.tx && cl_rings && cl_ring_ms >= 3000) { cl_ring_ms = 0; ring_sound(1); }			// (a ring while keyed would go on the air or into the mic path)
 		if (cl_ms > 32000) { cl_send('E'); cl_finish("No answer", 0); }
 	} else if (cl_state == CL_IN) {
 		cl_ring_at += ms;
-		if (cl_ring_ms >= 3000) { cl_ring_ms = 0; ring_sound(0); }
+		if (!rv.tx && cl_ring_ms >= 3000) { cl_ring_ms = 0; ring_sound(0); }			// (the first ring comes right after the key-up)
 		if (cl_ring_at > 9000) cl_finish("Missed call", 2);		// the rings stopped coming
 	} else if (cl_state == CL_TALK && here) {
 		static uint32_t last_s; static int last_tx, last_rx;
