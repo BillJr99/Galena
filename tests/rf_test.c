@@ -16,6 +16,7 @@ static int t_pin_get(int pin);
 #define pin_input(p) ((void)(p))
 #define pin_get(p) t_pin_get(p)
 int settings_pc_write;		// rf.c: the PC session's write flag (no session in this test)
+int radio_tx_listen_only(void) { return 0; }	// F1: no trunking state in this host test
 #include "../src/rf.c"
 #undef pin_set
 #undef pin_out

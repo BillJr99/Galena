@@ -263,6 +263,17 @@ Take the second radio away and put the antenna on. Nothing in this phase keys th
 - **G22** Fill the LCN plan from a real capture, set Con+ follow, and read the capture after a grant.
   Expect the last grant's LCN, timeslot, source and group, and the follow switch; the unmapped LCN
   shows when the LCN is not in the table. Telemetry: none.
+- **G36** Tune to a Capacity Plus rest channel and set Trunking to CP listen. Expect the status line
+  "CP seen, not decoded" and the capture (cable command `w`, magic `GTC2`) counting messages, calls
+  and unmapped repeaters. Set CP follow and listen through a call: expect the receiver to follow the
+  rest channel, follow a listed call whose talkgroup passes the filter, and come back to the rest.
+  Read the capture's rest LSN, call LSN, slot and talkgroup. Telemetry: `crc_bad` proves frames were
+  heard; nothing transmits.
+- **G37** Tune to an XPT repeater and set Trunking to XPT listen. Expect the status line
+  "XPT seen, not decoded" and the capture (`GTC2`) counting messages and the free repeater taken as
+  the rest. Set XPT follow: expect the receiver to wait on the free repeater, follow a listed group
+  call whose talkgroup passes the filter, and come back to the free repeater. Telemetry: `crc_bad`
+  proves frames were heard; nothing transmits.
 
 
 - **G24** With the cable on, load a made-up street map through the offline web page (answer the area
@@ -312,6 +323,10 @@ Take the second radio away and put the antenna on. Nothing in this phase keys th
 - **G32** Receive a D-STAR call that sends a text message: expect the whole text in the inbox under the
   caller shown as CALL/SUFX. A text started mid-call: the blocks out of order are dropped and the
   message is taken only when block 0 starts it again. Telemetry: none.
+- **G39** On a YSF channel open Tools > WIRES-X: P1 lists the node's rooms, P2 the FCS ones, Up types a
+  name to search, OK connects, * disconnects; the room's ID is echoed and the status goes to Linked.
+  Then hold SK1 or SK2 (Settings > SK1/SK2 hold = PTT side B): expect side B keyed while held and side
+  A back on release. Telemetry: none.
 - **G34** Start a scan on a quiet zone: expect about 20 ms a channel and Home naming the channel
   as it goes. Back while searching: expect the channel the scan started on; start again, stop on a
   signal, Back: expect it to stay. On an FM channel open Channels, # to edit, step CTCSS tail through
@@ -332,4 +347,34 @@ holds no radio serial, no contacts and no channel names, and nothing is sent by 
 
 Keep the file, or send it to whoever works on the firmware.
 
+- **G29** Open Tools > Ships AIS with the antenna on: expect the app to open on the AIS channel it keeps
+  with its rate, P1 / P2 to step A, B and both in turn (Both retunes itself at the dwell), and OK to open a
+  ship's detail, which keeps the ship when the list re-sorts and through a redraw (a toast coming or going);
+  P1 / P2 changes channel without losing the ships, and a scan that was running starts again on leaving.
+  Listen where ships transmit: expect their MMSIs and names, a position with its distance and direction, and
+  the list in the order last heard. Leave with Back: expect the receiver as it was. Key PTT while it is open:
+  expect a refusal and no transmission.
+  Telemetry: none, nothing here transmits.
 - **G38** On the wired bench, follow the fixed-channel TETRA check in BENCH-TESTS.md. Compare both modes with the generated signals, check the rate, drops and stack, then restore the previous receiver.
+- **G46** Open Tools > Tone: a CTCSS tone stays named while someone talks over it, a DCS code reads the same on both RF sections and # turns it. Leave by OK, Back, PTT into a load, screen dark and a cable write, checking the channel and squelch each time.
+- **G45** Follow the WaveX 1.8 receive and APRS check in BENCH-TESTS.md: APRS with dual watch or the saver,
+  the weather card's gust and rain, key 9 dropping one station, an FM channel on 27 MHz, and the accented
+  RDS letters. Telemetry: none.
+- **G42** On an FM channel, turn the channel knob quickly while a busy page draws or settings save to
+  flash: expect every click counted, no lost step. On the VFO several clicks make one retune after the
+  first step. On an empty dPMR channel keys and the knob stay quick; on a dPMR call the call opens.
+  Telemetry: none.
+- **G43** Turn on Settings > Display & sound > Zone name: expect the zone above a channel name on
+  Home, not on the VFO, while typing or on FM radio. On an FM signal the S-meter peak holds 2 s; in a
+  digital call the level moves ten times a second. Hunt a 446.00625 MHz transmitter: expect the coarse
+  50 kHz sweep and the fine passes, landing within 1250 Hz; 145.500 MHz lands exactly.
+  Telemetry: none.
+- **G44** Step APRS > Setup > Beacon and # in My beacon: one order both ways, never EMERGENCY, 7 and
+  8 show 2 min, an unknown saved index is Off. Key a beacon time into a dummy load: expect the
+  interval. Cycle Text quick texts: expect the Q codes and MY POSITION (grid and GPS position). Send
+  MY POSITION to a DMR talk group in the load: expect it whole. A station card's type uses the full
+  width. Telemetry: none.
+
+- **G47** On a DMR channel start Tier III, Con+, CP follow or XPT follow: press PTT, send a text, a call
+  alert, Share GPS, a gateway command, an APRS beacon and an emergency beacon: every road should say
+  "Trunking: listen only" and nothing keys. Trunking off: PTT works again.

@@ -4,6 +4,7 @@
 // Both calls are refused before the modem is touched, so no register is read or written.
 #include "../src/phy.c"
 #include <stdio.h>
+int radio_tx_listen_only(void) { return 0; }	// F1: no trunking state in this host test
 rf_status_t rf;
 static int asked, digital;
 int tx_policy_ok(uint32_t hz, int d) { (void)hz; asked++; digital = d; return 0; }

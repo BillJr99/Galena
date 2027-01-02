@@ -26,6 +26,11 @@ by its own Robolectric test instead, in the Companion section below.
 | ![Home, channel mode](docs/screenshots/home.png) | Home, channel mode | the home screen |
 | ![Home, VFO mode](docs/screenshots/home_vfo.png) | Home, VFO mode | SK1 from home |
 | ![Home at 446.10625 MHz](docs/screenshots/home-625.png) | Home on a 6.25 kHz channel, its 10 Hz digits shown | tune the VFO to 446.10625 |
+| ![Home with the zone name](docs/screenshots/home-zone.png) | Home with Settings > Display & sound > Zone name On over a channel | tune a channel and turn Zone name on |
+| ![Home with the widest zone name](docs/screenshots/home-zone-wide.png) | The same with the widest built-in zone name (Memories) | select the Memories zone and turn Zone name on |
+| ![Zone name, WaveX theme](docs/screenshots/home-zone-wavex.png) | Zone name on Home, WaveX theme | the same with theme WaveX |
+| ![Zone name, night red theme](docs/screenshots/home-zone-night-red.png) | Zone name on Home, night red theme | the same with theme Night red |
+| ![Zone name, light theme](docs/screenshots/home-zone-light.png) | Zone name on Home, light theme | the same with theme Light |
 | ![Apps grid](docs/screenshots/apps.png) | Apps grid | OK from home |
 | ![Settings](docs/screenshots/settings.png) | Settings | OK then SETUP |
 | ![About](docs/screenshots/about.png) | About | settings then About |

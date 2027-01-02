@@ -36,7 +36,8 @@ static int fake(uint32_t hz)	// signals: by default 146.52 strong, 162.55 (NOAA 
 }
 void rf_init(void) {}
 static uint16_t sim_rtone;	// the tone or code listened for: the made-up stations send none, so it keeps the squelch shut
-void rf_tune(uint32_t hz, int wide, uint16_t t) { at = hz; rf.hz = hz; rf.am = hz >= 108000000 && hz < 136000000; sim_rtone = t; }
+int sim_tunes;			// tests: how many times the receiver was retuned
+void rf_tune(uint32_t hz, int wide, uint16_t t) { at = hz; rf.hz = hz; rf.am = hz >= 108000000 && hz < 136000000; sim_rtone = t; sim_tunes++; }
 void rf_scan_tune(uint32_t hz) { rf_tune(hz, 1, 0); }
 void rf_poll(int sq)
 {
@@ -50,6 +51,10 @@ void rf_poll(int sq)
 void rf_mute(int m) {}
 void rf_peek_mute(int on) { (void)on; }	// 1.7 (#168): the sim does not model the speaker
 int rf_level(void) { return fake(at); }
+void rf_dcs_probe(uint16_t code) { (void)code; }		// the sim has no chip decoder; the host tests cover it
+int rf_dcs_probe_read(void) { return 0; }
+void rf_sub_scan(int on) { (void)on; }
+int rf_sub_scan_read(uint16_t *v) { (void)v; return 0; }
 uint32_t sim_tuned_hz(void) { return at; }
 void rf_quick_tune(uint32_t hz) { at = hz; }
 uint16_t rf_reg(uint8_t r) { return 0; }
@@ -123,14 +128,18 @@ void *sim_load(const char *path, long *n)
 void rf_tune_tone(uint32_t hz, int wide, uint16_t t, uint16_t d) { rf_tune(hz, wide, (uint16_t)(t ? t : d)); }
 static int sim_tx;
 int tx_policy_ok(uint32_t hz, int digital);
+extern int radio_tx_listen_only(void);
 uint32_t sim_tx_on_n, sim_tx_off_n;	// tests: how many times the transmitter was keyed and released
-int rf_tx_on(uint32_t hz, int wide, int power, int tone, uint16_t value, uint8_t tail) { (void)tail; if (tx_policy_ok(hz, 0)) { sim_tx = 1; sim_tx_on_n++; return 1; } return 0; }
+int rf_tx_on(uint32_t hz, int wide, int power, int tone, uint16_t value, uint8_t tail) { (void)tail; if (!radio_tx_listen_only() && tx_policy_ok(hz, 0)) { sim_tx = 1; sim_tx_on_n++; return 1; } return 0; }
 int tx_policy(void) { return 0; }
+static int sim_ais_touch(uint32_t hz) { return (hz > 161975000u - 12500u && hz < 161975000u + 12500u) || (hz > 162025000u - 12500u && hz < 162025000u + 12500u); }
 int tx_policy_ok(uint32_t hz, int digital) {
+	if (sim_ais_touch(hz)) return 0;
 	if (dvmem_owner == DV_TETRA) return 0;
 	return (hz >= 144000000 && hz <= 148000000) || (hz >= 420000000 && hz <= 450000000); }	// as rf.c: the ham bands only
 const char *rf_tx_why(uint32_t hz, int digital)	// (as rf.c, for the sim)
 {
+	if (sim_ais_touch(hz)) return "AIS channel: never transmitted";
 	if (hz >= 406000000u && hz <= 406100000u) return "406.0-406.1 MHz: distress\nbeacons, never transmitted";
 	if (!((hz >= 136000000u && hz <= 174000000u) || (hz >= 400000000u && hz <= 470000000u))) return hz < 136000000u ? "No transmitter below 136 MHz\nTX: 136-174, 400-470 MHz" : "No transmitter on this frequency\nTX: 136-174, 400-470 MHz";
 	if (!tx_policy_ok(hz, digital)) {
@@ -193,6 +202,7 @@ int sim_mic_adc = 90;	// 1.5: the mic level on ADC channel 1 (tests: "vox:<level
 int adc_poll(int ch) { return ch == 1 ? sim_mic_adc : -1; }
 void c7_fm_rx(int w) {}
 void c7_play(int on) {}
+volatile uint32_t c7_tap_lost;
 int c7_audio_half(int16_t *o) { return 0; }
 uint32_t board_ticks(void) { return 0; }
 uint32_t millis(void) { return 0; }	// 1.3.1 (ui_pc_note: the PC notes are drawn on the radio only)
@@ -242,6 +252,7 @@ void c7_rf_mode_gain(int g) { sim_rf_mode = (sim_rf_mode & ~0x00FF0000u) | ((uin
 void c7_rf_mode_flip(void) { sim_rf_mode ^= 0x8000; }
 uint32_t dmr_phase_now(void) { return dmr_diag.phase; }
 uint32_t fsk4_syncs, fsk4_lost;
+void fsk4_idle(int on) { (void)on; }			// the sim's digital decoders are stand-ins; the real gate is tests/fsk4_idle_test.c
 static int sim_dmr;
 extern int sim_codec;
 void dmr_start(uint32_t hz, int cc, int ts) { sim_dmr = 1; at = hz;	/* EA7JRS: the receiver on it (its level for roaming) */ dmr_diag.any = (uint8_t)(dmr_cc_mode == 2 || (dmr_cc_mode != 1 && rf.section != 'B')); if (sim_codec) return;
@@ -306,12 +317,14 @@ void rf_fm_rx_db(int db) { (void)db; } void rf_trim_tenths(int t) { (void)t; } v
 dmr_ev_t dmr_ev; uint32_t dmr_my_id;
 void dmr_set_my_id(uint32_t id) { dmr_my_id = id; } void dmr_text_format(int f) { (void)f; }
 int dmr_reply_poll(uint32_t tx_hz, int power, int allowed) { (void)tx_hz; (void)power; (void)allowed; return 0; }
-int sim_checks; int dmr_send_check(uint32_t tx_hz, int power, uint32_t dst, int alert) { (void)tx_hz; (void)power; (void)dst; (void)alert; sim_checks++; return 1; }
+int sim_checks; int dmr_send_check(uint32_t tx_hz, int power, uint32_t dst, int alert) { (void)tx_hz; (void)power; (void)dst; (void)alert; if (radio_tx_listen_only()) return 0; sim_checks++; return 1; }
 #include "../src/nxdn.h"
 nxdn_state_t nxdn;
 void nxdn_start(void) {} void nxdn_samples(const int16_t *x, int n) {} void nxdn_poll(void) {}
 void c7_tap(int on) {} void voice_init(void) {} void voice_stop(void) {}
-void rf_dmr(int on, uint32_t hz) {}
+static int sim_rfdmr_on; static uint32_t sim_rfdmr_hz;
+void rf_dmr(int on, uint32_t hz) { sim_rfdmr_on = on; sim_rfdmr_hz = hz; }
+int sim_rfdmr_state(int *on, uint32_t *hz) { *on = sim_rfdmr_on; *hz = sim_rfdmr_hz; return 0; }
 #include "../src/p25.h"
 p25_state_t p25;
 void p25_start(void) { p25.alg = 0x80; } void p25_samples(const int16_t *x, int n) {} void p25_poll(void) {} uint32_t p25_t_dem, p25_t_fec, p25_t_voc;
@@ -326,8 +339,10 @@ void p25tx_stop(void) { sim_tx = 0; } int p25tx_chunk(uint8_t o[36]) { return 0;
 void phy_data_burst(void) {}
 void rf_ssb(int on) { (void)on; }
 void rf_am(int on) { (void)on; }			// 1.1.3
-int sim_cb_fm, sim_cb_uk;	// EA7JRS: what CB radio asked for (tests: "cbmod")
-void rf_cb_fm(int on) { sim_cb_fm = on; } void rf_cb_am_uk(int on) { sim_cb_uk = on; }
+uint8_t sim_cb_bits = 4;	// EA7JRS: bit 0 FM, bit 1 the UK channels too, bit 2 the band setting applies to the VFO
+void rf_cb_fm(int on) { if (on) sim_cb_bits |= 1; else sim_cb_bits &= (uint8_t)~1; }
+void rf_cb_am_uk(int on) { if (on) sim_cb_bits |= 2; else sim_cb_bits &= (uint8_t)~2; }
+void rf_cb_auto(int on) { if (on) sim_cb_bits |= 4; else sim_cb_bits &= (uint8_t)~4; }
 void rf_vox_listen(int on) { (void)on; }
 int rf_mic_level(void) {	// (EA7JRS: SIM_MIC, a made-up mic amplitude while transmitting, for the meter's pictures)
 #ifndef WASM
@@ -337,7 +352,7 @@ int rf_mic_level(void) {	// (EA7JRS: SIM_MIC, a made-up mic amplitude while tran
 int rf_quiet_dbm(void) { return 0; }
 void dmr_rx_groups(const uint32_t *tg, int n) { (void)tg; (void)n; }
 
-int phy_tx_begin(uint32_t hz, int p, uint16_t d, uint8_t i, phy_source_t s, phy_mic_t m) { sim_tx = 1; return 1; }
+int phy_tx_begin(uint32_t hz, int p, uint16_t d, uint8_t i, phy_source_t s, phy_mic_t m) { if (!radio_tx_listen_only()) { sim_tx = 1; return 1; } return 0; }
 int sim_phy_off_asks;	// 1.5: phy_busy() asked with the layer off (the firmware's turns the modem's interrupts off then)
 void phy_poll(void) {} int phy_busy(void) { if (!sim_tx) sim_phy_off_asks++; return sim_tx; } void phy_abort(void) { sim_tx = 0; }
 p25_trunk_t p25t;
@@ -361,6 +376,8 @@ void backlight(int on) {}
 dpmr_state_t dpmr; void dpmr_start(void) {} void dpmr_samples(const int16_t *x, int n) {} void dpmr_poll(void) {}
 #include "../src/ysf.h"
 ysf_state_t ysf; void ysf_start(void) {} void ysf_samples(const int16_t *x, int n) {} void ysf_poll(void) {}
+ysf_wx_list_t *ysf_wx_list = 0;
+ysf_wx_list_t *ysf_wx_list_ok(void) { if (dvmem_owner != DV_YSFLIST || !ysf_wx_list) { ysf_wx_list = 0; return 0; } return ysf_wx_list; }
 #include "../src/ysftx.h"
 ysftx_stats_t ysftx_stats; void ysftx_start(const ysftx_cfg_t *c) {} void ysftx_pcm(const int16_t *x, int n) {} void ysftx_poll(void) {} void ysftx_stop(void) { sim_tx = 0; } int ysftx_chunk(uint8_t o[36]) { return 0; }
 void dmr_set_repeater(int on) {}
@@ -374,6 +391,7 @@ dmr_msg_t dmr_msgs[DMR_NMSG]; int dmr_nmsg; uint32_t dmr_msg_seq; uint16_t dmr_c
 uint32_t sim_chtx_hz, sim_chtx_dst; int sim_chtx_grp, sim_chtx_ts, sim_chtx_cc, sim_chtx_n;	// tests: the last DMR text sent
 int dmr_send_text(uint32_t a, int b, uint32_t c, int d, uint32_t e, const char *t)
 {
+	if (radio_tx_listen_only()) return 0;
 	sim_chtx_hz = a; sim_chtx_dst = c; sim_chtx_grp = d; sim_chtx_ts = rv.ts; sim_chtx_cc = rv.cc; sim_chtx_n++;
 	if (dmr_nmsg == DMR_NMSG) { memmove(&dmr_msgs[0], &dmr_msgs[1], sizeof dmr_msgs[0] * (DMR_NMSG - 1)); dmr_nmsg--; }
 	dmr_msg_t *m = &dmr_msgs[dmr_nmsg++];
@@ -383,9 +401,9 @@ int dmr_send_text(uint32_t a, int b, uint32_t c, int d, uint32_t e, const char *
 	return 1;
 }
 dmr_sig_t dmr_sig;
-int dmr_send_sig(uint32_t a, int b, uint32_t c, uint32_t d, char k) { return 1; }
+int dmr_send_sig(uint32_t a, int b, uint32_t c, uint32_t d, char k) { (void)a;(void)b;(void)c;(void)d;(void)k; if (!radio_tx_listen_only()) return 1; return 0; }
 void sim_sig(char k) { if (!saved.dmr_id) saved.dmr_id = 3136001; dmr_sig.src = 3187654; dmr_sig.dst = saved.dmr_id; dmr_sig.kind = k; dmr_sig.seq++; }
-int dmr_send_position(uint32_t a, int b, uint32_t c, uint32_t d, int32_t e, int32_t f) { return 1; }
+int dmr_send_position(uint32_t a, int b, uint32_t c, uint32_t d, int32_t e, int32_t f) { (void)a;(void)b;(void)c;(void)d;(void)e;(void)f; if (!radio_tx_listen_only()) return 1; return 0; }
 const char *const port_names[6] = { "PC link", "Hotspot", "KISS TNC", "CAT", "NMEA out", "Network" };	// (as src/port.c: PORT_N of them)
 void port_set_mode(int m) { (void)m; }
 int port_mode(void) { return 0; }
@@ -405,7 +423,7 @@ char sim_dstar_ur[9], sim_dstar_rpt1[9];	// APRS+: what the last D-STAR transmis
 void dstartx_start_via(const char *a, const char *b, const char *r1, const char *r2, const char *c) { (void)a; (void)r2; (void)c; strncpy(sim_dstar_ur, b ? b : "", 8); strncpy(sim_dstar_rpt1, r1 ? r1 : "DIRECT", 8); } void dstartx_pcm(const int16_t *x, int n) { (void)x; (void)n; }
 void dstartx_poll(void) {} void dstartx_stop(void) {} int dstartx_chunk(uint8_t o[36]) { (void)o; return 0; }
 static int sim_wide; void rf_wide_rx(int on) { sim_wide = on; } uint32_t rf_rx_max(void) { return sim_wide ? 1300000000u : 740000000u; }
-int rf_is_am(uint32_t hz) { return (hz >= 108000000u && hz < 136000000u) || (hz >= 26960000u && hz <= 27410000u); }
+int rf_is_am(uint32_t hz) { return (hz >= 108000000u && hz < 136000000u) || ((sim_cb_bits & 4) && !(sim_cb_bits & 1) && hz >= 26955000u && hz <= ((sim_cb_bits & 2) ? 27995000u : 27410000u)); }
 int rf_is_air(uint32_t hz) { return hz >= 108000000u && hz < 136000000u; }
 dmr_pos_t dmr_pos[DMR_NPOS]; uint32_t dmr_pos_seq;
 const dmr_pos_t *dmr_pos_of(uint32_t id) { static dmr_pos_t p = { 3187654, 4071280, -7400600 }; return id == p.id ? &p : 0; }
@@ -416,7 +434,9 @@ char dmr_offer[64]; uint32_t dmr_offer_from, dmr_offer_seq;
 void backlight_set(int a, int b, int c) {} void backlight_full(void) {} void backlight_hard_off(void) {}
 void ui_refresh_sim(void) {}
 void port_nmea(char c) { (void)c; }
-void ysftx_wx(const ysftx_cfg_t *c, const uint8_t u[20]) { (void)c; (void)u; } int ysftx_wx_unit(int cmd, uint32_t r, uint8_t s, uint8_t o[20]) { (void)r; (void)s; (void)o; return cmd >= 1 && cmd <= 3; }
+void ysftx_wx(const ysftx_cfg_t *c, const uint8_t *u, int len) { (void)c; (void)u; (void)len; } int ysftx_wx_unit(int cmd, uint32_t r, uint8_t s, uint8_t o[20]) { (void)r; (void)s; (void)o; return cmd >= 1 && cmd <= 3; }
+int ysftx_wx_req(int cmd, uint32_t a, const char *n, uint8_t s, uint8_t o[60]) { (void)a; (void)n; (void)s; (void)o; return cmd >= 1 && cmd <= 5 ? 20 : 0; }
+int ysftx_wx_connect_id(const char *id, uint8_t s, uint8_t o[20]) { (void)id; (void)s; (void)o; return 1; }
 int net_up(void) { return 0; } uint32_t net_hits(void) { return 0; }
 void net_sstv_row(const uint16_t *px, int y0, int y1) { (void)px; (void)y0; (void)y1; }
 int net_audio_on(void) { return 0; } void net_audio(const int16_t *s, int n) { (void)s; (void)n; }
@@ -425,7 +445,7 @@ uint8_t port_sect[4096];
 void board_cpuid(uint32_t w[4]) { w[0] = 0x0A240000u; w[1] = 0x10000000u; w[2] = 0x20000000u; w[3] = 0x30000000u; }	// (made up, for the picture)
 uint32_t board_stack_free(void) { return 0; } crash_t crash_log; void wd_start(void) {} void wd_stop(void) {} void wd_feed(void) {} void wd_up_10s(void) {}
 void rf_counter(int on) { (void)on; } int rf_counter_read(uint32_t *a, uint32_t *b) { *a = 0x8000; *b = 0; return 0; }
-static int sim_nap; void rf_sleep(int on) { sim_nap = on; } int rf_napping(void) { return sim_nap; }
+int sim_nap; void rf_sleep(int on) { sim_nap = on; } int rf_napping(void) { return sim_nap; }
 // APRS+ (EA7JRS): the SSDV picture's sectors (FLASH_SSDV) kept in memory, so the app finds its packets again
 static unsigned char sim_ssdv[0x7000]; static int sim_ssdv_init;
 static int sim_ssdv_hit(uint32_t a, uint32_t n) { if (!sim_ssdv_init) { memset(sim_ssdv, 0xFF, sizeof sim_ssdv); sim_ssdv_init = 1; } return sim_range_hit(a, n, 0xFB1000u, 0xFB8000u); }

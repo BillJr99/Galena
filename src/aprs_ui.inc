@@ -4,12 +4,20 @@
 #include "aprs_map.h"
 // WaveX DM-32, the APRS app (included by ui.c): the stations heard, a station's card, messages, the map, Setup.
 //   List: OK a station's card  1 messages  9 Setup  0 map  P2 beacon now  # beacon timer  * your callsign
-//   Card: OK or 1 a message to it  Up/Down the next station  Back the list
+//   Card: OK or 1 a message to it  9 drop it from the list  Up/Down the next station  Back the list
 //   Messages: digits type  # delete  * who to  Up/Down the stations that take messages  P1/P2 quick texts  OK send
 //   Setup: Up/Down a row  OK/P2 the next value  P1 the one before  Back saves; Symbol: a grid to pick from;
 //          Emergency: OK twice starts Mic-E Emergency beacons every minute, OK stops them
 
-static const char *const v_beacon[] = { "Off", "5 min", "10 min", "30 min", "After TX", "Smart" };
+static const char *const v_beacon[] = { "Off", "5 min", "10 min", "30 min", "After TX", "Smart", "EMERGENCY", "2 min", "2 min", "2 min", "3 min", "15 min", "20 min", "60 min" };	// 1.8 (#220): nothing under 2 min (7, 8 and 9 all send every 120 s)
+static const uint8_t beacon_order[] = { 0, 9, 10, 1, 2, 11, 12, 3, 13, 4, 5 };	// # and Setup walk these, forward and back; EMERGENCY (6) is never selectable
+#define N_BEACON_ORDER ((int)(sizeof beacon_order / sizeof beacon_order[0]))
+static uint8_t beacon_step(uint8_t m, int dir) { for (int i = 0; i < N_BEACON_ORDER; i++) if (beacon_order[i] == m) return beacon_order[(i + dir + N_BEACON_ORDER) % N_BEACON_ORDER]; return beacon_order[0]; }	// an unknown stored value goes to Off
+#ifdef GALENA_SIM
+void ui_demo_beacon_set(int v) { saved.beacon = (uint8_t)v; }					// tests: a stored beacon index
+int ui_demo_beacon_step(int dir) { saved.beacon = beacon_step(saved.beacon, dir); return saved.beacon; }	// tests: Setup's walk, both ways
+const char *ui_demo_beacon_label(void) { return saved.beacon < 14 ? v_beacon[saved.beacon] : "Off"; }	// tests: what the screen says
+#endif
 static int call_edit, call_len, tap_key, tap_n;
 static uint32_t tap_ms;
 enum { AV_LIST, AV_INFO, AV_MSGS, AV_SETUP, AV_EDIT, AV_SYM, AV_GROUP, AV_BEACON };	// AV_BEACON (1.5): My beacon
@@ -277,8 +285,9 @@ static void aprs_info_draw(void)
 	int y = 60;
 	p = put_s(t, aprs_sym_name(st->sym_t, st->sym_c));
 	if (st->flags & ST_OBJ) p = put_s(p, st->flags & ST_KILLED ? "  (object, gone)" : "  (object)");
-	int sx = aprs_sym(14, y + (APRS_SYM_N > 20 ? -4 : 1), st->sym_t, st->sym_c, C_CARD) ? 14 + APRS_SYM_N + 6 : 14;
-	gfx_text(&f_small, sx, y, t, st->flags & ST_EMERG ? C_RED : C_CYAN, C_CARD); y += APRS_SYM_N > 20 ? 28 : 24;
+	// EA7JRS: the station's symbol is in the list; here the card gives the type the full width, so long names are not cut
+	text_fit(&f_small, CARD_X + 10, y, t, st->flags & ST_EMERG ? C_RED : C_CYAN, C_CARD, CARD_W - 20);
+	y += 24;
 	if (st->lat_e5 != 0x7FFFFFFF) {
 		if (gps.fix) { int d = aprs_bearing(st); p = aprs_put_dist(t, st); p = put_s(p, "  "); p = put_u(p, (uint32_t)d, 1, ' '); p = put_s(p, " "); put_s(p, aprs_compass(d)); }
 		else put_s(t, "(no GPS fix here)");
@@ -309,6 +318,14 @@ static void aprs_info_draw(void)
 			put_speed(p, (uint32_t)w * 10);
 			aprs_info_line(&y, "Wind", t);
 		}
+		if (st->wx_gust != 255) {		// EA7JRS: gust
+			p = t; put_speed(p, (uint32_t)st->wx_gust * 10);
+			aprs_info_line(&y, "Gust", t);
+		}
+		if (st->wx_rain != 255) {		// EA7JRS: rain in the last hour
+			p = t; p = put_u(p, (uint32_t)st->wx_rain / 10, 1, ' '); *p++ = '.'; p = put_u(p, (uint32_t)st->wx_rain % 10, 1, '0'); put_s(p, " mm/h");
+			aprs_info_line(&y, "Rain", t);
+		}
 	}
 	if (st->tl_n & 7) {		// telemetry: the analog channels, then the digital ones
 		p = t;
@@ -338,8 +355,8 @@ static void aprs_info_draw(void)
 		for (int l = 0; l < n && y < 262; l++) { gfx_text(&f_tiny, 14, y, ln[l], C_TEXT, C_CARD); y += 16; }
 	}
 	aprs_qsy_t qq; int qsy = aprs_qsy_of(st, &qq), grp = aprs_team_slot(st->call) >= 0;
-	gfx_text_c(&f_tiny, SAFE_W / 2, 288, st->flags & ST_OBJ ? (qsy ? "0: QSY  #: GO TO  Up Dn: next" : "#: GO TO   Up Dn: next   Back")
-		: qsy ? (grp ? "OK msg  0 QSY  # GO TO  * ungroup" : "OK msg  0 QSY  # GO TO  * group") : grp ? "OK: msg  #: GO TO  *: out of group" : "OK: msg  #: GO TO  *: to the group", C_DIM, C_BG);
+	gfx_text_c(&f_tiny, SAFE_W / 2, 288, st->flags & ST_OBJ ? (qsy ? "0 QSY  # GOTO  9 del  Up Dn" : "# GOTO  9 del  Up Dn  Back")
+		: qsy ? (grp ? "OK msg 0 QSY # GOTO * ungrp 9 del" : "OK msg 0 QSY # GOTO * grp 9 del") : grp ? "OK msg  # GOTO  * out  9 del" : "OK msg  # GOTO  * group  9 del", C_DIM, C_BG);
 }
 
 // ---- messages ----
@@ -457,7 +474,7 @@ static void asu_row(int i, char *a, char *b)
 	strcpy(a, asu_name[i]);
 	char *p;
 	switch (i) {
-	case ASU_BEACON: strcpy(b, saved.beacon < 6 ? v_beacon[saved.beacon] : "Off"); break;
+	case ASU_BEACON: strcpy(b, saved.beacon < 14 ? v_beacon[saved.beacon] : "Off"); break;
 	case ASU_SB: strcpy(b, aprs_sb_names[aprs_cfg.sb]); break;
 	case ASU_FMT: strcpy(b, aprs_fmt_names[aprs_cfg.fmt]); break;
 	case ASU_FEC: strcpy(b, aprs_fec_name(aprs_cfg.fec)); break;
@@ -535,7 +552,7 @@ static void asu_change(int dir)
 {
 	#define CYC(v, n) v = (uint8_t)(((int)(v) + dir + (n)) % (n))
 	switch (lst_i) {
-	case ASU_BEACON: CYC(saved.beacon, 6); settings_dirty(); return;
+	case ASU_BEACON: saved.beacon = beacon_step(saved.beacon, dir); settings_dirty(); return;
 	case ASU_SB: CYC(aprs_cfg.sb, N_SB); break;
 	case ASU_FMT: CYC(aprs_cfg.fmt, FMT_N); break;
 	case ASU_FEC: CYC(aprs_cfg.fec, FEC_N); break;
@@ -705,8 +722,8 @@ static void aprs_beacon_draw(int full)
 		gfx_text_c(&f_tiny, SAFE_W / 2, 288, "*: callsign   Back: the list", C_DIM, C_BG);
 	}
 	aprs_my_call(t); bk_line(0, "Callsign", t[0] ? t : "none: * sets it", t[0] ? C_TEXT : C_ORANGE);
-	int mode = aprs_emergency_on() ? 6 : saved.beacon;
-	bk_line(1, "Beacon", mode == 6 ? "EMERGENCY" : mode < 6 ? v_beacon[mode] : "?", mode == 6 ? C_RED : mode ? C_TEXT : C_ORANGE);
+	int mode = aprs_emergency_on() ? 6 : (saved.beacon <= 13 ? saved.beacon : 0);
+	bk_line(1, "Beacon", mode == 6 ? "EMERGENCY" : mode < 14 ? v_beacon[mode] : "Off", mode == 6 ? C_RED : mode ? C_TEXT : C_ORANGE);
 	if (rv.mode == 1) put_s(t, "DMR, to BrandMeister");
 	else { p = put_freq(t, radio_aprs_hz(), 3); put_s(p, " FM"); }
 	bk_line(2, "Goes out", t, rv.mode == 1 ? C_ORANGE : C_TEXT);
@@ -759,7 +776,7 @@ static void aprs_draw(void)
 	gfx_fill(0, 268, SAFE_W, 42, C_BG);
 	// 1.5: "2:" opens My beacon; the call, the beacon mode and the last one sent (or what holds it)
 	p = put_s(t, "2: "); aprs_my_call(p); if (!*p) strcpy(p, "No callsign");
-	p = t + strlen(t); p = put_s(p, "  "); p = put_s(p, saved.beacon && saved.beacon < 6 ? v_beacon[saved.beacon] : "no beacon");
+	p = t + strlen(t); p = put_s(p, "  "); p = put_s(p, saved.beacon && saved.beacon < 14 ? v_beacon[saved.beacon] : "no beacon");
 	{ uint32_t ts, os, ns; int dm; radio_beacon_last(&ts, &os, &dm); const char *h = aprs_beacon_hold(&ns);
 	  if (saved.beacon && h && (h[0] == 'W' || h[0] == 'P')) p = put_s(p, h[0] == 'W' ? "  no GPS fix" : "  poor fix");
 	  else if (os != 0xFFFFFFFFu) { p = put_s(p, "  sent "); if (os < 60) p = put_s(p, "now"); else { p = put_u(p, os < 7200 ? os / 60 : os / 3600, 1, ' '); p = put_s(p, os < 7200 ? "m ago" : "h ago"); } }
@@ -863,7 +880,7 @@ static void aprs_key(int k)
 	if (aprs_v == AV_GROUP) { aprs_group_key(k); return; }
 	if (aprs_v == AV_BEACON) {		// 1.5: My beacon
 		if (k == K_P2) { const char *w = radio_beacon(); aprs_beacon_draw(0); toast(w); }
-		else if (k == K_HASH) { saved.beacon = (uint8_t)((saved.beacon + 1) % 6); settings_dirty(); aprs_beacon_draw(0); }
+		else if (k == K_HASH) { saved.beacon = beacon_step(saved.beacon, 1); settings_dirty(); aprs_beacon_draw(0); }
 		else if (k == K_STAR) { call_edit = 1; call_len = (int)strlen(saved.call); tap_key = 0; aprs_v = AV_LIST; aprs_list_set(); aprs_draw(); }
 		return;
 	}
@@ -873,6 +890,12 @@ static void aprs_key(int k)
 			const station_t *st = &stations[aprs_info_i];
 			if (st->lat_e5 == 0x7FFFFFFF) toast("Station has no position"); else nav_goto(1, st->call, st->lat_e5, st->lon_e5);
 			return;
+		}
+		if (k == K_9 && aprs_info_i < nstations) {	// 9: drop this station from the list
+			aprs_station_del(aprs_info_i);
+			if (!nstations) { aprs_v = AV_LIST; aprs_list_set(); aprs_draw(); }
+			else { if (aprs_info_i >= nstations) aprs_info_i = nstations - 1; aprs_info_draw(); }
+			toast("Off the list"); return;
 		}
 		if (k == K_0 && aprs_info_i < nstations) {		// QSY: to the frequency it announces
 			aprs_qsy_t q;
@@ -956,7 +979,7 @@ static void aprs_key(int k)
 	if (k == K_5) { aprs_v = AV_GROUP; aprs_group_draw(1); return; }		// the group (GM)
 	if (k == K_2) { aprs_v = AV_BEACON; aprs_beacon_draw(1); return; }	// 1.5: My beacon
 	if (k == K_STAR) { call_edit = 1; call_len = (int)strlen(saved.call); tap_key = 0; aprs_draw(); return; }
-	if (k == K_HASH) { saved.beacon = (uint8_t)((saved.beacon + 1) % 6); settings_dirty(); aprs_draw(); return; }
+	if (k == K_HASH) { saved.beacon = beacon_step(saved.beacon, 1); settings_dirty(); aprs_draw(); return; }
 	if (k == K_P2) { const char *w = radio_beacon(); aprs_draw(); toast(w); return; }
 	if (k == K_OK && lst_n) { aprs_info_i = lst_i; aprs_v = AV_INFO; aprs_draw(); return; }
 	list_key(k);

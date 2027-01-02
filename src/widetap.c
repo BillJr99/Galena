@@ -5,11 +5,30 @@
 #include "widetap.h"
 
 #if defined(GALENA_SIM) || defined(WASM)
-// The simulator has no discriminator.
-int c7_wide_open(uint16_t gain, int sign) { (void)gain; (void)sign; return 0; }
-int c7_wide_read(int16_t out[256]) { (void)out; return 0; }
-int c7_wide_info(wide_info_t *info) { (void)info; return 0; }
-void c7_wide_close(void) {}
+// The simulator has no discriminator. A host test can turn on a fake tap that records the open/close order
+// and replays samples it is fed, so the app's glue and the receiver can be driven.
+static int fake_on;
+static const int16_t *fake_src; static int fake_n, fake_pos;
+static char fake_log[64]; static int fake_log_n; static int fake_active;
+void wide_fake_on(int on) { fake_on = on != 0; if (!fake_on) { fake_src = 0; fake_n = fake_pos = 0; } }
+void wide_fake_feed(const int16_t *s, int n) { fake_src = s; fake_n = n; fake_pos = 0; }
+const char *wide_fake_log(void) { return fake_log; }
+int c7_wide_open(uint16_t gain, int sign) {
+	(void)gain; (void)sign;
+	if (!fake_on) return 0;
+	if (fake_log_n < (int)sizeof fake_log - 1) fake_log[fake_log_n++] = 'O';
+	fake_active = 1;
+	return 1;
+}
+int c7_wide_read(int16_t out[256]) {
+	if (!fake_on || !fake_src || fake_pos >= fake_n) return 0;
+	int k = fake_n - fake_pos > 256 ? 256 : fake_n - fake_pos;
+	for (int i = 0; i < k; i++) out[i] = fake_src[fake_pos + i];
+	fake_pos += k;
+	return k;
+}
+int c7_wide_info(wide_info_t *info) { info->rate_hz = 32000; info->lost_blocks = 0; info->counts_per_khz = 0; info->polarity = 0; return fake_on; }
+void c7_wide_close(void) { if (fake_on && fake_active && fake_log_n < (int)sizeof fake_log - 1) { fake_log[fake_log_n++] = 'C'; fake_active = 0; } }
 void c7_wide_block(void) {}
 #else
 #include "board.h"
