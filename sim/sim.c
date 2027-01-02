@@ -388,6 +388,10 @@ int main(int argc, char **argv)
 			else { strncpy(nm, t + 4, 15); nm[15] = 0; }
 			int o = !strcmp(nm, "none") ? DV_NONE : !strcmp(nm, "m17") ? DV_M17 : !strcmp(nm, "dstar") ? DV_DSTAR : !strcmp(nm, "p25") ? DV_P25 : !strcmp(nm, "tetra") ? DV_TETRA : !strcmp(nm, "ysflist") ? DV_YSFLIST : -1;
 			if (o >= 0) { while (at-- > 0) ui_tick(1); dvmem_owner = (uint8_t)o; } continue; }
+		if (!strncmp(t, "wopen:", 6)) { char nm[16]; strncpy(nm, t + 6, 15); nm[15] = 0;
+			int o = !strcmp(nm, "none") ? DV_NONE : !strcmp(nm, "m17") ? DV_M17 : !strcmp(nm, "dstar") ? DV_DSTAR : !strcmp(nm, "p25") ? DV_P25 : !strcmp(nm, "tetra") ? DV_TETRA : !strcmp(nm, "ysflist") ? DV_YSFLIST : -1;
+			if (o >= 0) dvmem_owner = (uint8_t)o;
+			extern void wiresx_open(void); wiresx_open(); printf("%u|", (unsigned)dvmem_owner); continue; }
 		if (!strcmp(t, "dvr")) { unsigned sum = 0; for (unsigned i = 0; i < sizeof(ysf_wx_list_t); i++) sum += ((volatile uint8_t *)dvmem)[i]; printf("%u %u|", (unsigned)dvmem_owner, sum); continue; }
 		if (!strcmp(t, "txst")) { printf("%d|", rv.tx); continue; }	// 1.5: tests: transmitting (1) or not
 			if (!strcmp(t, "pttb")) { extern int pttb_hold; printf("%d %d|", pttb_hold, radio_on_b()); continue; }	// tests: the side-B hold flag and the receiver side (B in use)
