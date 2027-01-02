@@ -25,12 +25,12 @@ by its own Robolectric test instead, in the Companion section below.
 |---|---|---|
 | ![Home, channel mode](docs/screenshots/home.png) | Home, channel mode | the home screen |
 | ![Home, VFO mode](docs/screenshots/home_vfo.png) | Home, VFO mode | SK1 from home |
-| ![Home at 446.10625 MHz](docs/screenshots/home-625.png) | Home on a 6.25 kHz channel, its 10 Hz digits shown | tune the VFO to 446.10625 |
-| ![Home with the zone name](docs/screenshots/home-zone.png) | Home with Settings > Display & sound > Zone name On over a channel | tune a channel and turn Zone name on |
-| ![Home with the widest zone name](docs/screenshots/home-zone-wide.png) | The same with the widest built-in zone name (Memories) | select the Memories zone and turn Zone name on |
-| ![Zone name, WaveX theme](docs/screenshots/home-zone-wavex.png) | Zone name on Home, WaveX theme | the same with theme WaveX |
-| ![Zone name, night red theme](docs/screenshots/home-zone-night-red.png) | Zone name on Home, night red theme | the same with theme Night red |
-| ![Zone name, light theme](docs/screenshots/home-zone-light.png) | Zone name on Home, light theme | the same with theme Light |
+| ![Home on a 6.25 kHz channel, its 10 Hz digits shown](docs/screenshots/home-625.png) | Home on a 6.25 kHz channel, its 10 Hz digits shown | tune the VFO to 446.10625 |
+| ![Home with Settings > Display & sound > Zone name On over a channel](docs/screenshots/home-zone.png) | Home with Settings > Display & sound > Zone name On over a channel | tune a channel and turn Zone name on |
+| ![The same with the widest built-in zone name (Memories)](docs/screenshots/home-zone-wide.png) | The same with the widest built-in zone name (Memories) | select the Memories zone and turn Zone name on |
+| ![Zone name on Home, WaveX theme](docs/screenshots/home-zone-wavex.png) | Zone name on Home, WaveX theme | the same with theme WaveX |
+| ![Zone name on Home, night red theme](docs/screenshots/home-zone-night-red.png) | Zone name on Home, night red theme | the same with theme Night red |
+| ![Zone name on Home, light theme](docs/screenshots/home-zone-light.png) | Zone name on Home, light theme | the same with theme Light |
 | ![Apps grid](docs/screenshots/apps.png) | Apps grid | OK from home |
 | ![Settings](docs/screenshots/settings.png) | Settings | OK then SETUP |
 | ![About](docs/screenshots/about.png) | About | settings then About |
@@ -39,29 +39,28 @@ by its own Robolectric test instead, in the Companion section below.
 
 | Picture | What you see | How to reach it |
 |---|---|---|
+| ![AIS stations and messages](docs/screenshots/app-a-ais.png) | AIS stations and messages | TOOLS then Ships AIS |
 | ![APRS stations and messages](docs/screenshots/app-a-aprs.png) | APRS stations and messages | OK then APRS |
-| ![AIS stations and messages](docs/screenshots/app-a-ais.png) | Ships AIS vessels and messages | TOOLS then Ships AIS |
 | ![Call screen](docs/screenshots/app-a-call.png) | Call screen | the CALL dock tile |
 | ![CB radio](docs/screenshots/app-a-cb.png) | CB radio | OK then CB |
 | ![Channel list](docs/screenshots/app-a-channels.png) | Channel list | OK then CHANNELS |
-| ![DMR chats](docs/screenshots/app-a-chats.png) | DMR, by person or talk group | MESSAGES then Chats |
+| ![DMR chats](docs/screenshots/app-a-chats.png) | DMR chats | MESSAGES then Chats |
 | ![Clock and timer](docs/screenshots/app-a-clock.png) | Clock and timer | OK then CLOCK |
-| ![The radio's clock](docs/screenshots/app-clock-rtc.png) | The radio's clock compared with the GPS time | CLOCK then Up |
-| ![Clone radio](docs/screenshots/app-a-clone.png) | Clone radio | TOOLS then Clone |
+| ![Clone radio](docs/screenshots/app-a-clone.png) | Clone radio | TOOLS then Clone to radio |
 | ![Contacts list](docs/screenshots/app-a-contacts.png) | Contacts list | OK then CONTACTS |
-| ![DMR check](docs/screenshots/app-a-dmrchk.png) | DMR check | TOOLS then DMR check |
-| ![DTMF keypad](docs/screenshots/app-a-dtmf.png) | DTMF keypad | TOOLS then DTMF |
+| ![DMR check](docs/screenshots/app-a-dmrchk.png) | DMR check | DIGITAL then DMR check |
+| ![DTMF keypad](docs/screenshots/app-a-dtmf.png) | DTMF keypad | TOOLS then DTMF dialer |
 | ![Dual watch](docs/screenshots/app-a-dual.png) | Dual watch | OK then DUAL |
 | ![Digital voice view](docs/screenshots/app-a-dv.png) | Digital voice view | OK then DIGITAL |
-| ![Frequency counter](docs/screenshots/app-a-fcount.png) | Frequency counter | TOOLS then Frequency counter |
-| ![Find a station](docs/screenshots/app-a-find.png) | Find a station | TOOLS then Find |
+| ![Frequency counter](docs/screenshots/app-a-fcount.png) | Frequency counter | TOOLS then Freq counter |
+| ![Find a station](docs/screenshots/app-a-find.png) | Find a station | TOOLS then Find channel |
 | ![Broadcast FM radio](docs/screenshots/app-a-fm.png) | Broadcast FM radio | OK then FM |
 | ![Games](docs/screenshots/app-a-game.png) | Games | OK then GAMES |
 | ![GPS status and position](docs/screenshots/app-a-gps.png) | GPS status and position | OK then GPS |
-| ![Reflectors](docs/screenshots/app-a-gw.png) | Reflectors | TOOLS then Reflectors |
+| ![Reflectors](docs/screenshots/app-a-gw.png) | Reflectors | DIGITAL then Reflectors |
 | ![Fox hunt](docs/screenshots/app-a-hunt.png) | Fox hunt | OK then HUNT |
 | ![Inbox](docs/screenshots/app-a-inbox.png) | Inbox | the message inbox |
-| ![Key test](docs/screenshots/app-a-keytest.png) | Key test | TOOLS then Key test |
+| ![Key test](docs/screenshots/app-a-keytest.png) | Key test | the simulator only; no menu reaches it |
 | ![Backlight settings](docs/screenshots/app-a-light.png) | Backlight settings | the LIGHT tile |
 | ![Morse practice](docs/screenshots/app-a-morse.png) | Morse practice | TOOLS then Morse |
 | ![Message inbox](docs/screenshots/app-a-msgs.png) | Message inbox | OK then MESSAGES |
@@ -73,25 +72,26 @@ by its own Robolectric test instead, in the Companion section below.
 | ![Recent calls](docs/screenshots/app-a-recent.png) | Recent calls | OK then RECENT |
 | ![Reference data](docs/screenshots/app-a-ref.png) | Reference data | TOOLS then Reference |
 | ![Repeater settings](docs/screenshots/app-a-repeat.png) | Repeater settings | OK then REPEAT |
-| ![S-meter graph](docs/screenshots/app-a-rssi.png) | S-meter graph | TOOLS then Graph |
+| ![S-meter graph](docs/screenshots/app-a-rssi.png) | S-meter graph | TOOLS then Signal graph |
 | ![Satellite passes](docs/screenshots/app-a-sat.png) | Satellite passes | OK then SAT |
 | ![Scan settings](docs/screenshots/app-a-scan.png) | Scan settings | OK then SCAN |
 | ![Spectrum scope](docs/screenshots/app-a-scope.png) | Spectrum scope | OK then SCOPE |
 | ![Signal report](docs/screenshots/app-a-signals.png) | Signal report | OK then SIGNALS |
 | ![S-meter](docs/screenshots/app-a-smeter.png) | S-meter | TOOLS then S-meter |
-| ![SSDV images](docs/screenshots/app-a-ssdv.png) | SSDV images | TOOLS then SSDV |
+| ![SSDV images](docs/screenshots/app-a-ssdv.png) | SSDV images | TOOLS then SSDV images |
 | ![SSTV pictures](docs/screenshots/app-a-sstv.png) | SSTV pictures | OK then SSTV |
+| ![TETRA receive](docs/screenshots/app-a-tetra.png) | TETRA receive | TOOLS then TETRA receive |
 | ![Text messages](docs/screenshots/app-a-text.png) | Text messages | OK then TEXT |
-| ![TETRA receive](docs/screenshots/app-a-tetra.png) | TETRA receive | TOOLS then TETRA |
 | ![Tone scan](docs/screenshots/app-a-tone.png) | Tone scan | TOOLS then Tone scan |
 | ![Tools menu](docs/screenshots/app-a-tools.png) | Tools menu | OK then TOOLS |
-| ![Tracker app](docs/screenshots/app-a-trackapp.png) | Tracker app | TOOLS then Tracker |
-| ![VOR navigation](docs/screenshots/app-a-vor.png) | VOR navigation | TOOLS then VOR |
+| ![Tracker app](docs/screenshots/app-a-trackapp.png) | Tracker app | TOOLS then GPS track |
+| ![VOR navigation](docs/screenshots/app-a-vor.png) | VOR navigation | TOOLS then VOR ident |
 | ![Waypoints](docs/screenshots/app-a-waypt.png) | Waypoints | TOOLS then Waypoints |
 | ![Weather alerts](docs/screenshots/app-a-weather.png) | Weather alerts | OK then WEATHER |
-| ![WIRES-X](docs/screenshots/app-a-wiresx.png) | WIRES-X | TOOLS then WIRES-X |
-| ![Weather alert](docs/screenshots/app-a-wxalert.png) | Weather alert | TOOLS then Weather alert |
+| ![WIRES-X](docs/screenshots/app-a-wiresx.png) | WIRES-X | DIGITAL then WIRES-X |
+| ![Weather alert](docs/screenshots/app-a-wxalert.png) | Weather alert | a NOAA alert sounds |
 | ![Zone list](docs/screenshots/app-a-zones.png) | Zone list | OK then ZONES |
+| ![The radio's clock](docs/screenshots/app-clock-rtc.png) | The radio's clock | CLOCK then Up |
 
 ## Digital modes
 
@@ -163,9 +163,9 @@ the picture, so the whole list is enabled. The map pictures come from
 
 | Picture | What you see |
 |---|---|
-| ![Bench, light](docs/screenshots/companion/bench-light.png) | The bench list, light |
-| ![Bench, dark](docs/screenshots/companion/bench-dark.png) | The bench list, dark |
-| ![Map on a laptop, light](docs/screenshots/companion/map-laptop-light.png) | The map on a laptop, light |
-| ![Map on a laptop, dark](docs/screenshots/companion/map-laptop-dark.png) | The map on a laptop, dark |
-| ![Map on a phone, light](docs/screenshots/companion/map-phone-light.png) | The map on a phone, light |
-| ![Map on a phone, dark](docs/screenshots/companion/map-phone-dark.png) | The map on a phone, dark |
+| ![The bench list, dark](docs/screenshots/companion/bench-dark.png) | The bench list, dark |
+| ![The bench list, light](docs/screenshots/companion/bench-light.png) | The bench list, light |
+| ![The map on a laptop, dark](docs/screenshots/companion/map-laptop-dark.png) | The map on a laptop, dark |
+| ![The map on a laptop, light](docs/screenshots/companion/map-laptop-light.png) | The map on a laptop, light |
+| ![The map on a phone, dark](docs/screenshots/companion/map-phone-dark.png) | The map on a phone, dark |
+| ![The map on a phone, light](docs/screenshots/companion/map-phone-light.png) | The map on a phone, light |

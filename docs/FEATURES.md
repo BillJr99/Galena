@@ -4,7 +4,7 @@
 
 ## 1.8
 - [b] D-STAR (queztor, #175, #248, #251, #252, #254): the M17 and D-STAR speaker shuts 200 ms after the last voice frame; clearer receive, a narrower transmit signal (1000 Hz deviation, stepped in Tools > Radio check, key 8) that an IC-9700 reads better, whole text messages only, and the caller as CALL/SUFX. Tests: tests/dstar_test.c (the CALL/SUFX header and a whole text) and tests/dstar_text_test.c (the in-order blocks); bench steps G32 docs/BENCH-TESTS.md.
-- [b] WIRES-X rooms and PTT side B (#207, #243, #204): Tools > WIRES-X lists the node's rooms (all, FCS, or a search by name), 20 at a time, and connects to a room by its exact ID; SK1/SK2 hold set to "PTT side B" talks on side B while held. Bench step G39 docs/BENCH-TESTS.md.
+- [b] WIRES-X rooms and PTT side B (#207, #243, #204): DIGITAL > WIRES-X lists the node's rooms (all, FCS, or a search by name), 20 at a time, and connects to a room by its exact ID; SK1/SK2 hold set to "PTT side B" talks on side B while held. Bench step G39 docs/BENCH-TESTS.md.
 - [b] WaveX 1.8 performance fixes: on an empty channel the dPMR sync hunt runs only while a carrier is there, so keys stay quick and a call still opens; the channel knob's quadrature decoder queues clicks through long draws and sector erases, and several VFO clicks make one retune (src/fsk4.c, src/fsk4.h, src/knob.h, src/main.c, src/lcd.c, src/flash.c, src/radio.c, src/ui.c; tests/fsk4_idle_test.c, tests/knob_test.c, tests/knob_queue_test.sh); bench G42 docs/BENCH-TESTS.md.
 - [b] Zone name over the channel name on Home (Settings > Display & sound > Zone name, Off by default, channels only), the S-meter holds its peak for 2 s and reads the digital-call level ten times a second, and Hunt sweeps in 50 kHz coarse steps, a settled 10 kHz pass and a last settled 2500 Hz pass (within 1250 Hz) (src/ui.c, src/radio.c; tests/w18_ui_test.sh, tests/detect_ctx_test.sh); bench G43 docs/BENCH-TESTS.md.
 - [b] Ham Q-code quick texts and MY POSITION (grid and position from the GPS) in the Text app, a station card's type across the full width, and APRS beacon times from 2 to 60 min. Setup and # walk one order list that skips EMERGENCY; 7, 8 and 9 all show 2 min, and a stored index the radio does not know counts as Off (src/ui.c, src/aprs.c, src/aprs_ui.inc; tests/w18_text_test.sh, tests/aprs_core_test.c); bench G44 docs/BENCH-TESTS.md.
@@ -13,7 +13,7 @@
 
 ## TETRA
 
-- [b] [Tools > TETRA receive](screenshots/app-a-tetra.png) monitors one trunked downlink or direct channel. It shows signalling without audio. G38 covers rate, polarity, lost blocks and return to the previous mode.
+- [b] [Tools > TETRA receive](screenshots/app-a-tetra.png) monitors one trunked downlink or direct channel. It shows signalling, and plays speech only with your own side-loaded voice tables on a clear call. G38 covers rate, polarity, lost blocks and return to the previous mode; G41 the optional voice tables.
 
 ## 1.7
 - [b] Scan: about 20 ms a channel in zone and VFO scans (the receiver is read once the synthesizer locks; a signal, or a reading before the lock, holds the stop), Home names the channel the scan is on, and stopping a scan that is still searching goes back to the channel it started on (src/radio.c, src/rf.c; tests/scan_test.sh, tests/rf_test.c)
@@ -39,12 +39,12 @@
 - [x] GPS: course smoothed from 10 km/h, 15 m steps when slow, kept when still; fixes averaged standing still; error in m or ft (EA7JRS, #149)
 - [x] Dual watch with side B's whole state (channel, tone, squelch, decoder); B kept 5 s; a talk group picked on a DMR channel stays on the channel; Recent calls opens a channel; SSTV restores the radio (EA7JRS, #137)
 - [x] Beep level (Mid, Low, High; x[45] bits 1-2); DTMF pair set before it starts; compass waits while receiving; Pager says receive only (EA7JRS, #140)
-- [x] Per-mode transmit fields stored in the channel record: a P25 TX NAC, an NXDN TX RAN, and on YSF a TX DG-ID, WIRES-X room and DN or VW choice. A field not set reads as the radio's setting, so an older channel behaves as before. On a channel the transmitter sends the channel's own value; on the VFO it sends Settings > Digital. A receive Any (NAC F7E / RAN 0) with the transmit field at Same sends the Settings value, never the wildcard.
+- [x] Per-mode transmit fields stored in the channel record: a P25 TX NAC, an NXDN TX RAN, and on YSF a TX DG-ID, WIRES-X room and DN or VW choice. A field not set reads as the radio's setting, so an older channel behaves as before. On a channel the transmitter sends the channel's own value; on the VFO it sends Settings > DMR & digital. A receive Any (NAC F7E / RAN 0) with the transmit field at Same sends the Settings value, never the wildcard.
 - [x] Companion repeater list: import from CHIRP CSV or RepeaterBook CSV, sorted nearest first by distance from your GPS or the address in Settings, and the U.S. band plan is skipped when you are outside the U.S. Repeaters out of the radio's bands stay listed but cannot be tuned.
 - [x] Channel editor rows for the WaveX 1.7 digital settings: Edit channel shows TX NAC on P25, TX RAN on NXDN, DG-ID TX, WIRES-X room and Voice (DN or VW) on YSF. A row never appears on a mode without that field.
 - [x] Bench mode telemetry: one fixed 16-byte record over the cable with the uptime, the stack headroom, the start cause and count, the last crash vector and count, the supply millivolts, the GPS fix flags and the digital CRC-bad counter; a reading not known yet carries its not-known code. The companion Bench screen formats the same fields.
 - [x] A refused transmission says why: no transmitter below 136 MHz (CB), marine receive only, 406.0-406.1 never, listen-only install, synthesizer not locked (EA7JRS, #135)
-- [x] Tools > CB: # switches AM / FM (x[45] bits 3-4) (EA7JRS, #121)
+- [x] the CB app: # switches AM / FM (x[45] bits 3-4) (EA7JRS, #121)
 - [x] FM radio presets kept over power-off (x[169..177], 8 presets; 1.5 wrote the last Settings rows over them)
 - [x] DMR with Decoders On: no FM decoder on the DMR audio (#104)
 - [x] FLEX fed every audio chunk again (remko janse, #115)
@@ -53,7 +53,7 @@
 - [x] Low-stack warning: kept in the crash log over a restart, a toast once, Radio check "Stack low" (EA7JRS, #119)
 - [x] Flicker-free Settings and list rows (Eric, #141); Inbox and Pager rows three to a screen with the message on two lines; titles that don't fit drawn a size smaller
 - [x] Quick settings (remko janse, PR #153): SK2 held (the default on a new radio) opens a short Settings page with the channel's own talk group, timeslot and colour code (P25 / NXDN / dPMR talk group, an FM split's repeater) and a More settings page (GPS, cable, power, width, backlight, auto off, brightness). A change counts for that channel until another is picked; # puts back what the channel says (src/ui.c, src/radio.c, src/wx11.inc)
-- [x] DMR+ reflectors (EA7JRS, PR #105): Tools > Reflectors on DMR links a reflector 4001-4999 with a short private call, asks the link (5000) and unlinks (4000), and a Gateway prefix row (None, 1-9) steers those calls through DMRGateway to the DMR+ network; the prefix shares the M17 settings byte's bits 4-7 (src/gw.inc)
+- [x] DMR+ reflectors (EA7JRS, PR #105): DIGITAL > Reflectors on DMR links a reflector 4001-4999 with a short private call, asks the link (5000) and unlinks (4000), and a Gateway prefix row (None, 1-9) steers those calls through DMRGateway to the DMR+ network; the prefix shares the M17 settings byte's bits 4-7 (src/gw.inc)
 
 ## 1.5
 - [x] DMR with Baofeng's own firmware and other makes (#75): private call requests, radio checks (ETSI and Motorola forms) and call alerts answered; confirmed data acknowledged; Motorola TMS texts read and acknowledged; texts with their own header read. Settings > DMR & digital > DMR replies (On: answers only this radio's ID) and Text format (Standard, ETSI, Motorola); WaveX texts as in 1.4
@@ -115,7 +115,7 @@
 - [x] Digital transmit (P25, NXDN, YSF, M17, D-STAR) keeps up when the main loop is slow; P25 voice unit built in the slot interrupt when the queue runs low; PTT again while an over ends starts a new one
 - [x] NXDN: a call needs a VCALL with a good CRC (or a whole SACCH superframe), 4800 and 9600; no false calls on noise
 - [x] YSF: standard wide deviation and a lead-in preamble (hotspots and repeaters decode it) (W4PFI, #63)
-- [x] Tools > Reflectors: D-STAR / M17 / P25 / NXDN / YSF / DMR gateway commands; D-STAR Route: Gateway header for MMDVMHost (EA7JRS, #59)
+- [x] DIGITAL > Reflectors: D-STAR / M17 / P25 / NXDN / YSF / DMR gateway commands; D-STAR Route: Gateway header for MMDVMHost (EA7JRS, #59)
 - [x] Air band always AM; HUNT finds the mode from decoded frames; a channel made from the VFO keeps the mode
 - [b] Settings > Decoders no longer stops P25 / NXDN / YSF / M17 / D-STAR / dPMR receive; the APRS app listens in FM on the APRS frequency
 - [x] DMR unchanged from 1.3

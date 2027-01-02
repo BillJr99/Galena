@@ -59,7 +59,8 @@ What changes from WaveX:
   uses; the published firmware checks it at start-up and refuses digital voice
   without one. Galena never contains, builds, hosts, links to or names a source
   for a codec. Settings > DMR & digital > Voice codec shows its name and status
-  and can turn it off until restart. See
+  and can turn it off until restart. The same page shows a **Voice tables** line
+  for the optional TETRA voice tables you side load yourself. See
   [docs/CODEC-MODULE.md](docs/CODEC-MODULE.md).
 
 The dPMR receiver reads both IDs from a valid call header. If it misses
@@ -208,6 +209,7 @@ PC read session a dark screen wakes to a full redraw.
 | NXDN 4800 and 9600 | no | no | receive only |
 | D-STAR | no | no | receive only |
 | dPMR | no | no | receive only |
+| TETRA | only with your own side-loaded voice tables | no | signalling, and speech with tables |
 
 The "no" entries need AMBE, which this build does not have (see
 [What Galena is](#what-galena-is)). Gateway commands that work by keying up
@@ -221,7 +223,7 @@ WaveX 1.7's per-channel transmit settings are kept in the channel record (src/ch
 NAC and an NXDN RAN of their own, a YSF DG-ID, WIRES-X room and DN / VW choice. A P25 TX NAC or
 NXDN TX RAN that is not set reads as the channel's receive value, so a channel from before 1.7 and
 a cleared field both send the receive setting. On a channel the transmitter sends the channel's
-own field; on the VFO it sends the Settings > Digital one, as before. A receive Any (a P25 NAC of
+own field; on the VFO it sends the Settings > DMR & digital one, as before. A receive Any (a P25 NAC of
 F7E or an NXDN RAN of 0) with the transmit field at Same sends the Settings value, so the wildcard
 never goes out by accident; an explicit transmit field of that same value does go out.
 
@@ -252,7 +254,7 @@ and position from the GPS), a station card's type takes the full card width, and
 times run from 2 to 60 minutes. Setup and My beacon's # walk one order list that skips EMERGENCY;
 7, 8 and 9 all show 2 min, and a stored beacon index the radio does not know counts as Off.
 
-WaveX 1.8's WIRES-X work (#207, #243, #204): Tools > WIRES-X lists the node's rooms (P1 all, P2 the FCS
+WaveX 1.8's WIRES-X work (#207, #243, #204): DIGITAL > WIRES-X lists the node's rooms (P1 all, P2 the FCS
 ones, 20 at a time), searches them by name, and connects to one by its exact ID (a numeric room or an
 openSPOT code). SK1 or SK2 hold, set to "PTT side B" in Settings > Keys and with * having set a side B, talks
 on side B while it is held; it goes back to side A only when side A was in use, otherwise it stays on
@@ -260,7 +262,7 @@ the side it was on.
 
 ### Reflectors and Quick settings
 
-Tools > Reflectors (DIGITAL) links D-STAR, M17, P25, NXDN, YSF and DMR. On DMR it also
+DIGITAL > Reflectors links D-STAR, M17, P25, NXDN, YSF and DMR. On DMR it also
 carries DMR+ (IPSC2 servers): a private call to 4001-4999 links that reflector, 5000
 asks the link, 4000 unlinks, and the reflector is heard and talked to on TG9 time slot 2.
 With DMRGateway and more than one network, the Gateway prefix row (None, 1-9) steers
@@ -300,7 +302,7 @@ and squelch back when you leave it (OK, Back, PTT, screen dark, a cable write).
 DMR talk groups come from the codeplug lists or typed in CALL. Your DMR
 ID and callsign go in Settings. The P25 app can follow calls or stay on one control channel
 with key 6. Trunking is receive only. P25 Phase 2 is not planned.
-An experimental Connect Plus mode (Settings > Trunking > Con+ listen) listens to a
+An experimental Connect Plus mode (Settings > DMR & digital > Trunking > Con+ listen) listens to a
 MOTOTRBO Connect Plus control channel and counts its messages by opcode, with a
 good/bad CRC split. It does not follow calls until you fill the channel plan and
 choose Con+ follow. It never transmits.
@@ -482,8 +484,11 @@ Download and Load.
 Tune to one channel, then open **Tools > TETRA receive**. Press OK to
 switch between a trunked downlink and a direct call. Press # to reverse
 the discriminator polarity. Back returns to the previous receiver.
-The radio stays on that frequency, shows signalling only and refuses
-transmissions. There is no audio or call following.
+The radio stays on that frequency, shows signalling and refuses transmissions.
+There is no call following. Audio is optional: with no voice tables loaded, or on
+an encrypted call, the radio stays silent; with your own legally obtained TETRA
+voice tables side loaded (Settings > DMR & digital > Voice codec shows **Voice
+tables** present), a clear call plays speech.
 
 The [receive screen](docs/screenshots/app-a-tetra.png) shows the measured
 sample rate, lost input blocks, network and call identifiers when available,
