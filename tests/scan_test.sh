@@ -52,6 +52,9 @@ check "CP listen keeps the group filter" "$(run "$P" "t:100 set:0,1 t:200 set:24
 check "CP follow keeps the group filter" "$(run "$P" "t:100 set:0,1 t:200 set:24,6 trunk")" "67078|"
 check "XPT listen keeps the group filter" "$(run "$P" "t:100 set:0,1 t:200 set:24,7 trunk")" "67335|"
 check "XPT follow keeps the group filter" "$(run "$P" "t:100 set:0,1 t:200 set:24,8 trunk")" "67592|"
+# M1: learned[] holds one mode class's repeater table; switching classes forgets it.
+check "CP's repeaters are forgotten when Tier III starts" "$(run "$P" "vfomode:1 t:100 set:24,6 t:200 set:24,1 t:200 learn")" "0|"
+check "CP's repeaters are forgotten when Con+ starts" "$(run "$P" "vfomode:1 t:100 set:24,6 t:200 set:24,3 t:200 learn")" "0|"
 # H3: a follow mode must take the talk-group filter with it from the first moment.
 check "Con+ follow sets the filter before it starts" "$(run "$P" "t:100 set:0,1 t:200 set:24,4 tfltok")" "1|"
 check "CP follow sets the filter before it starts" "$(run "$P" "t:100 set:0,1 t:200 set:24,6 tfltok")" "1|"

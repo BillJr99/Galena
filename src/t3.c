@@ -20,20 +20,29 @@ static uint8_t mbc_op; static uint8_t mbc_hdr[12]; static int mbc_wait;
 static int pend; static uint32_t pend_hz; static int pend_ts;
 
 void t3_plan(uint32_t base, uint16_t first, uint8_t sp, int32_t off) { p_base = base; p_first = first; p_sp = sp; p_off = off; }
-void t3_start(uint32_t hz, uint32_t my_id, uint32_t tg)
+// M1: learned[] is shared by every trunking engine. It holds Capacity Plus / XPT repeaters
+// for those modes and learned Tier III / Con+ channels for the others; switching between the
+// two classes must clear it, or a later Tier III grant maps channels 1..8 onto CP repeaters.
+static int trunk_cp_mode(int mode) { return mode == TRUNK_CAPPLUS || mode == TRUNK_XPT; }
+static void t3_begin(uint32_t hz, uint32_t my_id, uint32_t tg, int mode)
 {
+	// Entering a non-CP mode from CP/XPT clears the repeater table. Entering CP/XPT needs no
+	// clear: t3_reps() has just loaded its fresh table before this call.
+	if (!trunk_cp_mode(mode) && trunk_cp_mode(t3.mode)) nlearn = 0;
 	memset(&t3, 0, sizeof t3);
 	tscc = hz; me = my_id; tg_only = tg; t3.state = T3_HUNT; t3.hz = hz; nosig = 0; pend = 0; mbc_wait = 0;
 	eq_t = eq_h;
+	t3.mode = (uint8_t)mode;
 }
+void t3_start(uint32_t hz, uint32_t my_id, uint32_t tg) { t3_begin(hz, my_id, tg, TRUNK_T3); }
 void t3_start_conplus(uint32_t hz, uint32_t my_id, uint32_t tg, int follow)
 {
-	t3_start(hz, my_id, tg);			// memsets t3, so mode/follow start at 0 (TRUNK_T3)
-	t3.mode = TRUNK_CONPLUS_EXP;
+	t3_begin(hz, my_id, tg, TRUNK_CONPLUS_EXP);
 	t3.follow = (uint8_t)(follow ? 1 : 0);
 }
 void t3_stop(void) { t3.state = T3_OFF; }
 uint32_t t3_filter_now(void) { return tg_only; }
+int t3_learned_n(void) { return nlearn; }
 void t3_rx(int dt, const volatile uint8_t *b, int ok, int slot, int cc)
 {
 	if (t3.state == T3_OFF || eq_h - eq_t >= EQ || !(dt == 3 || dt == 4 || dt == 5)) return;
@@ -287,15 +296,13 @@ static void cap_begin(uint32_t hz)
 }
 void t3_start_capplus(uint32_t hz, uint32_t my_id, uint32_t tg, int follow)
 {
-	t3_start(hz, my_id, tg);				// memsets t3, so mode/follow start at 0 (TRUNK_T3)
-	t3.mode = TRUNK_CAPPLUS;
+	t3_begin(hz, my_id, tg, TRUNK_CAPPLUS);
 	t3.follow = (uint8_t)(follow ? 1 : 0);
 	cap_begin(hz);
 }
 void t3_start_xpt(uint32_t hz, uint32_t my_id, uint32_t tg, int follow)
 {
-	t3_start(hz, my_id, tg);
-	t3.mode = TRUNK_XPT;
+	t3_begin(hz, my_id, tg, TRUNK_XPT);
 	t3.follow = (uint8_t)(follow ? 1 : 0);
 	cap_begin(hz);
 }

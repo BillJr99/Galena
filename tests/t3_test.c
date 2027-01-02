@@ -264,6 +264,15 @@ int main(void)
 	t3_start(450500000u, 3112345, 0);			// Tier III
 	t3_rx(3, cg, 1, 0);
 	CHECK(!t3_poll(30, 0, 0, &hz, &ts) && t3.mode == TRUNK_T3 && t3.cp_seen == 0, "Tier III ignores FID 0x06");
+	// M1: learned[] belongs to one mode class; switching between them forgets it.
+	uint32_t mhz[3] = { 451000000u, 452000000u, 453000000u }; uint8_t mcc[3] = { 4, 4, 4 };
+	t3_reps(mhz, mcc, 3, 1);
+	t3_start_capplus(451000000u, 3112345, 0, 1);
+	CHECK(t3_learned_n() == 3, "CP holds its repeater table");
+	t3_start(450500000u, 3112345, 0);
+	CHECK(t3_learned_n() == 0, "Tier III starts with no CP repeaters remembered");
+	t3_start_conplus(450500000u, 3112345, 0, 0);
+	CHECK(t3_learned_n() == 0, "Con+ starts with no CP repeaters remembered");
 	printf(fails ? "%d FAILED\n" : "all passed\n", fails);
 	return fails;
 }
