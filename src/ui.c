@@ -5109,6 +5109,7 @@ void ui_test_call_in(void)
 	dmr_set_my_id(saved.dmr_id);
 	dmr_sig.dst = saved.dmr_id; dmr_sig.src = 7654321; dmr_sig.kind = 'R'; dmr_sig.seq++;
 }
+void ui_test_key_lock(int on) { key_lock = on != 0; }	// tests: lock or unlock the keys
 #endif
 
 void ui_tick(uint32_t ms)

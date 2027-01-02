@@ -39,5 +39,12 @@ SSDV 46 open:246
 GW 45 open:245 gwparrot:1
 APPS
 
+# A private call while the keys are locked is recorded but does not tear down or take the screen;
+# when the lock clears it takes the screen with the old app's state already put back.
+check "locked call keeps the app and its state" "$(st "$P open:243 klock:1 callin run:1")" "$(st "$P open:243")"
+check "locked call waits on the app screen" "$(scr "$P open:243 klock:1 callin run:1")" "4 43"
+check "unlocked call takes the screen with the state back" "$(st "$P open:243 klock:1 callin run:1 klock:0 run:1")" "$(st "$P callin run:1")"
+check "unlocked call shows the Call app" "$(scr "$P open:243 klock:1 callin run:1 klock:0 run:1")" "4 26"
+
 echo "$n checks, $fails failed"
 [ $fails = 0 ]

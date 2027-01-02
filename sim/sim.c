@@ -449,6 +449,7 @@ int main(int argc, char **argv)
 			if (!strcmp(t, "scr")) { extern void ui_test_screen(int *, int *); int s, a; ui_test_screen(&s, &a); printf("%d %d|", s, a); continue; }	// tests: screen and app id
 			if (!strcmp(t, "rstate")) { extern int radio_test_force_fm(void), radio_test_dec_mask(void), rf_counter_on(void), radio_test_ssdv_baud(void), radio_test_scope_on(void); extern uint32_t radio_test_call_target(void); printf("%u %d %d %d %d %d %u %d|", rv.hz, rv.mode, radio_test_force_fm(), radio_test_dec_mask(), rf_counter_on(), radio_test_ssdv_baud(), radio_test_call_target(), radio_test_scope_on()); continue; }	// tests: receive state an app leave must restore
 			if (!strcmp(t, "callin")) { extern void ui_test_call_in(void); ui_test_call_in(); continue; }	// tests: a DMR private call arrives
+			if (!strncmp(t, "klock:", 6)) { extern void ui_test_key_lock(int); ui_test_key_lock(atoi(t + 6)); continue; }	// tests: lock the keys
 			if (!strncmp(t, "vortune:", 8)) { extern void ui_test_vor_tune(int); ui_test_vor_tune(atoi(t + 8)); continue; }	// tests: tune VOR db index i
 			if (!strncmp(t, "gwparrot:", 9)) { extern void ui_test_gw_parrot(int); ui_test_gw_parrot(atoi(t + 9)); continue; }	// tests: the gateway parrot target
 			if (!strcmp(t, "tonest")) { void ui_demo_tone(int *, int *, int *, unsigned *); int k, i, inv; unsigned v; ui_demo_tone(&k, &i, &inv, &v); printf("%d %d %u %d|", k, i, v, inv); continue; }	// tests: the tone finder's result
