@@ -434,11 +434,173 @@ static void test_round_trip(void)
 	CHECK(memcmp(got + 137, frames + 137, 137) == 0, "corrected stolen frame matches");
 }
 
+// (4) A clear mark lives only while its evidence does: 1 s after the grant, 200 ms after the
+// last slot, cleared all at once on sync loss, and a tick wrap cannot revive one.
+static void test_mark_expiry(void)
+{
+	tetra_res_t r;
+
+	voice_present = 1;
+	out_frames = out_samples = stop_calls = 0;
+	map_tables();
+	trunked_start();
+	tick_now = tick_step = 0;
+
+	// A grant with no slot expires after 1 s.
+	r = res_setup(7, 3000, 0);
+	resource(&rxstate, &r);
+	tick_now += TETRA_GRANT_TIMEOUT + 1;
+	fill_slot(1);
+	slot(&rxstate, 7, slot_bits, 0);
+	CHECK0(!rxstate.slot_pending, "grant with no slot for 1 s expires");
+
+	// A slot refreshes its own marker; 200 ms without a slot ends it.
+	fill_slot(2);
+	slot(&rxstate, 7, slot_bits, 0);      // grant is gone: still silent
+	CHECK0(!rxstate.slot_pending, "expired grant does not take a slot");
+	r = res_setup(7, 3000, 0);
+	resource(&rxstate, &r);
+	slot(&rxstate, 7, slot_bits, 0);
+	CHECK(rxstate.slot_pending && rxstate.follow_um == 7, "fresh grant takes a slot");
+	voice_step(&rxstate);
+	tick_now += TETRA_SLOT_TIMEOUT + 1;
+	fill_slot(3);
+	slot(&rxstate, 7, slot_bits, 0);
+	CHECK0(!rxstate.slot_pending, "marker with no slot for 200 ms expires");
+
+	// Sync loss clears every mark, so a stale marker cannot play after re-locking.
+	r = res_setup(5, 1000, 0);
+	resource(&rxstate, &r);
+	CHECK0(rxstate.um_clear[5] == 1, "mark set before sync loss");
+	rxstate.view.locked = 0;
+	voice_step(&rxstate);
+	CHECK0(rxstate.um_clear[5] == 0 && rxstate.follow_um == 0xFF, "sync loss clears all marks");
+	rxstate.view.locked = 1;
+	fill_slot(4);
+	slot(&rxstate, 5, slot_bits, 0);
+	CHECK0(!rxstate.slot_pending, "stale mark stays silent after re-lock");
+
+	// Tick wrap: a mark made just before the wrap stays young just after it.
+	tick_now = 0xFFFFFFF0u;
+	r = res_setup(8, 4000, 0);
+	resource(&rxstate, &r);
+	tick_now = 0x10u;                     // wrapped, age 0x20 ticks
+	fill_slot(5);
+	slot(&rxstate, 8, slot_bits, 0);
+	CHECK(rxstate.slot_pending, "tick wrap does not expire a fresh mark");
+	voice_step(&rxstate);
+	tick_now = 0x10u + TETRA_SLOT_TIMEOUT + 1;
+	fill_slot(6);
+	slot(&rxstate, 8, slot_bits, 0);
+	CHECK0(!rxstate.slot_pending, "wrap-safe age still expires after 200 ms");
+}
+
+// (5) D-RELEASE ends only the matching call, and another call's encryption does not cut a clear
+// followed call.
+static void test_release_identity(void)
+{
+	tetra_res_t r;
+
+	voice_present = 1;
+	out_frames = out_samples = stop_calls = 0;
+	map_tables();
+	trunked_start();
+	tick_now = tick_step = 0;
+
+	r = res_setup(5, 1000, 0);
+	r.call_id = 111;
+	resource(&rxstate, &r);
+	fill_slot(1);
+	slot(&rxstate, 5, slot_bits, 0);
+	voice_step(&rxstate);
+	CHECK(rxstate.follow_um == 5 && rxstate.speaking, "followed call 111 on marker 5");
+
+	r = res_setup(6, 2000, 0);
+	r.call_id = 222;
+	resource(&rxstate, &r);
+	memset(&r, 0, sizeof r);
+	r.pdu = TETRA_D_RELEASE;
+	r.call_id = 222;
+	r.ssi = 2000;
+	resource(&rxstate, &r);
+	CHECK(rxstate.follow_um == 5 && rxstate.um_clear[5] == 1, "another call's release changes nothing");
+
+	// The other call's encrypted grant must not cut the followed clear call (F5).
+	r = res_setup(6, 2000, 1);
+	resource(&rxstate, &r);
+	CHECK0(rxstate.view.encrypted, "screen still shows the network's encryption");
+	fill_slot(2);
+	slot(&rxstate, 5, slot_bits, 0);
+	voice_step(&rxstate);
+	CHECK(rxstate.follow_um == 5 && rxstate.um_clear[5] == 1, "followed clear call survives another's encryption");
+
+	// An encrypted re-grant of the followed marker silences it at once.
+	stop_calls = 0;
+	r = res_setup(5, 1000, 1);
+	resource(&rxstate, &r);
+	voice_step(&rxstate);
+	CHECK0(rxstate.follow_um == 0xFF && !rxstate.speaking, "encrypted re-grant silences the call");
+	CHECK(stop_calls == 1, "%u stops, expected 1", stop_calls);
+
+	// Release with no usable identity clears everything (silent side).
+	r = res_setup(5, 1000, 0);
+	resource(&rxstate, &r);
+	fill_slot(3);
+	slot(&rxstate, 5, slot_bits, 0);
+	voice_step(&rxstate);
+	memset(&r, 0, sizeof r);
+	r.pdu = TETRA_D_RELEASE;
+	resource(&rxstate, &r);
+	CHECK0(rxstate.follow_um == 0xFF && !rxstate.um_clear[5], "identity-less release clears all marks");
+}
+
+// (6) Lock loss drops a pending slot, and leaving while speaking stops the speaker once.
+static void test_lock_and_leave(void)
+{
+	voice_present = 1;
+	out_frames = out_samples = stop_calls = 0;
+	direct_start();
+	tick_now = tick_step = 0;
+	fill_slot(1);
+	slot(&rxstate, 1, slot_bits, 0);
+	voice_step(&rxstate);
+	CHECK0(rxstate.speaking, "direct call playing");
+
+	fill_slot(2);
+	slot(&rxstate, 1, slot_bits, 0);
+	CHECK0(rxstate.slot_pending, "slot waiting across lock loss");
+	unsigned stops = stop_calls;
+	rxstate.view.locked = 0;
+	voice_step(&rxstate);
+	CHECK0(!rxstate.slot_pending && !rxstate.speaking, "lock loss drops the pending slot");
+	CHECK(stop_calls == stops + 1, "%u stops on lock loss, expected 1", stop_calls - stops);
+
+	tetra_begin(1, 1, 500);
+	rxstate.view.available = 1;
+	rxstate.view.rate = 32000;
+	rxstate.view.locked = 1;
+	rxstate.decoder_rate = 32000;
+	tetra_dmo_init(&rxstate.direct.call, NULL, NULL);
+	rxstate.direct.call.on_slot = slot;
+	rxstate.direct.call.ctx = &rxstate;
+	rxstate.direct.call.in_call = 1;
+	fill_slot(3);
+	slot(&rxstate, 1, slot_bits, 0);
+	voice_step(&rxstate);
+	stops = stop_calls;
+	tetra_end();
+	CHECK(stop_calls == stops + 1, "%u stops on leave, expected 1", stop_calls - stops);
+	CHECK0(!rxstate.speaking && rxstate.pend_n == 0 && rxstate.slot_pending == 0, "leave flushes the queue");
+}
+
 int main(void)
 {
 	test_container_loss();
 	test_cycle_bound();
 	test_trunked_policy();
+	test_mark_expiry();
+	test_release_identity();
+	test_lock_and_leave();
 	test_round_trip();
 	printf("tetraRadioTest: %d checks, %d failed\n", checks, failures);
 	return failures ? 1 : 0;

@@ -27,7 +27,9 @@ typedef struct {
 	uint8_t voice_ok, speaking, slot_pending, slot_stolen;
 	uint8_t slot_um, follow_um;           // 0xFF: no trunked call followed yet
 	uint8_t um_clear[64];                 // usage marker -> confirmed clear by a resource
-	uint32_t last_slot_tick;              // last slot of the followed usage marker
+	uint8_t um_slot[64];                  // a slot has refreshed this marker since its grant
+	uint32_t um_tick[64];                 // last clear grant or last slot, per marker
+	uint16_t um_call[64], um_ssi[64];     // the call the grant belonged to
 	uint16_t overruns, dropped;
 	uint8_t consec;
 #endif
@@ -40,6 +42,8 @@ _Static_assert(sizeof(receiver_t) <= DVMEM_N, "TETRA exceeds shared receiver RAM
 #define rxstate (*(receiver_t *)(void *)dvmem)
 #ifndef TETRA_NO_VOICE
 static void voice_flush(receiver_t *s);
+static void clear_marks(receiver_t *s);
+static void expire_marks(receiver_t *s);
 #endif
 
 tetra_view_t *tetra_view(void) { return dvmem_owner == DV_TETRA ? &rxstate.view : NULL; }
@@ -63,6 +67,10 @@ void tetra_begin(int direct, int sign, uint16_t gain)
 
 void tetra_end(void)
 {
+#ifndef TETRA_NO_VOICE
+	// Stop the speaker and drop any queued frame before another receiver takes the buffer.
+	voice_flush(&rxstate);
+#endif
 	if (dvmem_owner == DV_TETRA) dvmem_owner = DV_NONE;
 }
 
@@ -84,30 +92,53 @@ static void resource(void *ctx, const tetra_res_t *r)
 	v->destination = r->ssi;
 #ifndef TETRA_NO_VOICE
 	if (r->pdu == TETRA_D_RELEASE) {
-		memset(s->um_clear, 0, sizeof s->um_clear);
-		s->follow_um = 0xFF;
-		if (s->speaking) voice_flush(s);
+		if (r->call_id || r->ssi) {
+			for (unsigned um = 0; um < sizeof s->um_clear; um++)
+				if (s->um_clear[um] && ((r->call_id && s->um_call[um] == r->call_id) ||
+						    (r->ssi && s->um_ssi[um] == r->ssi))) {
+					s->um_clear[um] = 0;
+					s->um_slot[um] = 0;
+				}
+			if (s->follow_um != 0xFF && !s->um_clear[s->follow_um]) {
+				s->follow_um = 0xFF;
+				voice_flush(s);
+			}
+		} else {            // no usable identity: the silent side clears everything
+			clear_marks(s);
+				s->follow_um = 0xFF;
+			voice_flush(s);
+		}
 		return;
 	}
-	// Only a resource that names its usage marker and says clear confirms speech on that timeslot.
-	if (r->alloc && r->addr_type == 6 && r->usage_marker < sizeof s->um_clear)
+	// Only a resource that names its usage marker confirms speech on that timeslot. The mark carries
+	// the call identity and its own expiry: 1 s after a grant with no slot, then 200 ms per slot.
+	if (r->alloc && r->addr_type == 6 && r->usage_marker < sizeof s->um_clear) {
+		s->um_call[r->usage_marker] = r->call_id;
+		s->um_ssi[r->usage_marker] = r->ssi;
+		s->um_tick[r->usage_marker] = board_ticks();
+		s->um_slot[r->usage_marker] = 0;
 		s->um_clear[r->usage_marker] = (r->enc || (r->service & 16)) ? 0 : 1;
+	}
 #endif
 }
 
 #ifndef TETRA_NO_VOICE
 // A traffic timeslot: keep it for the decode after this callback returns. Trunked plays only a
-// usage marker a resource called clear, and follows one call at a time.
+// usage marker a resource called clear, follows one call at a time, and never keeps a mark older
+// than its evidence (1 s after the grant, 200 ms after the last slot).
 static void slot(void *ctx, uint8_t um, const uint8_t bits[54], bool stolen)
 {
 	receiver_t *s = ctx;
 
 	if (!s->voice_ok || s->slot_pending) return;
 	if (!s->view.direct) {
-		if (um >= sizeof s->um_clear || !s->um_clear[um]) return;
+		if (um >= sizeof s->um_clear) return;
+		expire_marks(s);
+		if (!s->um_clear[um]) return;
 		if (s->follow_um == 0xFF) s->follow_um = um;
 		if (um != s->follow_um) return;
-		s->last_slot_tick = board_ticks();
+		s->um_tick[um] = board_ticks();
+		s->um_slot[um] = 1;
 	}
 	memcpy(s->slot_bits, bits, sizeof s->slot_bits);
 	s->slot_um = um;
@@ -152,7 +183,30 @@ static void voice_flush(receiver_t *s)
 }
 
 #define TETRA_DECODE_LIMIT 1512000u	// CK803S cycles per slot at 84 MHz (galena-tetra-voice-plan.md)
+#define TETRA_GRANT_TIMEOUT (1000u * TICK_MS)	// a clear grant no slot has used for 1 s
 #define TETRA_SLOT_TIMEOUT (200u * TICK_MS)	// a trunked call with no slot for 200 ms is over
+
+static void clear_marks(receiver_t *s)
+{
+	memset(s->um_clear, 0, sizeof s->um_clear);
+	memset(s->um_slot, 0, sizeof s->um_slot);
+}
+
+static void expire_marks(receiver_t *s)
+{
+	uint32_t now = board_ticks();
+
+	for (unsigned um = 0; um < sizeof s->um_clear; um++)
+		if (s->um_clear[um]) {
+			uint32_t limit = s->um_slot[um] ? TETRA_SLOT_TIMEOUT : TETRA_GRANT_TIMEOUT;
+
+			// Unsigned subtraction keeps the age right across a board_ticks() wrap.
+			if (now - s->um_tick[um] > limit) {
+				s->um_clear[um] = 0;
+				s->um_slot[um] = 0;
+			}
+		}
+}
 
 static void decode_frame(receiver_t *s)
 {
@@ -173,17 +227,25 @@ static void voice_step(receiver_t *s)
 {
 	tetra_view_t *v = &s->view;
 
-	if (v->encrypted || !v->locked || (v->direct && !s->direct.call.in_call)) {
+	if (!v->locked) {
+		clear_marks(s);
 		s->follow_um = 0xFF;
-		if (s->speaking) voice_flush(s);
+		voice_flush(s);
 		return;
 	}
-	if (!v->direct && s->follow_um != 0xFF &&
-	    board_ticks() - s->last_slot_tick > TETRA_SLOT_TIMEOUT) {
-		// The call ended while the cell stayed locked: no slot for the followed usage marker.
-		s->um_clear[s->follow_um] = 0;
-		s->follow_um = 0xFF;
-		if (s->speaking) voice_flush(s);
+	if (v->direct) {
+		if (v->encrypted || !s->direct.call.in_call) {
+			voice_flush(s);
+			return;
+		}
+	} else {
+		// Trunked: only the followed marker's own evidence matters; another call's encrypted grant
+		// must not cut a clear call.
+		expire_marks(s);
+		if (s->follow_um != 0xFF && !s->um_clear[s->follow_um]) {
+			s->follow_um = 0xFF;
+			voice_flush(s);
+		}
 	}
 	if (!s->slot_pending) return;
 	s->slot_pending = 0;
@@ -212,6 +274,10 @@ void tetra_samples(int16_t *samples, unsigned n, uint32_t rate, uint32_t drops)
 	// One 2 ms pump tick either side of a one-second measurement is about 64 Hz.
 	if (rate >= 31935 && rate <= 32065) rate = 32000;
 	if (drops != v->drops || rate != rxstate.decoder_rate) {
+#ifndef TETRA_NO_VOICE
+		voice_flush(&rxstate);
+		clear_marks(&rxstate);
+#endif
 		rxstate.decoder_rate = rate;
 		v->drops = drops;
 		v->locked = v->encrypted = 0;

@@ -111,6 +111,10 @@ sim: | build
 tetra-radio-test: | build
 	gcc -O1 -g -Wall -Wextra -Werror -Isrc -Isrc/tetra -Isrc/tetra/speech -fsanitize=address,undefined -fno-sanitize-recover=all -o build/tetra_radio_test tests/tetra/tetraRadioTest.c src/tetra/tetra_burst.c src/tetra/tetra_code.c src/tetra/tetra_dl.c src/tetra/tetra_dmo.c src/tetra/tetra_fm.c src/tetra/speech/speech.c src/tetra/speech/tetra_acelp_decoder.c src/tetra/speech/tetra_acelp_dsp.c src/tetra/speech/tetra_air.c
 	./build/tetra_radio_test
+codec-voice-remove-test: | build
+	python3 tools/tetra/gen_gtv1_vectors.py --header build/gtv1_vectors.h
+	gcc -O1 -g -Wall -Wextra -Werror -Isrc -Isrc/tetra/speech -Ibuild -o build/codec_voice_remove_test tests/tetra/codecVoiceRemoveTest.c src/codec_module.c src/tetra/speech/gtv1.c
+	./build/codec_voice_remove_test
 
 APRS_TEST = src/ax25.c src/fx25.c src/il2p.c src/afsk.c src/aprs_fmt.c
 # EA7JRS: the WA8LMF TNC Test CD through the APRS receiver (tests/tnc_cd_test.c says how to make its tracks)
@@ -223,7 +227,7 @@ tetra-host: | build
 	./build/gtv1_test
 
 # The tests that run on the PC (the ones that need other projects' reference code are not here)
-test: tetra-host tetra-radio-test sim ax25short p25trunk ais aisrx pcreadchans gate_link gate_drop codecmodule hdlctest msgkeeptest hotspottest
+test: tetra-host tetra-radio-test codec-voice-remove-test sim ax25short p25trunk ais aisrx pcreadchans gate_link gate_drop codecmodule hdlctest msgkeeptest hotspottest
 	python3 tools/tetra/gen_gtv1_vectors.py --check
 	sh tests/sim_tx_key_test.sh
 	sh tests/app_fm_only_test.sh
