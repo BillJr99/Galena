@@ -157,6 +157,13 @@ static uint8_t rep_of_hz(uint32_t hz)
 	for (uint8_t r = 1; r <= CAP_REP_MAX; r++) if (lookup(r) == hz) return r;
 	return 0;
 }
+int t3_follow_cc(uint32_t hz, uint8_t *cc)
+{
+	if (t3.mode != TRUNK_CAPPLUS && t3.mode != TRUNK_XPT) return 0;
+	uint8_t r = rep_of_hz(hz);
+	*cc = rep_cc(r);
+	return 1;
+}
 void t3_reps(const uint32_t *hz, const uint8_t *cc, int n, uint8_t def_cc)
 {
 	nlearn = 0;					// the repeater table owns learned[] for this mode

@@ -161,6 +161,21 @@ int main(void)
 	CHECK(t3_conplus_capture(ccap, sizeof ccap) == 224 && !memcmp(ccap, "GTC2", 4) && ccap[4] == TRUNK_CAPPLUS,
 	      "CP capture: GTC2 header and size");
 
+	// F2: a followed retune carries the target repeater's colour code, not the origin channel's.
+	uint32_t fhz[2] = { 451000000u, 452000000u }; uint8_t fcc[2] = { 1, 5 };
+	t3_reps(fhz, fcc, 2, 1);
+	t3_start_capplus(451000000u, 3112345, 0, 1);
+	uint8_t fss[12] = { 0x3E, 0x10, (uint8_t)(3u << 6 | 1u), 0x20, 0xC1, 0, 0, 0, 0, 0, 0, 0 };
+	t3_rx(3, fss, 1, 0);
+	uint32_t rhz = 0; int rts; uint8_t rcc = 0;
+	CHECK(t3_poll(30, 0, 0, &rhz, &rts) && rhz == 452000000u && t3.state == T3_FOLLOW, "F2: follows the listed call");
+	CHECK(t3_follow_cc(rhz, &rcc) && rcc == 5, "F2: the target repeater's code is used");
+	t3_poll(30, 0, 1, &rhz, &rts);
+	CHECK(t3_poll(5000, 0, 0, &rhz, &rts) && rhz == 451000000u, "F2: back to the origin repeater");
+	CHECK(t3_follow_cc(rhz, &rcc) && rcc == 1, "F2: the origin's own code on return");
+	t3_start(450500000u, 3112345, 0);
+	CHECK(!t3_follow_cc(450500000u, &rcc), "F2: Tier III leaves the code to the caller");
+
 	// ---- Hytera XPT (receive only) ----
 	t3_reps(NULL, NULL, 0, 1);			// the plan, colour code 1
 	t3_start_xpt(451000000u, 3112345, 0, 1);

@@ -770,6 +770,8 @@ static int tx_listen_only(void) { return tetra_view() != 0 || t3_on || nxt_on ||
 static const char *tx_listen_reason(void) { return tetra_view() ? "TETRA receive only" : "Trunking: listen only"; }
 int radio_tx_listen_only(void) { return tx_listen_only(); }
 const char *radio_tx_listen_reason(void) { return tx_listen_reason(); }
+// F2: the followed repeater's own colour code, or the caller's default when the mode has none.
+uint8_t radio_trunk_retune_cc(uint32_t hz, uint8_t def) { uint8_t c; return t3_follow_cc(hz, &c) ? c : def; }
 int radio_trunk_voice(uint32_t *hz, uint16_t *tg) { *hz = trunk_hz; *tg = trunk_tg; return trunk_voice; }
 uint32_t radio_trunk_cc(void) { return trunk_cc; }
 void radio_trunk_filter(uint16_t tg) { trunk_filter = tg; }
@@ -2452,7 +2454,7 @@ void radio_tick(uint32_t ms)
 			static uint32_t terms; uint32_t hz; int ts;
 			int ended = dmr_stats.terms != terms; terms = dmr_stats.terms;
 			if (t3_poll(ms, dmr_call.active, ended, &hz, &ts)) {
-				int cc = ch_cc();
+				int cc = radio_trunk_retune_cc(hz, ch_cc());
 				dmr_stop(); dmr_start(hz, cc, ts); dmr_set_repeater(0); rf.hz = hz; changed = 1;
 			}
 		} else if ((roam_on || roam_force) && !vfo && !hot_on) roam_tick(ms);

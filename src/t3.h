@@ -37,6 +37,7 @@ void t3_stop(void);
 uint32_t t3_filter_now(void);		// the engine's talk-group filter (tests: it must equal the row's before a mode starts)
 int t3_learned_n(void);			// how many repeater channels learned[] holds (tests: cleared between the two mode classes)
 int t3_cap_tuned_now(void);		// the repeater the CP/XPT listener thinks it is on (tests: listen mode stays put)
+int t3_follow_cc(uint32_t hz, uint8_t *cc);	// F2: 1 and *cc = the followed repeater's colour code for a retune
 void t3_plan(uint32_t base_hz, uint16_t first, uint8_t spacing_code, int32_t rx_offset_hz);
 void t3_rx(int dtype, const volatile uint8_t *b, int crc_ok, int slot, int cc);	// every control burst heard (interrupt time)
 int t3_poll(uint32_t ms, int voice_active, int call_ended, uint32_t *hz, int *ts);	// 1: tune hz, slot ts (0 both)
