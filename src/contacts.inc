@@ -297,7 +297,7 @@ static void ct_use(uint32_t n)		// OK on a talk group / ID / room of the other m
 	int d = radio_digital();
 	if (ct_tab == CT_YSF) {
 		if (d != 6) { toast("Pick a YSF channel first"); return; }
-		if (!radio_ysf_wx(2, n)) { toast(radio_tx_why()); return; }
+		if (!radio_ysf_wx(2, n, 0)) { toast(radio_tx_why()); return; }
 		toast("Connecting to the room..."); return;
 	}
 	int same = ct_tab == CT_P25 ? d == 3 : ct_tab == CT_NXDN ? d == 2 || d == 4 : d == 5;

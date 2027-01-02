@@ -589,7 +589,6 @@ unchanged.
 Use a wired test source and a shielded receiver. Note the current channel and mode. Open Tools > TETRA receive. Feed a generated trunked signal, then press OK and feed a direct call. Check both RF sections at 25 kHz IF, the measured rate near 32 kHz, the change in mean at +1 kHz (about 1,200 counts), polarity with # and response through 9 kHz. Check the network and call IDs against the source. Watch Lost during redraws and after a gap. Check the stack low mark. Press Back and verify the original channel, mode and normal 8 kHz reception.
 
 Pass when both modes decode the test IDs without audio or transmission. Lost stays at zero during normal redraws. After a gap the receiver resynchronizes. The stack retains headroom and the old receiver works on exit.
-
 ## galena-wavex-18-dstar-audio-0101: M17 and D-STAR audio, text and deviation
 
 Unverified on hardware. WaveX 1.8 (queztor, #175, #248, #251, #252, #254). The M17 and D-STAR
@@ -613,6 +612,26 @@ as CALL/SUFX ("N0CALL/D75"), and the transmit deviation is stepped in Tools > Ra
 
 Pass: the speaker shuts when an M17 or D-STAR call ends, the D-STAR text and CALL/SUFX are whole,
 and the deviation steps and is kept, with nothing keyed on air by the agent.
+
+
+## galena-wavex-18-port: WIRES-X rooms and PTT side B
+
+Unverified on hardware. WaveX 1.8 (#204, #207, #243): the node's room list (all, FCS, or a search by
+name) browsed 20 at a time, a room connected by its exact ID, and PTT B on a held SK1 or SK2.
+
+### G39. WIRES-X rooms, search and PTT side B
+
+1. On a YSF channel open Tools > WIRES-X: press P1 for all the node's rooms, or P2 for the FCS ones.
+   Expect up to 20 rows, each with its name and its 5-character ID; P2 in the list asks the next page.
+2. Press Up, type a room name, OK: expect the node's rooms whose name holds it, and OK connects to the
+   selected one, echoing its ID; * disconnects.
+3. Give the radio a side B (* once), then hold SK1 or SK2 with Settings > SK1 hold / SK2 hold set to
+   PTT side B: expect the radio to key side B for as long as it is held, and on release to go back to
+   side A only if side A was in use, else stay on the side it was on. Release ends the transmission at
+   once; the main PTT pressed and released while side B is on ends it too.
+
+Pass: the room list, search and connect work through the node, and a held SK1 or SK2 talks on side B
+without leaving side A, with nothing keyed on air by the agent.
 
 ## galena-n2ugs-scan-tones-0101: faster scan and the CTCSS tail
 

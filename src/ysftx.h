@@ -10,5 +10,7 @@ void ysftx_pcm(const int16_t *x, int n);
 void ysftx_poll(void);
 void ysftx_stop(void);
 int ysftx_chunk(uint8_t out[36]);
-void ysftx_wx(const ysftx_cfg_t *c, const uint8_t unit[20]);		// a WIRES-X request (then ysftx_chunk to its end)
+void ysftx_wx(const ysftx_cfg_t *c, const uint8_t *unit, int len);	// a WIRES-X request (then ysftx_chunk to its end)
+int ysftx_wx_req(int cmd, uint32_t arg, const char *name, uint8_t serial, uint8_t out[60]);	// 1 search, 2 connect, 3 disconnect, 4 rooms, 5 search by name
 int ysftx_wx_unit(int cmd, uint32_t room, uint8_t serial, uint8_t out[20]);	// 1 search, 2 connect to room, 3 disconnect
+int ysftx_wx_connect_id(const char *id, uint8_t serial, uint8_t out[20]);	// connect to a browsed room by its exact text ID
