@@ -48,13 +48,13 @@ test("a made-up module is accepted, named and sized", () => {
   assert.equal(mod.validateCodecModule(b.subarray(0, 95)).ok, false);
 });
 
-test("the slot image is the module then 0xFF, whole sectors", () => {
+test("the codec region image is the module then 0xFF, whole sectors", () => {
   const b = build();
   const slot = mod.codecSlotBytes(b, MODLEN);
-  assert.equal(slot.length, mod.CODEC_SLOT_SIZE);
+  assert.equal(slot.length, mod.CODEC_SLOT_BYTES);
   assert.deepEqual(slot.subarray(0, MODLEN), b);
   assert.ok(slot.subarray(MODLEN).every(x => x === 0xff));
-  assert.equal(mod.CODEC_SLOT_SIZE % 4096, 0);
+  assert.equal(mod.CODEC_SLOT_BYTES % 4096, 0);
 });
 
 test("the SHA-256 is over the stored bytes with its own field zero", async () => {
@@ -106,6 +106,9 @@ test("the radio ID is the CRC-32 of the calibration working image", () => {
 test("the header layout matches the firmware's packed struct", () => {
   assert.equal(mod.CODEC_HEADER_LEN, 96);
   assert.equal(mod.CODEC_SLOT_SIZE, 0x18000);
+  assert.equal(mod.CODEC_SLOT_LIMIT, 0x030FD000);
+  assert.equal(mod.CODEC_SLOT_BYTES, 0x15000);
+  assert.equal(mod.CODEC_SLOT_SECTORS, 21);
   assert.equal(mod.CODEC_WINDOW_SIZE, 83456);
   assert.equal(mod.CODEC_ENTRIES, 10);
 });

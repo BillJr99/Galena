@@ -9,7 +9,12 @@ import java.security.MessageDigest
  */
 object CodecModule {
     const val SLOT_ADDR = 0x030E8000
-    const val SLOT_SIZE = 0x18000
+    // The codec data is held to the first 21 sectors; the last three [0x030FD000, 0x03100000)
+    // hold the optional voice container and must keep every byte.
+    const val SLOT_SECTORS = 21
+    const val SLOT_LIMIT = 0x030FD000
+    const val SLOT_BYTES = SLOT_LIMIT - SLOT_ADDR
+    const val SLOT_SIZE = 0x18000		// whole span, reads only
     const val WINDOW_ADDR = 0x00043A00
     const val WINDOW_SIZE = 83456
     const val ENTRIES = 10
@@ -61,7 +66,7 @@ object CodecModule {
         require(target == 0x32334D44) { "target" }
         require((flags and 1) != 0 && reserved == 0) { "flags" }
         require(loadAddr == WINDOW_ADDR && slotAddr == SLOT_ADDR) { "addr" }
-        require(length in HEADER_LEN..minOf(bytes.size, SLOT_SIZE) && length <= WINDOW_SIZE) { "length" }
+        require(length in HEADER_LEN..minOf(bytes.size, SLOT_BYTES) && length <= WINDOW_SIZE) { "length" }
         require(memSize >= length && memSize <= WINDOW_SIZE) { "mem-size" }
         require(entryCount == ENTRIES) { "entry-count" }
         require(entryTable >= HEADER_LEN && entryTable and 3 == 0L) { "table" }
@@ -96,7 +101,7 @@ object CodecModule {
 
     /** The 96 KB slot image: the module's stored bytes, then 0xFF. */
     fun slotBytes(bytes: ByteArray, length: Int): ByteArray {
-        val out = ByteArray(SLOT_SIZE).also { it.fill(0xFF.toByte()) }
+        val out = ByteArray(SLOT_BYTES).also { it.fill(0xFF.toByte()) }
         bytes.copyOfRange(0, length).copyInto(out, 0)
         return out
     }
