@@ -292,6 +292,10 @@ Take the second radio away and put the antenna on. Nothing in this phase keys th
   power-off. After a PC read a dark screen wakes on a key. Received texts and pages come back after
   power-off; a text going out reads Not sent.
   Telemetry: none.
+- **G41** With a made-up 8,976-byte voice container, back up and write it from the web page or the
+  app: expect a read-back compare, Settings > Voice codec to show Voice tables present, and none after
+  Remove; a short, erased, wrong-version or bad-CRC file is refused with nothing written, and the 21
+  codec sectors keep every byte. Telemetry: none.
 - **G30** On an FM channel, turn on the APRS emergency signal (beeps, Morse, open microphone), the Morse
   app's send, the CW beacon and ARTS: expect each to key into the dummy load and stop. On a DMR, P25, YSF,
   M17 and D-STAR channel, turn the same four on: expect each refused with the reason on screen and no
