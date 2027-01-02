@@ -1,18 +1,21 @@
 #!/usr/bin/env python3
 """Writes docs/SCREENSHOTS.md from the PNGs in docs/screenshots.
 
-Every picture comes from the repository's simulator (tools/galena/screenshots/mkshots.sh).
+Every picture comes from the repository's simulator (tools/galena/screenshots/mkshots.sh),
+or from the Companion's Robolectric screenshot test (tools/galena/companion-shots.sh).
 This file adds the captions and the inventory, and fails when a PNG has no caption
 or a caption names no PNG, so the gallery cannot drift from the folder.
    python3 tools/galena/screenshots/gallery.py [docs/screenshots] [docs/SCREENSHOTS.md]
 """
 import os
+import re
 import sys
 
 IMGDIR = sys.argv[1] if len(sys.argv) > 1 else 'docs/screenshots'
 OUT = sys.argv[2] if len(sys.argv) > 2 else 'docs/SCREENSHOTS.md'
 
-# app id -> (caption, how to reach it)
+# app id -> (caption, how to reach it). The how-to names the menu label in src/,
+# not a shorter form: DIGITAL > Reflectors, TOOLS then Signal graph, and so on.
 APPS = {
     'a-p25': ('P25 digital voice', 'OK then the P25 tile'),
     'a-scope': ('Spectrum scope', 'OK then SCOPE'),
@@ -22,6 +25,7 @@ APPS = {
     'a-channels': ('Channel list', 'OK then CHANNELS'),
     'a-recent': ('Recent calls', 'OK then RECENT'),
     'a-aprs': ('APRS stations and messages', 'OK then APRS'),
+    'a-ais': ('AIS stations and messages', 'TOOLS then Ships AIS'),
     'a-sat': ('Satellite passes', 'OK then SAT'),
     'a-weather': ('Weather alerts', 'OK then WEATHER'),
     'a-repeat': ('Repeater settings', 'OK then REPEAT'),
@@ -29,37 +33,40 @@ APPS = {
     'a-pager': ('Pager messages', 'OK then PAGER'),
     'a-dual': ('Dual watch', 'OK then DUAL'),
     'a-clock': ('Clock and timer', 'OK then CLOCK'),
+    'clock-rtc': ("The radio's clock", 'CLOCK then Up'),
     'a-tools': ('Tools menu', 'OK then TOOLS'),
     'a-text': ('Text messages', 'OK then TEXT'),
     'a-gps': ('GPS status and position', 'OK then GPS'),
-    'a-keytest': ('Key test', 'TOOLS then Key test'),
+    'a-keytest': ('Key test', 'the simulator only; no menu reaches it'),
     'a-radiochk': ('Radio check', 'TOOLS then Radio check'),
     'a-signals': ('Signal report', 'OK then SIGNALS'),
     'a-hunt': ('Fox hunt', 'OK then HUNT'),
     'a-game': ('Games', 'OK then GAMES'),
-    'a-rssi': ('S-meter graph', 'TOOLS then Graph'),
+    'a-rssi': ('S-meter graph', 'TOOLS then Signal graph'),
     'a-tone': ('Tone scan', 'TOOLS then Tone scan'),
     'a-morse': ('Morse practice', 'TOOLS then Morse'),
     'a-call': ('Call screen', 'the CALL dock tile'),
     'a-ref': ('Reference data', 'TOOLS then Reference'),
     'a-light': ('Backlight settings', 'the LIGHT tile'),
     'a-cb': ('CB radio', 'OK then CB'),
-    'a-clone': ('Clone radio', 'TOOLS then Clone'),
+    'a-clone': ('Clone radio', 'TOOLS then Clone to radio'),
     'a-smeter': ('S-meter', 'TOOLS then S-meter'),
     'a-waypt': ('Waypoints', 'TOOLS then Waypoints'),
-    'a-dtmf': ('DTMF keypad', 'TOOLS then DTMF'),
-    'a-wiresx': ('WIRES-X', 'TOOLS then WIRES-X'),
+    'a-dtmf': ('DTMF keypad', 'TOOLS then DTMF dialer'),
+    'a-wiresx': ('WIRES-X', 'DIGITAL then WIRES-X'),
     'a-net': ('Network settings', 'TOOLS then Network'),
-    'a-find': ('Find a station', 'TOOLS then Find'),
-    'a-vor': ('VOR navigation', 'TOOLS then VOR'),
-    'a-fcount': ('Frequency counter', 'TOOLS then Frequency counter'),
-    'a-trackapp': ('Tracker app', 'TOOLS then Tracker'),
-    'a-wxalert': ('Weather alert', 'TOOLS then Weather alert'),
+    'a-find': ('Find a station', 'TOOLS then Find channel'),
+    'a-vor': ('VOR navigation', 'TOOLS then VOR ident'),
+    'a-fcount': ('Frequency counter', 'TOOLS then Freq counter'),
+    'a-trackapp': ('Tracker app', 'TOOLS then GPS track'),
+    'a-wxalert': ('Weather alert', 'a NOAA alert sounds'),
     'a-nument': ('Number entry', 'a screen that asks for a number'),
     'a-sstv': ('SSTV pictures', 'OK then SSTV'),
-    'a-dmrchk': ('DMR check', 'TOOLS then DMR check'),
-    'a-gw': ('Reflectors', 'TOOLS then Reflectors'),
-    'a-ssdv': ('SSDV images', 'TOOLS then SSDV'),
+    'a-dmrchk': ('DMR check', 'DIGITAL then DMR check'),
+    'a-gw': ('Reflectors', 'DIGITAL then Reflectors'),
+    'a-ssdv': ('SSDV images', 'TOOLS then SSDV images'),
+    'a-chats': ('DMR chats', 'MESSAGES then Chats'),
+    'a-tetra': ('TETRA receive', 'TOOLS then TETRA receive'),
     'a-msgs': ('Message inbox', 'OK then MESSAGES'),
     'a-inbox': ('Inbox', 'the message inbox'),
     'a-dv': ('Digital voice view', 'OK then DIGITAL'),
@@ -81,6 +88,14 @@ TX_OK = {'fm', 'p25', 'm17'}
 MAIN = {
     'home': ('Home, channel mode', 'the home screen'),
     'home_vfo': ('Home, VFO mode', 'SK1 from home'),
+    'home-625': ('Home on a 6.25 kHz channel, its 10 Hz digits shown', 'tune the VFO to 446.10625'),
+    'home-zone': ('Home with Settings > Display & sound > Zone name On over a channel',
+                  'tune a channel and turn Zone name on'),
+    'home-zone-wide': ('The same with the widest built-in zone name (Memories)',
+                       'select the Memories zone and turn Zone name on'),
+    'home-zone-wavex': ('Zone name on Home, WaveX theme', 'the same with theme WaveX'),
+    'home-zone-night-red': ('Zone name on Home, night red theme', 'the same with theme Night red'),
+    'home-zone-light': ('Zone name on Home, light theme', 'the same with theme Light'),
     'apps': ('Apps grid', 'OK from home'),
     'settings': ('Settings', 'OK then SETUP'),
     'about': ('About', 'settings then About'),
@@ -93,6 +108,24 @@ MAIN = {
     'emergency-banner': ('Emergency banner', 'an emergency APRS message'),
     'warning-banner': ('Warning banner', 'a warning from the radio'),
 }
+#: the Companion pictures, from companion-shots.sh, listed last.
+COMPANION = {
+    'bench-light': 'The bench list, light',
+    'bench-dark': 'The bench list, dark',
+    'map-laptop-light': 'The map on a laptop, light',
+    'map-laptop-dark': 'The map on a laptop, dark',
+    'map-phone-light': 'The map on a phone, light',
+    'map-phone-dark': 'The map on a phone, dark',
+}
+
+
+def enum_apps():
+    """The app enum in src/ui.c, minus A_CHEDIT (its tile draws another app's screen)."""
+    ui_c = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..', 'src', 'ui.c')
+    text = open(ui_c, encoding='utf-8').read()
+    m = re.search(r'enum \{ A_P25(.*?)A_NONE \};', text, re.S)
+    ids = [x.strip().split('//')[0].strip() for x in m.group(1).split(',') if x.strip()]
+    return len(ids) + 1 - 1  # + A_P25, - A_CHEDIT
 
 
 def img(name, caption):
@@ -109,6 +142,8 @@ def main():
         known.add('mode-%s-rx.png' % mode)
         if mode not in ('dpmr', 'ssb'):
             known.add('mode-%s-tx.png' % mode)
+    cdir = os.path.join(IMGDIR, 'companion')
+    cfiles = sorted(f for f in os.listdir(cdir) if f.endswith('.png')) if os.path.isdir(cdir) else []
     missing = sorted(known - set(files))
     extra = sorted(set(files) - known)
     if missing or extra:
@@ -121,15 +156,18 @@ def main():
              'callsigns and round coordinates.', '',
              '## Coverage', '',
              '| What | Covered | Notes |', '|---|---|---|',
-             '| Apps in `src/ui.c` | %d of %d | one picture each, named `app-<id>.png` |' % (len(APPS), len(APPS)),
+             '| Apps in `src/ui.c` | %d of %d | one picture each, named `app-<id>.png` |' % (enum_apps(), enum_apps()),
              '| Digital modes, receive | %d of %d | FM, DMR, P25, NXDN, NXDN96, dPMR, YSF, M17, D-STAR, SSB |' % (len(MODES), len(MODES)),
              '| Digital modes, transmit | %d of %d try | FM, P25 and M17 send; the other five refuse without an AMBE voice; dPMR and SSB are receive only |' % (len(TX_OK), len(MODES) - 2),
              '| Themes | %d of %d | Auto and APRS+ auto follow the daytime, so they match Light and APRS+ light |' % (len(THEMES), len(THEMES)),
              '| States | 7 | scan pill, dual watch, GPS fix, APRS traffic, satellite, emergency banner, warning banner |',
              '', 'The flasher app screens are not here: they are Android views and the',
-             'simulator cannot draw them (see README).', '', '## Main screens', '',
+             'simulator cannot draw them (see README). The Companion\'s bench screen is drawn',
+             'by its own Robolectric test instead, in the Companion section below.', '',
+             '## Main screens', '',
              '| Picture | What you see | How to reach it |', '|---|---|---|']
-    order = ['home', 'home_vfo', 'apps', 'settings', 'about']
+    order = ['home', 'home_vfo', 'home-625', 'home-zone', 'home-zone-wide', 'home-zone-wavex',
+             'home-zone-night-red', 'home-zone-light', 'apps', 'settings', 'about']
     for key in order:
         c, how = MAIN[key]
         lines.append('| %s | %s | %s |' % (img(key + '.png', c), c, how))
@@ -152,10 +190,19 @@ def main():
         c, _ = MAIN[key]
         lines.append('| %s | %s |' % (img(key + '.png', c), c))
     lines += ['', 'The Call and Text dock tiles draw the same screens as the CALL and TEXT apps,',
-              'so they appear once, under Apps.', '']
+              'so they appear once, under Apps.', '', '## Companion', '',
+              'The Companion\'s bench screen, from `BenchScreenshotTest` via',
+              '`tools/galena/companion-shots.sh`. The three backup checks are saved as Pass in',
+              'the picture, so the whole list is enabled. The map pictures come from',
+              '`MapScreenshotTest` in the same test run.', '',
+              '| Picture | What you see |', '|---|---|']
+    for key in sorted(COMPANION):
+        lines.append('| ![%s](%s/companion/%s.png) | %s |'
+                     % (COMPANION[key], IMGDIR.split(os.sep)[-2] + '/' + IMGDIR.split(os.sep)[-1], key, COMPANION[key]))
+    lines.append('')
     open(OUT, 'w').write('\n'.join(lines))
-    print('wrote %s: %d pictures, %d apps, %d themes, %d modes' %
-          (OUT, len(files), len(APPS), len(THEMES), len(MODES)))
+    print('wrote %s: %d pictures, %d apps, %d themes, %d modes, %d companion'
+          % (OUT, len(files) + len(cfiles), len(APPS), len(THEMES), len(MODES), len(cfiles)))
 
 
 if __name__ == '__main__':

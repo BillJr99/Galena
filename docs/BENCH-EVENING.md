@@ -43,7 +43,7 @@ The radio is powered on the bench with no antenna, no cable and nothing else.
   Back. Expect the list's groups and name. Telemetry: none.
 - **G21** Add 255 contacts. Expect the 256th refused with a clear message and a duplicate ID refused.
   Telemetry: none.
-- **G15** Settings > Region: set Region 2. Tune the VFO to 144.100 MHz FM and look at Home: expect
+- **G15** Settings > Zones & region > Region: set Region 2. Tune the VFO to 144.100 MHz FM and look at Home: expect
   the note `CW / SSB / weak signal segment` / `Not for FM voice in Region 2` once. Telemetry: none.
 - **G15** Tune to 146.520 MHz FM: expect no note. Set a digital mode on 144.390 MHz: expect the data
   segment and `Not for digital voice`. Telemetry: none.
@@ -128,7 +128,7 @@ so the telemetry before/after pair still works for every card in this phase.
   voice mode into the load on an allowed frequency: the call goes out. Choose Turn off until restart
   and key again: the refusal returns until the next restart. Telemetry: `batt` falls, `resets` and
   `crashes` stay put.
-- **G27** On a DMR channel or VFO open Tools > Reflectors, OK on DMR+ reflector, type 4370 and OK into
+- **G27** On a DMR channel or VFO open DIGITAL > Reflectors, OK on DMR+ reflector, type 4370 and OK into
   the load at the lowest power while a second receiver listens. Expect the private call to 4370 (or the
   prefixed number with a Gateway prefix set) and the reflector row showing 4370. Telemetry: `crc_bad`
   rises with the digital frames.
@@ -155,9 +155,9 @@ it close by or through an attenuator. Never radiate on a band neither radio is l
   set FFF and expect FFF. Telemetry: `batt` falls, `uptime` advances.
 - **G23** NXDN limits: set TX RAN to 0 then 63 on an NXDN and an NXDN96 channel, keying into the load:
   expect 0 and 63. Telemetry: `crc_bad` rises.
-- **G23** With the channel's RAN at Any (0) and TX RAN at Same, key: expect the Settings > Digital
+- **G23** With the channel's RAN at Any (0) and TX RAN at Same, key: expect the Settings > DMR & digital
   RAN, not 0. Set TX RAN to 0 by hand and key: expect 0. Telemetry: none.
-- **G23** With the channel's NAC at F7E (Any) and TX NAC at Same, key: expect the Settings > Digital
+- **G23** With the channel's NAC at F7E (Any) and TX NAC at Same, key: expect the Settings > DMR & digital
   NAC, not F7E. Set TX NAC to F7E by hand and key: expect F7E. Telemetry: none.
 
 - **G03** Tune a steady FM carrier with a CTCSS tone from the second radio and listen 30 s on
@@ -304,7 +304,7 @@ Take the second radio away and put the antenna on. Nothing in this phase keys th
   power-off; a text going out reads Not sent.
   Telemetry: none.
 - **G41** With a made-up 8,976-byte voice container, back up and write it from the web page or the
-  app: expect a read-back compare, Settings > Voice codec to show Voice tables present; on Remove
+  app: expect a read-back compare, Settings > DMR & digital > Voice codec to show Voice tables present; on Remove
   expect the three sectors erased (the page says which of erase or restore happened) and none; a short,
   erased, wrong-version or bad-CRC file is refused with nothing written, and the 21 codec sectors keep
   every byte. With the user's own legally obtained voice tables loaded, open Tools > TETRA receive
@@ -323,9 +323,9 @@ Take the second radio away and put the antenna on. Nothing in this phase keys th
 - **G32** Receive a D-STAR call that sends a text message: expect the whole text in the inbox under the
   caller shown as CALL/SUFX. A text started mid-call: the blocks out of order are dropped and the
   message is taken only when block 0 starts it again. Telemetry: none.
-- **G39** On a YSF channel open Tools > WIRES-X: P1 lists the node's rooms, P2 the FCS ones, Up types a
+- **G39** On a YSF channel open DIGITAL > WIRES-X: P1 lists the node's rooms, P2 the FCS ones, Up types a
   name to search, OK connects, * disconnects; the room's ID is echoed and the status goes to Linked.
-  Then hold SK1 or SK2 (Settings > SK1/SK2 hold = PTT side B): expect side B keyed while held and side
+  Then hold SK1 or SK2 (Settings > Keys > SK1 hold or SK2 hold = PTT side B): expect side B keyed while held and side
   A back on release. Telemetry: none.
 - **G34** Start a scan on a quiet zone: expect about 20 ms a channel and Home naming the channel
   as it goes. Back while searching: expect the channel the scan started on; start again, stop on a
@@ -356,7 +356,7 @@ Keep the file, or send it to whoever works on the firmware.
   expect a refusal and no transmission.
   Telemetry: none, nothing here transmits.
 - **G38** On the wired bench, follow the fixed-channel TETRA check in BENCH-TESTS.md. Compare both modes with the generated signals, check the rate, drops and stack, then restore the previous receiver.
-- **G46** Open Tools > Tone: a CTCSS tone stays named while someone talks over it, a DCS code reads the same on both RF sections and # turns it. Leave by OK, Back, PTT into a load, screen dark and a cable write, checking the channel and squelch each time.
+- **G46** Open Tools > Tone scan: a CTCSS tone stays named while someone talks over it, a DCS code reads the same on both RF sections and # turns it. Leave by OK, Back, PTT into a load, screen dark and a cable write, checking the channel and squelch each time.
 - **G45** Follow the WaveX 1.8 receive and APRS check in BENCH-TESTS.md: APRS with dual watch or the saver,
   the weather card's gust and rain, key 9 dropping one station, an FM channel on 27 MHz, and the accented
   RDS letters. Telemetry: none.

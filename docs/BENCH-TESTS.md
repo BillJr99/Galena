@@ -248,7 +248,7 @@ Pass: the position and text match what the call sent, an encrypted call reads ne
 Unverified on hardware. Nothing here keys the radio except step 2, which is into a dummy load on an
 allowed frequency.
 
-1. Receive only. Settings > Region: set Region 2. Tune the VFO to 144.100 MHz FM and look at Home:
+1. Receive only. Settings > Zones & region > Region: set Region 2. Tune the VFO to 144.100 MHz FM and look at Home:
    the note `CW / SSB / weak signal segment` / `Not for FM voice in Region 2` appears once. Tune to
    146.520 MHz FM: no note.
 2. Key the PTT on 144.100 MHz into a dummy load: the same two lines appear and the radio still
@@ -293,7 +293,7 @@ Pass: the rows match the mode on a radio, and `sh tests/editor_rows_test.sh` rep
 
 Unverified on hardware. Storage first, then the air. On a channel the transmitter sends the
 channel's own P25 TX NAC or NXDN TX RAN; a field left at `Same` sends the channel's receive value,
-and the VFO sends Settings > Digital. The YSF DG-ID reaches the air and VW is enforced on PTT.
+and the VFO sends Settings > DMR & digital. The YSF DG-ID reaches the air and VW is enforced on PTT.
 
 1. On a P25 channel, step TX NAC once from `Same` to a value of its own, press Back, reopen: TX NAC
    reads the value you set and NAC keeps its own.
@@ -432,9 +432,9 @@ value does go out. The VFO sends the setting.
    receiver listens: expect NAC 0. Set it to FFF: expect FFF.
 2. On an NXDN channel set TX RAN to 0 and then 63, keying into the load with a second receiver
    listening: expect RAN 0 and RAN 63 on its call display. Repeat on an NXDN96 channel.
-3. With the channel's RAN at 0 (Any) and TX RAN at Same: expect the Settings > Digital RAN, not 0.
+3. With the channel's RAN at 0 (Any) and TX RAN at Same: expect the Settings > DMR & digital RAN, not 0.
    Set TX RAN to 0 by hand and key: expect 0.
-4. With the channel's NAC at F7E (Any) and TX NAC at Same: expect the Settings > Digital NAC, not F7E.
+4. With the channel's NAC at F7E (Any) and TX NAC at Same: expect the Settings > DMR & digital NAC, not F7E.
    Set TX NAC to F7E by hand and key: expect F7E.
 
 Pass: the channel's own field goes out as set, the limits hold, a wildcard receive value never goes
@@ -508,7 +508,7 @@ Unverified on hardware. Two WaveX 1.7 features. Quick settings (remko janse, PR 
 Settings page opened by SK2 held (the default on a new radio): the channel's own talk group, timeslot
 and colour code (P25 / NXDN / dPMR talk group, an FM split's repeater) and a More settings page. A
 change counts for that channel until another is picked, and # puts back what the channel says. DMR+
-(EA7JRS, PR #105) adds DMR+ reflectors to Tools > Reflectors: a short private call to 4001-4999 links
+(EA7JRS, PR #105) adds DMR+ reflectors to DIGITAL > Reflectors: a short private call to 4001-4999 links
  that reflector, 5000 asks the link, 4000 unlinks, and a Gateway prefix row steers those calls through
 DMRGateway to the DMR+ network.
 
@@ -518,7 +518,7 @@ DMRGateway to the DMR+ network.
 2. Hold SK2 on a P25 channel: expect Talk group (Group) and More settings. Type a talk group and OK:
    Home shows it and it stays until another channel is picked. Hold SK2 on an FM channel with a split:
    expect Repeater and More settings; OK toggles reverse and Home hears the input frequency.
-3. On a DMR channel or VFO open Tools > Reflectors, OK on DMR+ reflector, type 4370 and OK into a dummy
+3. On a DMR channel or VFO open DIGITAL > Reflectors, OK on DMR+ reflector, type 4370 and OK into a dummy
    load at the lowest power on an allowed frequency while a second receiver listens: expect the private
    call to 4370 (or the prefixed number with a Gateway prefix set) and the reflector row showing 4370.
 4. OK on Unlink (4000) and Link status (5000): expect the private call with the prefix, and the row
@@ -575,7 +575,7 @@ unchanged.
 
 ### G31. The newer RF section's FM transmit audio
 
-1. Read the RF section: Tools > Diagnostics, or the Radio check's chip id. 0x4829 is the newer section B,
+1. Read the RF section: Tools > Radio check, or the Radio check's chip id. 0x4829 is the newer section B,
    0x4819 the classic section A.
 2. On the newer radio (B), key FM into a dummy load and listen on a second receiver: the audio is clear,
    not muffled. Key a wide and a narrow channel.
@@ -621,7 +621,7 @@ name) browsed 20 at a time, a room connected by its exact ID, and PTT B on a hel
 
 ### G39. WIRES-X rooms, search and PTT side B
 
-1. On a YSF channel open Tools > WIRES-X: press P1 for all the node's rooms, or P2 for the FCS ones.
+1. On a YSF channel open DIGITAL > WIRES-X: press P1 for all the node's rooms, or P2 for the FCS ones.
    Expect up to 20 rows, each with its name and its 5-character ID; P2 in the list asks the next page.
 2. Press Up, type a room name, OK: expect the node's rooms whose name holds it, and OK connects to the
    selected one, echoing its ID; * disconnects.
@@ -724,14 +724,19 @@ tests the loader with a made-up container built for it.
 
 1. Connect in update mode and pick a made-up 8,976-byte container: expect the page or app to accept it
    and read the three reserved sectors into the first backup.
-2. Write it: expect a read-back compare, then Settings > Voice codec to show **Voice tables** present.
+2. Write it: expect a read-back compare, then Settings > DMR & digital > Voice codec to show **Voice tables** present.
 3. Pick a short, all-erased, wrong-version or bad-CRC file: expect refusal with nothing written.
 4. Remove: with a container already installed, expect the three reserved sectors erased and the screen
    back to none; with a non-container backup, expect that backup written back.
 5. Through write and remove, read the 21 codec sectors: expect every byte unchanged.
+6. Listening, with your own legally obtained voice tables loaded: open Tools > TETRA receive on a clear
+   (unencrypted) call and expect speech; with no tables loaded, or on an encrypted call, expect silence;
+   Remove mid-call silences from the next frame.
 
 Pass: a made-up container installs, backs up, is read back and compared, shows present then, on Remove,
 erases the sectors and returns to none, a bad container is refused, and the codec sectors are unchanged.
+With your own tables a clear call plays; with none or on an encrypted call the radio stays silent;
+Remove mid-call stops the audio at once.
 
 ## galena-wavex-18-mic-0101: the digital microphone level
 
@@ -754,7 +759,7 @@ nothing here keys the transmitter by itself.
 Unverified on hardware. Receive only: nothing here keys a transmitter except the PTT check, which is
 into a dummy load. From WaveX 1.8 (#220, #241).
 
-1. Open Tools > Tone on a quiet channel and have someone transmit a CTCSS tone: expect the found
+1. Open Tools > Tone scan on a quiet channel and have someone transmit a CTCSS tone: expect the found
    tone to keep its name when they talk over it, and not to be taken from a voice that slides over
    the bins. The small line shows what the chip and the audio each hear.
 2. On a channel with a DCS code, check the code's name on both RF sections (0x4819 classic and
@@ -945,14 +950,14 @@ SSDV, Reflectors with Parrot) must give it back on every way out: Back, another 
 action, Quick settings, SK2 = Scan, the FM button when FM is already on, and an incoming DMR
 private call. Receive only; nothing here keys the transmitter.
 
-1. Note the channel, mode and Call target (Contacts > My ID) before opening Tools > SSTV: expect
+1. Note the channel, mode and Call target (Contacts > My ID) before opening the SSTV app: expect
    145.800 MHz, the FM audio path and the SSTV decoder. Hold SK2 for Quick settings, then Back:
    expect the same SSTV screen with 145.800 MHz and its decoder again. Set SK2 key = Scan, press
    it: expect Home on the channel and mode you started with, no SSTV decoder and no forced FM.
-2. Repeat with Tools > Pager, APRS, VOR (OK a station first), Freq counter and SSDV: after each
+2. Repeat with the PAGER app, APRS, VOR (OK a station first), Freq counter and SSDV: after each
    exit by Quick settings, SK2 = Scan, and the FM button with FM already on, expect the channel,
    mode and decoder mask you started with.
-3. On Tools > Reflectors, turn Parrot on (PTT would talk to 9990), then leave by SK2 = Scan and by
+3. On DIGITAL > Reflectors, turn Parrot on (PTT would talk to 9990), then leave by SK2 = Scan and by
    the FM button: expect PTT to talk to your own talk group again, not 9990.
 4. With one of these apps open, have a DMR private call come in: expect the Call screen, and once
    the call ends the receiver back on the channel and mode you started with, the app's decoder

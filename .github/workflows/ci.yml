@@ -100,6 +100,24 @@ jobs:
           make sim
           make test
 
+      - name: Simulator screenshots match a fresh run
+        run: |
+          set -euo pipefail
+          fresh="$(mktemp -d)"
+          bash tools/galena/screenshots/mkshots.sh build/sim "$fresh"
+          fail=0
+          for f in docs/screenshots/*.png; do
+            b="$(basename "$f")"
+            if [ ! -f "$fresh/$b" ]; then echo "::error::a fresh run did not produce $b"; fail=1
+            elif ! cmp -s "$f" "$fresh/$b"; then echo "::error::$b differs from a fresh run"; fail=1
+            fi
+          done
+          for f in "$fresh"/*.png; do
+            b="$(basename "$f")"
+            [ -f "docs/screenshots/$b" ] || { echo "::error::a fresh run produced unlinked $b"; fail=1; }
+          done
+          exit $fail
+
       - name: Set up JDK 17 for the Android flasher
         uses: actions/setup-java@v4
         with:
@@ -178,6 +196,9 @@ jobs:
           node --test tools/galena/aprs-map.test.mjs
           node --test tools/galena/aprs-map-host.test.mjs
           node --test tools/galena/channels-radio.test.mjs
+
+      - name: Bench lists match the Companion checks
+        run: python3 tools/galena/bench_lists_check.py
 
       - name: Web emulator wasm and the flash image round trip
         # The wasm is built here, so the round trip runs in CI: a missing binary fails this step.
