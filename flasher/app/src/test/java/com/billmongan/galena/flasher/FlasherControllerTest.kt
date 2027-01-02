@@ -186,8 +186,7 @@ class FlasherControllerTest {
         assertTrue(c.canWriteVoice)
         assertEquals("Voice container backed up (12,288 bytes).", c.readVoiceSlot())
         assertEquals("Voice container loaded. The radio restarts.", c.writeVoiceContainer())
-        assertArrayEquals(codecRegion, port.current.copyOfRange(0, CodecModule.SLOT_BYTES),
-            "the 21 codec sectors keep every byte")
+        assertArrayEquals("the 21 codec sectors keep every byte", codecRegion, port.current.copyOfRange(0, CodecModule.SLOT_BYTES))
         val image = Gtv1.image(voiceValid())
         assertArrayEquals(image, port.current.copyOfRange(CodecModule.SLOT_BYTES, CodecModule.SLOT_SIZE))
         assertEquals("Voice container removed. The radio restarts.", c.removeVoiceContainer())

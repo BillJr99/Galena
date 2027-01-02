@@ -4414,8 +4414,8 @@ static void settings_key(int k)
 	if (set_grp >= 0 && (set_id(old) == SET_TZ || set_id(set_i) == SET_TZ || set_id(old) == SET_TRIM || set_id(set_i) == SET_TRIM || set_id(old) == SET_VOX || set_id(set_i) == SET_VOX)) set_hint();
 }
 
-#ifdef GALENA_SIM
-const char *codec_voice_status(void) { return "none"; }	// the simulator has no voice container behind its address
+#if defined(GALENA_SIM) || defined(WASM)
+const char *codec_voice_status(void) { return "none"; }	// the simulator and emulator have no voice container behind their address
 #endif
 
 static int codec_confirm;
