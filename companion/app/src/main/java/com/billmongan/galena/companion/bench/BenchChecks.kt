@@ -356,8 +356,8 @@ val benchChecks: List<BenchCheck> = listOf(
         "G41",
         "Optional side-loaded voice tables",
         false,
-        "Galena ships no voice tables and no source for them. To test only the loader, use a made-up 8,976-byte container: the web page or app accepts it, writes it to the three reserved sectors, reads it back and compares, and Settings > Voice codec shows Voice tables present; Remove restores the first backup and returns to none. A short, erased, wrong-version or bad-CRC file is refused with nothing written. Through all of it the 21 codec sectors keep every byte.",
-        "A made-up container installs, backs up, is read back and compared, shows present then none after Remove, a bad container is refused, and the codec sectors are unchanged.",
+        "Galena ships no voice tables and no source for them. To test only the loader, use a made-up 8,976-byte container: the web page or app accepts it, writes it to the three reserved sectors, reads it back and compares, and Settings > Voice codec shows Voice tables present; Remove restores the first backup and returns to none. A short, erased, wrong-version or bad-CRC file is refused with nothing written. Through all of it the 21 codec sectors keep every byte. For listening, load your own legally obtained TETRA voice tables: on a clear (unencrypted) call expect speech, with no tables loaded or on an encrypted call expect silence, and Remove mid-call silences from the next frame.",
+        "A made-up container installs, backs up, is read back and compared, shows present then none after Remove, a bad container is refused, and the codec sectors are unchanged. With your own tables a clear call plays; with none or on an encrypted call the radio stays silent; Remove mid-call stops the audio at once.",
         "galena-n2ugs-tetra-voice-0101: optional side-loaded voice tables",
     ),
     BenchCheck(

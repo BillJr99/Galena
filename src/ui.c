@@ -1742,7 +1742,7 @@ static void hunt_draw(int full)
 		gfx_text_box(&f_small, 14, 198, 192, 22, SAFE_W / 2 - gfx_text_w(&f_small, t) / 2 - 14, 2, t, C_TEXT, C_CARD);
 		return;
 	}
-	{ const char *h = hunt_fine ? (rf_atten_on() ? "FINE SWEEP  ATT" : "FINE SWEEP") : (rf_atten_on() ? "SWEEPING VHF + UHF  ATT" : "SWEEPING VHF + UHF"); gfx_text_box(&f_tiny, 14, 56, 192, 16, 0, 2, h, C_DIM, C_CARD); }
+	{ const char *h = hunt_fine ? (rf_atten_on() ? "FINE SWEEP  ATT" : "FINE SWEEP") : (rf_atten_on() ? "SWEEPING VHF + UHF  ATT" : "SWEEPING VHF + UHF"); gfx_text_box(&f_tiny, 14, 56, 192, f_tiny.h + 2, 0, 2, h, C_DIM, C_CARD); }
 	int done = hunt_fine ? (int)HUNT_WINS : hunt_win, dw = done * 190 / (int)HUNT_WINS;
 	if (dw > 0) gfx_fill(15, 76, dw, 6, C_CYAN);
 	if (dw < 190) gfx_fill(15 + dw, 76, 190 - dw, 6, C_GROUP);
@@ -1851,7 +1851,7 @@ static void text_draw(int full)
 	int dmr = rv.mode == 1;
 	if (full) {
 		{ char tt[80], *tp = put_freq(tt, rv.hz, 3); put_s(tp, dmr ? " DMR" : " MHz"); app_title(tt); }	// the frequency texts go out on, not just "Text"
-		gfx_text_c(&f_tiny, SAFE_W / 2, 294, dmr ? "OK: send to the talk group   *: delete" : "OK send   * # delete   P1 P2 quick texts", C_DIM, C_BG);
+		gfx_text_c(&f_tiny, SAFE_W / 2, 294, dmr ? "OK: send to the talk group   *: delete" : "OK send  * # delete  P1 P2 quick texts", C_DIM, C_BG);
 	}
 	gfx_fill(0, 50, SAFE_W, 200, C_BG);
 	if (!dmr && wxt.syncs) {		// what the receiver made of what it heard (for checking with another radio)
@@ -3395,8 +3395,8 @@ static void dck_line(int *y, const char *t, color_t c, int tiny)
 	gfx_item_t it; char b[64];		// the line and its background in one go (issue #74)
 	if (tiny || 16 + gfx_text_w(&f_small, t) > 210) fit_item(&it, b, &f_tiny, 12, *y + (tiny ? 1 : 3), t, c, 212);
 	else fit_item(&it, b, &f_small, 16, *y, t, c, 999);
-	gfx_text_panel(8, *y, 204, tiny ? 18 : 22, C_CARD, &it, 1);
-	*y += tiny ? 19 : 23;
+	gfx_text_panel(8, *y, 204, tiny ? 17 : 20, C_CARD, &it, 1);
+	*y += tiny ? 18 : 21;
 }
 // 1.6 (GitHub #75): page 2 (key 0): the last data packet and the last control messages (CSBKs) as they came (dmr.c's
 // dmr_cap), in hex: a photo of it after another make's radio sends a text, a radio check or a call alert shows how it
@@ -3480,8 +3480,8 @@ static void dmrchk_draw(int full)
 	p = put_s(t, "ints "); p = put_u(p, dmr_diag.sys_ints, 1, ' '); p = put_s(p, " slots "); p = put_u(p, dmr_diag.ticks, 1, ' '); p = put_s(p, " m "); put_hex(p, c7_rf_mode(), 8);
 	dck_line(&y, t, C_TEXT, 1);
 	if (full) {
-		gfx_text_c(&f_tiny, SAFE_W / 2, 287, "5 CC 1/3 gain 7 pol 9 set", C_DIM, C_CARD);
-		gfx_text_c(&f_tiny, SAFE_W / 2, 297, "OK clear   0 raw page", C_DIM, C_CARD);
+		gfx_text_c(&f_tiny, SAFE_W / 2, 278, "5 CC 1/3 gain 7 pol 9 set", C_DIM, C_CARD);
+		gfx_text_c(&f_tiny, SAFE_W / 2, 295, "OK clear   0 raw page", C_DIM, C_CARD);
 	}
 }
 static void dmrchk_key(int k)

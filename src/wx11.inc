@@ -657,7 +657,7 @@ static void find_draw(void)
 	app_title("Find");
 	gfx_round(CARD_X, LIST_Y - 6, CARD_W, 30, 10, C_CARD, C_BG);
 	gfx_fill(16, LIST_Y, 190, 18, C_CARD);
-	gfx_text(&f_small, 16, LIST_Y, fd_q[0] ? fd_q : "Type a name: letters on 2-9", fd_q[0] ? C_TEXT : C_DIM, C_CARD);
+	gfx_text(&f_small, 16, LIST_Y, fd_q[0] ? fd_q : "Type a name: letters 2-9", fd_q[0] ? C_TEXT : C_DIM, C_CARD);
 	gfx_fill(0, LIST_Y + 30, SAFE_W, LROWS * LROW_H - 30 + 30, C_BG);
 	int save_top = lst_top;
 	// the results under the search box: four rows
