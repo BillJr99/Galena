@@ -126,6 +126,8 @@
 - [b] Channel number entry on the home screen; LED setting (with a standby blink); Green theme; Radio ID in About
 - [b] APRS map; APRS and Pager put your channel back; Pager: DAPNET 439.9875 and your own frequency
 - [b] Installer: "No keys" (beta) through the radio's boot ROM with RadioFoundry's universal loader (checked against its radio simulator); the DM-32's bootloader ID checked first, only 0xC000 up written, each sector checked by CRC; update mode's first answer skips the cable's leftover bytes
+- [b] The backup page asks PSEARCH again when the cable loses the first answer, and treats password bytes FF FF as no password; the installer says its update-mode hello up to three times while the radio stays silent (#196, #185)
+- [b] For developers: the simulator and the host tests keep the C library's own functions, so the tests build on Fedora too (#238)
 - [b] Installer and builder: a red "still being worked on" box to tick before installing
 - [b] Website: backup Restore and Radio ID; more CSV layouts and zone splitting; own contacts in the ID database
 

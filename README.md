@@ -395,6 +395,12 @@ has not been tried on a real cable.
 own firmware installs again with the same steps, even after a failed
 install. If a flash fails halfway, start again at step 2.
 
+The backup page and the installer ask for the radio again when the cable
+loses what they sent first (a Prolific PL2303 on macOS does this): the backup
+page says PSEARCH up to three times, and the installer says its hello up to
+three times, a second apart, while the radio stays silent. A radio whose
+password bytes read FF FF has no password, as the backup page reports.
+
 ### The offline web folder
 
 The channel editor previews qdmr YAML imports as receive-only channels.
@@ -472,7 +478,11 @@ error correction, call tracking and loss of signal. The radio uses the
 same decoder. See [G38](docs/BENCH-TESTS.md#galena-n2ugs-tetra-fixed-channel-reception)
 for the wired bench check.
 
-The tests and receiver come from N2UGS (`einsteine77/n2ugs-cps`, revision
+The same command tests a separate host-only speech decoder with synthetic
+inputs. It checks that switching from a clear call to an encrypted or unknown
+call discards pending samples. The radio still receives signalling only.
+
+The signalling tests and receiver come from N2UGS (`einsteine77/n2ugs-cps`, revision
 `9240b786c26206e051104ac76715901c5fdbb3a7`). The work builds on
 pyopower's portapack-tetra and the M17Forge contributors' work, with
 changes by lyra XE1POC. EA1NK contributed the Reed-Muller decoder and

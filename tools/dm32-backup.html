@@ -245,14 +245,18 @@ async function word(link, w, expect, ms = 800) {
 
 async function enterProgram(link) {
   await sleep(400); link.drop(); await sleep(200);	// the radio may send something when the port opens
-  const r1 = await word(link, "PSEARCH", 8, 1000);
+  // asked up to three times: some cables (a Prolific PL2303 on macOS, wavex-uv32 #196) lose what is sent first after
+  // the port opens, and the radio answers the second
+  let r1 = [];
+  for (let k = 0; k < 3 && !r1.length; k++) { if (k) await sleep(600); r1 = await word(link, "PSEARCH", 8, 1000); }
   if (r1.length < 1 || r1[0] !== 0x06) throw new Error("NO_RADIO");
   const model = String.fromCharCode(...r1.slice(1)).replace(/[^\x20-\x7e]/g, "");
   fact("Model", model === "DP570UV" ? "DM-32UV (DP570UV)" : (model || "unknown"), model === "DP570UV" ? "p-ok" : "p-wait");
   await sleep(50);
   const r2 = await word(link, "PASSSTA", 3);
   if (r2.length === 3 && r2[0] === 0x50) {
-    const none = r2[1] === 0 && r2[2] === 0;
+    // FF FF: never set (wavex-uv32 #185: a radio written by another CPS, its password boxes all empty)
+    const none = (r2[1] === 0 && r2[2] === 0) || (r2[1] === 0xFF && r2[2] === 0xFF);
     fact("Password", none ? "none" : "set", none ? "p-ok" : "p-wait");
     if (!none) throw new Error("PASSWORD");
   } else fact("Password", "no answer", "p-wait");

@@ -9,6 +9,7 @@ upstream notices.
 |---|---|---|
 | N2UGS receiver, `src/tetra/tetra_fm.c` and `tetra_fm.h`, The RadioFoundry Authors | MIT | [N2UGS licence](LICENSES/N2UGS-MIT.txt) |
 | Remaining N2UGS files in `src/tetra/` and `tests/tetra/`, including the EA1NK decoder and test | GPL-3.0-or-later, with the tetra-kit portion under GPL-3.0 only | [GPLv3](LICENSE) |
+| TETRA speech decoder in `src/tetra/speech/`, adapted from mbelib-neo by arancormonk (2026), commit `aa96792c64e348802b9d10c7cae080c85033a5c2`. Galena uses scalar code from `tetra_acelp_decoder.c`, `tetra_acelp_dsp.c`, `tetra_acelp.h`, `tetra_acelp_constants.h` and `mbe_fixed_point.h`. | GPL-2.0-or-later | Source headers and [GPLv3](LICENSE) |
 | [Capsule+ Flasher](docs/capsule-plus-flasher.md), The RadioFoundry Authors, via W5ADH. Galena uses parts of the YAML reader, frequency conversion and protected range check. | MIT | [Capsule+ licence](LICENSES/Capsule-Plus-MIT.txt) |
 | WaveX (`uv32-wavex/wavex-dm32`), the upstream firmware this fork builds on; its AMBE voice source is left out (see NOTICE) | GPL-3.0-or-later | LICENSE |
 | OP25 Phase 2 framing code and ISCH table (`tests/op25/p25p2_framer.*`, `tests/op25/p25p2_isch.*`, `check_frame_sync.h`, `frame_sync_magics.h`; also the ISCH codeword table in `tests/p25p2_isch_table.inc`) | GPL-3.0-or-later | the OP25 files (see NOTICE) |
@@ -32,6 +33,7 @@ upstream notices.
 | M17 reflector list (`src/m17_refl.h`, from M17-Project hostfiles, DVRef data) | CC BY 4.0 | generator noted in the header |
 | APRS device identifier names: the four new entries in `src/aprs_fmt.c` from aprsorg/aprs-deviceid `tocalls.yaml`, commit 57c2a0b385 (facts/data, no code; the rest of the table came in with the WaveX import, not from that file); names shortened by us | CC BY-SA 2.0 | [CC BY-SA 2.0](http://creativecommons.org/licenses/by-sa/2.0/) ; mention the source aprsorg/aprs-deviceid |
 | `shared/` (the shared channel file and any other MIT formats: the reader, writer, tests and fixtures) | MIT | `shared/LICENSE` |
+| WaveX 1.8 host fixes (the backup page's PSEARCH retry and FF FF no-password rule, the installer's hello retry, and the freestanding libc guards in `src/mini.c`; from WaveX `c245d15b9`, tag v1.8; vincentlarkin for the Fedora guards, wavex-uv32 #196, #185, #238) | GPL-3.0-or-later | LICENSE |
 
 Full Galena sources, including the linked-in pieces above, ship with every
 Galena release, as the GPL requires for the combined firmware.
