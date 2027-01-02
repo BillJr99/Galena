@@ -93,6 +93,7 @@ jobs:
           gcc -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc -o build/flash_area_test_asan tests/flash_area_test.c
           ./build/flash_area_test_asan
           make trunk-fuzz
+          make hdlctest
 
       - name: Build simulator and run PC tests
         run: |
@@ -166,6 +167,7 @@ jobs:
       - name: Shared formats and the tool unit tests
         run: |
           bash tools/ci/shared-tests.sh
+          python3 tools/tetra/gen_gtv1_vectors.py --check
           node --test tools/galena/channels.test.mjs
           node --test tools/galena/qdmr.test.mjs
           node --test tools/galena/mdc-header-web.test.mjs

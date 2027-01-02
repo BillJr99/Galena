@@ -17,7 +17,7 @@ typedef struct {
 	uint8_t ones;
 	bool in_frame;		// a flag was seen: bits are collected
 	uint32_t nbits;
-	uint8_t buf[HDLC_BUF_MAX];
+	uint8_t buf[HDLC_BUF_MAX + 1];	// room for a full frame plus the closing flag's own six 1s
 	uint32_t frames, fcs_errors, aborts;	// counters
 } hdlc_dec_t;
 
