@@ -194,6 +194,8 @@ test: tetra-host sim ax25short p25trunk pcreadchans gate_link gate_drop codecmod
 	./build/ysf_gps_test
 	gcc -O2 -w -DYSFTX_TEST $(VOICEFLAGS) -Isrc -o build/ysf_gm_test tests/ysf_gm_test.c src/ysf_gps.c src/ysftx.c $(V_FEC) src/conceal.c src/p25fec.c src/digivoice.c src/codec_module.c -lm
 	./build/ysf_gm_test
+	gcc -O2 -w -Isrc -o build/ysf_wxlist_test tests/ysf_wxlist_test.c src/ysf_gps.c src/conceal.c src/p25fec.c src/digivoice.c src/codec_module.c -lm
+	./build/ysf_wxlist_test
 	gcc -O2 -Wall -Wextra -Wno-unused-parameter -Isrc -o build/gps_test tests/gps_test.c src/gps.c
 	./build/gps_test
 	gcc -O2 -Wall -Wextra -Isrc -o build/geo_test tests/geo_test.c src/geo.c -lm
