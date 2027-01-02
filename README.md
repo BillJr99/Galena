@@ -234,6 +234,21 @@ WaveX 1.8's D-STAR audio work (queztor, #175, #248, #251, #252, #254): the M17 a
 speaker shuts 200 ms after the last voice frame, a D-STAR text is taken only in order within a
 transmission and shown under the caller as CALL/SUFX, and Tools > Radio check, key 8, steps the
 transmit deviation (1000, 1100, 1200, 1300, 1400 Hz) for tests against a hotspot's BER.
+The WaveX 1.8 receive and APRS fixes are in too (main c245d15): APRS packets decode with dual watch or the
+battery saver on, key 9 drops a station from its card (9 still opens Setup from the list), a weather station's
+gust and rain show on the card, an FM channel on 27 MHz stays FM, and RDS shows the EBU accented letters as
+the same letter without its accent.
+
+More WaveX 1.8 work is in. On an empty dPMR channel the sync hunt runs only while a carrier is there,
+so keys and the knob stay quick while a call still opens; the channel knob's quadrature decoder queues
+clicks through long draws and flash erases instead of losing them, and several VFO clicks make one
+retune. Settings > Display & sound > Zone name (Off by default) shows the zone name over a channel
+name on Home, the S-meter holds its peak for 2 s and reads the level ten times a second in a digital
+call, and Hunt sweeps in 50 kHz coarse steps with a settled 10 kHz pass and a last settled 2500 Hz
+pass, so it lands within 1250 Hz. The Text app's quick texts gain the Q codes and MY POSITION (grid
+and position from the GPS), a station card's type takes the full card width, and the APRS beacon
+times run from 2 to 60 minutes. Setup and My beacon's # walk one order list that skips EMERGENCY;
+7, 8 and 9 all show 2 min, and a stored beacon index the radio does not know counts as Off.
 
 WaveX 1.8's WIRES-X work (#207, #243, #204): Tools > WIRES-X lists the node's rooms (P1 all, P2 the FCS
 ones, 20 at a time), searches them by name, and connects to one by its exact ID (a numeric room or an
@@ -276,6 +291,10 @@ CTCSS (51 tones) and DCS (104 codes) both ways,
 any repeater offset, a per-channel CTCSS tail at the end of a transmission
 (channel editor, CTCSS tail: Off, 180, 120 or 55 Hz; Off as before), 1750 Hz
 burst on SK1 while transmitting, roger beep.
+The Tone finder names a CTCSS tone or a DCS code from the flat audio, keeps a
+talker's sliding voice out, asks the radio chip as a second opinion, reads the code
+the right way up on either RF section (# turns it by hand), and puts the channel
+and squelch back when you leave it (OK, Back, PTT, screen dark, a cable write).
 DMR talk groups come from the codeplug lists or typed in CALL. Your DMR
 ID and callsign go in Settings. The P25 app can follow calls or stay on one control channel
 with key 6. Trunking is receive only. P25 Phase 2 is not planned.
@@ -540,7 +559,7 @@ S-meter, scan, distances, reflectors), **Jlecouffe** (SSTV, POCSAG),
 **W4PFI** (YSF through hotspots), **Lyra XE1POC** (DM32-nxdn-p25 voice
 framing, FM receive continuity tests, and the P25 caller name in the low speed data, from
 `n2ugs-cps` firmware-source 9240b786c), **The RadioFoundry Authors** (DMR talker alias and GPS Info
-decoding, the P25 caller name in the low speed data, the FD6818 AFC-off fix in FM receive, #1958; P25 patch layouts from `n2ugs-cps` 00375ec35; and the AIS message fields, HDLC framing and 9600 bit/s GMSK receiver from M17Forge `core/ais` and `core/data9600`; MIT) and **compuvin** (the stock DM-32UV codeplug layout in WaffleCPS) for the work Galena builds on, and to everyone who tested and
+decoding, the P25 caller name in the low speed data, and the FD6818 AFC-off fix in FM receive, #1958; P25 patch layouts from `n2ugs-cps` 00375ec35; Capacity Plus layouts, MIT, via N2UGS `78ec13f5e` and W2WFP radioworks; and the AIS message fields, HDLC framing and 9600 bit/s GMSK receiver from M17Forge `core/ais` and `core/data9600`; MIT), and **Jeremy Medinac N2UGS** (Hytera XPT layouts, GPL-3.0-or-later, N2UGS `9240b786c`), and **compuvin** (the stock DM-32UV codeplug layout in WaffleCPS) for the work Galena builds on, and to everyone who tested and
 reported upstream.
 
 ### Shared wide input for AIS and TETRA

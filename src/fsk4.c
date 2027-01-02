@@ -16,6 +16,7 @@ static const fsk4_cfg_t *c;
 int fsk4_pol;			// 1.1.2 diag: the last sync's polarity (+1 / -1)
 static int16_t hist[8];			// the last 8 input samples (8 kHz) for the interpolator
 static int state;			// 0 hunting, 1 in a frame
+static int idle;			// 1.8 (#213): the channel is empty: no hunt (a frame being read still finishes)
 static uint32_t sync_at; static int32_t sync_fr;	// the sync's last symbol centre: sample and 1/256 fraction
 static int misses, slot;		// (EA7JRS: slot: the frame within the sync period, sync_every)
 static int cur_len, head_done;		// this frame's length (symbols), its head handed over
@@ -49,13 +50,14 @@ int (*fsk4_pre)(const int8_t *sym, int n);
 int fsk4_pre_syms;
 void fsk4_start(const fsk4_cfg_t *cfg)
 {
-	c = cfg; state = 0; misses = 0; wr = 0; cur_len = cfg->frame_syms; head_done = 0; lock_pol = 0;	// (1.6: no mode's polarity carried into the next)
+	c = cfg; idle = 0; state = 0; misses = 0; wr = 0; cur_len = cfg->frame_syms; head_done = 0; lock_pol = 0;	// (1.6: no mode's polarity carried into the next)
 	fsk4_pre = 0; fsk4_pre_syms = 0;	// (EA7JRS: the mode sets its own after this)
 	memset(hist, 0, sizeof hist);
 	s1 = s2 = 0;
 	for (int k = 0; k < c->nsync; k++) { s1 += c->sync[k]; s2 += c->sync[k] * c->sync[k]; }
 }
 int fsk4_locked(void) { return state; }
+void fsk4_idle(int on) { idle = on; }
 void fsk4_resync(void) { state = 0; }	// a shorter frame came: hunt for the next sync
 
 static inline int32_t at(uint32_t i) { return up[i & (RING - 1)]; }
@@ -288,7 +290,7 @@ static void sample(int16_t v)
 	uint32_t i = wr++;
 	if (!c || i < (uint32_t)(c->nsync * c->sps + 4)) return;
 	const int sps = c->sps;
-	if (state == 0) { hunt(i); return; }
+	if (state == 0) { if (!idle) hunt(i); return; }
 	// in a frame: its head first (if the mode sizes frames), then, once the next sync's window is in, find it and
 	// slice the frame
 	if (c->head && !head_done) {

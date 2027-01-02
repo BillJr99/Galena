@@ -76,3 +76,21 @@ The repository owner configures the Android flasher signing key once with `tools
 - If `flasher/` is absent, the APK step is skipped with a clear message and the firmware bundle still builds.
 - If `flasher/` is present, signing fails closed: missing secrets stop the build instead of producing an unsigned APK.
 - Secrets are never echoed and are written only under `$RUNNER_TEMP` with mode `700`/`600`, then removed in an `always()` cleanup step.
+
+## The upstream UI split
+
+WaveX 1.8 split `src/ui.c` and its `.inc` files into `src/ui/` (79 modules:
+`ui/core.c`, `ui/home.c`, `ui/draw.c`, `ui/preferences.c` and so on). Galena keeps
+the older layout: one `src/ui.c` (over 5,000 lines) plus `extras.inc`,
+`contacts.inc`, `chats.inc`, `gw.inc`, `aprs_ui.inc` and the rest. The non-UI
+files (`radio.c`, `dmr.c`, `aprs.c`, `rf.c` and the others) keep the same names,
+so radio and protocol work ports directly.
+
+Later UI pulls are harder here: a WaveX change lands in a small module (for
+example `ui/home.c` for the home card, `ui/preferences.c` for a settings row),
+while ours is one line inside the big `ui.c` or an `.inc`. Port the function by
+hand, into the file the upstream module name points at (`ui/home.c` -> the home
+drawing in `src/ui.c`, `ui/preferences.c` -> the settings rows there), and do not
+port the split itself: it is a large mechanical change with no user-visible
+gain and costs flash headroom. Revisit only if the UI pull rate becomes the
+bottleneck.

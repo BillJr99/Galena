@@ -5,6 +5,9 @@
 ## 1.8
 - [b] D-STAR (queztor, #175, #248, #251, #252, #254): the M17 and D-STAR speaker shuts 200 ms after the last voice frame; clearer receive, a narrower transmit signal (1000 Hz deviation, stepped in Tools > Radio check, key 8) that an IC-9700 reads better, whole text messages only, and the caller as CALL/SUFX. Tests: tests/dstar_test.c (the CALL/SUFX header and a whole text) and tests/dstar_text_test.c (the in-order blocks); bench steps G32 docs/BENCH-TESTS.md.
 - [b] WIRES-X rooms and PTT side B (#207, #243, #204): Tools > WIRES-X lists the node's rooms (all, FCS, or a search by name), 20 at a time, and connects to a room by its exact ID; SK1/SK2 hold set to "PTT side B" talks on side B while held. Bench step G39 docs/BENCH-TESTS.md.
+- [b] WaveX 1.8 performance fixes: on an empty channel the dPMR sync hunt runs only while a carrier is there, so keys stay quick and a call still opens; the channel knob's quadrature decoder queues clicks through long draws and sector erases, and several VFO clicks make one retune (src/fsk4.c, src/fsk4.h, src/knob.h, src/main.c, src/lcd.c, src/flash.c, src/radio.c, src/ui.c; tests/fsk4_idle_test.c, tests/knob_test.c, tests/knob_queue_test.sh); bench G42 docs/BENCH-TESTS.md.
+- [b] Zone name over the channel name on Home (Settings > Display & sound > Zone name, Off by default, channels only), the S-meter holds its peak for 2 s and reads the digital-call level ten times a second, and Hunt sweeps in 50 kHz coarse steps, a settled 10 kHz pass and a last settled 2500 Hz pass (within 1250 Hz) (src/ui.c, src/radio.c; tests/w18_ui_test.sh, tests/detect_ctx_test.sh); bench G43 docs/BENCH-TESTS.md.
+- [b] Ham Q-code quick texts and MY POSITION (grid and position from the GPS) in the Text app, a station card's type across the full width, and APRS beacon times from 2 to 60 min. Setup and # walk one order list that skips EMERGENCY; 7, 8 and 9 all show 2 min, and a stored index the radio does not know counts as Off (src/ui.c, src/aprs.c, src/aprs_ui.inc; tests/w18_text_test.sh, tests/aprs_core_test.c); bench G44 docs/BENCH-TESTS.md.
 
 **No AMBE voice in Galena.** The list below is WaveX's. Galena leaves out the AMBE voice code because a US patent on it is listed as running until May 2028: DMR, NXDN, YSF DN, dPMR and D-STAR voice is silent on receive and PTT is refused in those modes. Their IDs, texts and data work, and so does voice in P25, M17, YSF VW (receive) and FM.
 
@@ -18,6 +21,8 @@
 
 ## 1.6
 - [b] Connect Plus (experimental, receive only): listens to a MOTOTRBO Connect Plus control channel and counts its CSBK messages by opcode, with a good/bad CRC split for the unconfirmed FID 0x06 mask; following stays off until the LCN plan is filled (src/conplus.c). No TX.
+- [b] Capacity Plus (receive only): follows a rest channel, follows a listed group call through the talkgroup filter, and returns to the rest (src/capplus.c, src/t3.c). The current zone's channels are the repeater table (place n = repeater n, colour code per channel); the PC page's DMR plan is the fallback, and the status line names the source. Listen and follow modes, bench capture `GTC2`. No TX.
+- [b] Hytera XPT (receive only): waits on the free repeater, follows a listed group call through the talkgroup filter, and returns to the free repeater (src/capplus.c, src/t3.c). The zone repeater table and colour codes as Capacity Plus. Listen and follow modes, bench capture `GTC2`. No TX.
 - [x] MESSAGES home tile: Inbox of everything received as text (APRS messages and bulletins, POCSAG, FLEX, DMR, WaveX, D-STAR and M17 texts; 16 newest until power-off, the same sender and text within ten minutes once), APRS messages, Pager and Text; badge with the new count; opening it clears the top bar's message icon (EA7JRS, #133)
 - [x] DIGITAL home tile in P25's place: P25 trunking, Reflectors, WIRES-X, DMR check (out of TOOLS); M17, D-STAR and P25 receive share 11.6 KB (src/dvmem.h) (EA7JRS, #124)
 - [x] DMR texts: banner with the sender (callsign from the ID database), screen wakes, message icon with the count until Text is opened (#136, bug 41)
@@ -68,11 +73,14 @@
 - [x] Satellites: sorted by the next pass, pass to the second, sky and pointing pages, Doppler on both links, SO-50's 74.4 Hz (EA7JRS, #48)
 - [x] APRS by satellite (145.825, ARISS path), Japan 1200, South Korea (EA7JRS, #52); APRS QSY (#70); APRS+ themes (#58)
 - [x] APRS group watch: in / out of range, radar, ping and poll (answered only with Answer queries on), man down, emergency signal (EA7JRS, #71); My beacon page; Packet sound; the emergency signal is FM only (the position over DMR stays)
+- [b] APRS decodes with dual watch or the battery saver on (#188); a weather station's card keeps its gust and rain, and key 9 drops a station from the heard list (#222, #221)
+- [b] An FM channel on 27 MHz keeps FM; the CB AM band setting follows the VFO and the scan (#202)
+- [b] RDS: an EBU accented letter shows as the same letter without its accent (#210)
 - [x] Scope: frequency scale, marker, S units, peak hold, noise floor, a waterfall scaled to it, pause (EA7JRS, #53)
 - [x] Hunt: a list of the six strongest signals found (1-6 listens, * clears); attenuator (0)
 - [x] VOR: the nearest VORs (OurAirports), tune, ident check, the radial from the GPS (EA7JRS, #54)
 - [x] SSDV images in FSK, 4800 / 2400 Bd, kept in flash (EA7JRS, #68)
-- [x] Tone finder: CTCSS and DCS from the flat audio (EA7JRS, #45)
+- [b] Tone finder: CTCSS and DCS from the flat audio, a steady-tone test so a talker's sliding voice is not taken for a tone, the radio chip's own scan as a second opinion, the code read the right way up on either RF section with # to turn it by hand, and OK, Back, PTT, screen dark or a cable write all putting the channel and squelch back (WaveX 1.8 #220, #241; EA7JRS #45)
 - [x] Morse app: CW beacon, fox and ARTS (EA7JRS, #44, #72), all Off until set; the send, beacon, fox and ARTS are FM only
 - [x] Repeaters with their mode (48-byte records), tools/repeaters.html (EA7JRS, #69)
 - [x] IARU region (Auto from the GPS, or set) for what the radio sends by itself (EA7JRS, #50)

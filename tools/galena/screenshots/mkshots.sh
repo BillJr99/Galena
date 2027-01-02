@@ -95,6 +95,12 @@ shot satellite "$BASE_POKE" "gps utc:261223190000 open:$((200 + $(enum_index A_S
 SIM_APRS="EOC>APZWVX:=4010.00N/07350.00W>EMERGENCY drill" shot emergency-banner "$BASE_POKE" "aprsenv t:800"
 shot warning-banner "$BASE_POKE" "banner t:800"
 shot home-625 "$BASE_POKE" "vfo:446106250 t:1200"	# 1.7: the 6.25 kHz digits on Home
+# 1.8 (#212): the zone name over a channel name, the widest built-in zone name, and three themes.
+shot home-zone "$BASE_POKE" "sel:0,0 set:86,1 t:1200"
+shot home-zone-wide "$BASE_POKE" "zone:1 t:200 set:86,1 t:1200"
+shot home-zone-wavex "$BASE_POKE" "sel:0,0 set:86,1 theme:0 t:1200"
+shot home-zone-night-red "$BASE_POKE" "sel:0,0 set:86,1 theme:1 t:1200"
+shot home-zone-light "$BASE_POKE" "sel:0,0 set:86,1 theme:3 t:1200"
 shot app-clock-rtc "$BASE_POKE" "open:214 up t:1200"	# 1.7: the radio's clock screen (Up on CLOCK)
 
 # ---- drop duplicates --------------------------------------------------------
