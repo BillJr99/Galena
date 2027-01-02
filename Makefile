@@ -179,7 +179,7 @@ tetra-host: | build
 	./build/tetra_dmo
 	gcc -O2 -Wall -Wextra -Werror -Isrc/tetra/speech -o build/tetra_speech tests/tetra/speech_test.c src/tetra/speech/*.c
 	./build/tetra_speech
-	python3 tools/tetra/gen_gtv1_vectors.py tools/galena/tests/gtv1-vectors.json build/gtv1_vectors.h
+	python3 tools/tetra/gen_gtv1_vectors.py --header build/gtv1_vectors.h
 	gcc -O2 -Wall -Wextra -Werror -Isrc/tetra/speech -Ibuild -o build/gtv1_test tests/tetra/gtv1_test.c src/tetra/speech/gtv1.c
 	./build/gtv1_test
 
