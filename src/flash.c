@@ -72,9 +72,11 @@ uint32_t flash_id(void)
 }
 
 // ---- writing: only the WaveX settings sector (flash.h FLASH_SETTINGS) ----
+void knob_sample(void);	// main.c: the knob read while a sector erases (PR #245)
 static int busy_wait(void)
 {
 	for (uint32_t n = 0; n < 400000; n++) {	// a sector erase takes up to ~400 ms
+		if (!(n & 15)) knob_sample();
 		uint8_t st = 1;
 		select(1);
 		int ok = xfer(0x05, 0) && xfer(0xFF, &st);
