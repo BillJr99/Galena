@@ -21,6 +21,8 @@ static int voice_built = 1;
 #define voice_ready voice_built
 #include "../src/dmr.c"
 
+int radio_tx_listen_only(void) { return 0; }	// F1: no trunking state in this host test
+
 // ---- the registers: the modem's (0x11000000), the timers' (0x14000000); everything else one spare word. The
 // request registers clear as the chip's do: a write to SYS_INTERP_CLEAR (0x3A0) takes its bits out of the list
 // (0x398), one to INTERP_CLEAR (0x3B0) out of the pending word. A write is seen at the next access (the driver gets a

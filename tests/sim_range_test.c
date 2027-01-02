@@ -11,6 +11,7 @@ saved_t saved;
 radio_view_t rv;
 
 extern int sim_ch_hit(uint32_t a, uint32_t n);
+int radio_tx_listen_only(void) { return 0; }	// F1: sim_hw's guard has no trunking state here
 
 int main(void)
 {
