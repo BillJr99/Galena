@@ -99,7 +99,7 @@ object CodecModule {
         return crc32(im).toLong() and 0xFFFFFFFFL
     }
 
-    /** The 96 KB slot image: the module's stored bytes, then 0xFF. */
+    /** The 21-sector codec region image: the module's stored bytes, then 0xFF. */
     fun slotBytes(bytes: ByteArray, length: Int): ByteArray {
         val out = ByteArray(SLOT_BYTES).also { it.fill(0xFF.toByte()) }
         bytes.copyOfRange(0, length).copyInto(out, 0)

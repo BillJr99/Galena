@@ -98,6 +98,22 @@ fun FlasherScreen() {
         codecCanWrite = controller.canWriteCodec
         codecCanRemove = controller.canRemoveCodec
     }
+    var voiceStatus by remember { mutableStateOf("") }
+    var voiceCanWrite by remember { mutableStateOf(false) }
+    var voiceCanRemove by remember { mutableStateOf(false) }
+    var voiceBusy by remember { mutableStateOf(false) }
+    val voicePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val bytes = readAtMost(ctx, uri, Gtv1.SIZE + 1)
+        if (bytes.size > Gtv1.SIZE) {
+            voiceStatus = "That file is not a voice container this radio accepts (size)."
+            voiceCanWrite = false
+            return@rememberLauncherForActivityResult
+        }
+        voiceStatus = controller.loadVoiceContainer(bytes)
+        voiceCanWrite = controller.canWriteVoice
+        voiceCanRemove = controller.canRemoveVoice
+    }
 
     fun work(action: () -> String) {
         if (busy) return
@@ -116,6 +132,18 @@ fun FlasherScreen() {
             android.os.Handler(ctx.mainLooper).post {
                 codecStatus = r; codecCanWrite = controller.canWriteCodec; codecCanRemove = controller.canRemoveCodec
                 codecBusy = false; connector.end()
+            }
+        }
+    }
+
+    fun voiceWork(action: () -> String) {
+        if (voiceBusy) return
+        voiceBusy = true; connector.begin(); voiceStatus = "Working. Do not unplug the cable."
+        thread {
+            val r = try { action() } catch (_: Exception) { "Operation failed. Check the cable." }
+            android.os.Handler(ctx.mainLooper).post {
+                voiceStatus = r; voiceCanWrite = controller.canWriteVoice; voiceCanRemove = controller.canRemoveVoice
+                voiceBusy = false; connector.end()
             }
         }
     }
@@ -241,6 +269,33 @@ fun FlasherScreen() {
                 modifier = Modifier.fillMaxWidth(),
             ) { Text("Remove (restore the backup)") }
 
+            Text("Side-load voice tables (optional)", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "You can use this to side-load voice tables you obtained legally. Galena does not include them or say where to get them.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            OutlinedButton(
+                onClick = { voicePicker.launch(arrayOf("*/*")) },
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("Pick a voice container file") }
+            Text(voiceStatus)
+            OutlinedButton(
+                onClick = { voiceWork { controller.readVoiceSlot() } },
+                enabled = !busy && !voiceBusy && port != null,
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("Read the container and back it up") }
+            Button(
+                onClick = { voiceWork { controller.writeVoiceContainer() } },
+                enabled = !busy && !voiceBusy && voiceCanWrite && port != null,
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("Write the container") }
+            OutlinedButton(
+                onClick = { voiceWork { controller.removeVoiceContainer() } },
+                enabled = !busy && !voiceBusy && voiceCanRemove && port != null,
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("Remove") }
+
             Text("Step 4: Bench checks (safe: no radio commands)", style = MaterialTheme.typography.titleMedium)
             OutlinedTextField(
                 simulatedInput.value,
@@ -306,4 +361,21 @@ fun FlasherScreen() {
             }
         }
     }
+}
+
+/** Read at most [limit] bytes: the voice picker refuses an oversized container before reading it all. */
+private fun readAtMost(ctx: android.content.Context, uri: Uri, limit: Int): ByteArray {
+    val out = java.io.ByteArrayOutputStream()
+    val buf = ByteArray(4096)
+    val input = ctx.contentResolver.openInputStream(uri) ?: return out.toByteArray()
+    input.use {
+        var n = 0
+        while (n < limit) {
+            val r = it.read(buf, 0, minOf(buf.size, limit - n))
+            if (r < 0) break
+            out.write(buf, 0, r)
+            n += r
+        }
+    }
+    return out.toByteArray()
 }
