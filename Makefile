@@ -135,6 +135,11 @@ p25trunk: | build
 	./build/p25_trunk_test
 
 # Check the channel records returned by the cable read command.
+# Every named Settings row is in a group and every app is opened from somewhere.
+.PHONY: settings-reach
+settings-reach:
+	python3 -I tests/settings_reach_test.py
+
 test: widetap-test
 .PHONY: widetap-test
 widetap-test: | build
@@ -235,7 +240,7 @@ tetra-host: | build
 	./build/gtv1_test
 
 # The tests that run on the PC (the ones that need other projects' reference code are not here)
-test: tetra-host tetra-radio-test codec-voice-remove-test text-pixels-test sim ax25short p25trunk ais aisrx pcreadchans gate_link gate_drop codecmodule hdlctest msgkeeptest hotspottest appleavetest
+test: tetra-host tetra-radio-test codec-voice-remove-test text-pixels-test settings-reach sim ax25short p25trunk ais aisrx pcreadchans gate_link gate_drop codecmodule hdlctest msgkeeptest hotspottest appleavetest
 	python3 tools/tetra/gen_gtv1_vectors.py --check
 	sh tests/sim_tx_key_test.sh
 	sh tests/scope_test.sh

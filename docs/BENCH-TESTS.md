@@ -875,9 +875,11 @@ Hunt uses 50 kHz coarse steps on round frequencies, then a settled 10 kHz pass a
 3. Open Hunt with a nearby transmitter on 446.00625 MHz: expect the coarse sweep in 50 kHz windows on
    round frequencies, then the fine passes, and the result within 1250 Hz of the transmitter. Repeat
    on a transmitter at 145.500 MHz: expect it found exactly there.
+4. On Home, check the frequency and clock: the digits line up in columns, and no text is cut at a card
+   edge (the WaveX 1.8 font).
 
 Pass: the zone name shows only on a channel when the row is on, the peak holds 2 s and the digital call
-level moves, and Hunt finds a transmitter within 1250 Hz.
+level moves, the digits line up and no text is cut, and Hunt finds a transmitter within 1250 Hz.
 
 ## galena-wavex-18-join-0101: beacon times, quick texts and MY POSITION
 

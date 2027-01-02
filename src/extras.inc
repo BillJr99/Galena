@@ -2,12 +2,12 @@
 // ---- Tools and the extra tools: a scrolling Tools list; Signal graph, Tone scan, Morse; the repeater helpers
 // (reverse, talkaround) as Tools rows. Included by ui.c after the lists.
 
-enum { T_GRAPH, T_TONE, T_REV, T_TALK, T_MORSE, T_SMETER, T_WAYPT, T_DTMF, T_SSDV, T_NET, T_TRACK, T_FCOUNT, T_VOR, T_FIND, T_REF, T_LIGHT, T_SAVE, T_CLONE, T_CHECK, T_ABOUT, T_TETRA, T_AIS, NTOOL };
+enum { T_GRAPH, T_TONE, T_REV, T_TALK, T_MORSE, T_SMETER, T_WAYPT, T_DTMF, T_SSDV, T_NET, T_TRACK, T_FCOUNT, T_VOR, T_FIND, T_REF, T_LIGHT, T_SAVE, T_CLONE, T_CHECK, T_KEYTEST, T_ABOUT, T_TETRA, T_AIS, NTOOL };
 static void multitap(char *s, int max, int k);	// (wx11.inc) letters on 0-9
 static void wx_mt_reset(void);			// (wx11.inc) forget the multi-tap letter
 static const char *const tool_name[NTOOL] = { "Signal graph", "Tone scan", "Reverse", "Talkaround", "Morse",
 	"S-meter", "Waypoints", "DTMF dialer", "SSDV images", "Network", "GPS track", "Freq counter", "VOR ident", "Find channel", "Reference", "Flashlight", "Save VFO", "Clone to radio", "Radio check",
-	"About WaveX", "TETRA receive", "Ships AIS" };	// (EA7JRS: WIRES-X, Reflectors and DMR check are in the DV tile)
+	"Key test", "About WaveX", "TETRA receive", "Ships AIS" };	// (EA7JRS: WIRES-X, Reflectors and DMR check are in the DV tile)
 static void tool_row(int i, char *a, char *b)
 {
 	put_s(a, tool_name[i]);
