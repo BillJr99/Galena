@@ -105,4 +105,13 @@ class BenchChecksTest {
         }
         assertNull(backupChecks.first().section)
     }
+
+    @Test
+    fun theVoiceTableCheckCoversListeningNotJustTheLoader() {
+        val g41 = benchChecks.first { it.id == "G41" }
+        val text = g41.steps + " " + g41.pass
+        for (topic in listOf("clear", "encrypted", "silence", "Remove")) {
+            assertTrue("G41 does not cover: $topic", text.contains(topic))
+        }
+    }
 }

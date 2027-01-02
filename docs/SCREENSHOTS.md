@@ -9,7 +9,7 @@ callsigns and round coordinates.
 
 | What | Covered | Notes |
 |---|---|---|
-| Apps in `src/ui.c` | 49 of 49 | one picture each, named `app-<id>.png` |
+| Apps in `src/ui.c` | 52 of 52 | one picture each, named `app-<id>.png` |
 | Digital modes, receive | 10 of 10 | FM, DMR, P25, NXDN, NXDN96, dPMR, YSF, M17, D-STAR, SSB |
 | Digital modes, transmit | 3 of 8 try | FM, P25 and M17 send; the other five refuse without an AMBE voice; dPMR and SSB are receive only |
 | Themes | 18 of 18 | Auto and APRS+ auto follow the daytime, so they match Light and APRS+ light |
@@ -40,9 +40,11 @@ by its own Robolectric test instead, in the Companion section below.
 | Picture | What you see | How to reach it |
 |---|---|---|
 | ![APRS stations and messages](docs/screenshots/app-a-aprs.png) | APRS stations and messages | OK then APRS |
+| ![AIS stations and messages](docs/screenshots/app-a-ais.png) | Ships AIS vessels and messages | TOOLS then Ships AIS |
 | ![Call screen](docs/screenshots/app-a-call.png) | Call screen | the CALL dock tile |
 | ![CB radio](docs/screenshots/app-a-cb.png) | CB radio | OK then CB |
 | ![Channel list](docs/screenshots/app-a-channels.png) | Channel list | OK then CHANNELS |
+| ![DMR chats](docs/screenshots/app-a-chats.png) | DMR, by person or talk group | MESSAGES then Chats |
 | ![Clock and timer](docs/screenshots/app-a-clock.png) | Clock and timer | OK then CLOCK |
 | ![The radio's clock](docs/screenshots/app-clock-rtc.png) | The radio's clock compared with the GPS time | CLOCK then Up |
 | ![Clone radio](docs/screenshots/app-a-clone.png) | Clone radio | TOOLS then Clone |
@@ -80,6 +82,7 @@ by its own Robolectric test instead, in the Companion section below.
 | ![SSDV images](docs/screenshots/app-a-ssdv.png) | SSDV images | TOOLS then SSDV |
 | ![SSTV pictures](docs/screenshots/app-a-sstv.png) | SSTV pictures | OK then SSTV |
 | ![Text messages](docs/screenshots/app-a-text.png) | Text messages | OK then TEXT |
+| ![TETRA receive](docs/screenshots/app-a-tetra.png) | TETRA receive | TOOLS then TETRA |
 | ![Tone scan](docs/screenshots/app-a-tone.png) | Tone scan | TOOLS then Tone scan |
 | ![Tools menu](docs/screenshots/app-a-tools.png) | Tools menu | OK then TOOLS |
 | ![Tracker app](docs/screenshots/app-a-trackapp.png) | Tracker app | TOOLS then Tracker |
@@ -155,9 +158,14 @@ so they appear once, under Apps.
 
 The Companion's bench screen, from `BenchScreenshotTest` via
 `tools/galena/companion-shots.sh`. The three backup checks are saved as Pass in
-the picture, so the whole list is enabled.
+the picture, so the whole list is enabled. The map pictures come from
+`MapScreenshotTest` in the same test run.
 
 | Picture | What you see |
 |---|---|
 | ![Bench, light](docs/screenshots/companion/bench-light.png) | The bench list, light |
 | ![Bench, dark](docs/screenshots/companion/bench-dark.png) | The bench list, dark |
+| ![Map on a laptop, light](docs/screenshots/companion/map-laptop-light.png) | The map on a laptop, light |
+| ![Map on a laptop, dark](docs/screenshots/companion/map-laptop-dark.png) | The map on a laptop, dark |
+| ![Map on a phone, light](docs/screenshots/companion/map-phone-light.png) | The map on a phone, light |
+| ![Map on a phone, dark](docs/screenshots/companion/map-phone-dark.png) | The map on a phone, dark |
