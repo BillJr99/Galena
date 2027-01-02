@@ -129,11 +129,14 @@ widetap-test: | build
 	gcc -O2 -Wall -Wextra -Werror -DWIDETAP_TEST -o build/widetap_test tests/widetap_test.c src/widetap.c
 	./build/widetap_test
 
-# Tools > Ships AIS: the message fields, the HDLC framing and the 9600 bit/s GMSK receiver on the host
+# Tools > Ships AIS: the message fields, the HDLC framing and the 9600 bit/s GMSK receiver on the host,
+# and the receiver's own dwell between the two marine channels and its wide tap's refusal
 .PHONY: ais
 ais: | build
 	gcc -O1 -w -Isrc -o build/ais_test tests/ais_test.c src/ais.c src/hdlc.c src/fsk9600.c -lm
 	./build/ais_test
+	gcc -O1 -w -Isrc -o build/aisrx_test tests/aisrx_test.c src/aisrx.c src/ais.c src/hdlc.c src/fsk9600.c src/geo.c -lm
+	./build/aisrx_test
 
 .PHONY: pcreadchans
 pcreadchans: | build
