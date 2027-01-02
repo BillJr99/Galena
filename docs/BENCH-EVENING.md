@@ -372,3 +372,8 @@ Keep the file, or send it to whoever works on the firmware.
 - **G47** On a DMR channel start Tier III, Con+, CP follow or XPT follow: press PTT, send a text, a call
   alert, Share GPS, a gateway command, an APRS beacon and an emergency beacon: every road should say
   "Trunking: listen only" and nothing keys. Trunking off: PTT works again.
+
+- **G48** Open SSTV, Pager, APRS, VOR, Freq counter, SSDV or Reflectors (Parrot on): note the
+  channel and mode, leave by Quick settings (back returns to the app with its state open), SK2 =
+  Scan, the FM button with FM on, and an incoming private call: expect the receiver as it was each
+  time, and no parrot target left. Telemetry: none.

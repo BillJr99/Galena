@@ -355,8 +355,8 @@ static void call_tick(uint32_t ms)
 			case 'R':
 				if (cl_state == CL_IN && from == cl_peer) cl_ring_at = 0;		// still ringing: keep ringing
 				else if (in_call() && from != cl_peer) { uint32_t p = cl_peer; cl_peer = from; radio_call_signal(from, 'D'); cl_peer = p; }	// busy
-				else if (!in_call() && screen != S_PIN) {
-					if (screen == S_APP) { radio_decoders(0); if (app_id == A_SCOPE || app_id == A_HUNT) scope_stop(); if (app_id == A_TEXT) radio_text_listen(0); }
+				else if (!in_call() && screen != S_PIN && !key_lock && !rv.tx) {
+					if (screen == S_APP) app_state_leave();	// put the old app's receiver state back before the call takes over
 					cl_peer = from; cl_state = CL_IN; cl_ms = 0; cl_ring_at = 0; cl_ring_ms = 1000000;
 					if (fm_on) fm_toggle();
 					backlight(1);

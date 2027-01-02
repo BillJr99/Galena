@@ -432,6 +432,14 @@ val benchChecks: List<BenchCheck> = listOf(
         "The ships heard appear with their names and positions, the two channels work, the list survives a redraw and a channel step, a position shows the distance and direction, nothing transmits, and the app closes cleanly back to the receiver it found.",
         "galena-ships-ais-0101: Ships AIS",
     ),
+    BenchCheck(
+        "G48",
+        "Apps put the receiver back",
+        false,
+        "Note the channel, mode and call target. Open SSTV (or Pager, APRS, VOR with a station tuned, Freq counter, SSDV, Reflectors with Parrot on), then leave by Quick settings (hold SK2, Back: expect the same app screen with its frequency and decoder open again), by SK2 = Scan, by the FM button with FM already on, and by an incoming DMR private call: each time expect the channel, mode, decoder mask and call target as they were, and no parrot target left. While typing the PIN or transmitting, a private call must not take the screen.",
+        "Every way out restores the channel, mode, decoder mask and call target, Quick settings returns into the app with its state open, and an incoming call leaves the PIN and a transmission alone.",
+        "galena-app-leave-0102: apps put the receiver back",
+    ),
 )
 
 /** Every card on the bench, the three backup checks first. */

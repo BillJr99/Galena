@@ -918,3 +918,29 @@ Nothing here keys a transmitter.
 
 Pass: the ships heard appear with their names and positions, the two channels work, a position shows the
 distance and direction, nothing transmits, and the app closes cleanly back to the receiver it found.
+
+## galena-app-leave-0102: apps put the receiver back
+
+Unverified on hardware. Every app that takes the receiver (SSTV, Pager, APRS, VOR, Freq counter,
+SSDV, Reflectors with Parrot) must give it back on every way out: Back, another app from a key
+action, Quick settings, SK2 = Scan, the FM button when FM is already on, and an incoming DMR
+private call. Receive only; nothing here keys the transmitter.
+
+1. Note the channel, mode and Call target (Contacts > My ID) before opening Tools > SSTV: expect
+   145.800 MHz, the FM audio path and the SSTV decoder. Hold SK2 for Quick settings, then Back:
+   expect the same SSTV screen with 145.800 MHz and its decoder again. Set SK2 key = Scan, press
+   it: expect Home on the channel and mode you started with, no SSTV decoder and no forced FM.
+2. Repeat with Tools > Pager, APRS, VOR (OK a station first), Freq counter and SSDV: after each
+   exit by Quick settings, SK2 = Scan, and the FM button with FM already on, expect the channel,
+   mode and decoder mask you started with.
+3. On Tools > Reflectors, turn Parrot on (PTT would talk to 9990), then leave by SK2 = Scan and by
+   the FM button: expect PTT to talk to your own talk group again, not 9990.
+4. With one of these apps open, have a DMR private call come in: expect the Call screen, and once
+   the call ends the receiver back on the channel and mode you started with, the app's decoder
+   off, and no parrot target left.
+5. While the PIN is being typed, or while transmitting, have a private call come in: expect no call
+   screen over either.
+
+Pass: every exit leaves the channel, mode, decoder mask and call target as they were, Quick
+settings returns into the app with its state open, and an incoming call never tears down the PIN
+or a transmission.

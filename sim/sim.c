@@ -424,6 +424,14 @@ int main(int argc, char **argv)
 			if (!strcmp(t, "route")) { extern int sim_route; printf("%d|", sim_route); continue; }	// 1.5: tests: the decoders' route (1) or the mic's (0)
 			if (!strcmp(t, "phyoff")) { extern int sim_phy_off_asks; printf("%d|", sim_phy_off_asks); sim_phy_off_asks = 0; continue; }	// 1.5: phy_busy() asked with it off
 			if (!strcmp(t, "aprshz")) { printf("%u|", (unsigned)radio_aprs_hz()); continue; }	// 1.5.1: tests: the APRS frequency in use
+			if (!strcmp(t, "qset")) { extern void ui_test_quick(void); ui_test_quick(); continue; }	// tests: Quick settings from this screen
+			if (!strcmp(t, "qback")) { extern void ui_test_qs_back(void); ui_test_qs_back(); continue; }	// tests: back out of Quick settings
+			if (!strncmp(t, "sk2v:", 5)) { extern void ui_test_sk2(int); ui_test_sk2(atoi(t + 5)); continue; }	// tests: SK2 key action v on this screen
+			if (!strcmp(t, "scr")) { extern void ui_test_screen(int *, int *); int s, a; ui_test_screen(&s, &a); printf("%d %d|", s, a); continue; }	// tests: screen and app id
+			if (!strcmp(t, "rstate")) { extern int radio_test_force_fm(void), radio_test_dec_mask(void), rf_counter_on(void), radio_test_ssdv_baud(void); extern uint32_t radio_test_call_target(void); printf("%u %d %d %d %d %d %u|", rv.hz, rv.mode, radio_test_force_fm(), radio_test_dec_mask(), rf_counter_on(), radio_test_ssdv_baud(), radio_test_call_target()); continue; }	// tests: receive state an app leave must restore
+			if (!strcmp(t, "callin")) { extern void ui_test_call_in(void); ui_test_call_in(); continue; }	// tests: a DMR private call arrives
+			if (!strncmp(t, "vortune:", 8)) { extern void ui_test_vor_tune(int); ui_test_vor_tune(atoi(t + 8)); continue; }	// tests: tune VOR db index i
+			if (!strncmp(t, "gwparrot:", 9)) { extern void ui_test_gw_parrot(int); ui_test_gw_parrot(atoi(t + 9)); continue; }	// tests: the gateway parrot target
 			if (!strcmp(t, "tonest")) { void ui_demo_tone(int *, int *, int *, unsigned *); int k, i, inv; unsigned v; ui_demo_tone(&k, &i, &inv, &v); printf("%d %d %u %d|", k, i, v, inv); continue; }	// tests: the tone finder's result
 			if (!strncmp(t, "rfsec:", 6)) { rf.section = t[6]; continue; }	// tests: which RF section the chip reports
 			if (!strcmp(t, "toneswap")) { extern int ui_tone_swap(void); printf("%d|", ui_tone_swap()); continue; }	// tests: the DCS way up in use

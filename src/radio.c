@@ -2802,3 +2802,11 @@ void radio_channels_reload(void)		// the website wrote new channels: the zone li
 	if (was_mine || zone >= zone_count() || idx >= zone_len(zone)) { if (!vfo) { zone = 0; idx = 0; } }
 	tune(); changed = 1;
 }
+
+#ifdef GALENA_SIM
+// tests: the receive state an app leave must put back
+int radio_test_force_fm(void) { return force_fm; }
+int radio_test_dec_mask(void) { return dec_mask; }
+uint32_t radio_test_call_target(void) { return call_dst; }
+int radio_test_ssdv_baud(void) { return ssdv_baud; }
+#endif
