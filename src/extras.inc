@@ -330,15 +330,19 @@ static void wxl_row(int i, char *a, char *b)
 	const ysf_wx_room_t *r = &WXL->r[i];	// the room name on the left, its ID (what a connect echoes back) on the right
 	put_s(a, r->name[0] ? r->name : r->id);
 	put_s(b, r->id);
+	fit_dots(&f_small, a, 204 - 16 - gfx_text_w(&f_small, b) - 14);	// the name must not run into the ID
 }
 static void wiresx_draw(int full);
+int wx_list_draws;
 static void wiresx_list_draw(void)
 {
+	wx_list_draws++;
 	char t[48], *p;
 	if (!WXL) { wx_view = 0; wiresx_draw(1); return; }
 	if (WXL->n) { p = put_s(t, wx_finding ? "Found " : wx_kind == 5 ? "FCS " : "Rooms "); put_u(p, WXL->n, 1, ' '); }
 	else put_s(t, wx_finding ? "No match" : wx_kind == 5 ? "FCS rooms" : "Rooms");
 	app_title(t);
+	wxl_seen = WXL->seq;
 	if (!WXL->n) {
 		const char *l1 = WXL->done == 1 ? "No rooms" : WXL->done == 2 ? "Reply cut short" : wx_wait_ms >= 20000 ? "No answer" : "Asking the node...";
 		empty_card(IC_RADIO, C_BLUE, l1, WXL->done == 2 || wx_wait_ms >= 20000 ? "P1 / P2: ask again" : "A YSFGateway node answers");

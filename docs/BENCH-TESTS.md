@@ -625,9 +625,10 @@ name) browsed 20 at a time, a room connected by its exact ID, and PTT B on a hel
    Expect up to 20 rows, each with its name and its 5-character ID; P2 in the list asks the next page.
 2. Press Up, type a room name, OK: expect the node's rooms whose name holds it, and OK connects to the
    selected one, echoing its ID; * disconnects.
-3. Hold SK1 or SK2 with Settings > SK1 hold / SK2 hold set to PTT side B: expect the radio to key side B
-   for as long as it is held and return to side A when let go. Release ends the transmission at once; the
-   main PTT pressed and released while side B is on ends it too. On an FM channel the same keys key side B.
+3. Give the radio a side B (* once), then hold SK1 or SK2 with Settings > SK1 hold / SK2 hold set to
+   PTT side B: expect the radio to key side B for as long as it is held, and on release to go back to
+   side A only if side A was in use, else stay on the side it was on. Release ends the transmission at
+   once; the main PTT pressed and released while side B is on ends it too.
 
 Pass: the room list, search and connect work through the node, and a held SK1 or SK2 talks on side B
 without leaving side A, with nothing keyed on air by the agent.

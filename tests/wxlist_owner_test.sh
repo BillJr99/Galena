@@ -20,5 +20,6 @@ check "owner taken: no byte written after the switch" "$NOW" "$REF"
 check "P2 leaves the list, the next P1 retakes from room 1" \
   "$(run "$YSF open:106 tap:p1 t:5000 dvo:m17@0 tap:p2 t:300 dvr tap:p1 t:5000 dvr")" "1 1|5 1|"
 check "TETRA: wiresx_open refuses, bytes unchanged" "$(run "$YSF open:106 wopen:tetra dvr")" "4|4 0|"
+check "empty list drawn once while the answer is pending" "$(run "$YSF open:106 tap:p1 t:500 wxd ticks:20 wxd")" "1|2|"
 echo "$n checks, $fails failed"
 exit $fails
