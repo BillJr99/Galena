@@ -35,7 +35,7 @@ const char *codec_module_status(void) { return status; }
 
 int codec_slot_contains(uint32_t addr, uint32_t len)
 {
-	return addr >= CODEC_SLOT_ADDR && addr <= CODEC_SLOT_END && len <= CODEC_SLOT_END - addr;
+	return addr >= CODEC_SLOT_ADDR && addr <= CODEC_SLOT_LIMIT && len <= CODEC_SLOT_LIMIT - addr;
 }
 
 // IEEE CRC-32 (poly 0xEDB88320, as the flasher uses) over the stored bytes, the crc32 and sha256 fields read as zero
@@ -60,7 +60,7 @@ int codec_module_check_buf(const uint8_t *img, uint32_t buf_size)
 	if (h->magic != CODEC_MAGIC || h->version != CODEC_VERSION || h->target != CODEC_TARGET) return 0;
 	if (!(h->flags & 1) || h->reserved != 0) return 0;	// the page: bit 0 set, reserved zero
 	if (h->load_addr != CODEC_WINDOW_ADDR || h->slot_addr != CODEC_SLOT_ADDR) return 0;
-	if (h->length < sizeof *h || h->length > buf_size || h->length > CODEC_SLOT_SIZE || h->length > CODEC_WINDOW_SIZE) return 0;
+	if (h->length < sizeof *h || h->length > buf_size || h->length > CODEC_SLOT_BYTES || h->length > CODEC_WINDOW_SIZE) return 0;
 	if (h->mem_size < h->length || h->mem_size > CODEC_WINDOW_SIZE) return 0;
 	if (h->entry_count != CODEC_ENTRIES) return 0;
 	if (h->entry_table < sizeof *h || h->entry_table & 3) return 0;	// 4-byte aligned, past the header
@@ -98,7 +98,7 @@ int codec_module_load(void)
 	if (mark_magic == MARK_MAGIC && mark_crc == slot_crc) { status = "did not start"; return 0; }	// that module crashed
 	mark_magic = 0; mark_crc = 0;
 	if (((const codec_header_t *)slot)->magic == 0xFFFFFFFFu) { status = "none"; return 0; }	// an erased slot
-	if (!codec_module_check_buf(slot, CODEC_SLOT_SIZE)) { status = "bad module"; return 0; }
+	if (!codec_module_check_buf(slot, CODEC_SLOT_BYTES)) { status = "bad module"; return 0; }
 	const codec_header_t *h = (const codec_header_t *)slot;
 	memcpy((void *)(uintptr_t)CODEC_WINDOW_ADDR, slot, h->length);
 	memset((void *)(uintptr_t)(CODEC_WINDOW_ADDR + h->length), 0, h->mem_size - h->length);
