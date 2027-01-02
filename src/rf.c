@@ -701,6 +701,7 @@ const char *rf_tx_why(uint32_t hz, int digital)
 
 int rf_tx_on(uint32_t hz, int wide, int power, int tone, uint16_t value, uint8_t tail)
 {
+	if (radio_tx_listen_only()) return 0;	// F1: last barrier, a future road cannot forget the listen-only rule
 	rf_speaker_dirty();
 	if (section == '-' || txing) return 0;
 	if (!tx_policy_ok(hz, 0)) return 0;

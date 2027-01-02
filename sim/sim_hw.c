@@ -128,8 +128,9 @@ void *sim_load(const char *path, long *n)
 void rf_tune_tone(uint32_t hz, int wide, uint16_t t, uint16_t d) { rf_tune(hz, wide, (uint16_t)(t ? t : d)); }
 static int sim_tx;
 int tx_policy_ok(uint32_t hz, int digital);
+extern int radio_tx_listen_only(void);
 uint32_t sim_tx_on_n, sim_tx_off_n;	// tests: how many times the transmitter was keyed and released
-int rf_tx_on(uint32_t hz, int wide, int power, int tone, uint16_t value, uint8_t tail) { (void)tail; if (tx_policy_ok(hz, 0)) { sim_tx = 1; sim_tx_on_n++; return 1; } return 0; }
+int rf_tx_on(uint32_t hz, int wide, int power, int tone, uint16_t value, uint8_t tail) { (void)tail; if (!radio_tx_listen_only() && tx_policy_ok(hz, 0)) { sim_tx = 1; sim_tx_on_n++; return 1; } return 0; }
 int tx_policy(void) { return 0; }
 int tx_policy_ok(uint32_t hz, int digital) {
 	if (dvmem_owner == DV_TETRA) return 0;
@@ -312,7 +313,7 @@ void rf_fm_rx_db(int db) { (void)db; } void rf_trim_tenths(int t) { (void)t; } v
 dmr_ev_t dmr_ev; uint32_t dmr_my_id;
 void dmr_set_my_id(uint32_t id) { dmr_my_id = id; } void dmr_text_format(int f) { (void)f; }
 int dmr_reply_poll(uint32_t tx_hz, int power, int allowed) { (void)tx_hz; (void)power; (void)allowed; return 0; }
-int sim_checks; int dmr_send_check(uint32_t tx_hz, int power, uint32_t dst, int alert) { (void)tx_hz; (void)power; (void)dst; (void)alert; sim_checks++; return 1; }
+int sim_checks; int dmr_send_check(uint32_t tx_hz, int power, uint32_t dst, int alert) { (void)tx_hz; (void)power; (void)dst; (void)alert; if (radio_tx_listen_only()) return 0; sim_checks++; return 1; }
 #include "../src/nxdn.h"
 nxdn_state_t nxdn;
 void nxdn_start(void) {} void nxdn_samples(const int16_t *x, int n) {} void nxdn_poll(void) {}
@@ -345,7 +346,7 @@ int rf_mic_level(void) {	// (EA7JRS: SIM_MIC, a made-up mic amplitude while tran
 int rf_quiet_dbm(void) { return 0; }
 void dmr_rx_groups(const uint32_t *tg, int n) { (void)tg; (void)n; }
 
-int phy_tx_begin(uint32_t hz, int p, uint16_t d, uint8_t i, phy_source_t s, phy_mic_t m) { sim_tx = 1; return 1; }
+int phy_tx_begin(uint32_t hz, int p, uint16_t d, uint8_t i, phy_source_t s, phy_mic_t m) { if (!radio_tx_listen_only()) { sim_tx = 1; return 1; } return 0; }
 int sim_phy_off_asks;	// 1.5: phy_busy() asked with the layer off (the firmware's turns the modem's interrupts off then)
 void phy_poll(void) {} int phy_busy(void) { if (!sim_tx) sim_phy_off_asks++; return sim_tx; } void phy_abort(void) { sim_tx = 0; }
 p25_trunk_t p25t;
@@ -382,6 +383,7 @@ dmr_msg_t dmr_msgs[DMR_NMSG]; int dmr_nmsg; uint32_t dmr_msg_seq; uint16_t dmr_c
 uint32_t sim_chtx_hz, sim_chtx_dst; int sim_chtx_grp, sim_chtx_ts, sim_chtx_cc, sim_chtx_n;	// tests: the last DMR text sent
 int dmr_send_text(uint32_t a, int b, uint32_t c, int d, uint32_t e, const char *t)
 {
+	if (radio_tx_listen_only()) return 0;
 	sim_chtx_hz = a; sim_chtx_dst = c; sim_chtx_grp = d; sim_chtx_ts = rv.ts; sim_chtx_cc = rv.cc; sim_chtx_n++;
 	if (dmr_nmsg == DMR_NMSG) { memmove(&dmr_msgs[0], &dmr_msgs[1], sizeof dmr_msgs[0] * (DMR_NMSG - 1)); dmr_nmsg--; }
 	dmr_msg_t *m = &dmr_msgs[dmr_nmsg++];
@@ -391,9 +393,9 @@ int dmr_send_text(uint32_t a, int b, uint32_t c, int d, uint32_t e, const char *
 	return 1;
 }
 dmr_sig_t dmr_sig;
-int dmr_send_sig(uint32_t a, int b, uint32_t c, uint32_t d, char k) { return 1; }
+int dmr_send_sig(uint32_t a, int b, uint32_t c, uint32_t d, char k) { (void)a;(void)b;(void)c;(void)d;(void)k; if (!radio_tx_listen_only()) return 1; return 0; }
 void sim_sig(char k) { if (!saved.dmr_id) saved.dmr_id = 3136001; dmr_sig.src = 3187654; dmr_sig.dst = saved.dmr_id; dmr_sig.kind = k; dmr_sig.seq++; }
-int dmr_send_position(uint32_t a, int b, uint32_t c, uint32_t d, int32_t e, int32_t f) { return 1; }
+int dmr_send_position(uint32_t a, int b, uint32_t c, uint32_t d, int32_t e, int32_t f) { (void)a;(void)b;(void)c;(void)d;(void)e;(void)f; if (!radio_tx_listen_only()) return 1; return 0; }
 const char *const port_names[6] = { "PC link", "Hotspot", "KISS TNC", "CAT", "NMEA out", "Network" };	// (as src/port.c: PORT_N of them)
 void port_set_mode(int m) { (void)m; }
 int port_mode(void) { return 0; }

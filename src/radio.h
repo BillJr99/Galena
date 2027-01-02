@@ -199,6 +199,8 @@ int radio_trunk_conplus(int follow);	// Connect Plus (experimental, receive only
 int radio_trunk_capplus(int follow);	// Capacity Plus (receive only): DMR only, 0 elsewhere
 int radio_trunk_xpt(int follow);		// Hytera XPT (receive only): DMR only, 0 elsewhere
 int radio_trunking(void);
+int radio_tx_listen_only(void);		// F1: a trunked mode or TETRA view refuses every transmit road
+const char *radio_tx_listen_reason(void);
 int radio_p25_monitoring(void);
 int radio_p25_monitor(int on);		// stay on the tuned control channel, without following grants
 int radio_trunk_cc_lost(void);		// P25: no control channel for 3 s (trying the others)

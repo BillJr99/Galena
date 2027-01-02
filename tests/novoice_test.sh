@@ -33,4 +33,12 @@ check "Capacity Plus: an emergency beacon is refused" "$(run "gpsat:36.5,-6.2 vf
 check "the beacon goes once trunking is off" "$(run "gpsat:36.5,-6.2 vfomode:1 set:24,6 trunkbeacon set:24,0 trunkbeacon")" "Trunking: listen only|Position sent over DMR|"
 check "trunking off: PTT transmits again" "$(run "vfomode:1 set:24,6 trunkptt set:24,0 $ptt")" "$ref$amb"
 
+# F1: every road, in every listen-only mode, shows the reason and never keys; the primitives are
+# barriers too, so a later road cannot forget the check.
+R="0|Trunking: listen only|"
+for m in "Tier III:1" "Con+:3" "Capacity Plus:6" "XPT:8"; do
+	name=${m%:*}; row=${m#*:}
+	check "$name: every transmit road refused" "$(run "gpsat:36.5,-6.2 set:24,$row trunkptt trunktext trunkcall trunkpos trunkgw trunkbeacon emerg trunkbeacon")" "${R}${R}${R}${R}${R}Trunking: listen only|Trunking: listen only|"
+	check "$name: the primitives refuse directly" "$(run "set:24,$row barriers")" "0|"
+done
 echo "$n checks, $fails failed"; [ $fails = 0 ]

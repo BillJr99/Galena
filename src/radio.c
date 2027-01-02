@@ -765,6 +765,11 @@ int radio_p25_monitor(int on)
 	return radio_trunk(on ? P25_MONITOR : 0);
 }
 int radio_trunking(void) { return trunk_on || t3_on || nxt_on; }
+// F1: one shared listen-only check for every transmit road: any trunked mode, or a TETRA view.
+static int tx_listen_only(void) { return tetra_view() != 0 || t3_on || nxt_on || trunk_on; }
+static const char *tx_listen_reason(void) { return tetra_view() ? "TETRA receive only" : "Trunking: listen only"; }
+int radio_tx_listen_only(void) { return tx_listen_only(); }
+const char *radio_tx_listen_reason(void) { return tx_listen_reason(); }
 int radio_trunk_voice(uint32_t *hz, uint16_t *tg) { *hz = trunk_hz; *tg = trunk_tg; return trunk_voice; }
 uint32_t radio_trunk_cc(void) { return trunk_cc; }
 void radio_trunk_filter(uint16_t tg) { trunk_filter = tg; }
@@ -912,7 +917,7 @@ int radio_text_send(const char *t)
 		return radio_text_send_to(t, tg ? tg : 9, ch_group());
 	}
 	if (!text_on) return 0;
-	if (radio_trunking()) { why = "Trunking: listen only"; return 0; }
+	if (tx_listen_only()) { why = tx_listen_reason(); return 0; }
 	if (!tx_ready(0)) return 0;
 	return wxtext_send(t);
 }
@@ -931,7 +936,7 @@ int radio_ham_tx(void) { uint32_t hz = radio_tx_hz(); return tx_region ? region_
 int radio_call_signal(uint32_t dst, char kind)
 {
 	if (tetra_view()) return 0;
-	if (radio_trunking()) { why = "Trunking: listen only"; return 0; }
+	if (tx_listen_only()) { why = tx_listen_reason(); return 0; }
 	if (txing) { why = "Busy transmitting"; return 0; }
 	if (!saved.dmr_id) { why = "Set your DMR ID (Contacts)"; return 0; }
 	if (digital_now() != 1 || !dmr_active()) { why = "Calls need DMR"; return 0; }
@@ -1306,7 +1311,7 @@ static int tx_ready(int digital)
 {
 	// Listen-only trunking (Tier III, Con+, Capacity Plus, XPT, NXDN Type-C and P25): every road to the
 	// transmitter refuses, PTT, text, a beacon or a position alike, and the radio stays a receiver.
-	if (radio_trunking()) { why = "Trunking: listen only"; return 0; }
+	if (tx_listen_only()) { why = tx_listen_reason(); return 0; }
 	if (settings_pc_write) { why = "Settings are being written"; return 0; }
 	if (scanning) radio_scan_stop();		// stop the scan first: the send goes on the channel shown
 	if (on_b) { b_peek = 0; b_back(1); }	// dual watch: transmit on side A
@@ -1729,7 +1734,7 @@ void radio_decoders(int mask)
 }
 static void text_send_now(void)		// the queued text packet(s) on the physical layer
 {
-	if (radio_trunking()) { wxtext_refused(); why = "Trunking: listen only"; changed = 1; return; }
+	if (tx_listen_only()) { wxtext_refused(); why = tx_listen_reason(); changed = 1; return; }
 	uint32_t hz = radio_tx_hz();
 	phy_data_burst();	// a text burst: allowed where FM is
 	if (phy_tx_begin(hz, power_now(), wxtext_dev(), 0x5F, wxtext_chunk, 0)) { text_tx = 1; txing = 1; rv.tx = 1; changed = 1; }
@@ -1941,7 +1946,7 @@ int radio_ysf_wx(int cmd, uint32_t room)
 	if (tetra_view()) return 0;
 	static uint8_t serial;
 	if (txing) { why = "Busy transmitting"; return 0; }
-	if (radio_trunking()) { why = "Trunking: listen only"; return 0; }
+	if (tx_listen_only()) { why = tx_listen_reason(); return 0; }
 	if (digital_now() != 6) { why = "WIRES-X needs a YSF channel"; return 0; }
 	if (!saved.call[0]) { why = "Set your callsign (APRS app)"; return 0; }
 	uint8_t unit[20];
@@ -1959,7 +1964,7 @@ void radio_set_c4fm_gps(int on) { c4fm_gps = on != 0; }
 int radio_share_position(void)
 {
 	if (tetra_view()) return 0;
-	if (radio_trunking()) { why = "Trunking: listen only"; return 0; }
+	if (tx_listen_only()) { why = tx_listen_reason(); return 0; }
 	if (txing || !gps.fix || !saved.dmr_id || digital_now() != 1 || !dmr_active()) return 0;
 	uint32_t tg = call_dst ? call_dst : ch_tg();
 	if (!tg) return 0;
@@ -1985,7 +1990,7 @@ const char *radio_beacon(void)
 static const char *beacon_go(void)
 {
 	if (tetra_view()) return "TETRA receive only";
-	if (radio_trunking()) return "Trunking: listen only";
+	if (tx_listen_only()) return tx_listen_reason();
 	if (txing) return "Transmitting";
 	if (settings_pc_write) return "Settings are being written";
 	if (!saved.call[0]) return "Set your callsign first";
@@ -2080,7 +2085,7 @@ static void roam_tick(uint32_t ms)
 int radio_aprs_raw(const uint8_t *f, int n)	// a frame on the APRS frequency: KISS from the PC, and (APRS+) the APRS app's
 {
 	if (tetra_view()) return 0;
-	if (radio_trunking()) { why = "Trunking: listen only"; return 0; }
+	if (tx_listen_only()) { why = tx_listen_reason(); return 0; }
 	if (txing || digital_now() || ((rf.open || aprs_rx_busy) && rf.hz == aprs_freq)) return 0;
 	if (!radio_duty_ok()) return 0;				// 1.5 (PR #86)
 	if (!rf_tx_on(aprs_freq, 1, power, 0, 0, 0)) return 0;
@@ -2440,7 +2445,7 @@ void radio_tick(uint32_t ms)
 		// text): only with Settings > DMR replies on, on a channel that transmits, not as the cable's hotspot or scanning
 		dmr_set_my_id(saved.dmr_id);
 		{
-			int may = dmr_replies && saved.dmr_id && !hot_on && !radio_trunking() && !scanning && (vfo || zone_chan(zone, idx)->tx);
+			int may = dmr_replies && saved.dmr_id && !hot_on && !tx_listen_only() && !scanning && (vfo || zone_chan(zone, idx)->tx);
 			if (dmr_reply_poll(radio_tx_hz(), power_now(), may)) { sms_tx = 4; txing = 1; tx_ms = 0; rv.tx = 1; rv.rx = 0; changed = 1; return; }
 		}
 		if (t3_on) {

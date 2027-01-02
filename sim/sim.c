@@ -399,6 +399,18 @@ int main(int argc, char **argv)
 			if (!strcmp(t, "tfltok")) { extern uint32_t t3_filter_now(void); printf("%d|", radio_trunk_filter_tg() == t3_filter_now()); continue; }	// tests: the engine's filter equals the row's
 			if (!strcmp(t, "learn")) { extern int t3_learned_n(void); printf("%d|", t3_learned_n()); continue; }	// tests: learned[] after a mode change
 			if (!strcmp(t, "captune")) { extern int t3_cap_tuned_now(void); printf("%d|", t3_cap_tuned_now()); continue; }	// tests: the CP/XPT repeater the listener is camped on
+			if (!strcmp(t, "barriers")) {			// tests: the last barriers in the transmit primitives
+				extern uint32_t sim_tx_on_n;
+				extern int wxtext_chunk(uint8_t out[36]);
+				uint32_t before = sim_tx_on_n; uint32_t hz = 146520000u;
+				rf_tx_on(hz, 1, 1, 0, 0, 0);
+				phy_tx_begin(hz, 1, 1800, 0x5F, wxtext_chunk, 0);
+				dmr_send_text(hz, 1, 9, 1, 1234567, "test");
+				dmr_send_position(hz, 1, 310999, 1234567, 40000000, -74000000);
+				dmr_send_sig(hz, 1, 2321234, 1234567, 'E');
+				printf("%u|", sim_tx_on_n - before);
+				continue;
+			}
 			if (!strcmp(t, "txst")) { printf("%d|", rv.tx); continue; }	// 1.5: tests: transmitting (1) or not
 			if (!strcmp(t, "txcount")) { extern uint32_t sim_tx_on_n, sim_tx_off_n; printf("%u/%u|", sim_tx_on_n, sim_tx_off_n); sim_tx_on_n = sim_tx_off_n = 0; continue; }	// 1.8: tests: key-ups since the last read, then reset
 			if (!strncmp(t, "vox:", 4)) {	// 1.5: tests: the mic level VOX reads (ADC channel 1), vox:<level>:<ms>, 10 ms ticks

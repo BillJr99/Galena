@@ -108,6 +108,7 @@ static int data_next;	// the next transmission is a short data burst (WaveX text
 void phy_data_burst(void) { data_next = 1; }
 int phy_tx_begin(uint32_t tx_hz, int power, uint16_t dev_hz, uint8_t idle, phy_source_t src, phy_mic_t m)
 {
+	if (radio_tx_listen_only()) return 0;	// F1: last barrier for every physical-layer transmit
 	int data = data_next;
 	data_next = 0;				// for this call only, also when it is refused
 	if (st != P_OFF) return 0;
