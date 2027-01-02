@@ -307,9 +307,9 @@ Take the second radio away and put the antenna on. Nothing in this phase keys th
   app: expect a read-back compare, Settings > Voice codec to show Voice tables present; on Remove
   expect the three sectors erased (the page says which of erase or restore happened) and none; a short,
   erased, wrong-version or bad-CRC file is refused with nothing written, and the 21 codec sectors keep
-  every byte. While a clear call plays with the tables present, open Tools > TETRA receive: expect speech
-  and Overruns 0, Drops 0 on its screen; on Remove mid-call expect silence from the next frame and no
-  further audio. Telemetry: none.
+  every byte. While a call is indicated, open Tools > TETRA receive: expect no audio (the channel
+  decoder ships without tables); on Remove mid-call expect the same silence from the next frame.
+  Telemetry: none.
 - **G30** On an FM channel, turn on the APRS emergency signal (beeps, Morse, open microphone), the Morse
   app's send, the CW beacon and ARTS: expect each to key into the dummy load and stop. On a DMR, P25, YSF,
   M17 and D-STAR channel, turn the same four on: expect each refused with the reason on screen and no

@@ -4493,8 +4493,6 @@ static void settings_key(int k)
 
 #if defined(GALENA_SIM) || defined(WASM)
 const char *codec_voice_status(void) { return "none"; }	// the simulator and emulator have no voice container behind their address
-__attribute__((weak)) void voice_out(const int16_t *pcm) { (void)pcm; }
-__attribute__((weak)) void voice_stop(void) {}
 #endif
 
 static int codec_confirm;
