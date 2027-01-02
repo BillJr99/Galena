@@ -873,12 +873,13 @@ static void fit_dots(const font_t *f, char *s, int w);
 // 1.8 (#212): on a channel, the zone's name over the channel's name (Settings > Display & sound > Zone name);
 // the VFO, a number being typed and FM radio keep the other layout
 static int home_zone_card(void) { return settings[SET_ZCARD].v && rv.ch && !entry[0] && !chn_entry[0] && !fm_on; }
+static int home_zone_shift(void) { return home_zone_card() ? f_tiny.h : 0; }	// F3: the name and frequency move down while the zone line is there
 static void home_zone_line(void)
 {
 	if (!home_zone_card()) return;
 	char z[40]; strncpy(z, zone_name(radio_zone()), sizeof z - 1); z[sizeof z - 1] = 0;
 	fit_dots(&f_tiny, z, 196);
-	gfx_text_box(&f_tiny, 12, NAME_Y - 8, 196, 8, 0, 0, z, C_TEAL, C_CARD);
+	gfx_text_box(&f_tiny, 12, NAME_Y - 8, 196, f_tiny.h, 0, 0, z, C_TEAL, C_CARD);	// F3: the tiny font is 15 rows; give them all
 }
 static void home_name_text(char *t)
 {
@@ -892,10 +893,11 @@ static void home_name(void)
 	char t[80]; home_name_text(t);
 	// 1.7 (PR #180): a name too long for the line drops to the small size, then is cut with ".." (it was cut through a
 	// letter at the dot)
+	int sh = home_zone_shift();
 	const font_t *f = &f_med; int dy = 0;
 	t[60] = 0; if (gfx_text_w(f, t) > 178) { f = &f_small; dy = 3; fit_dots(f, t, 178); }
-	gfx_text_box(f, 14, NAME_Y + dy, 180, 22, 0, 0, t, rv.tx ? C_RED : rv.dual == 2 ? C_ORANGE : fm_on ? C_PINK : C_TEXT, C_CARD);
-	gfx_round(194, NAME_Y + 5, 12, 12, 6, rv.tx ? C_RED : rv.rx ? C_GREEN : C_CARD, C_CARD);
+	gfx_text_box(f, 14, NAME_Y + sh + dy, 180, 22, 0, 0, t, rv.tx ? C_RED : rv.dual == 2 ? C_ORANGE : fm_on ? C_PINK : C_TEXT, C_CARD);
+	gfx_round(194, NAME_Y + sh + 5, 12, 12, 6, rv.tx ? C_RED : rv.rx ? C_GREEN : C_CARD, C_CARD);
 }
 
 static char home_freq_text[80];			// (the PC simulator's tests): the last home frequency line, with the small 10 Hz digits
@@ -904,8 +906,8 @@ static void home_freq(void)
 	char t[80];
 	if (chn_entry[0]) {		// 1.1.3: typing a channel number: "CH" small, the digits big (the frequency font is digits only)
 		int x = 44 + gfx_text_w(&f_freq, chn_entry);
-		gfx_item_t it[3] = { { &f_small, 12, FREQ_Y + 19, C_DIM, "CH" }, { &f_freq, 44, FREQ_Y, C_CYAN, chn_entry }, { &f_tiny, (int16_t)(x + 8), FREQ_Y + 24, C_DIM, "OK: go  *: MHz" } };
-		gfx_text_panel(10, FREQ_Y, 206, 46, C_CARD, it, 3);
+		gfx_item_t it[3] = { { &f_small, 12, (FREQ_Y + home_zone_shift()) + 19, C_DIM, "CH" }, { &f_freq, 44, (FREQ_Y + home_zone_shift()), C_CYAN, chn_entry }, { &f_tiny, (int16_t)(x + 8), (FREQ_Y + home_zone_shift()) + 24, C_DIM, "OK: go  *: MHz" } };
+		gfx_text_panel(10, (FREQ_Y + home_zone_shift()), 206, 46, C_CARD, it, 3);
 		return;
 	} else if (entry[0]) {		// typing: "146.5--" with dashes for the digits still to come
 		char *p = t;
@@ -921,8 +923,8 @@ static void home_freq(void)
 	if (sub[0]) { size_t l = strlen(home_freq_text); strncpy(home_freq_text + l, sub, sizeof home_freq_text - 1 - l); home_freq_text[sizeof home_freq_text - 1] = 0; }
 	int x = 12 + gfx_text_w(&f_freq, t);
 	color_t fc = rv.tx ? C_RED : entry[0] ? C_CYAN : C_TEXT;
-	gfx_item_t it[2] = { { &f_freq, 12, FREQ_Y, fc, t }, sub[0] ? (gfx_item_t){ &f_small, (int16_t)(x + 2), FREQ_Y + 19, fc, sub } : (gfx_item_t){ &f_small, (int16_t)(x + 5), FREQ_Y + 19, C_DIM, "MHz" } };
-	gfx_text_panel(10, FREQ_Y, 206, 46, C_CARD, it, x + 5 + gfx_text_w(&f_small, sub[0] ? sub : "MHz") <= 214 ? 2 : 1);	// (typing: the dashes are wide)
+	gfx_item_t it[2] = { { &f_freq, 12, (FREQ_Y + home_zone_shift()), fc, t }, sub[0] ? (gfx_item_t){ &f_small, (int16_t)(x + 2), (FREQ_Y + home_zone_shift()) + 19, fc, sub } : (gfx_item_t){ &f_small, (int16_t)(x + 5), (FREQ_Y + home_zone_shift()) + 19, C_DIM, "MHz" } };
+	gfx_text_panel(10, (FREQ_Y + home_zone_shift()), 206, 46, C_CARD, it, x + 5 + gfx_text_w(&f_small, sub[0] ? sub : "MHz") <= 214 ? 2 : 1);	// (typing: the dashes are wide)
 }
 
 static int side_b_now(void) { return (saved.x[150] & 1) != 0; }	// 1.1.2: side B in use (A/B, see ab_swap)
