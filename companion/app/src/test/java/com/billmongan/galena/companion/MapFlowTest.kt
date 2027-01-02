@@ -203,6 +203,11 @@ class MapFlowTest {
         assertArrayEquals(goodArea(0), fake.radio)
     }
 
+    @Test fun twoCopiesInOneSecondKeepTheirOrder() {
+        val names = listOf("20270102-005735", "20270102-005735-2", "20270102-005736").map { "galena-street-area-$it.bin" }
+        assertEquals(names, oldestFirst(names.reversed().map { File(it) }).map { it.name })
+    }
+
     @Test fun sevenGoodMapsKeepTheFirstCopyByName() {
         val fake = LiveFake(goodArea(0))
         val dir = tmp.newFolder()

@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "mini.h"
+// Only in the freestanding builds (the radio, the web emulator). The simulator and the tests on the PC link this file
+// too, where the C library is there already and these would replace its functions: this printf swallowed every result
+// the tests print, and gcc -O2 turns the memset loop below into a call to memset, itself, which never returns (a test
+// hung). Ubuntu's gcc hid both: its default _FORTIFY_SOURCE sends the callers to glibc's __printf_chk / __memset_chk.
+#if !__STDC_HOSTED__
 void *memset(void *d, int c, size_t n) { unsigned char *p = d; while (n--) *p++ = (unsigned char)c; return d; }
 void *memcpy(void *d, const void *s, size_t n) { unsigned char *p = d; const unsigned char *q = s; while (n--) *p++ = *q++; return d; }
 void *memmove(void *d, const void *s, size_t n)
@@ -21,3 +26,4 @@ char *strncpy(char *d, const char *s, size_t n) { size_t i = 0; for (; i < n && 
 // For the IMBE vocoder's error paths (division by zero checks): nothing to print on the radio
 int printf(const char *fmt, ...) { (void)fmt; return 0; }
 void abort(void) { for (;;) {} }
+#endif

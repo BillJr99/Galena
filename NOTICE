@@ -143,3 +143,10 @@ WaveX 1.8 text and beacon work (`src/ui.c`, `src/aprs.c`, `src/aprs_ui.inc`,
 contributors, GPL-3.0-or-later: the ham quick texts and MY POSITION from the GPS
 (#233, #189), a station's type given the whole card width (#230), and more beacon
 times up to 60 min (#220). Upstream text was read as data only.
+The freestanding libc guards in `src/mini.c` (the simulator and the host tests keep
+the C library's own functions) are from WaveX 1.8 commit `c245d15b9`, by
+vincentlarkin (wavex-uv32 #238), GPL-3.0-or-later.
+
+The backup page's PSEARCH retry and its FF FF (no password) rule, and the
+installer's update-mode hello retry, are from the same WaveX 1.8 commit
+`c245d15b9` (wavex-uv32 #196 and #185), GPL-3.0-or-later.

@@ -345,6 +345,14 @@ val benchChecks: List<BenchCheck> = listOf(
         "galena-wavex-18-first-0101: WaveX 1.8 first pieces",
     ),
     BenchCheck(
+        "G41",
+        "Optional side-loaded voice tables",
+        false,
+        "Galena ships no voice tables and no source for them. To test only the loader, use a made-up 8,976-byte container: the web page or app accepts it, writes it to the three reserved sectors, reads it back and compares, and Settings > Voice codec shows Voice tables present; Remove restores the first backup and returns to none. A short, erased, wrong-version or bad-CRC file is refused with nothing written. Through all of it the 21 codec sectors keep every byte.",
+        "A made-up container installs, backs up, is read back and compared, shows present then none after Remove, a bad container is refused, and the codec sectors are unchanged.",
+        "galena-n2ugs-tetra-voice-0101: optional side-loaded voice tables",
+    ),
+    BenchCheck(
         "G33",
         "The digital microphone level",
         true,
@@ -415,6 +423,14 @@ val benchChecks: List<BenchCheck> = listOf(
         "On a DMR channel, start Tier III (Trunking), Con+, CP follow or XPT follow. One at a time press PTT, send a DMR text, a call alert, Share GPS, a gateway command, an APRS beacon and an emergency beacon: expect every road refused with 'Trunking: listen only' and no key-up. Turn Trunking Off: expect PTT into a dummy load on an amateur band to work again, and the beacon to go out when asked.",
         "While trunking every transmit road says 'Trunking: listen only' and nothing keys, and with trunking off the transmitter works again.",
         "galena-trunk-listen-tx-0101: trunking listen-only refusals",
+    ),
+    BenchCheck(
+        "G29",
+        "Ships AIS",
+        false,
+        "Open Tools > Ships AIS with the antenna on: expect the app to open on the AIS channel it keeps (161.975 or 162.025 MHz) with its rate, P1 / P2 to step A, B and both in turn (Both retunes itself at the dwell), and OK to open a ship's detail, which keeps that ship when the list re-sorts and through a redraw (a toast coming or going); P1 / P2 changes channel without losing the ships, and a scan that was running starts again on leaving. Listen where ships transmit (a harbour, a river, a coast): expect the ships' MMSIs to appear, their names when they send one, a position with its distance and direction when your own fix is on, and the list in the order last heard. Leave with Back: expect the receiver as it was. Key PTT while the app is open: expect a refusal and no transmission; other sends are refused too.",
+        "The ships heard appear with their names and positions, the two channels work, the list survives a redraw and a channel step, a position shows the distance and direction, nothing transmits, and the app closes cleanly back to the receiver it found.",
+        "galena-ships-ais-0101: Ships AIS",
     ),
 )
 

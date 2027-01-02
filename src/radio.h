@@ -130,6 +130,7 @@ void radio_scan_lockout(void);		// while scanning: this one out until power-off
 int radio_scan_lockouts(void);
 void radio_scan_unlock_all(void);
 int radio_scanning(void);
+void radio_ais_scan_resume(void);		// Tools > Ships AIS stopped a scan: leaving puts it back
 // Dual watch: also listens to side B
 void radio_force_fm(int on);		// EA7JRS: FM on the frequency while an app decodes its audio (no digital mode, dual watch, scan)
 void radio_dual(int on);
@@ -239,6 +240,9 @@ int radio_dstar_via(char rpt1[9], char rpt2[9]);	// D-STAR through a gateway: it
 int radio_dstar_dev(int step);		// 1.8 (#175): the D-STAR transmit deviation, Hz; step >= 0 goes to the next (kept)
 int radio_gw_send(const char *s, uint32_t n);
 void radio_ssdv(int baud);		// the SSDV app: FSK images from the flat audio at 4800 / 2400 Bd, 0 off (EA7JRS)	// a gateway command: PTT with s (D-STAR UR, M17 destination) or n (TG / ID)
+int radio_ais(int on);			// Tools > Ships AIS: the wide tap and the 9600 bit/s receiver (0 off; 0 back when busy)
+void radio_ais_ui(int on);			// its screen is open (PTT and the senders refuse while it is)
+void radio_ais_tune(uint32_t hz);		// the other AIS channel: close, tune, rf_dmr, tap last
 int radio_repeaters_web(void);		// repeaters loaded from the website (count), 0: WaveX's own list
 void radio_repeaters_reload(void);	// WIRES-X on a YSF channel: 1 search, 2 connect, 3 disconnect		// DMR: our position to the TG / ID just called (1 if it went)
 void radio_call_target(uint32_t dst);
@@ -257,7 +261,7 @@ int radio_aprs_rx_busy(void);		// 1.5: a packet coming in on the APRS frequency 
 int radio_duty_ok(void);		// 1.5 (PR #86): under 50 % on the air in the last 6 minutes (else why says so)
 uint32_t radio_duty_ms(void);		// ms on the air in the last 6 minutes
 void radio_duty_add(uint32_t ms);
-void radio_hotspot(int on, uint32_t hz, int cc);	// hotspot mode: DMR receive on hz (0: back to the channel)
+int radio_hotspot(int on, uint32_t hz, int cc);	// hotspot mode: DMR receive on hz (0: back to the channel); 0: refused
 int radio_power(void);
 int radio_gate_look(void);			// 1.7: what the channel in use lets through (tests: the decision without installing the gate)
 int radio_gate_check(void);			// 1.7: run the gate (sets gate_why) and return play/drop, for tests

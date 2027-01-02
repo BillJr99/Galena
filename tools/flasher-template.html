@@ -125,6 +125,19 @@
     <p class="status" id="codecLog" role="status"></p>
   </div>
 
+  <div class="card" id="voice">
+    <h2>Side-load voice tables (optional)</h2>
+    <p class="small">You can use this to side-load voice tables you obtained legally. Galena does not include them or say where to get them.</p>
+    <label>Voice table container file <input type="file" id="voiceFile" accept=".bin,.gtv"></label>
+    <p class="status" id="voiceSt"></p>
+    <div class="row">
+      <button id="voiceRead">Read the container and back it up</button>
+      <button id="voiceWrite" disabled>Write the container</button>
+      <button id="voiceRemove" class="alt" disabled>Remove</button>
+    </div>
+    <p class="status" id="voiceLog" role="status"></p>
+  </div>
+
   <div class="card" id="pc">
     <h2>WaveX PC link: settings, channels, keys, boot screen</h2>
     <p class="small">For a radio already running WaveX: turn it on normally (not update mode), plug in the programming cable, Settings &gt; Scan &amp; more &gt; Cable = <b>PC link</b> (or KISS TNC). Then Connect. The radio answers while it runs; nothing is installed.</p>
@@ -231,7 +244,8 @@
 </main>
 <script type="module">
 import { parseManifest, verifyManifest } from "./galena/backup-manifest.mjs";
-import { validateCodecModule, codecSlotBytes, moduleSha256, codecRadioId, CODEC_CAL_PAGE, CODEC_SLOT_SIZE, CODEC_SLOT_ADDR } from "./galena/codec-module.mjs";
+import { validateCodecModule, codecSlotBytes, moduleSha256, codecRadioId, CODEC_CAL_PAGE, CODEC_SLOT_SIZE, CODEC_SLOT_ADDR, CODEC_SLOT_BYTES } from "./galena/codec-module.mjs";
+import { validateGtv1, GTV1_SIZE } from "./galena/gtv1.mjs";
 "use strict";
 // WaveX DM-32 Installer. Speaks the Baofeng update loader's protocol (PTT + SK1 at power-on, 115200 8N1):
 //   52 -> 06; 4D 00 00 00 01 -> 4D 01 09; 06 -> "BFUV32-V2"; 45 00 00 00 00 -> 06; 31 -> 43;
@@ -378,15 +392,21 @@ async function expect(link, send, want, ms, what) {
 // first, and any byte that isn't 06 is skipped while the answer is awaited
 async function hello(link) {
   await sleep(400); link.drop();
-  await link.write(Uint8Array.of(0x52));
-  const t0 = performance.now(), seen = [];
-  while (performance.now() - t0 < 1500) {
-    const r = await link.read(1, 1500 - (performance.now() - t0));
-    if (!r.length) break;
-    if (r[0] === 0x06) { log("hello -> " + (seen.length ? hex(Uint8Array.from(seen)) + " (skipped), " : "") + "06"); return true; }
-    seen.push(r[0]);
+  // 1.8: said up to three times, a second apart, while the radio stays silent: some cables (a Prolific PL2303 on macOS,
+  // wavex-uv32 #196) lose what is sent first after the port opens. Nothing is erased before the "start" further on
+  for (let k = 0; k < 3; k++) {
+    if (k) { await sleep(1000); link.drop(); }
+    await link.write(Uint8Array.of(0x52));
+    const t0 = performance.now(), seen = [];
+    while (performance.now() - t0 < 1500) {
+      const r = await link.read(1, 1500 - (performance.now() - t0));
+      if (!r.length) break;
+      if (r[0] === 0x06) { log("hello -> " + (seen.length ? hex(Uint8Array.from(seen)) + " (skipped), " : "") + "06"); return true; }
+      seen.push(r[0]);
+    }
+    log("hello -> " + (seen.length ? hex(Uint8Array.from(seen)) : "(no answer)"));
+    if (seen.length) return false;
   }
-  log("hello -> " + (seen.length ? hex(Uint8Array.from(seen)) : "(no answer)"));
   return false;
 }
 
@@ -815,6 +835,8 @@ const NoKeys = (() => {
   }
   // ---- the codec slot: read it, write only it, read it back ----
   const CODEC_SLOT = 0xE8000;			// 0x030E8000 - 0x03000000
+  const VOICE_SLOT = 0xFD000;			// 0x030FD000 - 0x03000000, the last three sectors
+  const VOICE_SECTORS = 3;
   async function readSectors(stub, addr, count) {
     const out = new Uint8Array(count * SECTOR);
     for (let i = 0; i < count; i++) {
@@ -843,11 +865,11 @@ const NoKeys = (() => {
   async function readCodecSlot(stream, on = {}) {
     return withStub(stream, on, async stub => {
       const radioId = await readRadioId(stub);
-      const slot = await readSectors(stub, CODEC_SLOT, CODEC_SLOT_SIZE / SECTOR);
+      const slot = await readSectors(stub, CODEC_SLOT, CODEC_SLOT_BYTES / SECTOR);
       return { slot, radioId };
     });
   }
-  // slotData: the whole 96 KB slot to write (codecSlotBytes for a module, the saved backup for Remove).
+  // slotData: the whole codec region (21 sectors) to write (codecSlotBytes for a module, the saved backup for Remove).
   // expectedRadioId: the backup's radio. The ID is checked before the first byte, so a different
   // radio is refused without a write. Returns this radio's ID and the sectors written.
   async function codecSlot(stream, slotData, expectedRadioId, on = {}) {
@@ -858,12 +880,33 @@ const NoKeys = (() => {
       if (radioId !== expectedRadioId) throw new NkError("this slot backup is from a different radio", "other-radio");
       status("Writing the codec slot. Don't switch the radio off.", "ask");
       const res = await stub.writeProgram(slotData, CODEC_SLOT, progress);
-      const back = await readSectors(stub, CODEC_SLOT, CODEC_SLOT_SIZE / SECTOR);
+      const back = await readSectors(stub, CODEC_SLOT, CODEC_SLOT_BYTES / SECTOR);
       if (back.length !== slotData.length || back.some((b, i) => b !== slotData[i])) throw new NkError("the codec slot read back differently", "slot-readback");
       return { radioId, written: res.written };
     });
   }
-  return { install, codecSlot, readCodecSlot, NkError, APP_START, APP_END };
+  // The optional voice container: three sectors at VOICE_SLOT, read/written like the codec region.
+  async function readVoiceSlot(stream, on = {}) {
+    return withStub(stream, on, async stub => {
+      const radioId = await readRadioId(stub);
+      const slot = await readSectors(stub, VOICE_SLOT, VOICE_SECTORS);
+      return { slot, radioId };
+    });
+  }
+  async function writeVoice(stream, slotData, expectedRadioId, on = {}) {
+    const status = on.status || (() => {}), progress = on.progress || (() => {});
+    return withStub(stream, on, async stub => {
+      const radioId = await readRadioId(stub);
+      if (radioId === 0) throw new NkError("couldn't read this radio's calibration ID", "no-cal");
+      if (radioId !== expectedRadioId) throw new NkError("this slot backup is from a different radio", "other-radio");
+      status("Writing the voice container. Don't switch the radio off.", "ask");
+      const res = await stub.writeProgram(slotData, VOICE_SLOT, progress);
+      const back = await readSectors(stub, VOICE_SLOT, VOICE_SECTORS);
+      if (back.length !== slotData.length || back.some((b, i) => b !== slotData[i])) throw new NkError("the voice container read back differently", "voice-readback");
+      return { radioId, written: res.written };
+    });
+  }
+  return { install, codecSlot, readCodecSlot, readVoiceSlot, writeVoice, NkError, APP_START, APP_END };
 })();
 // 1.2: the cable as NoKeys reads it ({buf, take, clear, write}), on the same Link the update mode uses
 const HOW = () => (document.querySelector("input[name=how]:checked") || { value: "keys" }).value;
@@ -1372,6 +1415,96 @@ $("codecRemove").onclick = async () => {
   } finally { if (link) await link.close(); codecBusy = false; codecGo(); }
 };
 codecGo();
+
+// ---- the optional voice container: three sectors beside the codec region ----
+let voiceFileData = null, voiceBackup = null, voiceBackupRadio = 0, voiceBusy = false;
+const VOICE_SECTORS = 3, VOICE_BYTES = VOICE_SECTORS * 4096;
+const voiceSt = (t, c) => { const e = $("voiceSt"); e.textContent = t; e.className = "status " + (c || ""); };
+const voiceLog = (t) => { $("voiceLog").textContent = t; };
+const voiceGo = () => {
+  $("voiceWrite").disabled = !(voiceFileData && voiceBackup) || voiceBusy;
+  $("voiceRemove").disabled = !voiceBackup || voiceBusy;
+  $("voiceRead").disabled = voiceBusy;
+};
+const voiceSlotBytes = (bytes) => {
+  const out = new Uint8Array(VOICE_BYTES).fill(0xFF);
+  out.set(bytes.subarray(0, GTV1_SIZE), 0);
+  return out;
+};
+$("voiceFile").addEventListener("change", async (e) => {
+  const f = e.target.files[0];
+  if (!f) return;
+  // Refuse by size before reading the whole file.
+  if (f.size !== GTV1_SIZE) { voiceFileData = null; voiceSt("That file is not a voice container this radio accepts (size).", "bad"); voiceGo(); return; }
+  const bytes = new Uint8Array(await f.arrayBuffer());
+  const r = validateGtv1(bytes);
+  if (!r.ok) { voiceFileData = null; voiceSt("That file is not a voice container this radio accepts (" + r.reason + ").", "bad"); voiceGo(); return; }
+  voiceFileData = bytes;
+  voiceSt("Container accepted · " + GTV1_SIZE + " bytes.", "ok");
+  voiceGo();
+});
+$("voiceRead").onclick = async () => {
+  if (voiceBusy) return;
+  voiceBusy = true; voiceGo(); voiceLog("Reading the voice container. Switch the radio on when asked.");
+  let link;
+  try {
+    link = await codecLink();
+    if (codecNeedsNoKeys()) { voiceLog("Choose 'No keys' above: the container is written through the radio's boot ROM."); return; }
+    const r = await NoKeys.readVoiceSlot(nkStream(link), { log: voiceLog, status: voiceSt });
+    if (r.radioId === 0) throw new NoKeys.NkError("couldn't read this radio's calibration ID", "no-cal");
+    if (voiceBackup === null) {
+      voiceBackup = r.slot; voiceBackupRadio = r.radioId;
+      const digest = await sha256(voiceBackup);
+      const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([voiceBackup])); a.download = "voice-slot-backup.bin"; a.click();
+      voiceLog("Container backed up: " + voiceBackup.length + " bytes, SHA-256 " + digest + ". Keep that file.");
+      voiceSt("Container backed up. Now write one.", "ok");
+    } else if (r.radioId !== voiceBackupRadio) {
+      throw new NoKeys.NkError("this slot backup is from a different radio", "other-radio");
+    } else {
+      voiceLog("Container backup already saved; keeping the original " + voiceBackup.length + " bytes.");
+      voiceSt("Container already backed up.", "ok");
+    }
+  } catch (e) {
+    voiceLog("error: " + String(e && e.message || e));
+    voiceSt("Could not read the container.", "bad");
+  } finally { if (link) await link.close(); voiceBusy = false; voiceGo(); }
+};
+$("voiceWrite").onclick = async () => {
+  if (!voiceFileData || !voiceBackup || voiceBusy) return;
+  if (!confirm("Write this voice container to the radio? The old container stays in the backup.")) return;
+  voiceBusy = true; voiceGo(); voiceLog("Writing the container. Switch the radio on when asked.");
+  let link;
+  try {
+    link = await codecLink();
+    if (codecNeedsNoKeys()) { voiceLog("Choose 'No keys' above: the container is written through the radio's boot ROM."); return; }
+    const slot = voiceSlotBytes(voiceFileData);
+    const r = await NoKeys.writeVoice(nkStream(link), slot, voiceBackupRadio, { log: voiceLog, status: voiceSt, progress: () => {} });
+    voiceLog("Written " + r.written + " sectors, read back and compared.");
+    voiceSt("Container loaded. The radio restarts.", "ok");
+  } catch (e) {
+    voiceLog("error: " + String(e && e.message || e));
+    voiceSt("Could not write the container.", "bad");
+  } finally { if (link) await link.close(); voiceBusy = false; voiceGo(); }
+};
+$("voiceRemove").onclick = async () => {
+  if (!voiceBackup || voiceBusy) return;
+  const erase = voiceBackup.length >= GTV1_SIZE && validateGtv1(voiceBackup.subarray(0, GTV1_SIZE)).ok;
+  if (!confirm(erase ? "Remove the voice container? The three reserved sectors are erased." : "Remove the voice container? The backup is written back.")) return;
+  voiceBusy = true; voiceGo(); voiceLog(erase ? "Erasing the container. Switch the radio on when asked." : "Restoring the container. Switch the radio on when asked.");
+  let link;
+  try {
+    link = await codecLink();
+    if (codecNeedsNoKeys()) { voiceLog("Choose 'No keys' above: the container is written through the radio's boot ROM."); return; }
+    const out = erase ? new Uint8Array(VOICE_BYTES).fill(0xFF) : voiceBackup;
+    const r = await NoKeys.writeVoice(nkStream(link), out, voiceBackupRadio, { log: voiceLog, status: voiceSt, progress: () => {} });
+    voiceLog((erase ? "Container erased: " : "Container restored from the backup: ") + out.length + " bytes, read back and compared.");
+    voiceSt(erase ? "Voice tables erased. The radio restarts." : "Container restored. The radio restarts.", "ok");
+  } catch (e) {
+    voiceLog("error: " + String(e && e.message || e));
+    voiceSt("Could not restore the container.", "bad");
+  } finally { if (link) await link.close(); voiceBusy = false; voiceGo(); }
+};
+voiceGo();
 </script>
 </body>
 </html>

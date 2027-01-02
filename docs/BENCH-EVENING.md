@@ -303,6 +303,11 @@ Take the second radio away and put the antenna on. Nothing in this phase keys th
   power-off. After a PC read a dark screen wakes on a key. Received texts and pages come back after
   power-off; a text going out reads Not sent.
   Telemetry: none.
+- **G41** With a made-up 8,976-byte voice container, back up and write it from the web page or the
+  app: expect a read-back compare, Settings > Voice codec to show Voice tables present; on Remove
+  expect the three sectors erased (the page says which of erase or restore happened) and none; a short,
+  erased, wrong-version or bad-CRC file is refused with nothing written, and the 21 codec sectors keep
+  every byte. Telemetry: none.
 - **G30** On an FM channel, turn on the APRS emergency signal (beeps, Morse, open microphone), the Morse
   app's send, the CW beacon and ARTS: expect each to key into the dummy load and stop. On a DMR, P25, YSF,
   M17 and D-STAR channel, turn the same four on: expect each refused with the reason on screen and no
@@ -336,6 +341,14 @@ holds no radio serial, no contacts and no channel names, and nothing is sent by 
 
 Keep the file, or send it to whoever works on the firmware.
 
+- **G29** Open Tools > Ships AIS with the antenna on: expect the app to open on the AIS channel it keeps
+  with its rate, P1 / P2 to step A, B and both in turn (Both retunes itself at the dwell), and OK to open a
+  ship's detail, which keeps the ship when the list re-sorts and through a redraw (a toast coming or going);
+  P1 / P2 changes channel without losing the ships, and a scan that was running starts again on leaving.
+  Listen where ships transmit: expect their MMSIs and names, a position with its distance and direction, and
+  the list in the order last heard. Leave with Back: expect the receiver as it was. Key PTT while it is open:
+  expect a refusal and no transmission.
+  Telemetry: none, nothing here transmits.
 - **G38** On the wired bench, follow the fixed-channel TETRA check in BENCH-TESTS.md. Compare both modes with the generated signals, check the rate, drops and stack, then restore the previous receiver.
 - **G46** Open Tools > Tone: a CTCSS tone stays named while someone talks over it, a DCS code reads the same on both RF sections and # turns it. Leave by OK, Back, PTT into a load, screen dark and a cable write, checking the channel and squelch each time.
 - **G45** Follow the WaveX 1.8 receive and APRS check in BENCH-TESTS.md: APRS with dual watch or the saver,

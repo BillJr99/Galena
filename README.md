@@ -409,6 +409,12 @@ has not been tried on a real cable.
 own firmware installs again with the same steps, even after a failed
 install. If a flash fails halfway, start again at step 2.
 
+The backup page and the installer ask for the radio again when the cable
+loses what they sent first (a Prolific PL2303 on macOS does this): the backup
+page says PSEARCH up to three times, and the installer says its hello up to
+three times, a second apart, while the radio stays silent. A radio whose
+password bytes read FF FF has no password, as the backup page reports.
+
 ### The offline web folder
 
 The channel editor previews qdmr YAML imports as receive-only channels.
@@ -478,6 +484,24 @@ and shows “Input unavailable.” The initial scale of 1,200 counts per kHz
 comes from N2UGS `dmr_glue.c`. Verify it on both RF sections before relying
 on reception.
 
+### Ships AIS (receive only)
+
+Open **Tools > Ships AIS** and the radio listens on the two marine AIS
+channels, 161.975 and 162.025 MHz, in turn. It decodes the 9600 bit/s GMSK
+transmissions of ships, base stations and aids to navigation (ITU-R
+M.1371-5) and lists them by MMSI, name and last heard. OK on a row shows a
+ship's position, speed and course, and its distance and direction when your
+own GPS fix is on. The list stays put through a redraw (a toast coming or going) and P1 / P2 changes
+channel without losing the ships. A scan that was running starts again when you leave.
+
+The 9600 bit/s signal needs the discriminator from near 0 Hz to about 5 kHz,
+so the app runs on the radio's wide tap (32 kHz); the 8 kHz voice tap cannot
+feed it. The app never transmits, and PTT while it is open is refused.
+
+Run `make ais` to check the message fields, the HDLC framing and the
+receiver against made-up frames on a PC. See
+[G29](docs/BENCH-TESTS.md#galena-ships-ais-0101-ships-ais) for the bench check.
+
 ## Development and tests
 
 Run `make tetra-host` to check TETRA reception on a PC. The tests generate
@@ -486,7 +510,11 @@ error correction, call tracking and loss of signal. The radio uses the
 same decoder. See [G38](docs/BENCH-TESTS.md#galena-n2ugs-tetra-fixed-channel-reception)
 for the wired bench check.
 
-The tests and receiver come from N2UGS (`einsteine77/n2ugs-cps`, revision
+The same command tests a separate host-only speech decoder with synthetic
+inputs. It checks that switching from a clear call to an encrypted or unknown
+call discards pending samples. The radio still receives signalling only.
+
+The signalling tests and receiver come from N2UGS (`einsteine77/n2ugs-cps`, revision
 `9240b786c26206e051104ac76715901c5fdbb3a7`). The work builds on
 pyopower's portapack-tetra and the M17Forge contributors' work, with
 changes by lyra XE1POC. EA1NK contributed the Reed-Muller decoder and
@@ -525,9 +553,7 @@ S-meter, scan, distances, reflectors), **Jlecouffe** (SSTV, POCSAG),
 **W4PFI** (YSF through hotspots), **Lyra XE1POC** (DM32-nxdn-p25 voice
 framing, FM receive continuity tests, and the P25 caller name in the low speed data, from
 `n2ugs-cps` firmware-source 9240b786c), **The RadioFoundry Authors** (DMR talker alias and GPS Info
-decoding, the P25 caller name in the low speed data, and the FD6818 AFC-off fix in FM receive, #1958; P25 patch layouts from `n2ugs-cps` 00375ec35; MIT), **The RadioFoundry Authors**
-(Capacity Plus layouts, MIT, via N2UGS `78ec13f5e` and W2WFP radioworks) and **Jeremy Medinac
-N2UGS** (Hytera XPT layouts, GPL-3.0-or-later, N2UGS `9240b786c`) and **compuvin** (the stock DM-32UV codeplug layout in WaffleCPS) for the work Galena builds on, and to everyone who tested and
+decoding, the P25 caller name in the low speed data, and the FD6818 AFC-off fix in FM receive, #1958; P25 patch layouts from `n2ugs-cps` 00375ec35; Capacity Plus layouts, MIT, via N2UGS `78ec13f5e` and W2WFP radioworks; and the AIS message fields, HDLC framing and 9600 bit/s GMSK receiver from M17Forge `core/ais` and `core/data9600`; MIT), and **Jeremy Medinac N2UGS** (Hytera XPT layouts, GPL-3.0-or-later, N2UGS `9240b786c`), and **compuvin** (the stock DM-32UV codeplug layout in WaffleCPS) for the work Galena builds on, and to everyone who tested and
 reported upstream.
 
 ### Shared wide input for AIS and TETRA

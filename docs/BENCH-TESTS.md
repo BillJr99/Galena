@@ -698,6 +698,22 @@ DMR positions are a minute apart, no speaker clicks, an encrypted trunked call s
 link control speaks, a hand-set time survives power-off, a dark screen wakes, and the received texts
 come back.
 
+## galena-n2ugs-tetra-voice-0101: optional side-loaded voice tables
+
+Unverified on hardware. Galena ships no voice tables and says nothing about where to get them; this step only
+tests the loader with a made-up container built for it.
+
+1. Connect in update mode and pick a made-up 8,976-byte container: expect the page or app to accept it
+   and read the three reserved sectors into the first backup.
+2. Write it: expect a read-back compare, then Settings > Voice codec to show **Voice tables** present.
+3. Pick a short, all-erased, wrong-version or bad-CRC file: expect refusal with nothing written.
+4. Remove: with a container already installed, expect the three reserved sectors erased and the screen
+   back to none; with a non-container backup, expect that backup written back.
+5. Through write and remove, read the 21 codec sectors: expect every byte unchanged.
+
+Pass: a made-up container installs, backs up, is read back and compared, shows present then, on Remove,
+erases the sectors and returns to none, a bad container is refused, and the codec sectors are unchanged.
+
 ## galena-wavex-18-mic-0101: the digital microphone level
 
 Unverified on hardware. WaveX 1.8 lowers the digital voice microphone gain by 6 dB: DMR, YSF and NXDN
@@ -876,3 +892,29 @@ is on, not just PTT.
 
 Pass: while trunking every transmit road says "Trunking: listen only" and nothing keys, and with trunking off
 the transmitter works again.
+## galena-ships-ais-0101: Ships AIS
+
+Unverified on hardware. Receive only. Tools > Ships AIS listens on 161.975 and 162.025 MHz for the AIS
+transmissions of ships, base stations and aids to navigation (ITU-R M.1371-5), decodes their 9600 bit/s
+GMSK and shows the ships by MMSI and name. The 9600 bit/s GMSK needs the discriminator from near 0 Hz to
+about 5 kHz, so the app runs on the radio's wide tap (32 kHz) and the 8 kHz voice tap cannot feed it.
+Nothing here keys a transmitter.
+
+1. Open Tools > Ships AIS with the antenna on: expect the app to open on the AIS channel it keeps (161.975
+   or 162.025 MHz) and the screen to name the channel and the rate. P1 / P2 step channel A, B and both in
+   turn; at Both the app retunes itself when the dwell ends. OK on a row opens the ship's detail and the page
+   keeps that ship when the list re-sorts and through a redraw (a toast coming or going); P1 / P2 steps the
+   channel without losing the ships, and a scan that was running starts again on leaving. Back closes it and
+   Back again returns the receiver to what it was.
+2. Listen where ships transmit (a harbour, a river, a coast): expect the ships' MMSIs to appear, their
+   names when they send a type 5 or 24, and the list in the order last heard.
+3. Open a ship with a position: expect its latitude, longitude, speed and course, and with your own GPS
+   fix the distance and direction. A ship heard with no position shows its MMSI only.
+4. Leave the app on noise alone: expect no ship and no crash.
+5. Try the app on a radio whose wide tap will not open (a receiver refused at the RF chip, or a voice
+   build with the wide tap out): expect the screen to say so and nothing else to change.
+6. Key PTT while the app is open, with the wide tap working or refused: expect a refusal and no
+   transmission. A send from another app (a text, a position share, an APRS frame) is refused too.
+
+Pass: the ships heard appear with their names and positions, the two channels work, a position shows the
+distance and direction, nothing transmits, and the app closes cleanly back to the receiver it found.
