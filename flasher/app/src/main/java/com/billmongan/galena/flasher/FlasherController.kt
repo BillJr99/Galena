@@ -58,6 +58,13 @@ class FlasherController(
     val canWriteCodec: Boolean get() = codecInfo != null && codecBackup != null
     val canRemoveCodec: Boolean get() = codecBackup != null
 
+    // ---- the optional voice container in the last three sectors, beside the codec region ----
+    private var voiceRaw: ByteArray? = null
+    private var voiceBackup: ByteArray? = null
+    private var voiceBackupRadio: Long = 0L
+    val canWriteVoice: Boolean get() = voiceRaw != null && voiceBackup != null
+    val canRemoveVoice: Boolean get() = voiceBackup != null
+
     fun loadCodecModule(bytes: ByteArray): String = run("Module verified: ${CodecModule.validate(bytes).name}.") {
         val info = CodecModule.validate(bytes)
         codecInfo = info; codecRaw = bytes
@@ -106,6 +113,67 @@ class FlasherController(
             val back = b.readSectors(0xE8000, CodecModule.SLOT_BYTES / CodecPort.SECTOR)
             if (!back.contentEquals(backup)) throw IllegalStateException("the codec slot read back differently")
             // codecBackup stays the original, so a second Remove writes the same bytes again.
+        }
+    }
+
+    /** Validate a candidate voice container; it is checked before anything is written. */
+    fun loadVoiceContainer(bytes: ByteArray): String {
+        val reason = Gtv1.validate(bytes)
+        return if (reason == null) {
+            voiceRaw = bytes
+            "Container verified."
+        } else {
+            voiceRaw = null
+            "That file is not a voice container this radio accepts ($reason)."
+        }
+    }
+
+    /** Reads the three-sector voice container; the first read is the backup and it stays it. */
+    fun readVoiceSlot(): String = run(if (voiceBackup == null) "Voice container backed up (12,288 bytes)." else "Voice container backup already saved.") {
+        val b = newBootRom()
+        if (!b.start()) throw IllegalStateException("this radio's bootloader doesn't name it a DM-32")
+        val id = b.radioId()
+        if (id == 0L) throw IllegalStateException("couldn't read this radio's calibration ID")
+        val slot = b.readSectors(0xFD000, Gtv1.SECTORS)
+        val backup = voiceBackup
+        when {
+            backup == null -> { voiceBackup = slot; voiceBackupRadio = id }
+            id != voiceBackupRadio -> throw IllegalStateException("this slot backup is from a different radio")
+        }
+    }
+
+    fun writeVoiceContainer(): String {
+        val raw = voiceRaw ?: run { status = "Pick a voice container first."; return status }
+        if (voiceBackup == null) { status = "Read the container and back it up first."; return status }
+        return run("Voice container loaded. The radio restarts.") {
+            val b = newBootRom()
+            if (!b.start()) throw IllegalStateException("this radio's bootloader doesn't name it a DM-32")
+            val id = b.radioId()
+            if (id == 0L) throw IllegalStateException("couldn't read this radio's calibration ID")
+            if (id != voiceBackupRadio) throw IllegalStateException("this slot backup is from a different radio")
+            val image = Gtv1.image(raw)
+            b.writeProgram(image, 0xFD000)
+            val back = b.readSectors(0xFD000, Gtv1.SECTORS)
+            if (!back.contentEquals(image)) throw IllegalStateException("the voice container read back differently")
+            // The 21 codec sectors at 0xE8000 are never read or written here.
+        }
+    }
+
+    fun removeVoiceContainer(): String {
+        val backup = voiceBackup ?: run { status = "No container backup to restore."; return status }
+        // A backup that is itself a container came from an installed container: Remove erases the
+        // three sectors instead of writing it back. Any other backup (empty or stock) is restored.
+        val erase = backup.size >= Gtv1.SIZE && Gtv1.validate(backup.copyOf(Gtv1.SIZE)) == null
+        val out = if (erase) ByteArray(Gtv1.IMAGE).also { it.fill(0xFF.toByte()) } else backup
+        return run(if (erase) "Voice tables erased. The radio restarts." else "Container restored. The radio restarts.") {
+            val b = newBootRom()
+            if (!b.start()) throw IllegalStateException("this radio's bootloader doesn't name it a DM-32")
+            val id = b.radioId()
+            if (id == 0L) throw IllegalStateException("couldn't read this radio's calibration ID")
+            if (id != voiceBackupRadio) throw IllegalStateException("this slot backup is from a different radio")
+            b.writeProgram(out, 0xFD000)
+            val back = b.readSectors(0xFD000, Gtv1.SECTORS)
+            if (!back.contentEquals(out)) throw IllegalStateException("the voice container read back differently")
         }
     }
 
