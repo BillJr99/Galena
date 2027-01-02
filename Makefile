@@ -188,6 +188,12 @@ codecmodule: | build
 	gcc -O2 -Wall -Wextra -Wno-unused-parameter -Isrc -o build/codec_module_test tests/codec_module_test.c src/codec_module.c src/tetra/speech/gtv1.c
 	./build/codec_module_test
 
+# The HDLC framing decoder and its encoder (src/hdlc.c), with the same made-up frames.
+.PHONY: hdlctest
+hdlctest: | build
+	gcc -O2 -Wall -Wextra -Isrc -o build/hdlc_test tests/hdlc_test.c src/hdlc.c
+	./build/hdlc_test
+
 msgkeeptest: | build
 	gcc -O2 -Wall -Wextra -Isrc -o build/msgkeep_test tests/msgkeep_test.c src/msgkeep.c src/inbox.c
 	./build/msgkeep_test
@@ -209,12 +215,13 @@ tetra-host: | build
 	./build/tetra_dmo
 	gcc -O2 -Wall -Wextra -Werror -Isrc/tetra/speech -o build/tetra_speech tests/tetra/speech_test.c src/tetra/speech/*.c
 	./build/tetra_speech
-	python3 tools/tetra/gen_gtv1_vectors.py tools/galena/tests/gtv1-vectors.json build/gtv1_vectors.h
+	python3 tools/tetra/gen_gtv1_vectors.py --header build/gtv1_vectors.h
 	gcc -O2 -Wall -Wextra -Werror -Isrc/tetra/speech -Ibuild -o build/gtv1_test tests/tetra/gtv1_test.c src/tetra/speech/gtv1.c
 	./build/gtv1_test
 
 # The tests that run on the PC (the ones that need other projects' reference code are not here)
-test: tetra-host sim ax25short p25trunk ais aisrx pcreadchans gate_link gate_drop codecmodule msgkeeptest hotspottest
+test: tetra-host sim ax25short p25trunk ais aisrx pcreadchans gate_link gate_drop codecmodule hdlctest msgkeeptest hotspottest
+	python3 tools/tetra/gen_gtv1_vectors.py --check
 	sh tests/sim_tx_key_test.sh
 	sh tests/app_fm_only_test.sh
 	sh tests/tetra_tool_test.sh
